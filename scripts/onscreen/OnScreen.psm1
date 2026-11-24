@@ -105,6 +105,12 @@ public static class DeskSpaceOnScreen {
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+  [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr SendMessageTimeoutW(
+    IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern short VkKeyScanW(char ch);
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
   [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint cInputs, INPUT[] pInputs, int cbSize);
@@ -141,6 +147,7 @@ public static class DeskSpaceOnScreen {
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern uint GetLongPathNameW(
     string lpszShortPath, StringBuilder lpszLongPath, uint cchBuffer);
   [DllImport("kernel32.dll")] public static extern uint GetCurrentProcessId();
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
   [DllImport("kernel32.dll", SetLastError = true)] public static extern bool ProcessIdToSessionId(uint dwProcessId, out uint pSessionId);
   [DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId();
   [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr OpenThread(uint desiredAccess, bool inheritHandle, uint threadId);
@@ -260,6 +267,58 @@ public static class DeskSpaceOnScreen {
     }
   }
 
+  public static void SendKeyPacket(ushort vk, ushort scan, uint flags) {
+    var input = new INPUT();
+    input.type = 1;
+    input.u.ki.wVk = vk;
+    input.u.ki.wScan = scan;
+    input.u.ki.dwFlags = flags;
+    uint sent = SendInput(1, new INPUT[] { input }, Marshal.SizeOf(typeof(INPUT)));
+    if (sent != 1) {
+      int err = Marshal.GetLastWin32Error();
+      throw new InvalidOperationException("SendInput(KEYBDINPUT) failed (Win32 error " + err + ")");
+    }
+  }
+
+  public static bool FocusDesktopShell() {
+    const uint GA_ROOT = 2;
+    IntPtr fg = GetForegroundWindow();
+    if (fg != IntPtr.Zero) {
+      string fgClass = ClassOf(fg);
+      string rootClass = ClassOf(GetAncestor(fg, GA_ROOT));
+      if (fgClass == "Progman" || fgClass == "WorkerW" || rootClass == "Progman" || rootClass == "WorkerW") {
+        return true;
+      }
+    }
+    IntPtr desktop = GetShellWindow();
+    if (desktop == IntPtr.Zero) { desktop = FindWindowW("Progman", null); }
+    if (desktop == IntPtr.Zero) { desktop = FindWindowW("WorkerW", null); }
+    if (desktop == IntPtr.Zero) { return false; }
+    if (SetForegroundWindow(desktop)) { return true; }
+    if (fg != IntPtr.Zero) {
+      uint pid;
+      uint fgTid = GetWindowThreadProcessId(fg, out pid);
+      uint curTid = GetCurrentThreadId();
+      if (fgTid != 0 && fgTid != curTid && AttachThreadInput(curTid, fgTid, true)) {
+        try {
+          SetForegroundWindow(desktop);
+        } finally {
+          AttachThreadInput(curTid, fgTid, false);
+        }
+      }
+    }
+    IntPtr now = GetForegroundWindow();
+    if (now == IntPtr.Zero) { return false; }
+    string nowClass = ClassOf(now);
+    string nowRoot = ClassOf(GetAncestor(now, GA_ROOT));
+    return nowClass == "Progman" || nowClass == "WorkerW" || nowRoot == "Progman" || nowRoot == "WorkerW";
+  }
+
+  public static void WaitWindowProcessed(IntPtr hWnd, uint timeoutMs) {
+    IntPtr result;
+    SendMessageTimeoutW(hWnd, 0u, IntPtr.Zero, IntPtr.Zero, 0u, timeoutMs, out result);
+  }
+
   // Expands 8.3 short path segments (such as TIMOTH~1 in %TEMP%) on the
   // longest existing prefix so paths compare equal to System.Recycle.DeletedFrom.
   public static string LongPath(string path) {
@@ -332,6 +391,8 @@ $script:Instance = $null
 $script:Backdrop = $null
 $script:Checks = [System.Collections.Generic.List[object]]::new()
 $script:MousePacketHook = $null
+$script:KeyPacketHook = $null
+$script:FocusDesktopHook = $null
 
 # A check whose branch this machine does not select is reported, never passed.
 function Assert-Check {
@@ -1156,7 +1217,230 @@ function Get-DeskSpaceTrayRect {
     }
 }
 
+function Send-KeyPacket {
+    param([uint16]$Vk, [uint16]$Scan, [uint32]$Flags)
+    if ($null -ne $script:KeyPacketHook) {
+        & $script:KeyPacketHook $Vk $Scan $Flags
+    } else {
+        [DeskSpaceOnScreen]::SendKeyPacket($Vk, $Scan, $Flags)
+    }
+}
+
+function ConvertFrom-KeyToken {
+    param([Parameter(Mandatory)][string]$Token)
+    $upper = $Token.Trim().ToUpperInvariant()
+    if ($upper.Length -eq 1) {
+        $ch = $upper[0]
+        if (($ch -ge 'A' -and $ch -le 'Z') -or ($ch -ge '0' -and $ch -le '9')) {
+            return [pscustomobject]@{ Vk = [uint16][int]$ch; Extended = $false }
+        }
+        if ($ch -eq '+' -or $ch -eq '=') {
+            return [pscustomobject]@{ Vk = [uint16]0xBB; Extended = $false }
+        }
+        if ($ch -eq '-') {
+            return [pscustomobject]@{ Vk = [uint16]0xBD; Extended = $false }
+        }
+    }
+    if ($upper -match '^F(\d{1,2})$') {
+        $num = [int]$Matches[1]
+        if ($num -ge 1 -and $num -le 24) {
+            return [pscustomobject]@{ Vk = [uint16](0x70 + $num - 1); Extended = $false }
+        }
+    }
+    switch ($upper) {
+        'SPACE'       { return [pscustomobject]@{ Vk = [uint16]0x20; Extended = $false } }
+        'TAB'         { return [pscustomobject]@{ Vk = [uint16]0x09; Extended = $false } }
+        'ENTER'       { return [pscustomobject]@{ Vk = [uint16]0x0D; Extended = $false } }
+        'RETURN'      { return [pscustomobject]@{ Vk = [uint16]0x0D; Extended = $false } }
+        'ESC'         { return [pscustomobject]@{ Vk = [uint16]0x1B; Extended = $false } }
+        'ESCAPE'      { return [pscustomobject]@{ Vk = [uint16]0x1B; Extended = $false } }
+        'BACKSPACE'   { return [pscustomobject]@{ Vk = [uint16]0x08; Extended = $false } }
+        'BACK'        { return [pscustomobject]@{ Vk = [uint16]0x08; Extended = $false } }
+        'DELETE'      { return [pscustomobject]@{ Vk = [uint16]0x2E; Extended = $true } }
+        'DEL'         { return [pscustomobject]@{ Vk = [uint16]0x2E; Extended = $true } }
+        'HOME'        { return [pscustomobject]@{ Vk = [uint16]0x24; Extended = $true } }
+        'END'         { return [pscustomobject]@{ Vk = [uint16]0x23; Extended = $true } }
+        'PAGEUP'      { return [pscustomobject]@{ Vk = [uint16]0x21; Extended = $true } }
+        'PGUP'        { return [pscustomobject]@{ Vk = [uint16]0x21; Extended = $true } }
+        'PRIOR'       { return [pscustomobject]@{ Vk = [uint16]0x21; Extended = $true } }
+        'PAGEDOWN'    { return [pscustomobject]@{ Vk = [uint16]0x22; Extended = $true } }
+        'PGDN'        { return [pscustomobject]@{ Vk = [uint16]0x22; Extended = $true } }
+        'NEXT'        { return [pscustomobject]@{ Vk = [uint16]0x22; Extended = $true } }
+        'LEFT'        { return [pscustomobject]@{ Vk = [uint16]0x25; Extended = $true } }
+        'LEFTARROW'   { return [pscustomobject]@{ Vk = [uint16]0x25; Extended = $true } }
+        'UP'          { return [pscustomobject]@{ Vk = [uint16]0x26; Extended = $true } }
+        'UPARROW'     { return [pscustomobject]@{ Vk = [uint16]0x26; Extended = $true } }
+        'RIGHT'       { return [pscustomobject]@{ Vk = [uint16]0x27; Extended = $true } }
+        'RIGHTARROW'  { return [pscustomobject]@{ Vk = [uint16]0x27; Extended = $true } }
+        'DOWN'        { return [pscustomobject]@{ Vk = [uint16]0x28; Extended = $true } }
+        'DOWNARROW'   { return [pscustomobject]@{ Vk = [uint16]0x28; Extended = $true } }
+        'APPS'        { return [pscustomobject]@{ Vk = [uint16]0x5D; Extended = $true } }
+        'MENU'        { return [pscustomobject]@{ Vk = [uint16]0x5D; Extended = $true } }
+        'PLUS'        { return [pscustomobject]@{ Vk = [uint16]0xBB; Extended = $false } }
+        'EQUALS'      { return [pscustomobject]@{ Vk = [uint16]0xBB; Extended = $false } }
+        'MINUS'       { return [pscustomobject]@{ Vk = [uint16]0xBD; Extended = $false } }
+        'ADD'         { return [pscustomobject]@{ Vk = [uint16]0x6B; Extended = $false } }
+        'NUMPADPLUS'  { return [pscustomobject]@{ Vk = [uint16]0x6B; Extended = $false } }
+        'SUBTRACT'    { return [pscustomobject]@{ Vk = [uint16]0x6D; Extended = $false } }
+        'NUMPADMINUS' { return [pscustomobject]@{ Vk = [uint16]0x6D; Extended = $false } }
+        'NUMPAD0'     { return [pscustomobject]@{ Vk = [uint16]0x60; Extended = $false } }
+    }
+    throw "Unknown key in chord: '$Token'"
+}
+
+function ConvertFrom-KeyChord {
+    param([Parameter(Mandatory)][string]$Chord)
+    $trimmed = $Chord.Trim()
+    if ([string]::IsNullOrEmpty($trimmed)) {
+        throw 'Key chord must not be empty.'
+    }
+    # Handle '+' as the main key in "+" or "Ctrl++".
+    $normalized = if ($trimmed -eq '+') {
+        'PLUS'
+    } elseif ($trimmed.EndsWith('++')) {
+        $trimmed.Substring(0, $trimmed.Length - 1) + 'PLUS'
+    } else {
+        $trimmed
+    }
+
+    $modifiers = [System.Collections.Generic.List[object]]::new()
+    $seenMods = [System.Collections.Generic.HashSet[uint16]]::new()
+    $mainKey = $null
+
+    foreach ($rawPart in ($normalized -split '\+')) {
+        $part = $rawPart.Trim()
+        if ([string]::IsNullOrEmpty($part)) { continue }
+        $upper = $part.ToUpperInvariant()
+        $modEntry = switch ($upper) {
+            { $_ -in @('CTRL', 'CONTROL') }    { [pscustomobject]@{ Vk = [uint16]0x11; Extended = $false }; break }
+            'ALT'                              { [pscustomobject]@{ Vk = [uint16]0x12; Extended = $false }; break }
+            'SHIFT'                            { [pscustomobject]@{ Vk = [uint16]0x10; Extended = $false }; break }
+            { $_ -in @('WIN', 'SUPER', 'META') } { [pscustomobject]@{ Vk = [uint16]0x5B; Extended = $true }; break }
+            default                            { $null }
+        }
+        if ($null -ne $modEntry) {
+            if ($seenMods.Add($modEntry.Vk)) {
+                $modifiers.Add($modEntry)
+            }
+        } else {
+            if ($null -ne $mainKey) {
+                throw "Chord '$Chord' names more than one non-modifier key."
+            }
+            $mainKey = ConvertFrom-KeyToken -Token $part
+        }
+    }
+
+    if ($null -eq $mainKey) {
+        throw "Chord '$Chord' has no non-modifier key."
+    }
+    [pscustomobject]@{
+        Modifiers = $modifiers.ToArray()
+        Key       = $mainKey
+    }
+}
+
+function Send-DeskSpaceKey {
+    <#
+    .SYNOPSIS
+        Focuses the desktop shell (Progman/WorkerW), sends a key chord or typed
+        text via SendInput (KEYBDINPUT), and waits for DeskSpace to process it.
+    #>
+    [CmdletBinding(DefaultParameterSetName = 'Chord')]
+    param(
+        [Parameter(Mandatory, ParameterSetName = 'Chord', Position = 0)]
+        [string]$Chord,
+
+        [Parameter(Mandatory, ParameterSetName = 'Text')]
+        [AllowEmptyString()]
+        [string]$Text
+    )
+
+    [uint32]$KEYEVENTF_EXTENDEDKEY = 0x0001
+    [uint32]$KEYEVENTF_KEYUP = 0x0002
+    [uint32]$KEYEVENTF_UNICODE = 0x0004
+
+    # Validate chord upfront before touching focus or input state.
+    $parsedChord = if ($PSCmdlet.ParameterSetName -eq 'Chord') {
+        ConvertFrom-KeyChord -Chord $Chord
+    } else {
+        $null
+    }
+
+    $focused = if ($null -ne $script:FocusDesktopHook) {
+        & $script:FocusDesktopHook
+    } else {
+        [DeskSpaceOnScreen]::FocusDesktopShell()
+    }
+    if (-not $focused) {
+        throw 'Could not bring the desktop shell (Progman/WorkerW) to the foreground.'
+    }
+
+    $held = [System.Collections.Generic.List[object]]::new()
+    try {
+        if ($null -ne $parsedChord) {
+            foreach ($mod in $parsedChord.Modifiers) {
+                $downFlags = if ($mod.Extended) { $KEYEVENTF_EXTENDEDKEY } else { [uint32]0 }
+                Send-KeyPacket -Vk $mod.Vk -Scan 0 -Flags $downFlags
+                $held.Add($mod)
+            }
+            $keyFlags = if ($parsedChord.Key.Extended) { $KEYEVENTF_EXTENDEDKEY } else { [uint32]0 }
+            Send-KeyPacket -Vk $parsedChord.Key.Vk -Scan 0 -Flags $keyFlags
+            Send-KeyPacket -Vk $parsedChord.Key.Vk -Scan 0 -Flags ($keyFlags -bor $KEYEVENTF_KEYUP)
+
+            for ($i = $held.Count - 1; $i -ge 0; $i--) {
+                $mod = $held[$i]
+                $upFlags = if ($mod.Extended) { $KEYEVENTF_EXTENDEDKEY -bor $KEYEVENTF_KEYUP } else { $KEYEVENTF_KEYUP }
+                Send-KeyPacket -Vk $mod.Vk -Scan 0 -Flags $upFlags
+                $held.RemoveAt($i)
+            }
+        } else {
+            foreach ($ch in $Text.ToCharArray()) {
+                $scan = [DeskSpaceOnScreen]::VkKeyScanW($ch)
+                if ($scan -ne -1) {
+                    $vk = [uint16]($scan -band 0xFF)
+                    $shiftState = ($scan -shr 8) -band 0xFF
+                    $charMods = [System.Collections.Generic.List[object]]::new()
+                    if (($shiftState -band 2) -ne 0) { $charMods.Add([pscustomobject]@{ Vk = [uint16]0x11; Extended = $false }) }
+                    if (($shiftState -band 4) -ne 0) { $charMods.Add([pscustomobject]@{ Vk = [uint16]0x12; Extended = $false }) }
+                    if (($shiftState -band 1) -ne 0) { $charMods.Add([pscustomobject]@{ Vk = [uint16]0x10; Extended = $false }) }
+                    foreach ($mod in $charMods) {
+                        Send-KeyPacket -Vk $mod.Vk -Scan 0 -Flags 0
+                        $held.Add($mod)
+                    }
+                    Send-KeyPacket -Vk $vk -Scan 0 -Flags 0
+                    Send-KeyPacket -Vk $vk -Scan 0 -Flags $KEYEVENTF_KEYUP
+                    for ($i = $held.Count - 1; $i -ge 0; $i--) {
+                        $mod = $held[$i]
+                        Send-KeyPacket -Vk $mod.Vk -Scan 0 -Flags $KEYEVENTF_KEYUP
+                        $held.RemoveAt($i)
+                    }
+                } else {
+                    $code = [uint16][int]$ch
+                    Send-KeyPacket -Vk 0 -Scan $code -Flags $KEYEVENTF_UNICODE
+                    Send-KeyPacket -Vk 0 -Scan $code -Flags ($KEYEVENTF_UNICODE -bor $KEYEVENTF_KEYUP)
+                }
+            }
+        }
+    } finally {
+        for ($i = $held.Count - 1; $i -ge 0; $i--) {
+            $mod = $held[$i]
+            $upFlags = if ($mod.Extended) { $KEYEVENTF_EXTENDEDKEY -bor $KEYEVENTF_KEYUP } else { $KEYEVENTF_KEYUP }
+            try { Send-KeyPacket -Vk $mod.Vk -Scan 0 -Flags $upFlags } catch {}
+        }
+    }
+
+    if ($script:Instance -and $null -eq $script:KeyPacketHook) {
+        Start-Sleep -Milliseconds 80
+        $controller = Get-DeskSpaceWindows |
+            Where-Object { $_.Class -eq 'DeskSpaceController' } |
+            Select-Object -First 1
+        if ($null -ne $controller) {
+            [DeskSpaceOnScreen]::WaitWindowProcessed($controller.Handle, 2000)
+        }
+    }
+}
+
 Export-ModuleMember -Function Assert-Check, Clear-FixtureRecycleBin, Complete-Checks, Get-CaptureState,
     Get-DeskSpaceTrayRect, Get-DeskSpaceWindows, Get-Pixel, Get-RecycleBinItem, Get-ScreenPixels,
-    Hold-FixtureOpen, Invoke-DeskSpaceClick, New-DeskSpaceFixture, Set-FixtureReadOnly, Show-Backdrop,
-    Start-DeskSpace, Stop-Backdrop, Stop-DeskSpace
+    Hold-FixtureOpen, Invoke-DeskSpaceClick, New-DeskSpaceFixture, Send-DeskSpaceKey, Set-FixtureReadOnly,
+    Show-Backdrop, Start-DeskSpace, Stop-Backdrop, Stop-DeskSpace

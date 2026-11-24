@@ -87,11 +87,12 @@ only prints what it would do. Never run a copy with the real steps in place.
 - `scripts/onscreen/OnScreen.psm1` drives DeskSpace against a scratch folder in
   `%TEMP%`: `Start-DeskSpace` (stops a running `target\` build via `dev.ps1`),
   `Stop-DeskSpace`, `Get-DeskSpaceWindows`, `Get-DeskSpaceTrayRect`,
-  `Get-CaptureState`, `Invoke-DeskSpaceClick` (`SendInput` mouse clicks,
-  double-clicks, and stepped drags), and the `%TEMP%` file and Recycle Bin
-  helpers (`New-DeskSpaceFixture`, `Set-FixtureReadOnly`, `Hold-FixtureOpen`,
-  `Get-RecycleBinItem`, `Clear-FixtureRecycleBin`, which refuse paths outside
-  their fixture).
+  `Get-CaptureState`, `Send-DeskSpaceKey` (focuses `Progman`/`WorkerW` and
+  sends key chords or typed text via `SendInput`), `Invoke-DeskSpaceClick`
+  (`SendInput` mouse clicks, double-clicks, and stepped drags), and the
+  `%TEMP%` file and Recycle Bin helpers (`New-DeskSpaceFixture`,
+  `Set-FixtureReadOnly`, `Hold-FixtureOpen`, `Get-RecycleBinItem`,
+  `Clear-FixtureRecycleBin`, which refuse paths outside their fixture).
 
 ## 4. Finding a hang or a missed shutdown
 

@@ -1938,22 +1938,6 @@ backdrop window, never a Windows setting. A check whose branch this
 machine's settings do not select (Transparency effects on or off, a 150 %
 monitor) is reported as **not covered**, never passed.
 
-- [ ] **O6. Send keys to the desktop (scripts).** **(junior)** After: O4.
-  - Why: the marked rows that change a view, undo, rename, zoom, or open a
-    menu begin with a key, and the hook sees keys only while the desktop shell
-    has the foreground (`ENGINEERING.md` section 6, "Keys").
-  - `scripts/onscreen/OnScreen.psm1`: `Send-DeskSpaceKey -Chord 'Ctrl+Shift+1'`
-    over `SendInput` (`KEYBDINPUT`); accept the chord names in the app's
-    hotkey parser plus `F2`, `Esc`, `Enter`, `Delete`, `Home`, `End`, `PageUp`,
-    `PageDown`, the arrows, and typed text. Focus the desktop first
-    (`SetForegroundWindow` on `Progman`/`WorkerW`), because a space never
-    activates, and wait for the app to handle the key before asserting.
-  - Rows: the marked rows whose action is a key: F1-F5, G1/G3, B23, C7, C12,
-    F9, F13, F15, R17, U3-U7, W12, W13, W15-W17, W19, W28, W30-W32, W35,
-    W39, W42-W45, W47, W48, P6, P10, P23, P25.
-  - Done when: a throwaway check moves a space (W12), undoes it (U4), and the
-    window rect and config show both; `TOOLS.md` section 3 lists the helper.
-
 - [ ] **O8. Drop a file or a shortcut (scripts).** **(junior)** After: O4.
   - Why: the file rows are the riskiest and most numerous the release waits
     on, and only a drop reaches them.
@@ -2192,6 +2176,7 @@ that has it.
 | P51 (composition flush) | Windows 11 with Transparency effects on: spaces still draw as before, and a `-v` log shows no new "space paint failed" or Direct2D errors over a session of clicks, folds, animations, and settings changes. |
 | P18b (script) | Run `./scripts/onscreen/smoke.ps1` and `./scripts/onscreen/shadows.ps1 -Pixels` from an unsandboxed `pwsh` session: each prints the `Capture state:` line (session id, console/non-console, lock state, input desktop, and each window's cloak) and passes the uncloaked check; with the space moved to another virtual desktop, the check fails and names `shell (0x2)`. |
 | O7 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start DeskSpace with `Start-DeskSpace`: `Invoke-DeskSpaceClick -At ... -Button Right` opens the space's `#32768` popup menu, `Invoke-DeskSpaceClick -At ... -DragTo ...` moves the space's window rect and saved `deskspace.toml` position, and `Get-DeskSpaceTrayRect` returns the tray icon's screen rect when visible. |
+| O6 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start DeskSpace with `Start-DeskSpace`, click the space with `Invoke-DeskSpaceClick`, run `Send-DeskSpaceKey -Chord 'Ctrl+Shift+1'` (W12) and `Send-DeskSpaceKey -Chord 'Ctrl+Z'` (U4): both the space's window rect and saved `deskspace.toml` show the view/size change and its undo. |
 
 ## Found while working
 
