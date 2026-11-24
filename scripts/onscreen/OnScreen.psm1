@@ -107,10 +107,50 @@ public static class DeskSpaceOnScreen {
   [DllImport("gdi32.dll", SetLastError = true)] public static extern int GetDIBits(
     IntPtr hdc, IntPtr bitmap, uint start, uint lines, IntPtr bits, ref BITMAPINFO info, uint usage);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr GetModuleHandleW(string name);
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentProcessId();
+  [DllImport("kernel32.dll", SetLastError = true)] public static extern bool ProcessIdToSessionId(uint dwProcessId, out uint pSessionId);
+  [DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId();
   [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr OpenThread(uint desiredAccess, bool inheritHandle, uint threadId);
   [DllImport("kernel32.dll", SetLastError = true)] public static extern bool CloseHandle(IntPtr handle);
   [DllImport("kernel32.dll")] public static extern int GetThreadDescription(IntPtr thread, out IntPtr description);
   [DllImport("kernel32.dll")] public static extern IntPtr LocalFree(IntPtr mem);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, uint dwAttribute, out uint pvAttribute, uint cbAttribute);
+  [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr OpenInputDesktop(uint dwFlags, bool fInherit, uint dwDesiredAccess);
+  [DllImport("user32.dll", SetLastError = true)] public static extern bool CloseDesktop(IntPtr hDesktop);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool GetUserObjectInformationW(
+    IntPtr hObj, int nIndex, IntPtr pvInfo, uint nLength, out uint lpnLengthNeeded);
+
+  public static uint WindowCloaked(IntPtr hwnd) {
+    const uint DWMWA_CLOAKED = 14;
+    uint cloaked = 0;
+    int hr = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out cloaked, 4);
+    return hr == 0 ? cloaked : 0u;
+  }
+
+  public static string InputDesktopName() {
+    const uint DESKTOP_READOBJECTS = 0x0001;
+    const int UOI_NAME = 2;
+    IntPtr desk = OpenInputDesktop(0, false, DESKTOP_READOBJECTS);
+    if (desk == IntPtr.Zero) {
+      return "<unavailable (error " + Marshal.GetLastWin32Error() + ")>";
+    }
+    try {
+      uint needed = 0;
+      GetUserObjectInformationW(desk, UOI_NAME, IntPtr.Zero, 0, out needed);
+      uint size = Math.Max(needed, 512u);
+      IntPtr buffer = Marshal.AllocHGlobal((int)size);
+      try {
+        if (!GetUserObjectInformationW(desk, UOI_NAME, buffer, size, out needed)) {
+          return "<unavailable (error " + Marshal.GetLastWin32Error() + ")>";
+        }
+        return Marshal.PtrToStringUni(buffer) ?? "";
+      } finally {
+        Marshal.FreeHGlobal(buffer);
+      }
+    } finally {
+      CloseDesktop(desk);
+    }
+  }
 
   public static string ThreadDescription(uint threadId) {
     const uint THREAD_QUERY_LIMITED_INFORMATION = 0x0800;
@@ -264,16 +304,33 @@ function ConvertTo-ColorRef {
     [uint32]($r -bor ($g -shl 8) -bor ($b -shl 16))
 }
 
+function Format-CloakState {
+    # DWM_CLOAKED_APP = 0x1, DWM_CLOAKED_SHELL = 0x2, DWM_CLOAKED_INHERITED = 0x4
+    # https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute
+    param([uint32]$Cloaked)
+    if ($Cloaked -eq 0) { return 'none' }
+    $reasons = [System.Collections.Generic.List[string]]::new()
+    if (($Cloaked -band 0x1) -ne 0) { $reasons.Add('app') }
+    if (($Cloaked -band 0x2) -ne 0) { $reasons.Add('shell') }
+    if (($Cloaked -band 0x4) -ne 0) { $reasons.Add('inherited') }
+    $known = $Cloaked -band ([uint32]0x7)
+    if ($Cloaked -ne $known) { $reasons.Add('other') }
+    '{0} (0x{1:X})' -f ($reasons -join '+'), $Cloaked
+}
+
 function New-WindowInfo {
     param([IntPtr]$Handle, [int]$Index)
     $rect = New-Object DeskSpaceOnScreen+RECT
     [void][DeskSpaceOnScreen]::GetWindowRect($Handle, [ref]$rect)
     $style = [DeskSpaceOnScreen]::GetWindowLongPtrW($Handle, $script:GWL_STYLE).ToInt64()
     $exStyle = [DeskSpaceOnScreen]::GetWindowLongPtrW($Handle, $script:GWL_EXSTYLE).ToInt64()
+    $cloaked = [DeskSpaceOnScreen]::WindowCloaked($Handle)
     [pscustomobject]@{
         Class   = [DeskSpaceOnScreen]::ClassOf($Handle)
         Handle  = $Handle
         Visible = [DeskSpaceOnScreen]::IsWindowVisible($Handle)
+        Cloaked = $cloaked
+        Cloak   = (Format-CloakState $cloaked)
         Left    = $rect.L
         Top     = $rect.T
         Right   = $rect.R
@@ -286,6 +343,50 @@ function New-WindowInfo {
         Topmost = ($exStyle -band $script:WS_EX_TOPMOST) -ne 0
         Dpi     = [DeskSpaceOnScreen]::GetDpiForWindow($Handle)
         Z       = $Index
+    }
+}
+
+function Get-CaptureState {
+    <#
+    .SYNOPSIS
+        The session, input desktop, and per-window cloak state before a screen capture.
+    #>
+    $sessionId = [uint32]0
+    [void][DeskSpaceOnScreen]::ProcessIdToSessionId(
+        [DeskSpaceOnScreen]::GetCurrentProcessId(), [ref]$sessionId
+    )
+    $consoleSessionId = [DeskSpaceOnScreen]::WTSGetActiveConsoleSessionId()
+    $isConsole = ($sessionId -eq $consoleSessionId)
+    $locked = [DeskSpaceOnScreen]::IsWorkstationLocked()
+    $inputDesktop = [DeskSpaceOnScreen]::InputDesktopName()
+    $windows = @(if ($script:Instance) {
+            Get-DeskSpaceWindows | ForEach-Object {
+                [pscustomobject]@{
+                    Handle  = $_.Handle
+                    Class   = $_.Class
+                    Visible = $_.Visible
+                    Cloaked = $_.Cloaked
+                    Cloak   = $_.Cloak
+                }
+            }
+        })
+    $role = if ($isConsole) { 'console' } else { "non-console (console=$consoleSessionId)" }
+    $lockText = if ($locked) { 'locked' } else { 'unlocked' }
+    $winText = if ($windows.Count -eq 0) {
+        'none'
+    } else {
+        ($windows | ForEach-Object {
+                '{0} 0x{1:X} visible={2} cloak={3}' -f $_.Class, $_.Handle.ToInt64(), $_.Visible, $_.Cloak
+            }) -join ', '
+    }
+    [pscustomobject]@{
+        SessionId        = $sessionId
+        ConsoleSessionId = $consoleSessionId
+        IsConsole        = $isConsole
+        Locked           = $locked
+        InputDesktop     = $inputDesktop
+        Windows          = $windows
+        Summary          = "session $sessionId ($role, $lockText), desktop '$inputDesktop'; windows: $winText"
     }
 }
 
@@ -601,5 +702,5 @@ function Get-Pixel {
     }
 }
 
-Export-ModuleMember -Function Assert-Check, Complete-Checks, Get-DeskSpaceWindows, Get-Pixel,
-    Get-ScreenPixels, Show-Backdrop, Start-DeskSpace, Stop-Backdrop, Stop-DeskSpace
+Export-ModuleMember -Function Assert-Check, Complete-Checks, Get-CaptureState, Get-DeskSpaceWindows,
+    Get-Pixel, Get-ScreenPixels, Show-Backdrop, Start-DeskSpace, Stop-Backdrop, Stop-DeskSpace

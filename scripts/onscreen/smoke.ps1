@@ -44,6 +44,9 @@ try {
     Start-DeskSpace -Config $config -BackdropColor 'ffffff' | Out-Null
     Start-Sleep -Milliseconds 400
 
+    $captureState = Get-CaptureState
+    Write-Output "Capture state: $($captureState.Summary)"
+
     $spaces = @(Get-DeskSpaceWindows | Where-Object {
             $_.Class -eq 'DeskSpaceSpace' -and $_.Visible
         })
@@ -59,6 +62,9 @@ try {
         $space.Left -eq 100 -and $space.Top -eq 100 -and
         $space.Width -eq 400 -and $space.Height -eq 300
     ) "rect ($($space.Left),$($space.Top)) $($space.Width)x$($space.Height)"
+    Assert-Check 'the space window is not cloaked' ($space.Cloaked -eq 0) (
+        "cloak: $($space.Cloak)"
+    )
 
     $centerX = [int](($space.Left + $space.Right) / 2)
     $centerY = [int](($space.Top + $space.Bottom) / 2)

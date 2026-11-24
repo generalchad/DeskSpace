@@ -426,8 +426,10 @@ if ($Pixels) {
     $noneWrong = [System.Collections.Generic.List[string]]::new()
     $insideWrong = [System.Collections.Generic.List[string]]::new()
     $corner = @{}
+    $runNumber = 0
 
     foreach ($set in $sets) {
+        $runNumber++
         $body = ''
         $id = 1
         $cases = [System.Collections.Generic.List[object]]::new()
@@ -445,7 +447,21 @@ if ($Pixels) {
         try {
             Start-DeskSpace -Config (New-ShadowConfig -Body $body) -BackdropColor 'ffffff' | Out-Null
             Start-Sleep -Milliseconds 300
+            $captureState = Get-CaptureState
+            Write-Output "Capture state (run $runNumber): $($captureState.Summary)"
             $windows = @(Get-DeskSpaceWindows)
+            $cloaked = @($windows | Where-Object {
+                    ($_.Class -eq $SPACE_CLASS -or $_.Class -eq $SHADOW_CLASS) -and
+                    $_.Visible -and $_.Cloaked -ne 0
+                })
+            $cloakDetail = if ($cloaked.Count -eq 0) {
+                'every visible space and shadow is uncloaked'
+            } else {
+                ($cloaked | ForEach-Object {
+                        "$($_.Class) 0x$('{0:X}' -f $_.Handle.ToInt64()): $($_.Cloak)"
+                    }) -join '; '
+            }
+            Assert-Check "pixel run $runNumber windows are not cloaked" ($cloaked.Count -eq 0) $cloakDetail
             $spaces = @($windows | Where-Object {
                     $_.Class -eq $SPACE_CLASS -and $_.Visible -and -not $_.Child
                 })

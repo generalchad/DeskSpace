@@ -1517,17 +1517,6 @@ Logs, tooling, readability, docs, and checks that may close a task.
     cursor again; a Shift-drag onto a normal space still keeps the file in
     place.
 
-- [ ] **P18b. Make a failed capture explain itself (scripts).** Part of P18. In
-  `scripts/onscreen/OnScreen.psm1`, add `Get-CaptureState`: each DeskSpace window's
-  cloak state (`DwmGetWindowAttribute`, `DWMWA_CLOAKED`), the session
-  (`IsWorkstationLocked` is there already; add the session id and whether it is the
-  console's), and the input desktop's name. `smoke.ps1` and `shadows.ps1 -Pixels`
-  print it, and `Assert-Check` a window is not cloaked, before they read pixels.
-  - Never run these while the maintainer has a build running: `Start-DeskSpace`
-    calls `dev.ps1`, which stops one.
-  - Done when: a run prints the state, and with a space on another virtual desktop
-    the check fails and names the cloak.
-
 - [ ] **P12a. See whether a swallowed Alt shows anything (no code).**
   **[needs human]** The first step of P12. With an item selected, press
   Alt+Enter, Alt+Left, and Alt+Up, and watch for focus cues or any change on the
@@ -1679,7 +1668,7 @@ These are in the order we would take them. Each lands alone.
     4. `Show-Backdrop` creates its window on PowerShell's thread, which pumps no
        messages. This does not explain the space, though.
     5. The input desktop, or a display asleep at that moment.
-  - P18a and P18b are in the junior list. This task is what is left after them: if
+  - P18a and P18b have landed. This task is what is left after them: if
     a capture fails again, read what P18b prints, and run it from the maintainer's
     own terminal as well as an agent's, to split the environment from the code. Until
     then there is nothing to do.
@@ -2232,6 +2221,7 @@ that has it.
 | New shortcuts (no replace) | A shortcut is now written under a temporary name and renamed, so check each way of making one still works, on a normal space and on a lens over a throwaway folder: New shortcut ▸ From installed apps… (a desktop app and a Store app), Custom shortcut… to a program and to a web address, Paste shortcut, a Start-menu app dragged onto the space, and a `.lnk` dragged with Alt held. Each shortcut appears once under its own name, shows its app's icon, and opens its target; a second one of the same name is "name (2)"; Ctrl+Z removes it. In the lens's folder in Explorer, no file starting `~deskspace-` is left, and the lens never lists one, even for a moment. |
 | Offline items (D3) | On a scratch config: Shift-drop a file from a USB stick, and one from a network share, onto a normal space, and drop a file from the desktop onto it. Exit, unplug the stick, disconnect the share, delete the stored file from the store folder in Explorer, and start again. The spaces appear at once, with no stall; the two offline items stay, with a generic icon, and the deleted file's item disappears a moment after the space shows, with the space re-fitting as it does after a delete. Plug the stick back in and restart: its item has its icon again. With the stick out, delete another item of that space from its menu: the offline items still stay. Double-click an offline item: Windows reports that it cannot find it, and nothing else happens. Checked without a screen on 2026-11-16: a start on a scratch config kept an item on an unmounted drive letter, removed one whose file was deleted, and refreshed the third. |
 | P51 (composition flush) | Windows 11 with Transparency effects on: spaces still draw as before, and a `-v` log shows no new "space paint failed" or Direct2D errors over a session of clicks, folds, animations, and settings changes. |
+| P18b (script) | Run `./scripts/onscreen/smoke.ps1` and `./scripts/onscreen/shadows.ps1 -Pixels` from an unsandboxed `pwsh` session: each prints the `Capture state:` line (session id, console/non-console, lock state, input desktop, and each window's cloak) and passes the uncloaked check; with the space moved to another virtual desktop, the check fails and names `shell (0x2)`. |
 
 ## Found while working
 
@@ -2248,3 +2238,4 @@ refreshed.
 - An item whose drive or share cannot be reached draws like any other, with a generic icon (2026-11-16, ROADMAP D3). Suggested task: decide whether it should look offline (dimmed, or a badge), and say so in its info tip.
 - `Ui::choose` (`win32/runtime/ui_chrome.rs`) numbers its buttons from 0, but a task dialog reports Esc as `IDCANCEL`, which is 2, so Esc returns `Some(2)` rather than `None` (found 2026-11-17, while building C17, from the API's documented behavior; not seen on screen). The "Update available" prompt's third button is "Skip this version", so Esc there would skip the version. C17's prompt keeps Cancel third for now. Suggested task: give the buttons ids from 100 and map `IDCANCEL` to `None`, with a pure test of the mapping.
 - Idle wake-ups (`scripts/onscreen/idle.ps1`, O5 first run 2026-11-23): idle CPU passed at 0.0478 % (31.3 ms over 65.34 s, limit 0.1 %), while wake-ups failed at 28.17/s (limit 5/s); busiest thread was `unnamed (deskspace/12)` at 16.14/s (followed by `unnamed (deskspace/33)` at 5.81/s, `unnamed (deskspace/13)` at 2.95/s, `deskspace-icons` at 1.61/s, `deskspace-folder-watch` at 1.31/s; `main` was 0.00/s). Suggested task: inspect what wakes those threads (threadpool/DWM/COM vs. our own waits) and either cut the idle wake-ups or tune O5's threshold.
+- `Start-DeskSpace` (`scripts/onscreen/OnScreen.psm1`, found 2026-11-24): `Test-Path $Config -PathType Leaf` throws `Illegal characters in path` under Windows PowerShell 5.1 (`powershell.exe`) when `-Config` is inline multi-line TOML containing quotes (`pwsh` returns `$false`). Suggested task: guard `Test-Path` on `-not $Config.Contains("`n")` so the harness scripts also run under Windows PowerShell 5.1.
