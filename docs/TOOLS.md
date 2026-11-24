@@ -86,10 +86,12 @@ only prints what it would do. Never run a copy with the real steps in place.
   change to Burn's paint.
 - `scripts/onscreen/OnScreen.psm1` drives DeskSpace against a scratch folder in
   `%TEMP%`: `Start-DeskSpace` (stops a running `target\` build via `dev.ps1`),
-  `Stop-DeskSpace`, `Get-DeskSpaceWindows`, `Get-CaptureState`, and the `%TEMP%`
-  file and Recycle Bin helpers (`New-DeskSpaceFixture`, `Set-FixtureReadOnly`,
-  `Hold-FixtureOpen`, `Get-RecycleBinItem`, `Clear-FixtureRecycleBin`, which
-  refuse paths outside their fixture).
+  `Stop-DeskSpace`, `Get-DeskSpaceWindows`, `Get-DeskSpaceTrayRect`,
+  `Get-CaptureState`, `Invoke-DeskSpaceClick` (`SendInput` mouse clicks,
+  double-clicks, and stepped drags), and the `%TEMP%` file and Recycle Bin
+  helpers (`New-DeskSpaceFixture`, `Set-FixtureReadOnly`, `Hold-FixtureOpen`,
+  `Get-RecycleBinItem`, `Clear-FixtureRecycleBin`, which refuse paths outside
+  their fixture).
 
 ## 4. Finding a hang or a missed shutdown
 

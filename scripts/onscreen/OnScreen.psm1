@@ -27,6 +27,35 @@ public static class DeskSpaceOnScreen {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
   [StructLayout(LayoutKind.Sequential)] public struct SIZE { public int CX, CY; }
+  [StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT {
+    public int dx;
+    public int dy;
+    public uint mouseData;
+    public uint dwFlags;
+    public uint time;
+    public IntPtr dwExtraInfo;
+  }
+  [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT {
+    public ushort wVk;
+    public ushort wScan;
+    public uint dwFlags;
+    public uint time;
+    public IntPtr dwExtraInfo;
+  }
+  [StructLayout(LayoutKind.Explicit)] public struct INPUTUnion {
+    [FieldOffset(0)] public MOUSEINPUT mi;
+    [FieldOffset(0)] public KEYBDINPUT ki;
+  }
+  [StructLayout(LayoutKind.Sequential)] public struct INPUT {
+    public uint type;
+    public INPUTUnion u;
+  }
+  [StructLayout(LayoutKind.Sequential)] public struct NOTIFYICONIDENTIFIER {
+    public uint cbSize;
+    public IntPtr hWnd;
+    public uint uID;
+    public Guid guidItem;
+  }
   [StructLayout(LayoutKind.Sequential)] public struct PAINTSTRUCT {
     public IntPtr hdc;
     public int fErase;
@@ -78,6 +107,8 @@ public static class DeskSpaceOnScreen {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+  [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint cInputs, INPUT[] pInputs, int cbSize);
+  [DllImport("shell32.dll")] public static extern int Shell_NotifyIconGetRect([In] ref NOTIFYICONIDENTIFIER identifier, out RECT iconLocation);
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
   [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h);
   [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr h, IntPtr hdc);
@@ -207,6 +238,28 @@ public static class DeskSpaceOnScreen {
     return text.ToString();
   }
 
+  public static void VirtualDesktopPoint(int x, int y, out int dx, out int dy) {
+    int vx = GetSystemMetrics(76);
+    int vy = GetSystemMetrics(77);
+    int vw = Math.Max(1, GetSystemMetrics(78));
+    int vh = Math.Max(1, GetSystemMetrics(79));
+    dx = (int)Math.Round(((x - vx) * 65535.0) / Math.Max(1, vw - 1));
+    dy = (int)Math.Round(((y - vy) * 65535.0) / Math.Max(1, vh - 1));
+  }
+
+  public static void SendMousePacket(int dx, int dy, uint flags) {
+    var input = new INPUT();
+    input.type = 0;
+    input.u.mi.dx = dx;
+    input.u.mi.dy = dy;
+    input.u.mi.dwFlags = flags;
+    uint sent = SendInput(1, new INPUT[] { input }, Marshal.SizeOf(typeof(INPUT)));
+    if (sent != 1) {
+      int err = Marshal.GetLastWin32Error();
+      throw new InvalidOperationException("SendInput(MOUSEINPUT) failed (Win32 error " + err + ")");
+    }
+  }
+
   // Expands 8.3 short path segments (such as TIMOTH~1 in %TEMP%) on the
   // longest existing prefix so paths compare equal to System.Recycle.DeletedFrom.
   public static string LongPath(string path) {
@@ -278,6 +331,7 @@ $script:BACKDROP_TITLE = 'DeskSpace on-screen backdrop'
 $script:Instance = $null
 $script:Backdrop = $null
 $script:Checks = [System.Collections.Generic.List[object]]::new()
+$script:MousePacketHook = $null
 
 # A check whose branch this machine does not select is reported, never passed.
 function Assert-Check {
@@ -967,7 +1021,142 @@ function Clear-FixtureRecycleBin {
     $removed
 }
 
+function Send-MousePacket {
+    param([int]$Dx, [int]$Dy, [uint32]$Flags)
+    if ($null -ne $script:MousePacketHook) {
+        & $script:MousePacketHook $Dx $Dy $Flags
+    } else {
+        [DeskSpaceOnScreen]::SendMousePacket($Dx, $Dy, $Flags)
+    }
+}
+
+function Invoke-DeskSpaceClick {
+    <#
+    .SYNOPSIS
+        Clicks, double-clicks, or drags on the virtual desktop via SendInput
+        (MOUSEINPUT), releasing any pressed button in finally.
+    #>
+    param(
+        [Parameter(Mandatory)][int[]]$At,
+        [ValidateSet('Left', 'Right')][string]$Button = 'Left',
+        [ValidateRange(1, 2)][int]$Count = 1,
+        [int[]]$DragTo = $null,
+        [ValidateRange(1, 500)][int]$Steps = 12
+    )
+    if ($At.Count -ne 2) {
+        throw "Invoke-DeskSpaceClick -At expects two coordinates (x, y), got $($At.Count)."
+    }
+    if ($null -ne $DragTo) {
+        if ($DragTo.Count -ne 2) {
+            throw "Invoke-DeskSpaceClick -DragTo expects two coordinates (x, y), got $($DragTo.Count)."
+        }
+        if ($Count -ne 1) {
+            throw 'Invoke-DeskSpaceClick cannot combine -DragTo with -Count 2.'
+        }
+    }
+
+    [uint32]$MOVE_ABS_VDESK = 0x0001 -bor 0x8000 -bor 0x4000
+    [uint32]$LEFT_DOWN = 0x0002
+    [uint32]$LEFT_UP = 0x0004
+    [uint32]$RIGHT_DOWN = 0x0008
+    [uint32]$RIGHT_UP = 0x0010
+
+    $downFlag = if ($Button -eq 'Right') { $RIGHT_DOWN } else { $LEFT_DOWN }
+    $upFlag = if ($Button -eq 'Right') { $RIGHT_UP } else { $LEFT_UP }
+
+    $startDx = 0
+    $startDy = 0
+    [DeskSpaceOnScreen]::VirtualDesktopPoint($At[0], $At[1], [ref]$startDx, [ref]$startDy)
+    $curDx = $startDx
+    $curDy = $startDy
+    $leftDown = $false
+    $rightDown = $false
+
+    try {
+        Send-MousePacket -Dx $curDx -Dy $curDy -Flags $MOVE_ABS_VDESK
+        Start-Sleep -Milliseconds 15
+
+        if ($null -ne $DragTo) {
+            Send-MousePacket -Dx $curDx -Dy $curDy -Flags $downFlag
+            if ($Button -eq 'Right') { $rightDown = $true } else { $leftDown = $true }
+            Start-Sleep -Milliseconds 20
+
+            for ($step = 1; $step -le $Steps; $step++) {
+                $t = [double]$step / [double]$Steps
+                $ix = [int][Math]::Round($At[0] + ($DragTo[0] - $At[0]) * $t)
+                $iy = [int][Math]::Round($At[1] + ($DragTo[1] - $At[1]) * $t)
+                [DeskSpaceOnScreen]::VirtualDesktopPoint($ix, $iy, [ref]$curDx, [ref]$curDy)
+                Send-MousePacket -Dx $curDx -Dy $curDy -Flags $MOVE_ABS_VDESK
+                Start-Sleep -Milliseconds 15
+            }
+
+            Send-MousePacket -Dx $curDx -Dy $curDy -Flags $upFlag
+            $leftDown = $false
+            $rightDown = $false
+        } else {
+            for ($click = 1; $click -le $Count; $click++) {
+                if ($click -gt 1) {
+                    Start-Sleep -Milliseconds 40
+                }
+                Send-MousePacket -Dx $curDx -Dy $curDy -Flags $downFlag
+                if ($Button -eq 'Right') { $rightDown = $true } else { $leftDown = $true }
+                Start-Sleep -Milliseconds 15
+                Send-MousePacket -Dx $curDx -Dy $curDy -Flags $upFlag
+                $leftDown = $false
+                $rightDown = $false
+            }
+        }
+        Start-Sleep -Milliseconds 50
+    } finally {
+        if ($leftDown) {
+            try { Send-MousePacket -Dx $curDx -Dy $curDy -Flags $LEFT_UP } catch {}
+        }
+        if ($rightDown) {
+            try { Send-MousePacket -Dx $curDx -Dy $curDy -Flags $RIGHT_UP } catch {}
+        }
+    }
+}
+
+function Get-DeskSpaceTrayRect {
+    <#
+    .SYNOPSIS
+        The screen rectangle of the running DeskSpace's notification-area icon
+        via Shell_NotifyIconGetRect, or $null when hidden or unavailable.
+    #>
+    if (-not $script:Instance) {
+        throw 'DeskSpace is not running; call Start-DeskSpace first.'
+    }
+    # Controller class ("DeskSpaceController", win32/controller.rs) and tray
+    # icon id (TRAY_ID = 1, win32/tray.rs).
+    $controller = Get-DeskSpaceWindows |
+        Where-Object { $_.Class -eq 'DeskSpaceController' } |
+        Select-Object -First 1
+    if ($null -eq $controller) {
+        throw 'DeskSpaceController window was not found for the running instance.'
+    }
+
+    $id = New-Object DeskSpaceOnScreen+NOTIFYICONIDENTIFIER
+    $id.cbSize = [uint32][System.Runtime.InteropServices.Marshal]::SizeOf([type][DeskSpaceOnScreen+NOTIFYICONIDENTIFIER])
+    $id.hWnd = $controller.Handle
+    $id.uID = [uint32]1
+    $id.guidItem = [Guid]::Empty
+
+    $rect = New-Object DeskSpaceOnScreen+RECT
+    $hr = [DeskSpaceOnScreen]::Shell_NotifyIconGetRect([ref]$id, [ref]$rect)
+    if ($hr -lt 0) {
+        return $null
+    }
+    [pscustomobject]@{
+        Left   = $rect.L
+        Top    = $rect.T
+        Right  = $rect.R
+        Bottom = $rect.B
+        Width  = $rect.R - $rect.L
+        Height = $rect.B - $rect.T
+    }
+}
+
 Export-ModuleMember -Function Assert-Check, Clear-FixtureRecycleBin, Complete-Checks, Get-CaptureState,
-    Get-DeskSpaceWindows, Get-Pixel, Get-RecycleBinItem, Get-ScreenPixels, Hold-FixtureOpen,
-    New-DeskSpaceFixture, Set-FixtureReadOnly, Show-Backdrop, Start-DeskSpace, Stop-Backdrop,
-    Stop-DeskSpace
+    Get-DeskSpaceTrayRect, Get-DeskSpaceWindows, Get-Pixel, Get-RecycleBinItem, Get-ScreenPixels,
+    Hold-FixtureOpen, Invoke-DeskSpaceClick, New-DeskSpaceFixture, Set-FixtureReadOnly, Show-Backdrop,
+    Start-DeskSpace, Stop-Backdrop, Stop-DeskSpace

@@ -1954,23 +1954,6 @@ monitor) is reported as **not covered**, never passed.
   - Done when: a throwaway check moves a space (W12), undoes it (U4), and the
     window rect and config show both; `TOOLS.md` section 3 lists the helper.
 
-- [ ] **O7. Click, double-click, and drag (scripts).** **(junior)** After: O4.
-  - Why: the marked rows that open a menu, a picker, a header drag, or the
-    settings window begin with a mouse action; the harness can say what a
-    point reaches but cannot press it.
-  - `OnScreen.psm1`: `Invoke-DeskSpaceClick -At (x,y) [-Button Left|Right]
-    [-Count 1|2] [-DragTo (x,y)] [-Steps n]` over `SendInput` (`MOUSEINPUT`),
-    moving in steps for a drag and releasing every button in `finally`. Add
-    `Get-DeskSpaceTrayRect` over `Shell_NotifyIconGetRect`; the tool's id is in
-    `win32/controller.rs`, never guessed.
-  - Rows: the marked menu, tray, settings, header, picker, and drag rows:
-    S9, S10, S12, C7-C9, C11, C12, F9, F14, G5a-c, G10, H5/H4, W12, W16, W17,
-    W30-W32, W42, X5, X9, X14, X19, X20, L2, L6, Layer presses, Layer rename,
-    Desktop menu, Menu at the click, New on the desktop, Selection, Mouse
-    modifiers, B30, P7, P10.
-  - Done when: a click opens the space menu and a drag moves a space, with the
-    window rect and config proving both.
-
 - [ ] **O8. Drop a file or a shortcut (scripts).** **(junior)** After: O4.
   - Why: the file rows are the riskiest and most numerous the release waits
     on, and only a drop reaches them.
@@ -2208,6 +2191,7 @@ that has it.
 | Offline items (D3) | On a scratch config: Shift-drop a file from a USB stick, and one from a network share, onto a normal space, and drop a file from the desktop onto it. Exit, unplug the stick, disconnect the share, delete the stored file from the store folder in Explorer, and start again. The spaces appear at once, with no stall; the two offline items stay, with a generic icon, and the deleted file's item disappears a moment after the space shows, with the space re-fitting as it does after a delete. Plug the stick back in and restart: its item has its icon again. With the stick out, delete another item of that space from its menu: the offline items still stay. Double-click an offline item: Windows reports that it cannot find it, and nothing else happens. Checked without a screen on 2026-11-16: a start on a scratch config kept an item on an unmounted drive letter, removed one whose file was deleted, and refreshed the third. |
 | P51 (composition flush) | Windows 11 with Transparency effects on: spaces still draw as before, and a `-v` log shows no new "space paint failed" or Direct2D errors over a session of clicks, folds, animations, and settings changes. |
 | P18b (script) | Run `./scripts/onscreen/smoke.ps1` and `./scripts/onscreen/shadows.ps1 -Pixels` from an unsandboxed `pwsh` session: each prints the `Capture state:` line (session id, console/non-console, lock state, input desktop, and each window's cloak) and passes the uncloaked check; with the space moved to another virtual desktop, the check fails and names `shell (0x2)`. |
+| O7 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start DeskSpace with `Start-DeskSpace`: `Invoke-DeskSpaceClick -At ... -Button Right` opens the space's `#32768` popup menu, `Invoke-DeskSpaceClick -At ... -DragTo ...` moves the space's window rect and saved `deskspace.toml` position, and `Get-DeskSpaceTrayRect` returns the tray icon's screen rect when visible. |
 
 ## Found while working
 
