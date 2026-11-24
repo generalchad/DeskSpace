@@ -107,6 +107,8 @@ public static class DeskSpaceOnScreen {
   [DllImport("gdi32.dll", SetLastError = true)] public static extern int GetDIBits(
     IntPtr hdc, IntPtr bitmap, uint start, uint lines, IntPtr bits, ref BITMAPINFO info, uint usage);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr GetModuleHandleW(string name);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern uint GetLongPathNameW(
+    string lpszShortPath, StringBuilder lpszLongPath, uint cchBuffer);
   [DllImport("kernel32.dll")] public static extern uint GetCurrentProcessId();
   [DllImport("kernel32.dll", SetLastError = true)] public static extern bool ProcessIdToSessionId(uint dwProcessId, out uint pSessionId);
   [DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId();
@@ -203,6 +205,29 @@ public static class DeskSpaceOnScreen {
     var text = new StringBuilder(256);
     GetClassNameW(h, text, 256);
     return text.ToString();
+  }
+
+  // Expands 8.3 short path segments (such as TIMOTH~1 in %TEMP%) on the
+  // longest existing prefix so paths compare equal to System.Recycle.DeletedFrom.
+  public static string LongPath(string path) {
+    string full = System.IO.Path.GetFullPath(path);
+    string probe = full;
+    string suffix = "";
+    while (!string.IsNullOrEmpty(probe) && !System.IO.File.Exists(probe) && !System.IO.Directory.Exists(probe)) {
+      string parent = System.IO.Path.GetDirectoryName(probe);
+      if (string.IsNullOrEmpty(parent) || parent == probe) { break; }
+      string leaf = System.IO.Path.GetFileName(probe);
+      suffix = string.IsNullOrEmpty(suffix) ? leaf : System.IO.Path.Combine(leaf, suffix);
+      probe = parent;
+    }
+    var buf = new StringBuilder(1024);
+    uint len = GetLongPathNameW(probe, buf, (uint)buf.Capacity);
+    if (len > (uint)buf.Capacity) {
+      buf = new StringBuilder((int)len);
+      len = GetLongPathNameW(probe, buf, (uint)buf.Capacity);
+    }
+    string resolved = (len > 0 && len < (uint)buf.Capacity) ? buf.ToString() : probe;
+    return string.IsNullOrEmpty(suffix) ? resolved : System.IO.Path.Combine(resolved, suffix);
   }
 
   // The backdrop's brush and window procedure live here, in C# statics, so
@@ -702,5 +727,247 @@ function Get-Pixel {
     }
 }
 
-Export-ModuleMember -Function Assert-Check, Complete-Checks, Get-CaptureState, Get-DeskSpaceWindows,
-    Get-Pixel, Get-ScreenPixels, Show-Backdrop, Start-DeskSpace, Stop-Backdrop, Stop-DeskSpace
+function Assert-ValidFixture {
+    param([Parameter(Mandatory)][psobject]$Fixture)
+    if ($null -eq $Fixture -or -not ($Fixture.PSObject.Properties.Name -contains 'Root') -or
+        [string]::IsNullOrWhiteSpace([string]$Fixture.Root)) {
+        throw 'Fixture must be an object returned by New-DeskSpaceFixture.'
+    }
+    $root = [DeskSpaceOnScreen]::LongPath([string]$Fixture.Root).TrimEnd('\', '/')
+    $tempRoot = [DeskSpaceOnScreen]::LongPath($env:TEMP).TrimEnd('\', '/')
+    $parent = [System.IO.Path]::GetDirectoryName($root)
+    $leaf = [System.IO.Path]::GetFileName($root)
+    if ($null -eq $parent -or $parent.TrimEnd('\', '/') -ine $tempRoot -or
+        $leaf -notmatch '^deskspace-fixture-[0-9a-f]{32}$') {
+        throw "Refused fixture root outside %TEMP%\deskspace-fixture-*: $root"
+    }
+    $root
+}
+
+function Assert-FixturePath {
+    param(
+        [Parameter(Mandatory)][psobject]$Fixture,
+        [Parameter(Mandatory)][string]$Path
+    )
+    $root = Assert-ValidFixture -Fixture $Fixture
+    if ([string]::IsNullOrWhiteSpace($Path)) {
+        throw "Refused empty path for fixture '$root'."
+    }
+    $resolved = [DeskSpaceOnScreen]::LongPath($Path)
+    $prefix = $root + '\'
+    if (-not $resolved.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "Refused path outside fixture '$root': $Path"
+    }
+    $resolved
+}
+
+function Set-FixedTimes {
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][datetime]$UtcTime
+    )
+    if (Test-Path -LiteralPath $Path -PathType Container) {
+        [System.IO.Directory]::SetCreationTimeUtc($Path, $UtcTime)
+        [System.IO.Directory]::SetLastWriteTimeUtc($Path, $UtcTime)
+    } else {
+        [System.IO.File]::SetCreationTimeUtc($Path, $UtcTime)
+        [System.IO.File]::SetLastWriteTimeUtc($Path, $UtcTime)
+    }
+}
+
+function New-DeskSpaceFixture {
+    <#
+    .SYNOPSIS
+        Creates a fresh %TEMP% fixture folder with named files, folders, a
+        shortcut, and fixed sizes and timestamps.
+    #>
+    $rawRoot = Join-Path $env:TEMP ('deskspace-fixture-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path $rawRoot | Out-Null
+    $root = [DeskSpaceOnScreen]::LongPath($rawRoot).TrimEnd('\', '/')
+
+    $alpha = Join-Path $root 'alpha.txt'
+    $beta = Join-Path $root 'beta.log'
+    $notes = Join-Path $root 'notes'
+    $nested = Join-Path $notes 'readme.md'
+    $empty = Join-Path $root 'empty'
+    $shortcut = Join-Path $root 'alpha-link.lnk'
+
+    New-Item -ItemType Directory -Force -Path $notes | Out-Null
+    New-Item -ItemType Directory -Force -Path $empty | Out-Null
+
+    [System.IO.File]::WriteAllBytes($alpha, [System.Text.Encoding]::ASCII.GetBytes('a' * 1024))
+    [System.IO.File]::WriteAllBytes($beta, [System.Text.Encoding]::ASCII.GetBytes('b' * 4096))
+    [System.IO.File]::WriteAllBytes($nested, [System.Text.Encoding]::ASCII.GetBytes('n' * 512))
+
+    $wsh = New-Object -ComObject WScript.Shell
+    try {
+        $lnk = $wsh.CreateShortcut($shortcut)
+        $lnk.TargetPath = $alpha
+        $lnk.WorkingDirectory = $root
+        $lnk.Description = 'DeskSpace fixture shortcut'
+        $lnk.Save()
+    } finally {
+        [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($wsh)
+    }
+
+    Set-FixedTimes -Path $alpha -UtcTime ([datetime]::Parse('2026-01-15T12:00:00Z').ToUniversalTime())
+    Set-FixedTimes -Path $beta -UtcTime ([datetime]::Parse('2026-02-20T15:30:00Z').ToUniversalTime())
+    Set-FixedTimes -Path $nested -UtcTime ([datetime]::Parse('2026-03-10T09:00:00Z').ToUniversalTime())
+    Set-FixedTimes -Path $notes -UtcTime ([datetime]::Parse('2026-03-10T09:00:00Z').ToUniversalTime())
+    Set-FixedTimes -Path $empty -UtcTime ([datetime]::Parse('2026-04-05T08:00:00Z').ToUniversalTime())
+    Set-FixedTimes -Path $shortcut -UtcTime ([datetime]::Parse('2026-05-01T10:00:00Z').ToUniversalTime())
+
+    [pscustomobject]@{
+        Root        = $root
+        Alpha       = $alpha
+        Beta        = $beta
+        NotesFolder = $notes
+        NestedFile  = $nested
+        EmptyFolder = $empty
+        Shortcut    = $shortcut
+        Files       = @($alpha, $beta, $nested)
+        Folders     = @($notes, $empty)
+    }
+}
+
+function Set-FixtureReadOnly {
+    <#
+    .SYNOPSIS
+        Sets or clears the ReadOnly attribute on a path inside a fixture.
+    #>
+    param(
+        [Parameter(Mandatory)][psobject]$Fixture,
+        [Parameter(Mandatory)][string]$Path,
+        [bool]$ReadOnly = $true
+    )
+    $target = Assert-FixturePath -Fixture $Fixture -Path $Path
+    if (-not (Test-Path -LiteralPath $target)) {
+        throw "Fixture path does not exist: $target"
+    }
+    $attrs = [System.IO.File]::GetAttributes($target)
+    if ($ReadOnly) {
+        $attrs = $attrs -bor [System.IO.FileAttributes]::ReadOnly
+    } else {
+        $attrs = $attrs -band (-bnot [System.IO.FileAttributes]::ReadOnly)
+    }
+    [System.IO.File]::SetAttributes($target, $attrs)
+}
+
+function Hold-FixtureOpen {
+    <#
+    .SYNOPSIS
+        Opens a fixture file with FileShare.None so moves, renames, and deletes
+        are refused until the returned stream is closed.
+    #>
+    param(
+        [Parameter(Mandatory)][psobject]$Fixture,
+        [Parameter(Mandatory)][string]$Path
+    )
+    $target = Assert-FixturePath -Fixture $Fixture -Path $Path
+    [System.IO.File]::Open(
+        $target,
+        [System.IO.FileMode]::Open,
+        [System.IO.FileAccess]::ReadWrite,
+        [System.IO.FileShare]::None
+    )
+}
+
+function Get-RecycleBinItem {
+    <#
+    .SYNOPSIS
+        Lists Recycle Bin items (Shell NameSpace(10)) whose original location
+        lies inside the given fixture, optionally filtered by name or path.
+    #>
+    param(
+        [Parameter(Mandatory)][psobject]$Fixture,
+        [string]$Name = '',
+        [string]$OriginalPath = ''
+    )
+    $root = Assert-ValidFixture -Fixture $Fixture
+    $prefix = $root + '\'
+    $wantedPath = if (-not [string]::IsNullOrEmpty($OriginalPath)) {
+        Assert-FixturePath -Fixture $Fixture -Path $OriginalPath
+    } else {
+        ''
+    }
+    if (-not [string]::IsNullOrEmpty($Name)) {
+        [void](Assert-FixturePath -Fixture $Fixture -Path (Join-Path $root $Name))
+    }
+
+    $shell = New-Object -ComObject Shell.Application
+    $matches = [System.Collections.Generic.List[object]]::new()
+    try {
+        $bin = $shell.NameSpace(10)
+        if ($null -eq $bin) { return @() }
+        foreach ($item in $bin.Items()) {
+            $deletedFrom = [string]$item.ExtendedProperty('System.Recycle.DeletedFrom')
+            if ([string]::IsNullOrWhiteSpace($deletedFrom)) { continue }
+            $displayName = [string]$item.Name
+            $recyclePath = [string]$item.Path
+            $origin = Join-Path $deletedFrom $displayName
+            if ([string]::IsNullOrEmpty([System.IO.Path]::GetExtension($origin)) -and
+                -not [string]::IsNullOrEmpty([System.IO.Path]::GetExtension($recyclePath))) {
+                $origin = $origin + [System.IO.Path]::GetExtension($recyclePath)
+            }
+            $origin = [DeskSpaceOnScreen]::LongPath($origin)
+            if (-not $origin.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                continue
+            }
+            $leaf = [System.IO.Path]::GetFileName($origin)
+            if ($wantedPath -and ($origin -ine $wantedPath)) { continue }
+            if ($Name -and ($leaf -ine $Name) -and ($displayName -ine $Name)) { continue }
+            $matches.Add([pscustomobject]@{
+                    Name         = $leaf
+                    OriginalPath = $origin
+                    DeletedFrom  = $deletedFrom
+                    RecyclePath  = $recyclePath
+                    DeletedAt    = $item.ExtendedProperty('System.Recycle.DateDeleted')
+                })
+        }
+    } finally {
+        [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)
+    }
+    $matches.ToArray()
+}
+
+function Clear-FixtureRecycleBin {
+    <#
+    .SYNOPSIS
+        Permanently removes only the given fixture's items from the Recycle Bin,
+        leaving every other item in the user's Recycle Bin untouched.
+    #>
+    param(
+        [Parameter(Mandatory)][psobject]$Fixture,
+        [string]$OriginalPath = ''
+    )
+    [void](Assert-ValidFixture -Fixture $Fixture)
+    if (-not [string]::IsNullOrEmpty($OriginalPath)) {
+        $OriginalPath = Assert-FixturePath -Fixture $Fixture -Path $OriginalPath
+    }
+    $items = @(Get-RecycleBinItem -Fixture $Fixture -OriginalPath $OriginalPath)
+    $removed = 0
+    foreach ($entry in $items) {
+        [void](Assert-FixturePath -Fixture $Fixture -Path $entry.OriginalPath)
+        $rPath = [string]$entry.RecyclePath
+        $rDir = [System.IO.Path]::GetDirectoryName($rPath)
+        $rLeaf = [System.IO.Path]::GetFileName($rPath)
+        if ([string]::IsNullOrWhiteSpace($rDir) -or
+            $rPath -notmatch '[\\/]\$Recycle\.Bin[\\/]' -or
+            -not $rLeaf.StartsWith('$R', [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "Refused unexpected Recycle Bin backing path: $rPath"
+        }
+        $iPath = Join-Path $rDir ('$I' + $rLeaf.Substring(2))
+        foreach ($candidate in @($rPath, $iPath)) {
+            if (Test-Path -LiteralPath $candidate) {
+                Remove-Item -LiteralPath $candidate -Recurse -Force
+            }
+        }
+        $removed++
+    }
+    $removed
+}
+
+Export-ModuleMember -Function Assert-Check, Clear-FixtureRecycleBin, Complete-Checks, Get-CaptureState,
+    Get-DeskSpaceWindows, Get-Pixel, Get-RecycleBinItem, Get-ScreenPixels, Hold-FixtureOpen,
+    New-DeskSpaceFixture, Set-FixtureReadOnly, Show-Backdrop, Start-DeskSpace, Stop-Backdrop,
+    Stop-DeskSpace

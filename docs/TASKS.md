@@ -1984,20 +1984,6 @@ monitor) is reported as **not covered**, never passed.
   - Done when: a drop moves a fixture file into a space, the config lists it,
     and a Shift-drop leaves it where it was.
 
-- [ ] **O9. File fixtures and the Recycle Bin (scripts).** **(junior)** After:
-  O4.
-  - Why: the file rows need known files, a read-only config, a held-open file,
-    and what the Recycle Bin holds, without touching a real user file.
-  - `OnScreen.psm1`: `New-DeskSpaceFixture` (a fresh `%TEMP%` folder with named
-    files, folders, a shortcut, and fixed sizes and times),
-    `Set-FixtureReadOnly`, `Hold-FixtureOpen`, `Get-RecycleBinItem` (Shell
-    `NameSpace(10)`, matching only the fixture's paths), and
-    `Clear-FixtureRecycleBin` (never a user's bin).
-  - Rows: F1-F5, U5-U7, X7-X9, Delete stress spaces, L2, L5, L6, P25,
-    P10, and B29's read-only config case.
-  - Done when: a file deleted through DeskSpace is found by name in the bin
-    and restored, and every helper refuses a path outside its fixture.
-
 - **R20. Test the app without Win32 (`ENGINEERING.md` section 3).**
   `deskspace-platform` is about 55 % of the code (2026-10-21) and holds two
   things: the data the app hands it (`SpaceScene`, `Event`, `SettingsForm`,

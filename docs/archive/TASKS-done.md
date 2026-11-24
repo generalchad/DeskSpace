@@ -7140,3 +7140,4 @@ takes an id listed here or used anywhere above
 - **O5.** Measure idle CPU and wake-ups (scripts).
 - **P55a.** Make a taskbar click that opens the desktop menu visible.
 - **P18b.** Make a failed capture explain itself (scripts).
+- **O9.** File fixtures and the Recycle Bin (scripts).
