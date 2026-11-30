@@ -1,20 +1,74 @@
-//! The categories pane's groups: which pages each scope lists, under which
-//! titles, in order. The one source for both the pane's rows and
-//! `listed_pages`, so the two cannot disagree.
+//! The settings window's pages, and the categories pane's groups: which pages
+//! each scope lists, under which titles, in order. The groups are the one
+//! source for both the pane's rows and `listed_pages`, so the two cannot
+//! disagree.
 
-use super::ids::page;
-use super::{LOOK_PAGE_COUNT, ScopeKind, tables};
+use super::ScopeKind;
+
+/// A settings page. Every page is built for every scope, in `ALL`'s order, so
+/// the form keeps its shape; `nav_groups` says which a scope lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    // A look's pages, which a space can override.
+    Theme,
+    Background,
+    Border,
+    Icons,
+    // All spaces' other pages.
+    Fonts,
+    NewSpaces,
+    NewLenses,
+    // DeskSpace's own pages.
+    General,
+    Desktop,
+    Animations,
+    Hotkeys,
+    About,
+    // A space's own pages; Folder is a lens's.
+    Folder,
+    View,
+    Items,
+}
+
+impl Page {
+    pub const ALL: [Self; 15] = [
+        Self::Theme,
+        Self::Background,
+        Self::Border,
+        Self::Icons,
+        Self::Fonts,
+        Self::NewSpaces,
+        Self::NewLenses,
+        Self::General,
+        Self::Desktop,
+        Self::Animations,
+        Self::Hotkeys,
+        Self::About,
+        Self::Folder,
+        Self::View,
+        Self::Items,
+    ];
+
+    /// The look pages, which a space can override.
+    pub const LOOK: [Self; 4] = [Self::Theme, Self::Background, Self::Border, Self::Icons];
+
+    /// The page's index in the form.
+    pub fn index(self) -> usize {
+        self as usize
+    }
+}
 
 /// One titled group of the categories pane.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct NavGroup {
+    /// Empty leaves out the title row.
     pub(super) title: &'static str,
-    /// Page indices (`page::*`), in the order the pane lists them.
-    pub(super) pages: Vec<usize>,
+    /// In the order the pane lists them.
+    pub(super) pages: Vec<Page>,
 }
 
 impl NavGroup {
-    fn new(title: &'static str, pages: impl IntoIterator<Item = usize>) -> Self {
+    fn new(title: &'static str, pages: impl IntoIterator<Item = Page>) -> Self {
         Self {
             title,
             pages: pages.into_iter().collect(),
@@ -23,34 +77,29 @@ impl NavGroup {
 }
 
 /// The groups `scope` lists. A space lists its own pages first, then its
-/// look; a lens's own pages start with its Lens page, its folder and title,
-/// which make it that lens.
+/// look; a lens's own pages start with its folder, which makes it that lens.
 pub(super) fn nav_groups(scope: ScopeKind) -> Vec<NavGroup> {
-    let look = NavGroup::new("Look", 0..LOOK_PAGE_COUNT);
+    use Page::{
+        About, Animations, Desktop, Folder, Fonts, General, Hotkeys, Items, NewLenses, NewSpaces,
+        View,
+    };
+    let look = NavGroup::new("Look", Page::LOOK);
     match scope {
-        ScopeKind::Global => vec![
-            look,
-            NavGroup::new("Fonts", [page::FONTS]),
-            NavGroup::new("New items", [page::NEW_SPACES, page::LENSES]),
-            NavGroup::new("DeskSpace", [page::GENERAL, page::HOTKEYS, page::ABOUT]),
-            NavGroup::new(
-                "Animations",
-                page::ANIMATIONS..page::ANIMATIONS + tables::ANIMATION_PAGES.len(),
-            ),
+        ScopeKind::App => vec![NavGroup::new(
+            "",
+            [General, Desktop, Animations, Hotkeys, About],
+        )],
+        ScopeKind::AllSpaces => vec![
+            NavGroup::new("Look", Page::LOOK.into_iter().chain([Fonts])),
+            NavGroup::new("New items", [NewSpaces, NewLenses]),
         ],
-        ScopeKind::Space => vec![
-            NavGroup::new("This space", [page::VIEW, page::SHORTCUTS]),
-            look,
-        ],
-        ScopeKind::Lens => vec![
-            NavGroup::new("This space", [page::LENS, page::VIEW, page::SHORTCUTS]),
-            look,
-        ],
+        ScopeKind::Space => vec![NavGroup::new("This space", [View, Items]), look],
+        ScopeKind::Lens => vec![NavGroup::new("This space", [Folder, View, Items]), look],
     }
 }
 
 /// The pages the categories pane lists for `scope`, in the pane's order.
-pub fn listed_pages(scope: ScopeKind) -> Vec<usize> {
+pub fn listed_pages(scope: ScopeKind) -> Vec<Page> {
     nav_groups(scope)
         .into_iter()
         .flat_map(|group| group.pages)
@@ -61,25 +110,52 @@ pub fn listed_pages(scope: ScopeKind) -> Vec<usize> {
 mod tests {
     use super::*;
 
+    const SCOPES: [ScopeKind; 4] = [
+        ScopeKind::App,
+        ScopeKind::AllSpaces,
+        ScopeKind::Space,
+        ScopeKind::Lens,
+    ];
+
     #[test]
-    fn global_lists_every_global_page_once() {
-        let mut listed = listed_pages(ScopeKind::Global);
-        let count = listed.len();
-        listed.sort_unstable();
-        listed.dedup();
-        assert_eq!(listed.len(), count, "a page listed twice");
-        for page in [page::VIEW, page::SHORTCUTS, page::LENS] {
-            assert!(!listed.contains(&page), "page {page} is a space's");
+    fn a_page_s_index_is_its_place_in_the_form() {
+        for (index, page) in Page::ALL.into_iter().enumerate() {
+            assert_eq!(page.index(), index, "{page:?}");
         }
-        // Every built page but the three that belong to a space.
-        assert_eq!(count, page::FONTS + 1 - 3);
     }
 
     #[test]
-    fn every_group_has_a_title_and_a_page() {
-        for scope in [ScopeKind::Global, ScopeKind::Space, ScopeKind::Lens] {
+    fn every_page_is_listed_by_some_scope_and_once_per_scope() {
+        for page in Page::ALL {
+            assert!(
+                SCOPES
+                    .iter()
+                    .any(|scope| listed_pages(*scope).contains(&page)),
+                "{page:?} cannot be reached"
+            );
+        }
+        for scope in SCOPES {
+            let listed = listed_pages(scope);
+            for page in &listed {
+                let times = listed.iter().filter(|each| *each == page).count();
+                assert_eq!(times, 1, "{scope:?} lists {page:?} {times} times");
+            }
+        }
+    }
+
+    #[test]
+    fn desk_space_s_own_pages_are_listed_only_there() {
+        for page in listed_pages(ScopeKind::App) {
+            for scope in [ScopeKind::AllSpaces, ScopeKind::Space, ScopeKind::Lens] {
+                assert!(!listed_pages(scope).contains(&page), "{scope:?} {page:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_group_has_a_page() {
+        for scope in SCOPES {
             for group in nav_groups(scope) {
-                assert!(!group.title.is_empty());
                 assert!(!group.pages.is_empty(), "{}", group.title);
             }
         }

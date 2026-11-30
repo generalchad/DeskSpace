@@ -328,7 +328,7 @@ enum NewShortcut {
 }
 
 /// The "New shortcut" submenu: menu id, label, and what it makes. Shared by
-/// the space menu and the settings window's Shortcuts page.
+/// the space menu and the settings window's Items page.
 const NEW_SHORTCUT_ENTRIES: [(MenuId, &str, NewShortcut); 3] = [
     (
         MenuId::NewShortcutApps,
@@ -447,7 +447,7 @@ enum ScrollKey {
 }
 
 /// The space refreshes a settings preview still owes: a restyle re-applies a
-/// window style and repaints, a re-flow re-positions items. Global edits owe
+/// window style and repaints, a re-flow re-positions items. All spaces' edits owe
 /// them for every space, a space's own edits only for that space.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 struct Preview {

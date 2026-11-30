@@ -184,7 +184,7 @@ pub struct SpaceView {
     )]
     pub extensions: Extensions,
     /// Whether the views that place items by order use Explorer's tighter
-    /// rows. The icon views keep the Layout page's spacing (D18).
+    /// rows. The icon views keep the look's spacing (D18).
     pub compact: bool,
     /// How the space groups its items, if it does.
     #[serde(
@@ -317,7 +317,7 @@ impl SpaceView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ViewMode {
-    /// "Settings icon size": the look's size, Ctrl+wheel, and Match Explorer.
+    /// "Custom icon size": the look's size, Ctrl+wheel, and Match Explorer.
     #[default]
     Icons,
     /// 256 px at 96 DPI.

@@ -5,7 +5,7 @@ use super::ids::field;
 use super::pages::parse_patterns;
 use super::session::Session;
 use super::tables::{
-    ANIMATION_PAGES, AnimationPage, BACKDROPS, BORDER_SOURCES, EDGES, EXTENSIONS_OPTIONS,
+    ANIMATION_CARDS, AnimationCard, BACKDROPS, BORDER_SOURCES, EDGES, EXTENSIONS_OPTIONS,
     HOTKEY_BINDINGS, ICON_DOWNLOAD_OPTIONS, LABEL_LINES_OPTIONS, LABEL_SHADOW_OPTIONS, LENS_TITLES,
     MODES, NEW_SPACE_ICON_OPTIONS, PRESETS, STARTUP_ORDERS, is_hotkey_field,
 };
@@ -389,14 +389,14 @@ pub fn apply_animation_edit(animations: &mut Animations, id: u32, value: FieldVa
             animations.stagger_ms = clamp_u16(value, STAGGER_MS_RANGE);
             true
         }
-        (id, value) => animation_page_of(id)
+        (id, value) => animation_card_of(id)
             .is_some_and(|page| apply_animation_field(animations, page, id, value)),
     }
 }
 
 /// The animation page that owns field `id`, if any.
-fn animation_page_of(id: u32) -> Option<&'static AnimationPage> {
-    ANIMATION_PAGES
+fn animation_card_of(id: u32) -> Option<&'static AnimationCard> {
+    ANIMATION_CARDS
         .iter()
         .find(|page| [page.effect, page.duration, page.detail, page.direction].contains(&id))
 }
@@ -408,7 +408,7 @@ fn clamp_u16(value: i32, range: (u16, u16)) -> u16 {
 /// An edit on an animation page. Returns whether it was one.
 fn apply_animation_field(
     animations: &mut Animations,
-    page: &AnimationPage,
+    page: &AnimationCard,
     id: u32,
     value: FieldValue,
 ) -> bool {
@@ -588,8 +588,8 @@ pub fn space_edit(
     Some((space.id, command, effect))
 }
 
-/// The command for the header switch: customize the selected space, or let
-/// it follow Global again (keeping its look for later).
+/// The command for the Customize switch: customize the selected space, or let
+/// it follow All spaces again (keeping its look for later).
 pub fn customize_space(config: &Config, session: &mut Session, on: bool) -> Option<Command> {
     let space = scope_space(config, session)?;
     session.dirty = true;
@@ -600,9 +600,9 @@ pub fn customize_space(config: &Config, session: &mut Session, on: bool) -> Opti
     })
 }
 
-/// The command for a customized space's "Match global appearance": a look
-/// copied from the global settings.
-pub fn match_global(config: &Config, session: &mut Session) -> Option<Command> {
+/// The command for a customized space's "Copy from All spaces": a look
+/// copied from the shared settings.
+pub fn copy_shared_look(config: &Config, session: &mut Session) -> Option<Command> {
     let space = scope_space(config, session).filter(|space| space.custom())?;
     session.dirty = true;
     Some(Command::SetSpaceLook {
@@ -623,7 +623,7 @@ pub fn reset_appearance(config: &mut Config, session: &mut Session) {
 }
 
 /// The look "Save theme…" writes for `scope`: a customized space's own look,
-/// or the look the space or Global shows now.
+/// or the look the space or All spaces shows now.
 pub fn look_to_save(config: &Config, scope: Option<SpaceId>) -> Option<SpaceLook> {
     match scope {
         Some(id) => {
@@ -654,7 +654,7 @@ pub fn apply_global_theme(config: &mut Config, session: &mut Session, look: &Spa
 }
 
 /// The command that applies a whole look to the selected space, customizing
-/// it if it followed Global.
+/// it if it followed All spaces.
 pub fn apply_space_theme(
     config: &Config,
     session: &mut Session,
@@ -1288,7 +1288,7 @@ mod tests {
     fn space_edits_become_commands_and_leave_the_global_theme_alone() {
         let (mut config, id) = config_with_space("Work");
         let mut session = Session::new(&config);
-        session.select_scope(Some(id), ScopeKind::Space);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
         let edit = |config: &Config, session: &mut Session| {
             space_edit(
                 config,
@@ -1299,7 +1299,7 @@ mod tests {
                 Path::new("C:/Users/me"),
             )
         };
-        assert!(edit(&config, &mut session).is_none(), "follows Global");
+        assert!(edit(&config, &mut session).is_none(), "follows All spaces");
 
         let seed = SpaceLook::from_global(&config.theme, &config.desktop.layout);
         apply(
@@ -1332,7 +1332,7 @@ mod tests {
                 Path::new(""),
             )
             .is_none(),
-            "General is Global only"
+            "General is DeskSpace's"
         );
     }
 
@@ -1340,7 +1340,7 @@ mod tests {
     fn a_filter_field_sets_the_lens_lists_and_keeps_the_text_as_typed() {
         let (config, lens) = config_with_lens("Downloads");
         let mut session = Session::new(&config);
-        session.select_scope(Some(lens), ScopeKind::Lens);
+        session.select_scope(Scope::Space(lens), ScopeKind::Lens);
         let typed = " *.pdf;  *.docx; ";
         let (id, command, effect) = space_edit(
             &config,
@@ -1386,7 +1386,7 @@ mod tests {
     fn the_lens_hidden_toggle_becomes_set_lens_view() {
         let (mut config, lens) = config_with_lens("Downloads");
         let mut session = Session::new(&config);
-        session.select_scope(Some(lens), ScopeKind::Lens);
+        session.select_scope(Scope::Space(lens), ScopeKind::Lens);
         let (id, command, effect) = space_edit(
             &config,
             &mut session,
@@ -1421,7 +1421,7 @@ mod tests {
 
         let (config, space) = config_with_space("Work");
         let mut session = Session::new(&config);
-        session.select_scope(Some(space), ScopeKind::Space);
+        session.select_scope(Scope::Space(space), ScopeKind::Space);
         assert!(
             space_edit(
                 &config,
@@ -1440,7 +1440,7 @@ mod tests {
     fn the_lens_title_choices_become_set_lens_title() {
         let (mut config, lens) = config_with_lens("Downloads");
         let mut session = Session::new(&config);
-        session.select_scope(Some(lens), ScopeKind::Lens);
+        session.select_scope(Scope::Space(lens), ScopeKind::Lens);
         let profile = Path::new(r"C:\Users\me");
         assert!(
             space_edit(
@@ -1529,15 +1529,15 @@ mod tests {
     }
 
     #[test]
-    fn customizing_seeds_from_global_and_match_global_copies_it() {
+    fn customizing_seeds_from_global_and_copy_shared_look_copies_it() {
         let (mut config, id) = config_with_space("Work");
         config.theme.corner_radius = 4;
         let mut session = Session::new(&config);
         assert!(
             customize_space(&config, &mut session, true).is_none(),
-            "Global"
+            "All spaces"
         );
-        session.select_scope(Some(id), ScopeKind::Space);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
         match customize_space(&config, &mut session, true) {
             Some(Command::CustomizeSpace {
                 id: target,
@@ -1551,7 +1551,7 @@ mod tests {
             other => panic!("expected CustomizeSpace, got {other:?}"),
         }
         assert!(
-            match_global(&config, &mut session).is_none(),
+            copy_shared_look(&config, &mut session).is_none(),
             "not customized"
         );
         let seed = SpaceLook::from_global(&config.theme, &config.desktop.layout);
@@ -1560,7 +1560,7 @@ mod tests {
             Command::CustomizeSpace { id, on: true, seed },
         );
         assert!(matches!(
-            match_global(&config, &mut session),
+            copy_shared_look(&config, &mut session),
             Some(Command::SetSpaceLook { custom: true, look: Some(look), .. })
                 if look.theme.corner_radius == 4
         ));
@@ -1655,7 +1655,7 @@ mod tests {
             Command::CustomizeSpace { id, on: true, seed },
         );
         let mut session = Session::new(&config);
-        session.select_scope(Some(id), ScopeKind::Space);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
         add_theme(&mut session, sunset());
 
         let (space, command, effect) = space_edit(
@@ -1684,7 +1684,7 @@ mod tests {
     fn a_theme_customizes_a_space_that_followed_global() {
         let (config, id) = config_with_space("Work");
         let mut session = Session::new(&config);
-        session.select_scope(Some(id), ScopeKind::Space);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
         add_theme(&mut session, sunset());
         assert!(!config.desktop.space(id).unwrap().custom());
 

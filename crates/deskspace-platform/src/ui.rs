@@ -216,7 +216,7 @@ impl MenuEntry {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SettingsNav {
     /// What the settings apply to, in a pane left of the categories (for
-    /// example "Global", then each space indented under it). Empty leaves the
+    /// example "All spaces", then each space indented under it). Empty leaves the
     /// pane out. Fixed when the window is built: a form that starts without
     /// scopes never gains the pane.
     pub scopes: Vec<SettingsScope>,
@@ -257,7 +257,7 @@ pub struct SettingsHeader {
     /// hides it, so the same header space can hold a button for one scope and
     /// not another (the page shape is unaffected).
     pub button: Option<SettingsButton>,
-    /// The slot left of the title; `None` has no slot (Global), and the
+    /// The slot left of the title; `None` has no slot (All spaces), and the
     /// title stays at the left edge.
     pub icon: Option<HeaderIcon>,
     /// A double-click on the title edits it in place, reported as
@@ -385,7 +385,7 @@ pub struct SpacePreview {
     /// Title and label text.
     pub text: Color,
     /// Whether the space's folder is available. Only a lens builds a page
-    /// from it; Global and normal spaces leave it true.
+    /// from it; other scopes and normal spaces leave it true.
     pub available: bool,
     pub items: Vec<PreviewItem>,
 }

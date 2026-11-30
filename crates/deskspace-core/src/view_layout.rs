@@ -91,7 +91,7 @@ pub fn fixed_view_cell_width(mode: ViewMode, display_scale: f32) -> Option<i32> 
 }
 
 /// Explorer's Compact view tightens only these views; the icon views keep the
-/// Layout page's spacing, so there is one spacing control per view (D18).
+/// look's spacing, so there is one spacing control per view (D18).
 const COMPACT_CELLS: OrderedCells = OrderedCells {
     small_icons: (200, 18),
     list: (200, 18),

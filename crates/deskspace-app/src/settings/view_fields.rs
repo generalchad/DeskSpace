@@ -1,4 +1,4 @@
-//! The view and sort controls the View page, the Lenses defaults page, and
+//! The view and sort controls the View page, the New lenses page, and
 //! the New spaces page share.
 
 use deskspace_core::SpaceView;

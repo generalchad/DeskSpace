@@ -9,7 +9,7 @@ use deskspace_platform::{DebugControlKind, Ui, Way};
 
 use crate::app::App;
 use crate::app::effect::Effect;
-use crate::settings::AnimationPage;
+use crate::settings::AnimationCard;
 
 /// The slow-motion speeds offered: how many times slower, and the label.
 const SPEEDS: [(NonZeroU32, &str); 4] = [
@@ -151,7 +151,7 @@ impl App {
 /// like the others, since it never touches the model.
 fn preview_kind(index: usize) -> (Kind, &'static str) {
     let kind = KINDS[index.min(KINDS.len() - 1)].kind;
-    (kind, AnimationPage::of(kind).title)
+    (kind, AnimationCard::of(kind).title)
 }
 
 /// Where `chosen` is in `ids`, or the first space when it is gone or was
@@ -185,7 +185,7 @@ mod tests {
         for (index, spec) in KINDS.iter().enumerate() {
             assert_eq!(
                 preview_kind(index),
-                (spec.kind, AnimationPage::of(spec.kind).title)
+                (spec.kind, AnimationCard::of(spec.kind).title)
             );
         }
         assert_eq!(preview_kind(99).0, KINDS[KINDS.len() - 1].kind);

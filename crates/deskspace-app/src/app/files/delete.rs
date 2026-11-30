@@ -131,7 +131,7 @@ impl App {
     }
 
     /// Deletes the `index`-th item of space `space` after asking, from the X
-    /// on the settings window's Shortcuts page (ROADMAP D3): a file in the
+    /// on the settings window's Items page (ROADMAP D3): a file in the
     /// space storage goes to the Recycle Bin, and an item listed in place is
     /// only removed from the space, so the user's original is never deleted.
     /// If the shell cannot delete the file (for example it is in use), the

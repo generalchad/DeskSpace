@@ -42,7 +42,14 @@ impl Builder {
     pub(super) unsafe fn note_field(&self, row: &mut FieldRow<'_>) -> i32 {
         // SAFETY: the control is a child of the row's page.
         unsafe {
-            let text_height = self.text_height(row.page, &row.field.label, row.full);
+            // A note that is empty for now, such as a hotkey's error, keeps
+            // a line to appear on.
+            let text = if row.field.label.is_empty() {
+                " "
+            } else {
+                &row.field.label
+            };
+            let text_height = self.text_height(row.page, text, row.full);
             row.controls.label = self.control(
                 row.page,
                 ControlSpec {

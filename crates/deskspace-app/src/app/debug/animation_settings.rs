@@ -14,7 +14,7 @@ use deskspace_core::animation::{
 use deskspace_platform::{DebugControl, DebugControlKind, FieldValue, Ui};
 
 use crate::app::App;
-use crate::settings::{self, AnimationPage, EDGES, STARTUP_ORDERS, field};
+use crate::settings::{self, AnimationCard, EDGES, STARTUP_ORDERS, field};
 
 /// The box's title.
 const GROUP: &str = "Animation settings";
@@ -95,7 +95,7 @@ struct AnimationRow {
 
 /// `kind`'s settings as the box's rows, in `Setting::ALL` order.
 fn animation_rows(animations: &Animations, kind: Kind) -> Vec<AnimationRow> {
-    let page = AnimationPage::of(kind);
+    let page = AnimationCard::of(kind);
     let spec = kind.spec();
     let settings = animations.get(kind);
     // An option's row is live when the kind offers the option and its own
@@ -118,7 +118,7 @@ fn animation_rows(animations: &Animations, kind: Kind) -> Vec<AnimationRow> {
                         .enumerate()
                         .map(|(index, choice)| {
                             (
-                                AnimationPage::choice_label(*choice),
+                                AnimationCard::choice_label(*choice),
                                 FieldValue::Choice(index),
                             )
                         })
@@ -259,7 +259,7 @@ impl App {
         self.refresh_settings(ui);
         self.flush_save(ui);
         tracing::info!(
-            kind = AnimationPage::of(kind).title,
+            kind = AnimationCard::of(kind).title,
             setting = setting.label(),
             value = %label,
             "debug: animation setting changed"

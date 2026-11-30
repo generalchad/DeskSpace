@@ -7,7 +7,6 @@ use deskspace_core::source::FolderView;
 use deskspace_core::typography::Typography;
 use deskspace_core::{Glyph, Rect};
 
-use super::ids::page;
 use super::tables::HOTKEY_BINDINGS;
 use super::*;
 
@@ -72,9 +71,9 @@ impl SpaceSnapshot {
     }
 }
 
-/// Edits in progress while the settings window is open. Global edits are
-/// applied to the live config immediately for preview, and space edits are
-/// dispatched at once; `saved_*` is what Cancel restores.
+/// Edits in progress while the settings window is open. DeskSpace's and All
+/// spaces' edits are applied to the live config immediately for preview, and
+/// space edits are dispatched at once; `saved_*` is what Cancel restores.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
     pub saved_theme: Theme,
@@ -88,7 +87,7 @@ pub struct Session {
     /// form shows it back unchanged; the lens holds the parsed list.
     pub filter_texts: HashMap<(SpaceId, u32), String>,
     /// The theme files found in `themes_dir` when the window opened, for the
-    /// Colors page's list.
+    /// theme page's list.
     pub themes: Vec<ThemeFile>,
     /// Every installed font family, sorted, read when the window opened, for
     /// the Fonts page's family lists.
@@ -97,13 +96,13 @@ pub struct Session {
     /// form is built; a space whose icon or set is not ready has none.
     pub glyphs: BTreeMap<SpaceId, Glyph>,
     pub dirty: bool,
-    /// The scope being edited: `None` for Global, or a space.
-    pub scope: Option<SpaceId>,
+    /// The scope being edited.
+    pub scope: Scope,
     /// The kind of the selected scope, so its page list is known without
     /// looking the space up again.
     pub scope_kind: ScopeKind,
-    /// The selected page, an index into the form's pages (`page::*`).
-    pub page: usize,
+    /// The selected page.
+    pub page: Page,
     /// Every space's customization when the window opened or was last
     /// applied, which Cancel restores.
     pub saved_spaces: Vec<SpaceSnapshot>,
@@ -118,7 +117,7 @@ fn saved_hotkey_texts(window: &WindowSettings) -> [String; HOTKEY_BINDINGS.len()
 }
 
 impl Session {
-    /// The look of the theme at `choice` in the Colors page's list, where 0 is
+    /// The look of the theme at `choice` in the theme page's list, where 0 is
     /// the prompt.
     pub fn theme_look(&self, choice: usize) -> Option<SpaceLook> {
         choice
@@ -140,9 +139,9 @@ impl Session {
             fonts: Vec::new(),
             glyphs: BTreeMap::new(),
             dirty: false,
-            scope: None,
-            scope_kind: ScopeKind::Global,
-            page: page::APPEARANCE,
+            scope: Scope::AllSpaces,
+            scope_kind: ScopeKind::AllSpaces,
+            page: Page::Theme,
             saved_spaces: snapshot_spaces(config),
             pinned: Vec::new(),
         }
@@ -186,14 +185,14 @@ impl Session {
     }
 
     /// Switches to `scope` of `kind`. A page the new scope does not list (a
-    /// Global-only page for a space, a lens page for a normal space) moves
+    /// page of DeskSpace's for a space, a lens's for a normal space) moves
     /// to the first one it lists.
-    pub fn select_scope(&mut self, scope: Option<SpaceId>, kind: ScopeKind) {
+    pub fn select_scope(&mut self, scope: Scope, kind: ScopeKind) {
         self.scope = scope;
         self.scope_kind = kind;
         let listed = listed_pages(kind);
         if !listed.contains(&self.page) {
-            self.page = listed.first().copied().unwrap_or(page::APPEARANCE);
+            self.page = listed.first().copied().unwrap_or(Page::Theme);
         }
     }
 
@@ -205,12 +204,11 @@ impl Session {
     }
 
     /// Forgets a space that no longer exists: its Cancel snapshot is dropped,
-    /// and if it was the selected scope, selection returns to Global. Called
+    /// and if it was the selected scope, selection moves to All spaces. Called
     /// after a space is deleted from the window, so Cancel cannot resurrect it.
     pub fn forget_space(&mut self, id: SpaceId) {
-        if self.scope == Some(id) {
-            self.scope = None;
-            self.scope_kind = ScopeKind::Global;
+        if self.scope == Scope::Space(id) {
+            self.select_scope(Scope::AllSpaces, ScopeKind::AllSpaces);
         }
         self.saved_spaces.retain(|snapshot| snapshot.id != id);
     }
@@ -514,13 +512,14 @@ mod tests {
     }
 
     #[test]
-    fn forgetting_a_deleted_space_returns_to_global() {
+    fn forgetting_a_deleted_space_moves_to_all_spaces() {
         let (config, id) = config_with_space("Work");
         let mut session = Session::new(&config);
-        session.select_scope(Some(id), ScopeKind::Space);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
         assert_eq!(session.saved_spaces.len(), 1);
         session.forget_space(id);
-        assert_eq!(session.scope, None);
+        assert_eq!(session.scope, Scope::AllSpaces);
+        assert_eq!(session.page, Page::Theme, "View is a space's");
         assert!(session.saved_spaces.is_empty());
     }
 }

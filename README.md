@@ -32,7 +32,7 @@ not a finished product yet.
   moving; cut, copy, and paste; delete to the Recycle Bin; rename in place; and
   hover for details. Icons keep their shortcut arrows and badges.
 - **Optional desktop takeover** (off by default; turn on "Take over the
-  desktop" in Settings > General). DeskSpace can hide Explorer's own desktop icons
+  desktop" in Settings > Desktop). DeskSpace can hide Explorer's own desktop icons
   and draw them itself for a consistent look. Closing DeskSpace puts them back,
   and a small helper (`deskspace-watchdog.exe`, kept beside `deskspace.exe`)
   puts them back if it crashes.
@@ -41,7 +41,8 @@ not a finished product yet.
   family, size, and weight of each kind of text in a space.
 - **Control center.** A tray icon, right-click menus, keyboard shortcuts, and a
   settings window where every option can be changed and previewed live. Its
-  scopes pane lists Global and every space, showing each space's kind as a
+  scopes pane lists DeskSpace itself, All spaces (the look they share), and
+  every space, showing each space's kind as a
   symbol or its own icon.
 
 ## Install
@@ -109,23 +110,23 @@ help inspect the look and the desktop layer.
   does; under "Custom" it changes DeskSpace's icon size. On a space showing
   one of Explorer's views (Extra large icons through Content), Ctrl+wheel,
   Ctrl+Plus, and Ctrl+Minus step through those views instead, and Ctrl+0
-  returns to "Settings icon size". A pop-up at the top
+  returns to "Custom icon size". A pop-up at the top
   of the screen shows the size as a percentage, with buttons to zoom out, zoom
   in, and reset to 100 %.
 - A new space (from any menu or the hotkey) opens on the screen you clicked
   or pointed at, to the right of the top row of spaces there, lined up with
   them and spaced like them. When that row is full it goes to the next row,
   or a new row underneath. New spaces start with the defaults on Settings >
-  New spaces: title, size, lock, icon, and view.
+  All spaces > New spaces: title, size, lock, icon, and view.
 - Double-click a space title bar to fold or unfold it (animated; Settings >
-  Animations > Fold sets the speed). Right-click a space for
+  Animations sets the speed). Right-click a space for
   undo, redo, fold, rename, lock, fit to contents, new shortcut, appearance,
   sort, delete, new space, new lens, settings, hide/show spaces, and exit. "New shortcut"
   lists your installed apps (Store apps included) to tick and add,
   opens "Custom shortcut…" to type or browse to any file, folder, program, or
   web address, pastes a shortcut to what you copied in Explorer ("Paste
   shortcut"), or moves files you pick ("Add files…"). In Settings, a space's
-  "Shortcuts" page shows a preview of the space: click an item's ✕ to delete
+  "Items" page shows a preview of the space: click an item's ✕ to delete
   it, or the + tile to add a shortcut.
 - "New lens…" (in a space's menu, the tray menu, and the desktop menu) asks
   for a folder and opens a lens on it: a space that shows what is in the
@@ -141,8 +142,8 @@ help inspect the look and the desktop layer.
   or "Change folder…" returns to the lens's folder. Right-click a lens to
   open the folder it shows, change its folder, or choose its order and
   show hidden files. New lenses start with the defaults on Settings >
-  Lenses. Hover a lens's title to see the folder it shows. Its
-  Lens page in Settings also filters it: "Show
+  All spaces > New lenses. Hover a lens's title to see the folder it shows. Its
+  Folder page in Settings also filters it: "Show
   only" (`*.pdf; *.docx`) lists only matching files, and "Hide" leaves out
   matching files and folders.
 - "Sort by" (in a space's menu) is Explorer's menu: Name, Date modified,
@@ -226,19 +227,19 @@ help inspect the look and the desktop layer.
 - Hiding the spaces (tray, space menu, or hotkey) hides only the spaces; with
   the desktop takeover on, your loose desktop icons stay visible. Hiding and
   showing are animated (a roll by default); pick the effect and its speed
-  under Settings > Animations > Startup, which also animates new spaces and
+  under Settings > Animations, where the first card also animates new spaces and
   the spaces appearing at startup (one after another by default) and
   leaving at exit, before Explorer's icons come back (within 2 s). Delete
-  and Fold have their own pages; deleting plays Startup's effect by
+  and Fold have their own cards; deleting plays the first card's effect by
   default. Press the hotkey again mid-way and the animation turns around.
   DeskSpace follows Windows' "Animation effects" switch: with it off,
   nothing animates.
 - The tray icon opens Settings on left-click (or keyboard select) and offers
   Undo, Redo, Settings, hide/show spaces, new space, new lens, check for
   updates, and exit on right-click.
-- Settings > Colors saves a space's whole look to a theme file and loads one
+- Settings > Theme & colors saves a space's whole look to a theme file and loads one
   with "Save theme…" and "Load theme…". A theme carries the colors, border,
-  shadow, icon size and spacing, and labels; the Themes list shows the
+  shadow, icon size and spacing, and labels; the Theme list shows the
   `.deskspace-theme.toml` files in the `themes` folder beside your settings
   file (reopen Settings to see a theme you just saved). A load is a preview,
   so Cancel puts the old look back.

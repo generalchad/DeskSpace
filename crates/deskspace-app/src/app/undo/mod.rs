@@ -874,7 +874,10 @@ mod tests {
         // A settings-window edit on the space dispatches without an open undo
         // entry, so it records nothing and makes the earlier entry stale.
         let mut session = Session::new(&app.config);
-        session.select_scope(Some(id), crate::settings::ScopeKind::Space);
+        session.select_scope(
+            crate::settings::Scope::Space(id),
+            crate::settings::ScopeKind::Space,
+        );
         let customize = crate::settings::customize_space(&app.config, &mut session, true).unwrap();
         assert!(app.dispatch(customize, Point::new(50, 50)).is_applied());
         let (_, command, _) = crate::settings::space_edit(

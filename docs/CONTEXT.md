@@ -212,7 +212,7 @@ the space goes back to an icon view. Tiles (W21) wraps 48 px icons with three
 lines beside each (name, type, size), and Content (W22) puts one item on each
 full-width row with its labelled date and size on the right and a separator
 between rows. `SpaceView.compact` (W33) switches these views' cells to
-`COMPACT_CELLS`; the icon views keep the Layout page's spacing.
+`COMPACT_CELLS`; the icon views keep the look's spacing.
 `SpaceView.group` groups the items in any view (D18). The stored order stays
 as it is: `App::sync_grouping` derives a `Grouping` (display order and groups,
 with the names from `crate::grouping`), cached behind a digest of what it reads
@@ -225,7 +225,7 @@ selected files' size on the left, and the Details and Large icons buttons on
 the right. It is chrome, so `Space::content_rect` leaves its height out and
 layout, scrolling, and hit tests shrink with it. It is off for new spaces and
 on for new lenses. A new lens takes its view, its title mode, and its
-hidden-files choice from Global's New lenses page (`WindowSettings.new_lens`);
+hidden-files choice from All spaces' New lenses page (`WindowSettings.new_lens`);
 a new space its view from the New spaces page
 (`WindowSettings.new_space_view`, W40). `SpaceView.extensions` (W28)
 decides whether a space's labels show filename extensions: `Show` and
@@ -457,7 +457,7 @@ beside it.
 - `Preset` bundles the item-display choices: `MatchExplorer` mirrors
   Explorer's icon size, spacing, check boxes, and extensions; `Custom` uses
   DeskSpace's own item settings (`Theme::match_explorer()` reports which). It
-  is the Appearance page's "Item preset" dropdown, and the Layout page's
+  is the Icons & labels page's "Item preset" dropdown, and that page's
   icon-size, icon-spacing, and edge-padding fields are greyed under
   `MatchExplorer`. More presets and import/export are planned (ROADMAP F-48).
 - Ranges live beside their field (`theme.rs`); `GAP_RANGE` and `SNAP_RANGE`
@@ -582,7 +582,7 @@ default in `Default`.
   refused before it is parsed, a long `name` or `author` is cut to 100
   characters, and saves share the config's atomic temp-write-and-rename.
   `themes_dir()` is a `themes` folder beside the config, so a scratch
-  `--config` has its own. The Colors page uses the file dialogs (C10b) to
+  `--config` has its own. The theme page uses the file dialogs (C10b) to
   save and load one, and lists the folder's files when the window opens
   (C10c). A word this build does not know in an enum field, in a theme file or
   the config, loads as that field's default through
@@ -885,7 +885,7 @@ in `ui.rs`. What spans them:
   always built, and the app picks which ones the categories pane lists. A
   page switch is the exception: the window shows the page itself, painting
   the swap once with drawing paused (`commands::show_page`), and the app only
-  records it, rebuilding the form only to make up a Shortcuts preview refresh
+  records it, rebuilding the form only to make up an Items preview refresh
   it skipped while that page was hidden (`refresh_owed`). Each switch logs
   its time at debug level ("settings: switched page").
 - **Cards.** Each page groups its fields on cards, one per heading
@@ -925,73 +925,74 @@ in `ui.rs`. What spans them:
   switches while Windows' "Animation effects" is off, as `play_for` decides
   for animations. Selecting another space moves it; Cancel, OK, and closing
   the window clear it.
-- **The app's form** (`settings/`): the scopes are Global, then every space
-  indented, dimmed while it follows Global. Each row shows its kind's glyph in
-  the row's text color, so a dimmed row dims its glyph too, or the space's
-  own icon in its place. A space's page header shows its icon left of its
-  name, or an outlined + for a space without one (`settings_window/header.rs`);
-  Global's has none. A name too long for the header scrolls
-  (`settings_window/title.rs`) and shows its full name in a tooltip. The app
-  hands the icons over as `Session::glyphs`,
-  filled before every form is built, and the window draws them through its
-  own `GlyphCache` in its text color. The categories
-  pane lists each scope's pages in titled groups (`settings/nav_groups.rs`,
-  the one source for the pane and `listed_pages`): Global's five look pages
-  first under Look, and a space's own pages under This space before its
-  look, a lens's starting with its Lens page; a scope that does not list
-  the current page opens on its first one. A click on a group's title collapses or expands it,
-  shown by its caret; the platform keeps which titles are collapsed for the
-  window's life, across scope changes, and a page in a collapsed group shows
-  with no rail row selected. The keyboard steps over titles and opens a
-  collapsed group it moves into (`settings_window/nav.rs`). Global lists every page but View, Shortcuts and Lens:
-  Fonts holds Spaces and Windows (`settings/fonts.rs`: a card per text
-  role, edits writing `Config::typography` and previewed through
-  `App::sync_typography`; a reset per page), and New items holds New spaces
-  and New lenses, a new lens's defaults. A space lists the five look pages,
-  which show
-  its values (from Global until customized) greyed unless the header's
-  "Customize this space" switch is on, its always-enabled View page (the view
-  mode, the status bar, the extension choice, and the sort rule, which
-  preview through `SetSpaceView`), and its always-enabled Shortcuts page.
-  That page's preview asks the icon worker for its first page of icons and
-  draws generic ones for the rest, so opening it on a big lens never loads
-  every icon on the UI thread.
-  A lens also lists a Lens page: its folder (or "Folder not available"), Open
-  folder and Change folder…, its Title (Show as and a custom title, which
-  preview through `SetLensTitle`), Show hidden files, which previews
+- **The app's form** (`settings/`): the scopes (`settings::Scope`) are
+  DeskSpace itself, then All spaces, the look and defaults every space that is
+  not customized follows, then every space indented, dimmed while it follows
+  All spaces. Each row shows its kind's glyph in the row's text color, so a
+  dimmed row dims its glyph too, or the space's own icon in its place. A
+  space's page header shows its icon left of its name, or an outlined + for a
+  space without one (`settings_window/header.rs`); the other scopes have none.
+  A name too long for the header scrolls (`settings_window/title.rs`) and
+  shows its full name in a tooltip. The app hands the icons over as
+  `Session::glyphs`, filled before every form is built, and the window draws
+  them through its own `GlyphCache` in its text color.
+  The pages are `settings::Page`, and the categories pane lists each scope's
+  in groups (`settings/nav_groups.rs`, the one source for the pane and
+  `listed_pages`): DeskSpace's without titles, All spaces' look and the
+  defaults for new items, and a space's own pages before its look, a lens's
+  starting with its Folder page. A scope that does not list the current page
+  opens on its first one. A look page holds every setting of the thing it
+  names (D26, amended 2026-11-30), so nothing about a border, say, is on two
+  pages. A click on a group's title collapses or expands it, shown by its
+  caret; the platform keeps which titles are collapsed for the window's life,
+  across scope changes, and a page in a collapsed group shows with no rail row
+  selected. The keyboard steps over titles and opens a collapsed group it
+  moves into (`settings_window/nav.rs`).
+  Fonts (`settings/fonts.rs`) has a card per text role of the spaces, edits
+  writing `Config::typography` and previewed through `App::sync_typography`.
+  A space's look pages show its values (from All spaces until customized),
+  greyed unless the header's "Customize this space" switch is on. Its View
+  page (the view mode, the status bar, the extension choice, and the sort
+  rule, which preview through `SetSpaceView`, and Fit to contents) and its
+  Items page are always enabled. The Items page's preview asks the icon
+  worker for its first page of icons and draws generic ones for the rest, so
+  opening it on a big lens never loads every icon on the UI thread.
+  A lens's Folder page has its folder (or "Folder not available"), Open
+  folder and Change folder…, its Title (what it shows and a custom title,
+  which preview through `SetLensTitle`), Show hidden files, which previews
   through `SetLensView`, and its Filter: "Show only" and "Hide", each a
   `;`-separated list (`settings::pages::parse_patterns`). A filter edit
   is a `SetLensView` whose new rules the worker applies to its last listing,
   without reading the folder (`FieldEffect::Lens`); the field shows the text as typed
   (`Session::filter_texts`), so the form never rewrites it mid-edit. A
   lens whose filters leave no entry says "No items match the filter".
-  Global edits write `Config` directly; a space's edits
-  become `SetSpaceLook` commands, the switch `CustomizeSpace`, and the Colors
-  page's reset becomes "Match global appearance". Cancel restores each space's
+  DeskSpace's and All spaces' edits write `Config` directly; a space's edits
+  become `SetSpaceLook` commands, the switch `CustomizeSpace`, and the theme
+  page's reset becomes "Copy from All spaces". Cancel restores each space's
   `SpaceSnapshot` (its look, its view, a lens's folder view, and its title); a space menu edit
   made while the window is open goes into that snapshot, because the menu
-  commits at once. Colors also saves the selected look to a theme file and
-  loads one from a file or the `themes` folder; loading is a previewed edit
-  that Cancel undoes, a load on a space customizes it, and a theme never
+  commits at once. The theme page also saves the selected look to a theme file
+  and loads one from a file or the `themes` folder; loading is a previewed
+  edit that Cancel undoes, a load on a space customizes it, and a theme never
   changes `ui_mode`.
-  These also commit at once, so Cancel does not undo them:
+  These also commit at once, so Cancel does not undo them, and a note beside
+  each says so:
   - a space's name and icon from the top line (D16): a double-click on the
     name edits it in place (Enter or the focus leaving keeps it, Esc drops
     it; the edit takes both keys from the dialog manager), and a
     double-click on the icon or its + opens the icon picker. The rename goes
     through `App::rename_space_to`, the desktop rename's own commit, and into
     the snapshot so Cancel keeps it;
-  - the Lens page's "Change folder…", which writes the new path into the
+  - the Folder page's "Change folder…", which writes the new path into the
     snapshot so Cancel keeps it;
-  - the Shortcuts page's X deletes an item after a confirmation
+  - the Items page's X deletes an item after a confirmation
     (`App::delete_space_item`: a stored file goes to the Recycle Bin, an item
     listed in place is only unlisted; ROADMAP D3), and its + offers the New
     shortcut choices (`App::offer_new_shortcut`);
   - a space header's "Delete space" button runs the same delete as the menu
-    (with its confirmation), then falls back to Global;
-  - the Layout page's "Fit to contents" button (built for every scope so the
-    page shape stays constant; grey unless a resized, unlocked space is being
-    edited) runs the menu's `FitToContents`.
+    (with its confirmation), then falls back to All spaces;
+  - the View page's "Fit to contents" button (grey unless a resized, unlocked
+    space is being edited) runs the menu's `FitToContents`.
 - **Dark mode.** The app calls `Ui::set_ui_dark` with `Theme.ui_mode`
   resolved against Windows on start, on `SystemThemeChanged`, and while the
   choice is edited. The spaces follow their own `mode`. The selection bar,
@@ -1141,7 +1142,7 @@ exact steps, ranges, edge cases, and the code behind them.
 - On a space set to one of Explorer's views, Ctrl+wheel, Ctrl+Plus, and
   Ctrl+Minus step through the View menu's order, stop at the ends, and each
   step is one "Change view" undo entry; no zoom pop-up shows for it (W39).
-  Ctrl+0 returns to "Settings icon size".
+  Ctrl+0 returns to "Custom icon size".
 - The zoom pop-up (F-57) shows the size as a percentage (the desktop's
   48 px "Medium icons" is 100 %), greys its buttons at the range ends and
   Reset at 100 %, and hides 2 s after the last zoom or when the pointer
@@ -1171,7 +1172,7 @@ exact steps, ranges, edge cases, and the code behind them.
   asks for a folder (`Ui::pick_folder`), refuses the store, opens where New
   space would, and starts the watch (`sync_watches`).
 - Appearance presets: tint opacity 100/80/60/40/20 % and icon size Small 75,
-  Medium 100, Large 150, Extra large 200 %. "Use global appearance" is greyed
+  Medium 100, Large 150, Extra large 200 %. "Follow All spaces" is greyed
   unless customized and keeps the look for later. View presets set 256, 96,
   or 48 px at 96 DPI (out of Ctrl+wheel and Match Explorer), in a cell as
   wide as Explorer's column (`fixed_view_cell_width`) and as tall as the item
@@ -1197,23 +1198,22 @@ exact steps, ranges, edge cases, and the code behind them.
 
 **Settings**
 
-- Global edits apply to every space that is not customized. A space's pages
-  show the global values, greyed, until "Customize this space" is ticked; its
-  edits then apply to that space alone. A space's header also has a "Delete
-  space" button. Selecting a space highlights it on the desktop for about
-  1.2 s.
+- All spaces' edits apply to every space that is not customized. A space's
+  look pages show those values, greyed, until "Customize this space" is
+  ticked; its edits then apply to that space alone. A space's header also has
+  a "Delete space" button. Selecting a space highlights it on the desktop for
+  about 1.2 s.
 - Edits preview live. Icon size, spacing, and edge padding re-flow every
   space; icon size scales the icon and its grid cell, defaults to 100 %
   (Windows' 48 px desktop icon), and can be typed as a percentage. The shell
   overlay size is the shortcut arrow badge as a percent of the icon (default
-  80 %; 100 % matches Explorer). The Layout page's "Fit to contents" button
-  (grey unless a resized, unlocked space is selected) commits at once like
-  the menu entry.
-- The pages, scopes, and fields are `settings/pages.rs`; every editable field
-  has a handler (`settings/apply.rs`), and the uniqueness and coverage tests
-  point at a missing one. Animations are one page per kind from
-  `ANIMATION_PAGES` (D12); everything greys while Windows' "Animation
-  effects" is off, which `Event::SystemAnimationsChanged` follows live.
+  80 %; 100 % matches Explorer).
+- The look's pages and fields are `settings/look_pages.rs`, the rest
+  `settings/pages.rs`; every editable field has a handler
+  (`settings/apply.rs`), and the uniqueness and coverage tests point at a
+  missing one. Animations are one card per kind from `ANIMATION_CARDS` (D12);
+  everything greys while Windows' "Animation effects" is off, which
+  `Event::SystemAnimationsChanged` follows live.
 
 **Items**
 

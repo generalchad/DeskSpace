@@ -107,7 +107,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | Cut / copy / paste | `deskspace-app/src/app/clipboard.rs` |
 | Space, item, and tray menus | `deskspace-app/src/app/menus/` (`mod.rs`, `new_space.rs`, `entries.rs`) |
 | Settings window behavior (open, preview, Apply, Cancel) | `deskspace-app/src/app/settings_session.rs` |
-| Settings pages, fields, `field::` ids (pure) | `deskspace-app/src/settings/` (`mod.rs`, `ids.rs`, `tables.rs`, `pages.rs`, `apply.rs`, `session.rs`) |
+| Settings pages, fields, `field::` ids (pure) | `deskspace-app/src/settings/` (`mod.rs`, `ids.rs`, `tables.rs`, `nav_groups.rs` (`Page`), `look_pages.rs`, `pages.rs`, `apply.rs`, `session.rs`) |
 | Show/hide, desktop verb, start with Windows | `deskspace-app/src/app/visibility.rs` |
 | Update checks, downloads, automatic installs | `deskspace-app/src/app/update.rs`, `deskspace-update/src/lib.rs` |
 | Model → `SpaceScene` (pure) | `deskspace-app/src/scene/` (`mod.rs`, `details.rs`, `status.rs`, `chrome.rs`) |
@@ -152,13 +152,12 @@ The pattern used by `Theme.icon_size` / `Theme.overlay_size`:
    range, add `pub const <NAME>_RANGE`/`<NAME>_DEFAULT` like `OVERLAY_SIZE_RANGE`,
    and clamp it in `Theme::clamped` so a hand-edited file loads in range.
 2. `deskspace-app/src/settings/`: a `field::` id in `ids.rs` (next free), and
-   a `Field` in `pages.rs`: a look setting in `look_pages` (fed the theme
-   being edited, so it is per space with no further work), a Global-only one
-   in `general_page` or the page it belongs on; option tables go in
-   `tables.rs`. Then the match arm that clamps and returns the `Effect`
+   a `Field` on the page of the thing it changes: a look setting in
+   `look_pages.rs` (fed the theme being edited, so it is per space with no
+   further work), any other in `pages.rs`; option tables go in `tables.rs`. Then the match arm that clamps and returns the `Effect`
    (`None`, `Appearance` to restyle, `Layout` to re-flow, `Pending` for
    apply-on-OK) in `apply.rs`: `apply_look_field` for a look setting,
-   `apply_field`'s Global-only arms otherwise. A button instead gets a
+   `apply_field`'s other arms otherwise. A button instead gets a
    `ButtonAction` variant (`settings/mod.rs`), a line in `button_action`,
    and an arm in `App::on_settings_button`. The tests `field_ids_are_unique`,
    `every_editable_global_field_has_a_handler`,
@@ -1839,7 +1838,7 @@ the ROADMAP decision ids (`D1`-`D9`).
   together by the handler tests. Design a row per field (id, page, kind,
   read, write-and-clamp, `Effect`), as `HOTKEY_BINDINGS` does for hotkeys, so
   the setting recipe becomes one row. Decide how option tables, look versus
-  Global scope, and greyed-out rules (`MatchExplorer`) fit. B10 has landed,
+  shared scope, and greyed-out rules (`MatchExplorer`) fit. B10 has landed,
   and so have the W tasks that held it back ("Section W's phase notes" in
   `archive/TASKS-done.md`), so nothing blocks it now. Every themeable or animatable option pays the
   three-place cost, so this comes before the pack kinds in section N add

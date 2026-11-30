@@ -932,6 +932,28 @@ A native, lightweight, offline Windows desktop organizer that:
     are split into smaller groups. No setting moves to another page. One
     note does: the Colors page's note on materials goes to the Appearance
     page, which it describes.
+  - *Grouped by what a setting changes (amended 2026-11-30, maintainer).*
+    The old layout confused its own maintainer, so settings do move. The
+    Global scope mixed three things and becomes two: DeskSpace (the program
+    itself) and All spaces (the look and defaults spaces share). The look has
+    four pages, each holding every setting of what it names: Theme & colors,
+    Background, Border & shadow, and Icons & labels, in place of Appearance,
+    Labels, Layout, Colors, and Advanced. Animations are one page with a card
+    per kind. Takeover and snapping have a Desktop page, updates join About,
+    and Fit to contents, which acts on one space, is on its View page. A
+    space's Shortcuts and a lens's Lens page are named Items and Folder.
+    Field ids and the saved configuration do not change.
+  - *Saying what is going on (same day).* The header names the scope and the
+    page. A line under it says what the page applies to, and on a space's look
+    pages whether the space follows All spaces, with the button that changes
+    it, in place of the "Customize this space" check box. A customized space
+    is marked in the scopes pane, and one that follows is no longer dimmed,
+    which read as disabled. A greyed group says why, and an action that Cancel
+    does not undo says so.
+  - *No fonts for DeskSpace's own windows (same day).* Nobody should want or
+    need to change how Settings and the dialogs look, so only the spaces'
+    text roles are offered, loaded, and saved. The debug window's session-only
+    box still lists every role.
   - Work items: `TASKS.md` section G, and S11 and S12 (amended the same day).
 
 - **D27. Draw a space on the desktop (2026-11-13, maintainer).** Decides

@@ -24,7 +24,7 @@ pub const FILE_SUFFIX: &str = ".deskspace-theme.toml";
 /// 799 bytes (2026-11-03), so real files have a wide margin.
 pub const MAX_THEME_BYTES: u64 = 64 * 1024;
 
-/// The most theme files the Colors page lists.
+/// The most theme files the theme page lists.
 pub const MAX_THEME_FILES: usize = 100;
 
 /// The longest `name` or `author` `load` keeps, in characters.
@@ -148,7 +148,7 @@ impl ThemeFile {
     }
 
     /// `path` with the theme suffix, so a name typed without one still saves
-    /// as a theme the Colors page lists. A trailing `.toml` is replaced; any
+    /// as a theme the theme page lists. A trailing `.toml` is replaced; any
     /// other dot in the name stays.
     pub fn with_suffix(path: &Path) -> PathBuf {
         let Some(name) = path.file_name().and_then(OsStr::to_str) else {

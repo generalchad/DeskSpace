@@ -35,8 +35,7 @@ pub(super) fn space_appearance_menu(space: &Space, theme: &Theme) -> MenuEntry {
     entries.push(MenuEntry::Separator);
     entries.push(menu_item(MenuId::SpaceTint, "Custom tint\u{2026}").checked(theme.custom_colors));
     entries.push(menu_item(MenuId::SpaceText, "Custom text\u{2026}").checked(theme.custom_colors));
-    entries
-        .push(menu_item(MenuId::ResetAppearance, "Use global appearance").enabled(space.custom()));
+    entries.push(menu_item(MenuId::ResetAppearance, "Follow All spaces").enabled(space.custom()));
     entries.push(MenuEntry::Separator);
     entries.push(menu_item(MenuId::SpaceSettings, "Space settings\u{2026}"));
     MenuEntry::submenu("Appearance", entries)

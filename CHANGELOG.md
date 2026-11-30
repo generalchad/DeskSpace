@@ -51,6 +51,15 @@ Notable changes to DeskSpace, newest first. The format follows
   around one that wraps, and no longer fills the whole cell. Rows sit
   closer together to match. On upgrade, a space that sizes itself gets
   shorter, and a space you sized keeps its size and fits more rows.
+- Settings is grouped by what a setting changes. Global is now two scopes:
+  DeskSpace, for the program itself, and All spaces, for the look and defaults
+  that spaces share. Everything about a border, a background, or the icons is
+  on one page: Theme & colors, Background, Border & shadow, and Icons & labels
+  replace Appearance, Labels, Layout, Colors, and Advanced. The three animation
+  pages are one, and Fit to contents is on a space's View page. Greyed
+  settings say why, and actions that Cancel does not undo say so.
+- The "Settings icon size" view is now "Custom icon size", and a space's "Use
+  global appearance" is "Follow All spaces".
 - Settings no longer offers fonts for DeskSpace's own windows and dialogs, and
   any chosen in 0.3.0 go back to the defaults. The spaces' fonts stay.
 - A lens's "Folder moved:" notice is drawn as plain text along the bottom of
@@ -86,8 +95,8 @@ Notable changes to DeskSpace, newest first. The format follows
   and the keyboard also no longer wait for DeskSpace while it is busy.
 - In Settings, Tab and Shift+Tab on a page taller than the window scroll the
   focused control into view.
-- In Settings, "Restore default appearance" also restores icon spacing and
-  edge padding, and leaves the color mode of Settings and menus alone. It
+- In Settings, "Restore default look" (it was "Restore default appearance")
+  also restores icon spacing and edge padding, and leaves the color mode of Settings and menus alone. It
   used to do the opposite.
 - Settings tidying: cards have room above their first row, a greyed check box
   or button looks greyed in dark mode, the corner slider's first mark is no

@@ -10,7 +10,7 @@ use deskspace_platform::{
 };
 
 use crate::scene::item_label;
-use crate::settings::{self, ButtonAction, FieldEffect, ScopeKind, Session, SpaceSnapshot};
+use crate::settings::{self, ButtonAction, FieldEffect, Page, Scope, Session, SpaceSnapshot};
 
 use super::{App, Preview, Surface, Timer};
 
@@ -21,7 +21,7 @@ const PREVIEW_DELAY_MS: u32 = 15;
 /// How long the space selected in the settings window stays highlighted.
 const HIGHLIGHT_MS: u32 = 1200;
 
-/// The pixel size of the icons rendered for the Shortcuts page preview. The
+/// The pixel size of the icons rendered for the Items page preview. The
 /// preview draws them at 40 px at 100 % scaling, so 64 px stays sharp up to
 /// 150 %.
 const PREVIEW_ICON_SIZE: i32 = 64;
@@ -67,7 +67,7 @@ impl App {
     /// Deletes the space shown in the settings window, from the header's
     /// "Delete space" button. Deletion is immediate and Cancel does not bring
     /// the space back, matching the space menu. The window falls back to
-    /// Global when the scoped space is gone.
+    /// All spaces when the scoped space is gone.
     pub(super) fn delete_space_from_settings(&mut self, ui: &mut Ui, id: SpaceId) {
         self.delete_space(ui, id);
         if self.config.desktop.space(id).is_some() {
@@ -93,7 +93,7 @@ impl App {
             .filter_map(|space| Some((space.id, self.space_icons.space_glyph(space)?)))
             .collect();
         self.settings_ui.session.as_mut()?.glyphs = glyphs;
-        let scope = self.settings_ui.session.as_ref()?.scope;
+        let scope = self.settings_ui.session.as_ref()?.scope.space();
         let preview = self.space_preview(scope);
         self.settings_ui.session.as_ref().map(|session| {
             settings::build_form(
@@ -107,9 +107,9 @@ impl App {
         })
     }
 
-    /// What the Shortcuts page shows for the space `scope`: its title, its
+    /// What the Items page shows for the space `scope`: its title, its
     /// colors as opaque fills, and its items' labels and icons as the space
-    /// draws them. Empty for Global, which never lists the page.
+    /// draws them. Empty for any other scope, which never lists the page.
     pub(super) fn space_preview(&mut self, scope: Option<SpaceId>) -> SpacePreview {
         let Some(space) = scope.and_then(|id| self.config.desktop.space(id)) else {
             return SpacePreview::default();
@@ -172,9 +172,9 @@ impl App {
             session.fonts = fonts.to_vec();
             session
         });
-        if scope.is_some() {
-            let kind = ScopeKind::of(scope.and_then(|id| config.desktop.space(id)));
-            session.select_scope(scope, kind);
+        if let Some(id) = scope {
+            let scope = Scope::Space(id);
+            session.select_scope(scope, scope.kind(config));
         }
         if let Some(form) = self.settings_form() {
             ui.open_settings(&form);
@@ -223,7 +223,7 @@ impl App {
         self.settings_ui
             .session
             .as_ref()
-            .is_some_and(|session| session.scope == Some(id))
+            .is_some_and(|session| session.scope == Scope::Space(id))
     }
 
     pub(super) fn refresh_settings(&mut self, ui: &mut Ui) {
@@ -233,18 +233,18 @@ impl App {
         }
     }
 
-    /// A Shortcuts preview's icons arrived: rebuild the form if the window
-    /// still shows that space's Shortcuts page, so the picture fills in only
+    /// An Items preview's icons arrived: rebuild the form if the window
+    /// still shows that space's Items page, so the picture fills in only
     /// while it is on screen. On another of that space's pages, the next page
     /// switch rebuilds it.
     pub(super) fn refresh_preview(&mut self, ui: &mut Ui, id: SpaceId) {
         let Some(session) = self.settings_ui.session.as_ref() else {
             return;
         };
-        if session.scope != Some(id) {
+        if session.scope != Scope::Space(id) {
             return;
         }
-        if session.page == settings::page::SHORTCUTS {
+        if session.page == Page::Items {
             self.refresh_settings(ui);
         } else {
             self.settings_ui.refresh_owed = true;
@@ -255,7 +255,7 @@ impl App {
         let Some(session) = self.settings_ui.session.as_mut() else {
             return;
         };
-        let editing_space = session.scope.is_some();
+        let editing_space = session.scope.space().is_some();
         match event {
             SettingsEvent::Changed { field, value } if editing_space => {
                 self.on_space_field(ui, field, value);
@@ -290,34 +290,32 @@ impl App {
                 self.apply_space_setting(ui, command);
             }
             SettingsEvent::HeaderButton => {
-                if let Some(id) = session.scope {
+                if let Some(id) = session.scope.space() {
                     self.delete_space_from_settings(ui, id);
                 }
             }
             // The name and the icon commit at once, as on the desktop, and
             // Cancel keeps them (D16).
             SettingsEvent::HeaderRenamed { title } => {
-                if let Some(id) = session.scope {
+                if let Some(id) = session.scope.space() {
                     self.rename_space_to(ui, id, &title);
                     self.refresh_settings(ui);
                 }
             }
             SettingsEvent::HeaderIconPressed => {
-                if let Some(id) = session.scope {
+                if let Some(id) = session.scope.space() {
                     self.pick_space_icon(ui, id);
                 }
             }
             SettingsEvent::ScopeChanged { scope } => {
-                let previous = session.scope;
-                let id = settings::scope_at(&self.config, scope);
-                let kind = ScopeKind::of(id.and_then(|id| self.config.desktop.space(id)));
-                if let Some(previous) = previous {
+                let scope = settings::scope_at(&self.config, scope);
+                if let Some(previous) = session.scope.space() {
                     self.icons
                         .forget_user(IconUser::SettingsPreview(previous.0));
                 }
-                session.select_scope(id, kind);
+                session.select_scope(scope, scope.kind(&self.config));
                 self.refresh_settings(ui);
-                match id {
+                match scope.space() {
                     Some(id) => self.watch_highlight(ui, id),
                     None => self.clear_highlight(ui),
                 }
@@ -331,12 +329,12 @@ impl App {
                 }
             }
             SettingsEvent::PreviewRemove { index, .. } => {
-                if let Some(id) = session.scope {
+                if let Some(id) = session.scope.space() {
                     self.delete_space_item(ui, id, index);
                 }
             }
             SettingsEvent::PreviewAdd { x, y, .. } => {
-                if let Some(id) = session.scope {
+                if let Some(id) = session.scope.space() {
                     self.offer_new_shortcut(ui, id, Point::new(x, y));
                 }
             }
@@ -345,7 +343,7 @@ impl App {
                 self.refresh_settings(ui);
             }
             SettingsEvent::Ok => {
-                let scope = session.scope;
+                let scope = session.scope.space();
                 if self.apply_settings(ui) {
                     if let Some(scope) = scope {
                         self.icons.forget_user(IconUser::SettingsPreview(scope.0));
@@ -358,7 +356,7 @@ impl App {
                 }
             }
             SettingsEvent::Cancel => {
-                let scope = session.scope;
+                let scope = session.scope.space();
                 self.cancel_settings(ui);
                 if let Some(scope) = scope {
                     self.icons.forget_user(IconUser::SettingsPreview(scope.0));
@@ -372,9 +370,9 @@ impl App {
         let Some(session) = self.settings_ui.session.as_mut() else {
             return;
         };
-        match (action, session.scope) {
+        match (action, session.scope.space()) {
             (ButtonAction::ResetAppearance, Some(_)) => {
-                let command = settings::match_global(&self.config, session);
+                let command = settings::copy_shared_look(&self.config, session);
                 self.apply_space_setting(ui, command);
             }
             (ButtonAction::ResetAppearance, None) => {
@@ -393,7 +391,7 @@ impl App {
                 }
                 self.refresh_settings(ui);
             }
-            // The button is grey for Global, which has no space to fit.
+            // Only a space lists the button's page.
             (ButtonAction::FitToContents, None) => {}
             (ButtonAction::CheckForUpdates, _) => self.start_update_check(ui, true),
             (ButtonAction::SuggestIcons, _) => self.suggest_icons(ui),
@@ -502,7 +500,7 @@ impl App {
             .settings_ui
             .session
             .as_ref()
-            .map(|session| session.scope)
+            .map(|session| session.scope.space())
         else {
             return;
         };
@@ -538,7 +536,7 @@ impl App {
             .settings_ui
             .session
             .as_ref()
-            .map(|session| session.scope)
+            .map(|session| session.scope.space())
         else {
             return;
         };
@@ -562,7 +560,7 @@ impl App {
     }
 
     /// Dispatches a space command from the settings window (the Customize
-    /// switch, "Match global appearance") and shows its result.
+    /// switch, "Copy from All spaces") and shows its result.
     fn apply_space_setting(&mut self, ui: &mut Ui, command: Option<Command>) {
         let id = match &command {
             Some(Command::CustomizeSpace { id, .. } | Command::SetSpaceLook { id, .. }) => *id,
@@ -775,7 +773,7 @@ mod tests {
     }
 
     #[test]
-    fn the_shortcuts_preview_asks_for_only_a_page_of_icons() {
+    fn the_items_preview_asks_for_only_a_page_of_icons() {
         let mut app = app();
         let space = crate::fixtures::create_space(
             &mut app.config.desktop,

@@ -1,10 +1,11 @@
-//! The settings field and page ids.
+//! The settings field ids.
 
 /// Settings control ids. Never renumber one; a new field takes the highest
-/// value plus one. 25 and 26, freed by the removed placement setting, stay
-/// unused. `field_ids_are_unique` guards the list.
+/// value plus one. 25 and 26, freed by the removed placement setting, and 18,
+/// 44, and 164, headings whose pages merged, stay unused.
+/// `field_ids_are_unique` guards the list.
 pub mod field {
-    pub const SPACES_HEADING: u32 = 1;
+    pub const MATERIAL_HEADING: u32 = 1;
     pub const MODE: u32 = 2;
     pub const BACKDROP: u32 = 3;
     pub const CORNERS: u32 = 4;
@@ -21,13 +22,11 @@ pub mod field {
     pub const LABEL_LINES: u32 = 15;
     pub const LABEL_SIZE: u32 = 16;
     pub const LABEL_SHADOW: u32 = 17;
-    pub const LAYOUT_HEADING: u32 = 18;
     pub const GRID_GAP: u32 = 19;
     pub const GRID_PADDING: u32 = 41;
     pub const PRESET: u32 = 42;
     pub const ICON_SIZE: u32 = 43;
 
-    pub const ADVANCED_HEADING: u32 = 44;
     pub const OVERLAY_SIZE: u32 = 45;
     pub const OVERLAY_NOTE: u32 = 46;
 
@@ -74,13 +73,15 @@ pub mod field {
     pub const SPACE_PREVIEW: u32 = 71;
     pub const INSTALL_UPDATES: u32 = 72;
 
-    // The animation pages (ROADMAP D12), one block per kind; `ANIMATION_PAGES`
-    // says which page each belongs to. Fold's detail and direction are kept
-    // for it although Fold offers neither. 80-86 were New space's page,
-    // merged into Startup (73-79) on 2026-10-18; they stay unused.
+    // The Animations page's note and button, then its cards (ROADMAP D12),
+    // one block per kind; `ANIMATION_CARDS` says which card each belongs to.
+    // Fold's detail and direction are kept for it although Fold offers
+    // neither. 80-86 were New space's page, merged into Startup (73-79) on
+    // 2026-10-18, and 90, 91, 97, and 98 the notes and buttons Delete and Fold
+    // had as pages; they stay unused.
     pub const ANIM_STARTUP_HEADING: u32 = 73;
-    pub const ANIM_STARTUP_NOTE: u32 = 74;
-    pub const ANIM_STARTUP_OPEN_SETTINGS: u32 = 75;
+    pub const ANIMATIONS_NOTE: u32 = 74;
+    pub const ANIMATIONS_OPEN_WINDOWS: u32 = 75;
     pub const ANIM_STARTUP_EFFECT: u32 = 76;
     pub const ANIM_STARTUP_DURATION: u32 = 77;
     pub const ANIM_STARTUP_DETAIL: u32 = 78;
@@ -88,15 +89,11 @@ pub mod field {
     pub const ANIM_STARTUP_ORDER: u32 = 87;
     pub const ANIM_STAGGER: u32 = 88;
     pub const ANIM_DELETE_HEADING: u32 = 89;
-    pub const ANIM_DELETE_NOTE: u32 = 90;
-    pub const ANIM_DELETE_OPEN_SETTINGS: u32 = 91;
     pub const ANIM_DELETE_EFFECT: u32 = 92;
     pub const ANIM_DELETE_DURATION: u32 = 93;
     pub const ANIM_DELETE_DETAIL: u32 = 94;
     pub const ANIM_DELETE_DIRECTION: u32 = 95;
     pub const ANIM_FOLD_HEADING: u32 = 96;
-    pub const ANIM_FOLD_NOTE: u32 = 97;
-    pub const ANIM_FOLD_OPEN_SETTINGS: u32 = 98;
     pub const ANIM_FOLD_EFFECT: u32 = 99;
     pub const ANIM_FOLD_DURATION: u32 = 100;
     pub const ANIM_FOLD_DETAIL: u32 = 101;
@@ -159,18 +156,17 @@ pub mod field {
     pub const LENSES_GROUP: u32 = 156;
     pub const LENSES_GROUP_ORDER: u32 = 157;
 
-    // Theme files: the list on the Colors page and its two actions.
+    // Theme files: the list on the theme page and its two actions.
     pub const THEMES: u32 = 158;
     pub const SAVE_THEME: u32 = 159;
     pub const LOAD_THEME: u32 = 160;
 
     // The cards' headings (D26), one per group a page now splits into.
-    pub const APPEARANCE_BORDER_HEADING: u32 = 161;
-    pub const APPEARANCE_SHADOW_HEADING: u32 = 162;
-    pub const APPEARANCE_ITEMS_HEADING: u32 = 163;
-    pub const COLORS_BORDER_HEADING: u32 = 164;
-    pub const COLORS_SELECTION_HEADING: u32 = 165;
-    pub const COLORS_THEMES_HEADING: u32 = 166;
+    pub const BORDER_HEADING: u32 = 161;
+    pub const SHADOW_HEADING: u32 = 162;
+    pub const ICONS_HEADING: u32 = 163;
+    pub const SELECTION_HEADING: u32 = 165;
+    pub const THEMES_HEADING: u32 = 166;
     pub const DESKTOP_HEADING: u32 = 167;
     pub const LOOK_HEADING: u32 = 168;
     pub const SPACE_ICONS_HEADING: u32 = 169;
@@ -187,28 +183,17 @@ pub mod field {
     pub const FONT_NOTES: u32 = 211;
     pub const RESET_FONTS: u32 = 223;
     pub const SUGGEST_ICONS: u32 = 225;
-}
 
-/// The pages, in build order. The first `LOOK_PAGE_COUNT` hold look settings,
-/// which a space can override; General, New spaces, Hotkeys, About, and the
-/// animation pages are Global only; Shortcuts is a space's, and Lens is a
-/// lens's (`nav_groups` says which a scope lists, and under which title).
-pub mod page {
-    pub const APPEARANCE: usize = 0;
-    pub const LAYOUT: usize = 2;
-    pub const GENERAL: usize = 5;
-    pub const NEW_SPACES: usize = 6;
-    pub const HOTKEYS: usize = 7;
-    pub const ABOUT: usize = 8;
-    pub const SHORTCUTS: usize = 9;
-    pub const LENS: usize = 10;
-    /// The first animation page; one per `ANIMATION_PAGES` row follows.
-    pub const ANIMATIONS: usize = 11;
-    /// A space's View page, built after the animation pages so no landed
-    /// page id moves; `nav_groups` puts it with the space's pages.
-    pub const VIEW: usize = 11 + crate::settings::tables::ANIMATION_PAGES.len();
-    /// Global's Lenses defaults page, after View.
-    pub const LENSES: usize = VIEW + 1;
-    /// Global's Fonts page, after Lenses.
-    pub const FONTS: usize = LENSES + 1;
+    // The regrouped pages' headings and notes (D26, 2026-11-30).
+    pub const THEMES_NOTE: u32 = 226;
+    pub const CORNERS_HEADING: u32 = 227;
+    pub const CORNERS_NOTE: u32 = 228;
+    pub const PRESET_NOTE: u32 = 229;
+    pub const OVERLAY_HEADING: u32 = 230;
+    pub const SNAP_HEADING: u32 = 231;
+    pub const HOTKEYS_NOTE: u32 = 232;
+    pub const KEEP_SORTED_NOTE: u32 = 233;
+    pub const VIEW_SIZE_HEADING: u32 = 234;
+    pub const FIT_NOTE: u32 = 235;
+    pub const LENS_CHANGE_NOTE: u32 = 236;
 }

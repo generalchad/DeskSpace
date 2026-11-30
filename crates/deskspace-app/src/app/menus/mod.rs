@@ -68,7 +68,7 @@ impl App {
 
     /// A context-menu appearance edit. It changes one value of the space's own
     /// look, starting from what the space shows now (so a space that followed
-    /// Global changes only that value), and customizes the space. It commits
+    /// All spaces changes only that value), and customizes the space. It commits
     /// at once.
     fn edit_space_look(
         &mut self,
@@ -129,9 +129,9 @@ impl App {
         });
     }
 
-    /// The menu's "Use global appearance": the space follows Global again.
+    /// The menu's "Follow All spaces": the space follows the shared look again.
     /// Its look is kept, so customizing it later restores it.
-    fn use_global_appearance(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
+    fn follow_all_spaces(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
         let command = Command::CustomizeSpace {
             id,
             on: false,
@@ -470,7 +470,7 @@ impl App {
             }
             Some(MenuId::SpaceTint) => self.pick_space_color(ui, id, at, SpaceColor::Tint),
             Some(MenuId::SpaceText) => self.pick_space_color(ui, id, at, SpaceColor::Text),
-            Some(MenuId::ResetAppearance) => self.use_global_appearance(ui, id, at),
+            Some(MenuId::ResetAppearance) => self.follow_all_spaces(ui, id, at),
             Some(MenuId::SpaceSettings) => self.open_settings_with(ui, Some(id)),
             Some(MenuId::AddFiles) => self.add_files(ui, id, at),
             Some(choice) => {

@@ -1,15 +1,17 @@
 //! The settings window's content and how edits map onto the configuration.
 //! Pure functions over `Config`, so the form logic is testable without Win32.
 //!
-//! The window has three panes: the scopes (Global, then each space indented
-//! under it), the pages of the selected scope, and the page itself. Global
-//! edits write the config directly, as a live preview. A space follows Global
-//! until its "Customize this space" switch is on; its edits then become
-//! `Command`s the app dispatches, so `Desktop` is only changed through them.
+//! The window has three panes: the scopes (DeskSpace itself, then All spaces
+//! with each space indented under it), the pages of the selected scope, and
+//! the page itself. DeskSpace's and All spaces' edits write the config
+//! directly, as a live preview. A space follows All spaces until it is
+//! customized; its edits then become `Command`s the app dispatches, so
+//! `Desktop` is only changed through them.
 
 mod apply;
 mod fonts;
 mod ids;
+mod look_pages;
 mod nav_groups;
 mod pages;
 mod session;
@@ -18,14 +20,14 @@ mod view_fields;
 
 pub use apply::{
     apply_animation_edit, apply_field, apply_global_theme, apply_shadow_edit, apply_space_theme,
-    customize_space, look_to_save, match_global, reset_appearance, space_edit,
+    copy_shared_look, customize_space, look_to_save, reset_appearance, space_edit,
 };
 pub use fonts::reset_fonts;
-pub use ids::{field, page};
-pub use nav_groups::listed_pages;
+pub use ids::field;
+pub use nav_groups::{Page, listed_pages};
 pub use session::{Session, SpaceSnapshot, needs_relayout, needs_restyle};
 pub use tables::{
-    AnimationPage, DETAILS_COLUMNS, EDGES, GROUP_NONE, HOTKEY_BINDINGS, HotkeyAction,
+    AnimationCard, DETAILS_COLUMNS, EDGES, GROUP_NONE, HOTKEY_BINDINGS, HotkeyAction,
     NAME_MIN_WIDTH, SORT_KEYS, STARTUP_ORDERS, STATUS_BUTTONS, VIEW_MODES, shown_details_columns,
     step_view, view_for_digit, windows_animation_settings_uri,
 };
@@ -56,13 +58,11 @@ use deskspace_platform::{
     SliderMark, SpacePreview,
 };
 
+use look_pages::LookView;
 use pages::{
-    about_page, animation_pages, general_page, hotkeys_page, lens_page, lenses_page, look_pages,
-    new_spaces_page, shortcuts_page, view_page,
+    about_page, animations_page, desktop_page, folder_page, general_page, hotkeys_page, items_page,
+    new_lenses_page, new_spaces_page, view_page,
 };
-
-/// How many pages hold look settings (Appearance through Advanced).
-pub const LOOK_PAGE_COUNT: usize = 5;
 
 fn index_of<T: PartialEq + Copy>(table: &[(T, &str)], value: T) -> usize {
     table
@@ -75,56 +75,99 @@ fn labels<T>(table: &[(T, &'static str)]) -> Vec<&'static str> {
     table.iter().map(|(_, label)| *label).collect()
 }
 
-/// Whether `id` is one of the Colors page's theme controls, which work before
-/// a space is customized.
-fn is_theme_field(id: u32) -> bool {
-    matches!(id, field::THEMES | field::SAVE_THEME | field::LOAD_THEME)
+/// What the settings window edits: a row of its scopes pane.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Scope {
+    /// DeskSpace itself.
+    App,
+    /// What every space that is not customized follows, and what a new one
+    /// starts with.
+    #[default]
+    AllSpaces,
+    /// One space or lens.
+    Space(SpaceId),
 }
 
-/// The space the session edits, if it still exists; `None` is Global.
-fn scope_space<'a>(config: &'a Config, session: &Session) -> Option<&'a Space> {
-    session.scope.and_then(|id| config.desktop.space(id))
-}
+impl Scope {
+    /// The space it edits, if it edits one.
+    pub fn space(self) -> Option<SpaceId> {
+        match self {
+            Self::App | Self::AllSpaces => None,
+            Self::Space(id) => Some(id),
+        }
+    }
 
-/// The scope index (in the scopes pane) of the session's scope: 0 for
-/// Global, then the spaces in order.
-pub fn scope_index(config: &Config, session: &Session) -> usize {
-    scope_space(config, session)
-        .and_then(|space| {
-            config
+    /// What it is in `config`; a space that is gone counts as All spaces.
+    pub fn kind(self, config: &Config) -> ScopeKind {
+        match self {
+            Self::App => ScopeKind::App,
+            Self::AllSpaces => ScopeKind::AllSpaces,
+            Self::Space(id) => config
                 .desktop
-                .spaces()
-                .iter()
-                .position(|other| other.id == space.id)
-        })
-        .map_or(0, |index| index + 1)
+                .space(id)
+                .map_or(ScopeKind::AllSpaces, ScopeKind::of),
+        }
+    }
 }
 
-/// The scope at `index` in the scopes pane: `None` for Global (0) or an index
-/// past the spaces.
-pub fn scope_at(config: &Config, index: usize) -> Option<SpaceId> {
+/// The space the session edits, if it edits one that still exists.
+fn scope_space<'a>(config: &'a Config, session: &Session) -> Option<&'a Space> {
+    session
+        .scope
+        .space()
+        .and_then(|id| config.desktop.space(id))
+}
+
+/// The names of the scopes pane's first two rows.
+const APP_SCOPE: &str = "DeskSpace";
+const ALL_SPACES_SCOPE: &str = "All spaces";
+
+/// The scopes pane's rows before the spaces: DeskSpace, then All spaces.
+const FIRST_SPACE: usize = 2;
+
+/// The scope index (in the scopes pane) of the session's scope.
+pub fn scope_index(config: &Config, session: &Session) -> usize {
+    match session.scope {
+        Scope::App => 0,
+        Scope::AllSpaces => 1,
+        Scope::Space(id) => config
+            .desktop
+            .spaces()
+            .iter()
+            .position(|space| space.id == id)
+            .map_or(1, |index| index + FIRST_SPACE),
+    }
+}
+
+/// The scope at `index` in the scopes pane; All spaces for an index past the
+/// spaces.
+pub fn scope_at(config: &Config, index: usize) -> Scope {
+    if index == 0 {
+        return Scope::App;
+    }
     index
-        .checked_sub(1)
+        .checked_sub(FIRST_SPACE)
         .and_then(|index| config.desktop.spaces().get(index))
-        .map(|space| space.id)
+        .map_or(Scope::AllSpaces, |space| Scope::Space(space.id))
 }
 
-/// The kind of thing a settings scope edits: Global, an ordinary space, or a
-/// lens. The scopes pane draws each kind's glyph.
+/// The kind of thing a settings scope edits. The scopes pane draws each
+/// kind's glyph.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScopeKind {
-    Global,
+    App,
+    AllSpaces,
     Space,
     Lens,
 }
 
 impl ScopeKind {
-    /// The kind of `space`, or Global for `None`.
-    pub fn of(space: Option<&Space>) -> Self {
-        match space {
-            None => Self::Global,
-            Some(space) if space.is_lens() => Self::Lens,
-            Some(_) => Self::Space,
+    /// The kind of `space`.
+    pub fn of(space: &Space) -> Self {
+        if space.is_lens() {
+            Self::Lens
+        } else {
+            Self::Space
         }
     }
 
@@ -133,7 +176,9 @@ impl ScopeKind {
     pub fn glyph(self) -> char {
         match self {
             // "Settings" (MDL2 calls it "Setting").
-            Self::Global => '\u{E713}',
+            Self::App => '\u{E713}',
+            // "MapLayers".
+            Self::AllSpaces => '\u{E81E}',
             // "GridView".
             Self::Space => '\u{F0E2}',
             // "Folder".
@@ -164,10 +209,10 @@ fn over(base: Color, top: Color) -> Color {
     Color::rgb(mix(base.r, top.r), mix(base.g, top.g), mix(base.b, top.b))
 }
 
-/// Builds the settings form. `preview` is what the Shortcuts page shows for
-/// the selected space and whether its folder is available (both pages are
-/// built for every scope, so the form keeps its shape; Global never lists
-/// them).
+/// Builds the settings form. `preview` is what the Items page shows for the
+/// selected space and whether its folder is available (every page is built
+/// for every scope, so the form keeps its shape; `nav_groups` says which each
+/// lists).
 pub fn build_form(
     config: &Config,
     session: &Session,
@@ -177,64 +222,54 @@ pub fn build_form(
     preview: SpacePreview,
 ) -> SettingsForm {
     let space = scope_space(config, session);
-    let kind = ScopeKind::of(space);
+    let kind = session.scope.kind(config);
     let lens_available = preview.available;
-    let global = &config.theme;
+    let shared = &config.theme;
     // A space shows what it is drawn with: its own look while customized,
-    // else the global values, greyed until the switch is turned on.
-    let theme = space.map_or(global, |space| space.theme(global));
+    // else the shared values, greyed until it is.
     let grid = space.map_or(config.desktop.layout, |space| {
         space.grid(config.desktop.layout)
     });
-    let editable = space.is_none_or(Space::custom);
+    let look = LookView {
+        theme: space.map_or(shared, |space| space.theme(shared)),
+        grid: &grid,
+        themes: &session.themes,
+        system_dark,
+        for_space: space.is_some(),
+        editable: space.is_none_or(Space::custom),
+    };
+    let pages: Vec<SettingsPage> = Page::ALL
+        .into_iter()
+        .map(|page| match page {
+            Page::Theme => look.theme_page(),
+            Page::Background => look.background_page(),
+            Page::Border => look.border_page(),
+            Page::Icons => look.icons_page(),
+            Page::Fonts => fonts::font_page(config, &session.fonts),
+            Page::NewSpaces => new_spaces_page(config),
+            Page::NewLenses => new_lenses_page(config),
+            Page::General => general_page(config),
+            Page::Desktop => desktop_page(config),
+            Page::Animations => animations_page(&config.window.animations, system_animations),
+            Page::Hotkeys => hotkeys_page(session),
+            Page::About => about_page(config, config_path),
+            Page::Folder => folder_page(space, lens_available, session),
+            Page::View => view_page(space),
+            Page::Items => items_page(preview.clone()),
+        })
+        .collect();
 
-    let mut pages = look_pages(theme, &grid, &session.themes, system_dark, space.is_some());
-    if !editable {
-        for field in pages.iter_mut().flat_map(|page| page.fields.iter_mut()) {
-            // A theme is the whole look, so it can be saved or loaded before a
-            // space is customized; loading one customizes it. Keep a control
-            // that was already disabled (an empty theme list) disabled.
-            field.enabled = is_theme_field(field.id) && field.enabled;
-        }
-    }
-    // Always built, so the form keeps its shape when the scope changes; it
-    // applies only to a resized, unlocked space and is grey for Global. Fitting
-    // is geometry, not a look setting, so it is not caught by the `editable`
-    // disable above and stays available while a space follows Global, matching
-    // the space menu's "Fit to contents".
-    pages[page::LAYOUT].fields.push(
-        Field::button(field::FIT_CONTENTS, "", "Fit to contents")
-            .enabled(space.is_some_and(Space::can_fit)),
-    );
-    pages.push(general_page(config));
-    pages.push(new_spaces_page(config));
-    pages.push(hotkeys_page(session));
-    pages.push(about_page(config_path));
-    pages.push(shortcuts_page(preview));
-    pages.push(lens_page(space, lens_available, session));
-    debug_assert_eq!(pages.len(), page::ANIMATIONS);
-    pages.extend(animation_pages(
-        &config.window.animations,
-        system_animations,
-    ));
-    debug_assert_eq!(pages.len(), page::VIEW);
-    pages.push(view_page(space));
-    debug_assert_eq!(pages.len(), page::LENSES);
-    pages.push(lenses_page(config));
-    debug_assert_eq!(pages.len(), page::FONTS);
-    pages.push(fonts::font_page(config, &session.fonts));
-
-    let listed = listed_pages(kind);
-    let selected = listed
+    let selected = listed_pages(kind)
         .iter()
         .position(|page| *page == session.page)
         .unwrap_or(0);
-    let entry = |&index: &usize| SettingsNavEntry {
-        label: pages[index].title.clone(),
-        page: index,
+    let entry = |page: &Page| SettingsNavEntry {
+        label: pages[page.index()].title.clone(),
+        page: page.index(),
         marked: false,
     };
-    // `listed` is the groups flattened, so `selected` indexes their entries.
+    // `listed_pages` is the groups flattened, so `selected` indexes their
+    // entries.
     let groups = nav_groups::nav_groups(kind)
         .into_iter()
         .map(|group| SettingsNavGroup {
@@ -243,23 +278,30 @@ pub fn build_form(
         })
         .collect();
 
-    let mut scopes = vec![SettingsScope {
-        label: "Global".into(),
-        glyph: Some(ScopeKind::Global.glyph()),
+    let shared_scope = |label: &str, kind: ScopeKind| SettingsScope {
+        label: label.into(),
+        glyph: Some(kind.glyph()),
         icon: None,
         indent: false,
         dimmed: false,
-    }];
+    };
+    let mut scopes = vec![
+        shared_scope(APP_SCOPE, ScopeKind::App),
+        shared_scope(ALL_SPACES_SCOPE, ScopeKind::AllSpaces),
+    ];
     scopes.extend(config.desktop.spaces().iter().map(|space| SettingsScope {
         label: space.title().to_owned(),
-        glyph: Some(ScopeKind::of(Some(space)).glyph()),
+        glyph: Some(ScopeKind::of(space).glyph()),
         icon: session.glyphs.get(&space.id).cloned(),
         indent: true,
         dimmed: !space.custom(),
     }));
     let header = match space {
         None => SettingsHeader {
-            title: "Global settings".into(),
+            title: match kind {
+                ScopeKind::App => APP_SCOPE.into(),
+                _ => ALL_SPACES_SCOPE.into(),
+            },
             switch: None,
             button: None,
             icon: None,
@@ -310,25 +352,25 @@ pub fn build_form(
 /// `on_settings_event` match on it exhaustively).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonAction {
-    /// The Colors page's reset: restore the default look (Global) or copy the
-    /// global look (a customized space).
+    /// The theme page's reset: restore the default look (All spaces) or copy
+    /// the shared look (a customized space).
     ResetAppearance,
-    /// The Colors page's "Save theme…": write the current look to a file.
+    /// The theme page's "Save theme…": write the current look to a file.
     SaveTheme,
-    /// The Colors page's "Load theme…": open a file and preview its look.
+    /// The theme page's "Load theme…": open a file and preview its look.
     LoadTheme,
-    /// The Layout page's "Fit to contents" for the selected space.
+    /// The View page's "Fit to contents" for the selected space.
     FitToContents,
-    /// The General page's "Check for updates now".
+    /// The Updates & About page's "Check for updates now".
     CheckForUpdates,
     /// The General page's "Suggest icons": give spaces without an icon the
     /// best match for their names.
     SuggestIcons,
-    /// The Lens page's "Open folder".
+    /// The Folder page's "Open folder".
     OpenLensFolder,
-    /// The Lens page's "Change folder…".
+    /// The Folder page's "Change folder…".
     ChangeLensFolder,
-    /// An animation page's "Open Windows animation settings", which opens
+    /// The Animations page's "Windows settings…", which opens
     /// the page holding Windows' "Animation effects" switch.
     OpenWindowsAnimationSettings,
     /// The Fonts page's "Reset to defaults".
@@ -347,12 +389,7 @@ pub fn button_action(id: u32) -> Option<ButtonAction> {
         field::LENS_OPEN => Some(ButtonAction::OpenLensFolder),
         field::LENS_CHANGE => Some(ButtonAction::ChangeLensFolder),
         field::RESET_FONTS => Some(ButtonAction::ResetFonts),
-        id if tables::ANIMATION_PAGES
-            .iter()
-            .any(|page| page.open_settings == id) =>
-        {
-            Some(ButtonAction::OpenWindowsAnimationSettings)
-        }
+        field::ANIMATIONS_OPEN_WINDOWS => Some(ButtonAction::OpenWindowsAnimationSettings),
         _ => None,
     }
 }
@@ -378,6 +415,7 @@ pub enum FieldEffect {
 
 #[cfg(test)]
 mod tests {
+    use super::tables::HOTKEY_HINT;
     use super::*;
     use crate::fixtures::{apply, create_lens, create_space};
     use deskspace_core::Rect;
@@ -460,8 +498,9 @@ mod tests {
     fn every_editable_global_field_has_a_handler() {
         let (config, session) = setup();
         let form = form(&config, &session);
-        for index in listed_pages(ScopeKind::Global) {
-            let page = &form.pages[index];
+        let shared = [ScopeKind::App, ScopeKind::AllSpaces];
+        for page in shared.into_iter().flat_map(listed_pages) {
+            let page = &form.pages[page.index()];
             for field in &page.fields {
                 let Some(value) = edit_value(&field.kind) else {
                     continue;
@@ -489,9 +528,9 @@ mod tests {
             Command::CustomizeSpace { id, on: true, seed },
         );
         let mut session = Session::new(&config);
-        session.select_scope(Some(id), ScopeKind::Space);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
         let pages = form(&config, &session).pages;
-        for page in pages.iter().take(LOOK_PAGE_COUNT) {
+        for page in Page::LOOK.map(|page| &pages[page.index()]) {
             for field in &page.fields {
                 let Some(value) = edit_value(&field.kind) else {
                     continue;
@@ -505,7 +544,7 @@ mod tests {
                 );
             }
         }
-        let view = &pages[page::VIEW];
+        let view = &pages[Page::View.index()];
         assert_eq!(view.title, "View");
         for field in &view.fields {
             let Some(value) = edit_value(&field.kind) else {
@@ -562,10 +601,10 @@ mod tests {
     }
 
     #[test]
-    fn a_space_following_global_can_still_save_and_load_a_theme() {
+    fn a_space_following_all_spaces_can_still_save_and_load_a_theme() {
         let (config, id) = config_with_space("Work");
         let mut session = Session::new(&config);
-        session.select_scope(Some(id), ScopeKind::Space);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
         session.themes.push(ThemeFile {
             name: "Sunset".to_owned(),
             ..ThemeFile::default()
@@ -626,43 +665,54 @@ mod tests {
     }
 
     #[test]
-    fn each_regrouped_page_lists_its_groups_in_order() {
+    fn each_page_lists_its_groups_in_order() {
         let (config, session) = setup();
         let built = form(&config, &session);
-        assert_eq!(
-            headings(page_named(&built, "Appearance")),
-            ["Material", "Border", "Shadow", "Items"]
-        );
-        assert_eq!(
-            headings(page_named(&built, "Colors")),
-            ["Colors", "Border", "Selection", "Themes"]
-        );
-        assert_eq!(
-            headings(page_named(&built, "General")),
-            ["Startup", "Desktop", "Look", "Space icons", "Updates"]
-        );
-        assert_eq!(
-            headings(page_named(&built, "New spaces")),
-            ["Defaults for new spaces", "View", "Sort"]
-        );
+        for (page, groups) in [
+            ("Theme & colors", vec!["Theme", "Colors", "Selection"]),
+            ("Background", vec!["Material", "Corners"]),
+            ("Border & shadow", vec!["Border", "Shadow"]),
+            ("Icons & labels", vec!["Icons", "Labels", "Corner badge"]),
+            (
+                "General",
+                vec!["Startup", "Settings and menus", "Space icons"],
+            ),
+            (
+                "Desktop",
+                vec!["Desktop icons", "Moving and resizing spaces"],
+            ),
+            (
+                "New spaces",
+                vec!["Defaults for new spaces", "View", "Sort"],
+            ),
+            ("View", vec!["View", "Sort", "Size"]),
+        ] {
+            assert_eq!(headings(page_named(&built, page)), groups, "{page}");
+        }
     }
 
     #[test]
-    fn the_moved_notes_describe_the_row_above_them() {
+    fn a_note_describes_the_row_above_it() {
         let (config, session) = setup();
         let built = form(&config, &session);
         let after = |page: &SettingsPage, id: u32| {
             let index = page.fields.iter().position(|field| field.id == id).unwrap();
             page.fields[index + 1].id
         };
-        assert_eq!(
-            after(page_named(&built, "Appearance"), field::BACKDROP),
-            field::COMPATIBILITY_NOTE
-        );
-        assert_eq!(
-            after(page_named(&built, "New spaces"), field::NEW_SPACE_LOCKED),
-            field::NEW_SPACES_NOTE
-        );
+        for (page, row, note) in [
+            ("Background", field::BACKDROP, field::COMPATIBILITY_NOTE),
+            ("Icons & labels", field::PRESET, field::PRESET_NOTE),
+            (
+                "New spaces",
+                field::NEW_SPACE_LOCKED,
+                field::NEW_SPACES_NOTE,
+            ),
+            ("View", field::VIEW_KEEP_SORTED, field::KEEP_SORTED_NOTE),
+            ("View", field::FIT_CONTENTS, field::FIT_NOTE),
+            ("Folder", field::LENS_CHANGE, field::LENS_CHANGE_NOTE),
+        ] {
+            assert_eq!(after(page_named(&built, page), row), note, "{page}");
+        }
     }
 
     #[test]
@@ -703,7 +753,7 @@ mod tests {
     }
 
     #[test]
-    fn the_general_page_offers_update_controls() {
+    fn the_about_page_offers_update_controls() {
         let (mut config, session) = setup();
         config.window.check_for_updates = true;
         let form = build_form(
@@ -832,7 +882,7 @@ mod tests {
     }
 
     #[test]
-    fn hotkey_errors_replace_the_hint() {
+    fn hotkey_errors_sit_under_their_hotkey_and_the_hint_shows_once() {
         let (config, mut session) = setup();
         session.hotkey_errors[0] = Some("bad".into());
         session.hotkey_errors[2] = Some("worse".into());
@@ -844,7 +894,9 @@ mod tests {
             Path::new("x"),
             SpacePreview::default(),
         );
+        assert_eq!(form.field(field::HOTKEYS_NOTE).unwrap().label, HOTKEY_HINT);
         assert_eq!(form.field(field::HOTKEY_NOTE).unwrap().label, "bad");
+        assert_eq!(form.field(field::HOTKEY_NEW_SPACE_NOTE).unwrap().label, "");
         assert_eq!(
             form.field(field::HOTKEY_SETTINGS_NOTE).unwrap().label,
             "worse"
@@ -852,7 +904,7 @@ mod tests {
     }
 
     #[test]
-    fn global_lists_every_space_dimmed_until_customized() {
+    fn the_scopes_are_desk_space_all_spaces_and_each_space() {
         let (mut config, _) = config_with_space("Work");
         let games = create_space(&mut config.desktop, "Games", Rect::new(0, 0, 200, 200));
         let _lens = create_lens(
@@ -895,43 +947,68 @@ mod tests {
         assert_eq!(
             scopes,
             [
-                ("Global", Some('\u{E713}'), false, false),
+                ("DeskSpace", Some('\u{E713}'), false, false),
+                ("All spaces", Some('\u{E81E}'), false, false),
                 ("Work", Some('\u{F0E2}'), true, true),
                 ("Games", Some('\u{F0E2}'), true, false),
                 ("Downloads", Some('\u{E8B7}'), true, true),
             ]
         );
-        assert_eq!(nav.selected_scope, 0);
+        assert_eq!(nav.selected_scope, 1, "All spaces");
         assert_eq!(
-            nav.entries().count(),
-            page::ABOUT + 3 + tables::ANIMATION_PAGES.len(),
-            "every Global page, the Lenses and font pages included"
+            group_labels(nav),
+            [
+                (
+                    "Look",
+                    vec![
+                        "Theme & colors",
+                        "Background",
+                        "Border & shadow",
+                        "Icons & labels",
+                        "Fonts"
+                    ]
+                ),
+                ("New items", vec!["New spaces", "New lenses"]),
+            ]
         );
-        let groups: Vec<(&str, Vec<&str>)> = nav
-            .groups
+        let header = nav.header.as_ref().unwrap();
+        assert_eq!(header.title, "All spaces");
+        assert!(header.switch.is_none());
+        assert!(header.button.is_none(), "All spaces cannot be deleted");
+    }
+
+    /// Each group's title and its entries' labels.
+    fn group_labels(nav: &SettingsNav) -> Vec<(&str, Vec<&str>)> {
+        nav.groups
             .iter()
             .map(|group| {
                 let labels = group.entries.iter().map(|entry| entry.label.as_str());
                 (group.title.as_str(), labels.collect())
             })
-            .collect();
+            .collect()
+    }
+
+    #[test]
+    fn desk_space_lists_its_own_pages() {
+        let (config, mut session) = setup();
+        session.select_scope(Scope::App, ScopeKind::App);
+        assert_eq!(session.page, Page::General);
+        let form = form(&config, &session);
+        assert_eq!(nav(&form).selected_scope, 0);
+        assert_eq!(nav(&form).header.as_ref().unwrap().title, "DeskSpace");
         assert_eq!(
-            groups,
-            [
-                (
-                    "Look",
-                    vec!["Appearance", "Labels", "Layout", "Colors", "Advanced"]
-                ),
-                ("Fonts", vec!["Fonts"]),
-                ("New items", vec!["New spaces", "New lenses"]),
-                ("DeskSpace", vec!["General", "Hotkeys", "About"]),
-                ("Animations", vec!["Startup", "Delete", "Fold"]),
-            ]
+            group_labels(nav(&form)),
+            [(
+                "",
+                vec![
+                    "General",
+                    "Desktop",
+                    "Animations",
+                    "Hotkeys",
+                    "Updates & About"
+                ]
+            )]
         );
-        let header = nav.header.as_ref().unwrap();
-        assert_eq!(header.title, "Global settings");
-        assert!(header.switch.is_none());
-        assert!(header.button.is_none(), "Global cannot be deleted");
     }
 
     #[test]
@@ -943,16 +1020,20 @@ mod tests {
             Rect::new(200, 0, 200, 200),
             "C:/Temp/lens-test",
         );
-        assert_eq!(ScopeKind::of(None), ScopeKind::Global);
-        assert_eq!(ScopeKind::of(config.desktop.space(work)), ScopeKind::Space);
-        assert_eq!(ScopeKind::of(config.desktop.space(lens)), ScopeKind::Lens);
-        assert_eq!(ScopeKind::Global.glyph(), '\u{E713}');
-        assert_eq!(ScopeKind::Space.glyph(), '\u{F0E2}');
-        assert_eq!(ScopeKind::Lens.glyph(), '\u{E8B7}');
+        assert_eq!(Scope::Space(work).kind(&config), ScopeKind::Space);
+        assert_eq!(Scope::Space(lens).kind(&config), ScopeKind::Lens);
+        let glyphs = [
+            ScopeKind::App,
+            ScopeKind::AllSpaces,
+            ScopeKind::Space,
+            ScopeKind::Lens,
+        ]
+        .map(ScopeKind::glyph);
+        assert_eq!(glyphs, ['\u{E713}', '\u{E81E}', '\u{F0E2}', '\u{E8B7}']);
     }
 
     #[test]
-    fn a_lens_lists_the_lens_page_and_a_space_does_not() {
+    fn a_lens_lists_the_folder_page_and_a_space_does_not() {
         let (mut config, space) = config_with_space("Work");
         let lens = create_lens(
             &mut config.desktop,
@@ -961,17 +1042,17 @@ mod tests {
             "C:/Temp/lens-test",
         );
         let mut session = Session::new(&config);
-        session.select_scope(Some(lens), ScopeKind::Lens);
+        session.select_scope(Scope::Space(lens), ScopeKind::Lens);
         let lens_form = form(&config, &session);
         let lens_pages: Vec<&str> = lens_form
             .nav
             .entries()
             .map(|entry| entry.label.as_str())
             .collect();
-        assert!(lens_pages.contains(&"Shortcuts"));
-        assert!(lens_pages.contains(&"Lens"));
+        assert!(lens_pages.contains(&"Items"));
+        assert!(lens_pages.contains(&"Folder"));
         assert!(lens_pages.contains(&"View"));
-        assert_eq!(lens_form.pages[page::LENS].title, "Lens");
+        assert_eq!(lens_form.pages[Page::Folder.index()].title, "Folder");
         let keep_sorted = lens_form.field(field::VIEW_KEEP_SORTED).unwrap();
         assert!(
             matches!(keep_sorted.kind, FieldKind::Toggle { on: true }),
@@ -988,18 +1069,18 @@ mod tests {
         ));
         assert!(!lens_form.field(field::LENS_TITLE_TEXT).unwrap().enabled);
 
-        session.select_scope(Some(space), ScopeKind::Space);
+        session.select_scope(Scope::Space(space), ScopeKind::Space);
         let space_form = form(&config, &session);
         let space_pages: Vec<&str> = space_form
             .nav
             .entries()
             .map(|entry| entry.label.as_str())
             .collect();
-        assert!(space_pages.contains(&"Shortcuts"));
+        assert!(space_pages.contains(&"Items"));
         assert!(space_pages.contains(&"View"));
-        assert!(!space_pages.contains(&"Lens"));
-        assert!(!listed_pages(ScopeKind::Space).contains(&page::LENS));
-        assert!(listed_pages(ScopeKind::Lens).contains(&page::LENS));
+        assert!(!space_pages.contains(&"Folder"));
+        assert!(!listed_pages(ScopeKind::Space).contains(&Page::Folder));
+        assert!(listed_pages(ScopeKind::Lens).contains(&Page::Folder));
     }
 
     #[test]
@@ -1032,7 +1113,7 @@ mod tests {
         view.include = vec!["*.pdf".into(), "*.docx".into()];
         apply(&mut config.desktop, Command::SetLensView { id: lens, view });
         let mut session = Session::new(&config);
-        session.select_scope(Some(lens), ScopeKind::Lens);
+        session.select_scope(Scope::Space(lens), ScopeKind::Lens);
         let text = |session: &Session, id| match &form(&config, session).field(id).unwrap().kind {
             FieldKind::Text { value, .. } => value.clone(),
             other => panic!("expected a text field, got {other:?}"),
@@ -1050,7 +1131,7 @@ mod tests {
     }
 
     #[test]
-    fn the_lens_page_says_when_the_folder_is_unavailable() {
+    fn the_folder_page_says_when_the_folder_is_unavailable() {
         let (mut config, _) = config_with_space("Work");
         let lens = create_lens(
             &mut config.desktop,
@@ -1059,7 +1140,7 @@ mod tests {
             "C:/Temp/lens-test",
         );
         let mut session = Session::new(&config);
-        session.select_scope(Some(lens), ScopeKind::Lens);
+        session.select_scope(Scope::Space(lens), ScopeKind::Lens);
 
         let preview = SpacePreview {
             available: false,
@@ -1077,12 +1158,12 @@ mod tests {
     }
 
     #[test]
-    fn a_space_shows_only_look_pages_and_a_customize_switch() {
+    fn a_space_lists_its_own_pages_then_its_look() {
         let (config, id) = config_with_space("Work");
         let mut session = Session::new(&config);
-        session.page = page::ABOUT;
-        session.select_scope(Some(id), ScopeKind::Space);
-        assert_eq!(session.page, page::VIEW, "About is Global only");
+        session.page = Page::About;
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
+        assert_eq!(session.page, Page::View, "About is DeskSpace's");
         let form = build_form(
             &config,
             &session,
@@ -1092,18 +1173,17 @@ mod tests {
             SpacePreview::default(),
         );
         let nav = nav(&form);
-        assert_eq!(nav.selected_scope, 1);
+        assert_eq!(nav.selected_scope, 2);
         let labels: Vec<&str> = nav.entries().map(|entry| entry.label.as_str()).collect();
         assert_eq!(
             labels,
             [
                 "View",
-                "Shortcuts",
-                "Appearance",
-                "Labels",
-                "Layout",
-                "Colors",
-                "Advanced"
+                "Items",
+                "Theme & colors",
+                "Background",
+                "Border & shadow",
+                "Icons & labels"
             ]
         );
         let switch = nav.header.as_ref().unwrap().switch.as_ref().unwrap();
@@ -1112,7 +1192,7 @@ mod tests {
         let button = nav.header.as_ref().unwrap().button.as_ref().unwrap();
         assert_eq!(button.label, "Delete space");
         // The page shape never changes: General and About are still built.
-        assert_eq!(form.pages.len(), page::FONTS + 1);
+        assert_eq!(form.pages.len(), Page::ALL.len());
     }
 
     fn animation_form(config: &Config, system_on: bool) -> SettingsForm {
@@ -1131,19 +1211,21 @@ mod tests {
     }
 
     #[test]
-    fn the_animation_pages_are_a_group_of_their_own() {
-        let (config, session) = setup();
-        let form = form(&config, &session);
-        let groups = &nav(&form).groups;
-        let animations = groups.last().expect("groups");
-        assert_eq!(animations.title, "Animations");
-        let titles: Vec<&str> = animations
-            .entries
+    fn the_animations_page_has_a_card_per_kind_under_one_note_and_button() {
+        let form = animation_form(&Config::new(), true);
+        let page = &form.pages[Page::Animations.index()];
+        assert_eq!(
+            headings(page),
+            tables::ANIMATION_CARDS.map(|card| card.heading)
+        );
+        assert_eq!(page.fields[0].id, field::ANIMATIONS_NOTE);
+        assert_eq!(page.fields[1].id, field::ANIMATIONS_OPEN_WINDOWS);
+        let buttons = page
+            .fields
             .iter()
-            .map(|entry| entry.label.as_str())
-            .collect();
-        assert_eq!(titles, ["Startup", "Delete", "Fold"]);
-        assert_eq!(animations.entries[0].page, page::ANIMATIONS);
+            .filter(|field| matches!(field.kind, FieldKind::Button { .. }))
+            .count();
+        assert_eq!(buttons, 1);
     }
 
     #[test]
@@ -1164,19 +1246,19 @@ mod tests {
         assert_eq!(
             shown.header.as_ref().unwrap().icon,
             None,
-            "Global has no slot"
+            "All spaces has no slot"
         );
-        assert_eq!(shown.scopes[0].icon, None);
-        assert_eq!(shown.scopes[1].icon, Some(glyph.clone()), "Work");
-        assert_eq!(shown.scopes[2].icon, None, "Games has no icon");
+        assert_eq!(shown.scopes[1].icon, None);
+        assert_eq!(shown.scopes[2].icon, Some(glyph.clone()), "Work");
+        assert_eq!(shown.scopes[3].icon, None, "Games has no icon");
 
-        session.select_scope(Some(work), ScopeKind::Space);
+        session.select_scope(Scope::Space(work), ScopeKind::Space);
         let form_work = form(&config, &session);
         assert_eq!(
             nav(&form_work).header.as_ref().unwrap().icon,
             Some(HeaderIcon::Glyph(glyph))
         );
-        session.select_scope(Some(games), ScopeKind::Space);
+        session.select_scope(Scope::Space(games), ScopeKind::Space);
         let form_games = form(&config, &session);
         assert_eq!(
             nav(&form_games).header.as_ref().unwrap().icon,
@@ -1188,7 +1270,7 @@ mod tests {
     fn a_space_groups_its_look_pages_apart_from_its_own() {
         let (config, id) = config_with_space("A");
         let mut session = Session::new(&config);
-        session.select_scope(Some(id), ScopeKind::Space);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
         let form = form(&config, &session);
         let titles: Vec<&str> = nav(&form)
             .groups
@@ -1199,7 +1281,7 @@ mod tests {
     }
 
     #[test]
-    fn an_animation_page_greys_the_options_its_effect_does_not_use() {
+    fn an_animation_card_greys_the_options_its_effect_does_not_use() {
         let mut config = Config::new();
         let hide_show = &mut config.window.animations.startup_exit;
         hide_show.effect = EffectChoice::Effect(AnimationEffect::Pixelate);
@@ -1242,16 +1324,20 @@ mod tests {
         let on = animation_form(&config, true);
         let off = animation_form(&config, false);
         assert!(on.same_shape(&off), "the switch must not change the shape");
-        for page in tables::ANIMATION_PAGES {
-            for id in [page.effect, page.duration, page.detail, page.direction] {
+        for card in tables::ANIMATION_CARDS {
+            for id in [card.effect, card.duration, card.detail, card.direction] {
                 if let Some(field) = off.field(id) {
-                    assert!(!field.enabled, "field {id} on {}", page.title);
+                    assert!(!field.enabled, "field {id} on {}", card.title);
                 }
             }
-            assert!(off.field(page.note).unwrap().label.contains("is off"));
-            assert!(!on.field(page.note).unwrap().label.contains("is off"));
-            assert!(enabled(&off, page.open_settings), "the way out stays open");
         }
+        let note = |form: &SettingsForm| form.field(field::ANIMATIONS_NOTE).unwrap().label.clone();
+        assert!(note(&off).contains("is off"));
+        assert!(!note(&on).contains("is off"));
+        assert!(
+            enabled(&off, field::ANIMATIONS_OPEN_WINDOWS),
+            "the way out stays open"
+        );
         assert!(!enabled(&off, field::ANIM_STARTUP_ORDER));
         assert!(!enabled(&off, field::ANIM_STAGGER));
     }
@@ -1268,31 +1354,21 @@ mod tests {
     }
 
     #[test]
-    fn the_open_settings_buttons_open_windows_settings() {
-        for page in tables::ANIMATION_PAGES {
-            assert_eq!(
-                button_action(page.open_settings),
-                Some(ButtonAction::OpenWindowsAnimationSettings)
-            );
-        }
-    }
-
-    #[test]
-    fn only_a_space_lists_its_shortcuts_page() {
+    fn only_a_space_lists_its_items_page() {
         let (config, id) = config_with_space("Work");
         let mut session = Session::new(&config);
-        assert!(!listed_pages(ScopeKind::Global).contains(&page::SHORTCUTS));
-        assert!(listed_pages(ScopeKind::Space).contains(&page::SHORTCUTS));
-        assert!(!listed_pages(ScopeKind::Space).contains(&page::LENS));
+        assert!(!listed_pages(ScopeKind::AllSpaces).contains(&Page::Items));
+        assert!(listed_pages(ScopeKind::Space).contains(&Page::Items));
+        assert!(!listed_pages(ScopeKind::Space).contains(&Page::Folder));
 
-        // A space's first entry is its View page and its second its
-        // Shortcuts page, which stays selected while the space is, is always
-        // enabled, and is left for Appearance when the scope returns to Global.
-        session.select_scope(Some(id), ScopeKind::Space);
+        // A space's first entry is its View page and its second its Items
+        // page, which stays selected while the space is, is always enabled,
+        // and is left for the theme page when the scope becomes All spaces.
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
         session.select_entry(0);
-        assert_eq!(session.page, page::VIEW);
+        assert_eq!(session.page, Page::View);
         session.select_entry(1);
-        assert_eq!(session.page, page::SHORTCUTS);
+        assert_eq!(session.page, Page::Items);
         let form = build_form(
             &config,
             &session,
@@ -1302,10 +1378,10 @@ mod tests {
             SpacePreview::default(),
         );
         assert_eq!(form.nav.selected, 1);
-        assert_eq!(form.nav.page_of(1), Some(page::SHORTCUTS));
+        assert_eq!(form.nav.page_of(1), Some(Page::Items.index()));
         assert!(form.field(field::SPACE_PREVIEW).unwrap().enabled);
-        session.select_scope(None, ScopeKind::Global);
-        assert_eq!(session.page, page::APPEARANCE);
+        session.select_scope(Scope::AllSpaces, ScopeKind::AllSpaces);
+        assert_eq!(session.page, Page::Theme);
     }
 
     #[test]
@@ -1324,7 +1400,7 @@ mod tests {
     }
 
     #[test]
-    fn a_space_that_follows_global_shows_global_values_greyed() {
+    fn a_space_that_follows_all_spaces_shows_their_values_greyed() {
         let (mut config, id) = config_with_space("Work");
         config.theme.tint_opacity = 70;
         let mut kept = SpaceLook::from_global(&config.theme, &config.desktop.layout);
@@ -1338,7 +1414,7 @@ mod tests {
             },
         );
         let mut session = Session::new(&config);
-        session.select_scope(Some(id), ScopeKind::Space);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
 
         let form = build_form(
             &config,
@@ -1370,10 +1446,10 @@ mod tests {
     }
 
     #[test]
-    fn a_space_offers_fit_to_contents_on_the_layout_page() {
+    fn a_space_offers_fit_to_contents_on_its_view_page() {
         let (mut config, id) = config_with_space("Work");
         let mut session = Session::new(&config);
-        session.select_scope(Some(id), ScopeKind::Space);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
 
         // An auto-sized space already fits, so the button is present but grey.
         let form = build_form(
@@ -1385,7 +1461,7 @@ mod tests {
             SpacePreview::default(),
         );
         assert!(
-            form.pages[page::LAYOUT]
+            form.pages[Page::View.index()]
                 .fields
                 .iter()
                 .any(|field| field.id == field::FIT_CONTENTS)
@@ -1417,7 +1493,7 @@ mod tests {
     }
 
     #[test]
-    fn global_fit_to_contents_is_present_but_disabled() {
+    fn all_spaces_fit_to_contents_is_present_but_disabled() {
         let (config, _) = config_with_space("Work");
         let session = Session::new(&config);
         let form = build_form(
@@ -1428,7 +1504,7 @@ mod tests {
             Path::new("x"),
             SpacePreview::default(),
         );
-        // Present for Global too, so the page shape does not change with the
+        // Present for All spaces too, so the page shape does not change with the
         // scope, but greyed because no space is being edited.
         let field = form.field(field::FIT_CONTENTS).expect("present");
         assert!(!field.enabled);
@@ -1457,7 +1533,7 @@ mod tests {
     #[test]
     fn the_form_shape_is_stable_across_scopes() {
         // The settings window diffs a new form onto the live controls and
-        // panics if the page shape changes, so Global, a space, and a lens
+        // panics if the page shape changes, so All spaces, a space, and a lens
         // must build the same pages and fields (selecting a scope must not
         // add a field).
         let (mut config, id) = config_with_space("Work");
@@ -1467,7 +1543,7 @@ mod tests {
             Rect::new(300, 0, 200, 200),
             "C:/Temp/lens-test",
         );
-        let global = build_form(
+        let shared = build_form(
             &config,
             &Session::new(&config),
             true,
@@ -1476,7 +1552,7 @@ mod tests {
             SpacePreview::default(),
         );
         let mut session = Session::new(&config);
-        session.select_scope(Some(id), ScopeKind::Space);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
         let space = build_form(
             &config,
             &session,
@@ -1486,7 +1562,7 @@ mod tests {
             SpacePreview::default(),
         );
         let mut lens_session = Session::new(&config);
-        lens_session.select_scope(Some(lens), ScopeKind::Lens);
+        lens_session.select_scope(Scope::Space(lens), ScopeKind::Lens);
         let lens_form = build_form(
             &config,
             &lens_session,
@@ -1495,22 +1571,23 @@ mod tests {
             Path::new("x"),
             SpacePreview::default(),
         );
-        assert!(global.same_shape(&space));
-        assert!(global.same_shape(&lens_form));
+        assert!(shared.same_shape(&space));
+        assert!(shared.same_shape(&lens_form));
     }
 
     #[test]
     fn scope_indices_map_to_spaces() {
         let (config, id) = config_with_space("Work");
-        assert_eq!(scope_at(&config, 0), None);
-        assert_eq!(scope_at(&config, 1), Some(id));
-        assert_eq!(scope_at(&config, 2), None);
+        assert_eq!(scope_at(&config, 0), Scope::App);
+        assert_eq!(scope_at(&config, 1), Scope::AllSpaces);
+        assert_eq!(scope_at(&config, 2), Scope::Space(id));
+        assert_eq!(scope_at(&config, 3), Scope::AllSpaces);
         let mut session = Session::new(&config);
-        assert_eq!(scope_index(&config, &session), 0);
-        session.select_scope(Some(id), ScopeKind::Space);
         assert_eq!(scope_index(&config, &session), 1);
-        session.select_scope(Some(SpaceId(999)), ScopeKind::Space);
-        assert_eq!(scope_index(&config, &session), 0, "a deleted space");
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
+        assert_eq!(scope_index(&config, &session), 2);
+        session.select_scope(Scope::Space(SpaceId(999)), ScopeKind::Space);
+        assert_eq!(scope_index(&config, &session), 1, "a deleted space");
     }
 
     #[test]

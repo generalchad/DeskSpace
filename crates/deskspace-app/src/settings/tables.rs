@@ -1,5 +1,5 @@
 //! The settings tables: option lists, the item-display presets, the
-//! navigation options, the global hotkey bindings, and the animation pages.
+//! navigation options, the global hotkey bindings, and the animation cards.
 
 use super::ids::field;
 use super::*;
@@ -53,7 +53,7 @@ pub(super) const BORDER_SOURCES: [(BorderSource, &str); 3] = [
     (BorderSource::Custom, "Custom"),
 ];
 
-/// The item-display presets the Appearance page offers, in dropdown order.
+/// The item-display presets the Icons & labels page offers, in dropdown order.
 /// "Match Explorer's display" mirrors Explorer's icon size, spacing, check
 /// boxes, and extensions; "Custom" uses the fields below.
 pub(super) const PRESETS: [(Preset, &str); 2] = [
@@ -63,7 +63,7 @@ pub(super) const PRESETS: [(Preset, &str); 2] = [
 
 /// Explorer's views in menu order, with each one's Ctrl+Shift digit.
 pub const VIEW_MODES: [(ViewMode, &str, Option<u8>); 9] = [
-    (ViewMode::Icons, "Settings icon size", None),
+    (ViewMode::Icons, "Custom icon size", None),
     (ViewMode::ExtraLargeIcons, "Extra large icons", Some(1)),
     (ViewMode::LargeIcons, "Large icons", Some(2)),
     (ViewMode::MediumIcons, "Medium icons", Some(3)),
@@ -85,7 +85,7 @@ pub fn view_for_digit(digit: u8) -> Option<ViewMode> {
 
 /// The view `steps` places from `mode` in the View menu's order, stopping at
 /// the ends: Ctrl+wheel and Ctrl+Plus and Minus walk Explorer's views.
-/// "Settings icon size" is not on the walk — it never steps, and Ctrl+0 is
+/// "Custom icon size" is not on the walk — it never steps, and Ctrl+0 is
 /// the way back to it — so the caller zooms a space there as D9 says.
 pub fn step_view(mode: ViewMode, steps: i32) -> ViewMode {
     if mode == ViewMode::Icons {
@@ -357,63 +357,54 @@ pub const STARTUP_ORDERS: [(StartupOrder, &str); 2] = [
     (StartupOrder::AllAtOnce, "All at once"),
 ];
 
-/// One animation kind's settings page (ROADMAP D12): its title, the name a
-/// "Same as" choice uses for it, and its field ids. The page shows the
+/// One animation kind's settings card (ROADMAP D12): its title, the name a
+/// "Same as" choice uses for it, and its field ids. The card shows the
 /// options its kind offers (`KindSpec`), greying those the chosen effect does
 /// not use. A new kind is a row here, its `KINDS` row, and its ids.
 #[derive(Clone, Copy, Debug)]
-pub struct AnimationPage {
+pub struct AnimationCard {
     pub kind: Kind,
     pub title: &'static str,
     pub heading: &'static str,
     /// How a "Same as" choice names this kind ("Same as startup").
     pub name: &'static str,
     pub heading_id: u32,
-    pub note: u32,
-    pub open_settings: u32,
     pub effect: u32,
     pub duration: u32,
     pub detail: u32,
     pub direction: u32,
 }
 
-/// The animation pages, in `KINDS` order and in build order from
-/// `page::ANIMATIONS`.
-pub(super) const ANIMATION_PAGES: [AnimationPage; 3] = [
-    AnimationPage {
+/// The Animations page's cards, in `KINDS` order.
+pub(super) const ANIMATION_CARDS: [AnimationCard; 3] = [
+    AnimationCard {
         kind: Kind::Startup,
         title: "Startup",
         heading: "When spaces come and go",
         name: "startup",
         heading_id: field::ANIM_STARTUP_HEADING,
-        note: field::ANIM_STARTUP_NOTE,
-        open_settings: field::ANIM_STARTUP_OPEN_SETTINGS,
         effect: field::ANIM_STARTUP_EFFECT,
         duration: field::ANIM_STARTUP_DURATION,
         detail: field::ANIM_STARTUP_DETAIL,
         direction: field::ANIM_STARTUP_DIRECTION,
     },
-    AnimationPage {
+    AnimationCard {
         kind: Kind::Delete,
         title: "Delete",
         heading: "When a space is deleted",
         name: "delete",
         heading_id: field::ANIM_DELETE_HEADING,
-        note: field::ANIM_DELETE_NOTE,
-        open_settings: field::ANIM_DELETE_OPEN_SETTINGS,
         effect: field::ANIM_DELETE_EFFECT,
         duration: field::ANIM_DELETE_DURATION,
         detail: field::ANIM_DELETE_DETAIL,
         direction: field::ANIM_DELETE_DIRECTION,
     },
-    AnimationPage {
+    AnimationCard {
         kind: Kind::Fold,
         title: "Fold",
         heading: "When a space folds and unfolds",
         name: "fold",
         heading_id: field::ANIM_FOLD_HEADING,
-        note: field::ANIM_FOLD_NOTE,
-        open_settings: field::ANIM_FOLD_OPEN_SETTINGS,
         effect: field::ANIM_FOLD_EFFECT,
         duration: field::ANIM_FOLD_DURATION,
         detail: field::ANIM_FOLD_DETAIL,
@@ -421,12 +412,12 @@ pub(super) const ANIMATION_PAGES: [AnimationPage; 3] = [
     },
 ];
 
-impl AnimationPage {
-    pub fn of(kind: Kind) -> &'static AnimationPage {
-        ANIMATION_PAGES
+impl AnimationCard {
+    pub fn of(kind: Kind) -> &'static AnimationCard {
+        ANIMATION_CARDS
             .iter()
             .find(|page| page.kind == kind)
-            .expect("every kind has an animation page")
+            .expect("every kind has an animation card")
     }
 
     /// The choices the Effect dropdown lists, in order: "Same as" first when
@@ -445,7 +436,7 @@ impl AnimationPage {
             EffectChoice::Effect(effect) => EFFECT_LABELS[index_of(&EFFECT_LABELS, effect)]
                 .1
                 .to_string(),
-            EffectChoice::SameAs(kind) => format!("Same as {}", AnimationPage::of(kind).name),
+            EffectChoice::SameAs(kind) => format!("Same as {}", AnimationCard::of(kind).name),
             EffectChoice::Unknown => String::new(),
         }
     }
@@ -579,17 +570,17 @@ mod tests {
             EFFECT_LABELS.iter().map(|(effect, _)| *effect).collect();
         assert_eq!(labelled, effects, "EFFECT_LABELS follows EFFECTS");
         let kinds: Vec<Kind> = KINDS.iter().map(|spec| spec.kind).collect();
-        let pages: Vec<Kind> = ANIMATION_PAGES.iter().map(|page| page.kind).collect();
-        assert_eq!(pages, kinds, "ANIMATION_PAGES follows KINDS");
+        let cards: Vec<Kind> = ANIMATION_CARDS.iter().map(|card| card.kind).collect();
+        assert_eq!(cards, kinds, "ANIMATION_CARDS follows KINDS");
     }
 
     #[test]
     fn delete_offers_same_as_startup_first() {
-        let choices = AnimationPage::of(Kind::Delete).choices();
+        let choices = AnimationCard::of(Kind::Delete).choices();
         assert_eq!(choices[0], EffectChoice::SameAs(Kind::Startup));
-        assert_eq!(AnimationPage::choice_label(choices[0]), "Same as startup");
+        assert_eq!(AnimationCard::choice_label(choices[0]), "Same as startup");
         assert_eq!(
-            AnimationPage::of(Kind::Fold).choices(),
+            AnimationCard::of(Kind::Fold).choices(),
             [
                 EffectChoice::Effect(AnimationEffect::None),
                 EffectChoice::Effect(AnimationEffect::Roll)

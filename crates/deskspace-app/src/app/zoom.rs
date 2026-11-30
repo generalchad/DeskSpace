@@ -132,7 +132,7 @@ impl App {
 
     /// The space on `surface` and the view `notches` wheel steps give it,
     /// when it is set to one of Explorer's views; `None` for
-    /// "Settings icon size", the desktop layer, or a gone space, which zoom
+    /// "Custom icon size", the desktop layer, or a gone space, which zoom
     /// as D9 says. Pure, so tests check it without a `Ui`.
     fn view_step(&self, surface: Surface, notches: i32) -> Option<(SpaceId, SpaceView)> {
         let (id, view) = self.fixed_view(surface)?;
@@ -141,8 +141,8 @@ impl App {
 
     /// The view a zoom key steps the current space to: Ctrl+Plus and
     /// Ctrl+Minus walk Explorer's views, zooming in toward the bigger ones,
-    /// and Ctrl+0 returns to "Settings icon size". No current space, or one
-    /// on "Settings icon size", zooms as D9 says.
+    /// and Ctrl+0 returns to "Custom icon size". No current space, or one
+    /// on "Custom icon size", zooms as D9 says.
     fn zoom_step(
         &self,
         surface: Option<Surface>,
@@ -569,7 +569,7 @@ mod tests {
         assert_eq!(
             app.zoom_step(Some(surface), ZoomAction::Reset),
             Some((id, view(ViewMode::Icons))),
-            "Ctrl+0 returns to Settings icon size"
+            "Ctrl+0 returns to Custom icon size"
         );
         assert_eq!(
             app.zoom_step(None, ZoomAction::In),
