@@ -38,7 +38,11 @@ pub fn create_lens(desktop: &mut Desktop, title: &str, rect: Rect, path: &str) -
             title: title.to_owned(),
             at: rect.origin(),
             size: rect.size(),
-            path: path.into(),
+            folder: deskspace_core::source::FolderView {
+                path: path.into(),
+                title: deskspace_core::LensTitle::FolderName,
+                ..deskspace_core::source::FolderView::default()
+            },
             locked: false,
             view: deskspace_core::SpaceView {
                 status_bar: true,

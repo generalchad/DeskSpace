@@ -16,7 +16,7 @@ impl Desktop {
         &mut self,
         title: String,
         rect: Rect,
-        path: PathBuf,
+        folder: FolderView,
         locked: bool,
         view: SpaceView,
         bounds: Rect,
@@ -24,11 +24,7 @@ impl Desktop {
         let rect = clamp_to_bounds(rect, bounds);
         let id = self.add_space(title, rect);
         if let Some(space) = self.space_mut(id) {
-            space.source = SpaceSource::Folder(FolderView {
-                path,
-                title: LensTitle::FolderName,
-                ..FolderView::default()
-            });
+            space.source = SpaceSource::Folder(folder.clamped());
             space.locked = locked;
             space.view = view;
         }
@@ -141,7 +137,11 @@ mod tests {
                         title: "Lens".into(),
                         at: Point::new(10, 10),
                         size: Size::new(240, 120),
-                        path: path.into(),
+                        folder: FolderView {
+                            path: path.into(),
+                            title: LensTitle::FolderName,
+                            ..FolderView::default()
+                        },
                         locked: false,
                         view: SpaceView::default(),
                     },
@@ -354,7 +354,11 @@ mod tests {
                 title: "Lens".into(),
                 at: Point::new(5000, 5000),
                 size: Size::new(240, 120),
-                path: "C:/folder".into(),
+                folder: FolderView {
+                    path: "C:/folder".into(),
+                    title: LensTitle::FolderName,
+                    ..FolderView::default()
+                },
                 locked: true,
                 view: SpaceView::default(),
             },
@@ -380,7 +384,11 @@ mod tests {
                         title: "Lens".into(),
                         at: Point::new(10, 10),
                         size: Size::new(240, 120),
-                        path: "C:/folder".into(),
+                        folder: FolderView {
+                            path: "C:/folder".into(),
+                            title: LensTitle::FolderName,
+                            ..FolderView::default()
+                        },
                         locked: false,
                         view: view.clone(),
                     },

@@ -109,6 +109,8 @@ Notable changes to DeskSpace, newest first. The format follows
 - In Settings, "Restore default look" (it was "Restore default appearance")
   also restores icon spacing and edge padding, and leaves the color mode of Settings and menus alone. It
   used to do the opposite.
+- A new lens takes "Show hidden files" and "Title shows" from the New lenses
+  page. It ignored both, and a custom title now starts as the folder's name.
 - Settings tidying: cards have room above their first row, a greyed check box
   or button looks greyed in dark mode, the corner slider's first mark is no
   longer cut off, every typed value's unit is shown, and a space's name lines

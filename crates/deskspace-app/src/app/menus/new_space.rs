@@ -6,7 +6,7 @@ use deskspace_config::NEW_SPACE_SIZE_RANGE;
 use deskspace_core::geometry::{Point, Rect, Size};
 use deskspace_core::placement::{DEFAULT_SPACE_GAP, drop_space_origin, new_space_origin};
 use deskspace_core::source::{FolderView, lens_title};
-use deskspace_core::{Command, Space, SpaceId, SpaceView};
+use deskspace_core::{Command, LensTitle, Space, SpaceId};
 use deskspace_platform::{Ui, monitor_dpi_at, scale_for, work_area_at};
 
 use super::super::App;
@@ -30,35 +30,38 @@ impl App {
             return None;
         }
         let (origin, size) = self.new_space_spot(at);
-        let (view, space_view) = self.new_lens_settings(folder.clone());
-        let title = lens_title(&view, "", &self.profile);
-        let command = Command::CreateLens {
-            title,
-            at: origin,
-            size,
-            path: folder,
-            locked: self.config.window.new_space_locked,
-            view: space_view,
-        };
+        let command = self.new_lens_command(folder, origin, size);
         let id = self.show_new_space(ui, command, origin)?;
         self.sync_watches(ui);
         Some(id)
     }
 
-    /// The folder view and space view a new lens starts with, from the Lenses
-    /// page's defaults. Pure, so the defaults are tested without a
-    /// folder dialog.
-    fn new_lens_settings(&self, path: PathBuf) -> (FolderView, SpaceView) {
-        let defaults = self.config.window.new_lens.clone();
-        (
-            FolderView {
-                path,
-                title: defaults.title,
-                show_hidden: defaults.show_hidden,
-                ..FolderView::default()
-            },
-            defaults.view,
-        )
+    /// The command a new lens on `path` is made with, from the New lenses
+    /// page's defaults. Pure, so the defaults are tested without a folder
+    /// dialog.
+    fn new_lens_command(&self, path: PathBuf, at: Point, size: Size) -> Command {
+        let window = &self.config.window;
+        let defaults = window.new_lens.clone();
+        let folder = FolderView {
+            path,
+            title: defaults.title,
+            show_hidden: defaults.show_hidden,
+            ..FolderView::default()
+        };
+        // A custom title has no text yet, so it starts as the folder's name.
+        let named = FolderView {
+            title: LensTitle::FolderName,
+            ..folder.clone()
+        };
+        let name = lens_title(&named, "", &self.profile);
+        Command::CreateLens {
+            title: lens_title(&folder, &name, &self.profile),
+            at,
+            size,
+            folder,
+            locked: window.new_space_locked,
+            view: defaults.view,
+        }
     }
 
     /// Why a lens cannot show DeskSpace's storage folder.
@@ -289,11 +292,37 @@ mod tests {
         defaults.title = deskspace_core::LensTitle::FullPath;
         defaults.show_hidden = true;
 
-        let (folder, space_view) = app.new_lens_settings("C:/Temp/lens-test".into());
-        assert_eq!(space_view.mode, ViewMode::LargeIcons);
-        assert!(!space_view.status_bar);
-        assert_eq!(space_view.sort.key, deskspace_core::SortKey::Size);
+        let command = app.new_lens_command(
+            "C:/Temp/lens-test".into(),
+            Point::new(0, 0),
+            Size::new(240, 120),
+        );
+        let id = app.config.desktop.next_space_id();
+        fixtures::apply(&mut app.config.desktop, command);
+        let space = app.config.desktop.space(id).unwrap();
+        assert_eq!(space.view().mode, ViewMode::LargeIcons);
+        assert!(!space.view().status_bar);
+        assert_eq!(space.view().sort.key, deskspace_core::SortKey::Size);
+        let folder = space.folder_view().unwrap();
         assert!(folder.show_hidden);
-        assert_eq!(folder.title, deskspace_core::LensTitle::FullPath);
+        assert_eq!(folder.title, LensTitle::FullPath);
+        assert_eq!(space.title(), r"C:\Temp\lens-test");
+    }
+
+    #[test]
+    fn a_new_lens_with_a_custom_title_starts_with_its_folders_name() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false, false);
+        app.config.window.new_lens.title = LensTitle::Custom;
+        let command = app.new_lens_command(
+            "C:/Temp/lens-test".into(),
+            Point::new(0, 0),
+            Size::new(240, 120),
+        );
+        let id = app.config.desktop.next_space_id();
+        fixtures::apply(&mut app.config.desktop, command);
+        let space = app.config.desktop.space(id).unwrap();
+        assert_eq!(space.title(), "lens-test");
+        assert_eq!(space.folder_view().unwrap().title, LensTitle::Custom);
     }
 }

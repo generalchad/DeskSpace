@@ -43,14 +43,14 @@ pub enum Command {
         icon: SpaceIcon,
         view: SpaceView,
     },
-    /// Creates a lens: a space that mirrors `path` live (ROADMAP D3, M4).
-    /// `path` is only stored; `SyncLens` fills the items. `view` is the new
-    /// lens's view settings.
+    /// Creates a lens: a space that mirrors `folder`'s path live (ROADMAP D3,
+    /// M4). The path is only stored; `SyncLens` fills the items. `view` is the
+    /// new lens's view settings.
     CreateLens {
         title: String,
         at: Point,
         size: Size,
-        path: PathBuf,
+        folder: FolderView,
         locked: bool,
         view: SpaceView,
     },
@@ -314,13 +314,13 @@ impl Desktop {
                 title,
                 at,
                 size,
-                path,
+                folder,
                 locked,
                 view,
             } => self.apply_create_lens(
                 title,
                 Rect::new(at.x, at.y, size.width, size.height),
-                path,
+                folder,
                 locked,
                 view,
                 bounds,
@@ -2210,7 +2210,10 @@ mod tests {
                         title: "L".into(),
                         at: Point::new(200, 0),
                         size: Size::new(100, 100),
-                        path: "C:/missing".into(),
+                        folder: FolderView {
+                            path: "C:/missing".into(),
+                            ..FolderView::default()
+                        },
                         locked: false,
                         view: crate::SpaceView::default(),
                     },
@@ -2460,7 +2463,10 @@ mod tests {
                         title: "L".into(),
                         at: Point::new(200, 0),
                         size: Size::new(100, 100),
-                        path: "C:/missing".into(),
+                        folder: FolderView {
+                            path: "C:/missing".into(),
+                            ..FolderView::default()
+                        },
                         locked: false,
                         view: crate::SpaceView::default(),
                     },

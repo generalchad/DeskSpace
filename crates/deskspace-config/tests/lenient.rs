@@ -81,7 +81,11 @@ fn sample_config() -> Config {
                     title: "Docs".into(),
                     at: Point::new(400, 20),
                     size: Size::new(300, 200),
-                    path: "C:/Docs/lens".into(),
+                    folder: deskspace_core::source::FolderView {
+                        path: "C:/Docs/lens".into(),
+                        title: deskspace_core::LensTitle::FolderName,
+                        ..Default::default()
+                    },
                     locked: false,
                     view: SpaceView::default(),
                 },

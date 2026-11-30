@@ -419,9 +419,9 @@ ones a variant's doc cannot show.
   no longer holds, and is `Rejected` when no fact differed. A kept-sorted
   space sorts and re-places its items; any other keeps its order and
   positions. A lens is `Rejected`, because its listing owns its facts.
-- `CreateLens { title, at, size, path, locked, view }` clamps like
-  `CreateSpace` and starts the lens with a default `FolderView` whose title
-  mode is `FolderName`. `SetLensFolder { id, path, title }` rebinds it, sets
+- `CreateLens { title, at, size, folder, locked, view }` clamps like
+  `CreateSpace` and starts the lens with `folder`, its `FolderView`, which the
+  app fills from the New lenses page. `SetLensFolder { id, path, title }` rebinds it, sets
   its title text, and clears its items until the next sync when the path
   changes; pointing it at the folder it already shows keeps them.
   `SetLensTitle { id, title, text }` sets how the title follows the folder

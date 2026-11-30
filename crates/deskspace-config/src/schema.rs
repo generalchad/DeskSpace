@@ -989,7 +989,11 @@ show_border = true
                         title: "Docs".into(),
                         at: Point::ZERO,
                         size: Size::new(240, 120),
-                        path: "C:/Docs".into(),
+                        folder: deskspace_core::source::FolderView {
+                            path: "C:/Docs".into(),
+                            title: LensTitle::FolderName,
+                            ..Default::default()
+                        },
                         locked: false,
                         view: deskspace_core::SpaceView::default(),
                     },
