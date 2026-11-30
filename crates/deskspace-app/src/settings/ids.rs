@@ -176,17 +176,16 @@ pub mod field {
     pub const SPACE_ICONS_HEADING: u32 = 169;
     pub const NEW_SPACES_INTRO_NOTE: u32 = 170;
 
-    // The font pages. Each `Role` has `FONT_SLOTS` ids from
+    // The Fonts page. Each `Role` has `FONT_SLOTS` ids from
     // `FONTS + role * FONT_SLOTS`: its heading, then its family, size, and
     // weight (`settings/fonts.rs`), so 171-210; its note is
-    // `FONT_NOTES + role`, 211-220. A role is never renumbered.
+    // `FONT_NOTES + role`, 211-220. A role is never renumbered. 171-190 and
+    // 211-215, the window roles', and 221, 222, and 224, the removed window
+    // fonts page's, stay unused.
     pub const FONTS: u32 = 171;
     pub const FONT_SLOTS: u32 = 4;
     pub const FONT_NOTES: u32 = 211;
-    pub const SPACE_FONTS_NOTE: u32 = 221;
-    pub const WINDOW_FONTS_NOTE: u32 = 222;
-    pub const RESET_SPACE_FONTS: u32 = 223;
-    pub const RESET_WINDOW_FONTS: u32 = 224;
+    pub const RESET_FONTS: u32 = 223;
     pub const SUGGEST_ICONS: u32 = 225;
 }
 
@@ -210,8 +209,6 @@ pub mod page {
     pub const VIEW: usize = 11 + crate::settings::tables::ANIMATION_PAGES.len();
     /// Global's Lenses defaults page, after View.
     pub const LENSES: usize = VIEW + 1;
-    /// Global's two font pages, after Lenses; `nav_groups` lists them under
-    /// Fonts.
-    pub const SPACE_FONTS: usize = LENSES + 1;
-    pub const WINDOW_FONTS: usize = LENSES + 2;
+    /// Global's Fonts page, after Lenses.
+    pub const FONTS: usize = LENSES + 1;
 }

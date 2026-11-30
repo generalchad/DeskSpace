@@ -4,7 +4,7 @@
 //!
 //! Picks are a draft until Apply fonts, which makes them this session's
 //! override of the saved scale (`DebugTools::typography`). Nothing here is
-//! saved (ROADMAP D14); the settings window's font pages save fonts.
+//! saved (ROADMAP D14); the settings window's Fonts page saves the spaces'.
 
 use deskspace_core::text::{self, Key, Language};
 use deskspace_core::typography::{Role, Typography};

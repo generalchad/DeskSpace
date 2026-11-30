@@ -1,6 +1,6 @@
 //! A font's three choices, family, size, and weight: the options each shows
 //! and the font a picked option makes. The Debug window's typography box and
-//! the settings window's font pages both read them, so the two always offer
+//! the settings window's Fonts page both read them, so the two always offer
 //! the same lists.
 
 use deskspace_core::typography::{FONT_WEIGHTS, Font};

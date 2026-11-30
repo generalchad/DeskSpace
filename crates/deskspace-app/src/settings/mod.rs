@@ -221,8 +221,8 @@ pub fn build_form(
     pages.push(view_page(space));
     debug_assert_eq!(pages.len(), page::LENSES);
     pages.push(lenses_page(config));
-    debug_assert_eq!(pages.len(), page::SPACE_FONTS);
-    pages.extend(fonts::font_pages(config, &session.fonts));
+    debug_assert_eq!(pages.len(), page::FONTS);
+    pages.push(fonts::font_page(config, &session.fonts));
 
     let listed = listed_pages(kind);
     let selected = listed
@@ -331,8 +331,8 @@ pub enum ButtonAction {
     /// An animation page's "Open Windows animation settings", which opens
     /// the page holding Windows' "Animation effects" switch.
     OpenWindowsAnimationSettings,
-    /// A font page's "Reset to defaults", by its field id (`reset_fonts`).
-    ResetFonts(u32),
+    /// The Fonts page's "Reset to defaults".
+    ResetFonts,
 }
 
 /// The action of the button with field id `id`, or `None` for any other id.
@@ -346,7 +346,7 @@ pub fn button_action(id: u32) -> Option<ButtonAction> {
         field::SUGGEST_ICONS => Some(ButtonAction::SuggestIcons),
         field::LENS_OPEN => Some(ButtonAction::OpenLensFolder),
         field::LENS_CHANGE => Some(ButtonAction::ChangeLensFolder),
-        id if fonts::is_font_reset(id) => Some(ButtonAction::ResetFonts(id)),
+        field::RESET_FONTS => Some(ButtonAction::ResetFonts),
         id if tables::ANIMATION_PAGES
             .iter()
             .any(|page| page.open_settings == id) =>
@@ -904,7 +904,7 @@ mod tests {
         assert_eq!(nav.selected_scope, 0);
         assert_eq!(
             nav.entries().count(),
-            page::ABOUT + 4 + tables::ANIMATION_PAGES.len(),
+            page::ABOUT + 3 + tables::ANIMATION_PAGES.len(),
             "every Global page, the Lenses and font pages included"
         );
         let groups: Vec<(&str, Vec<&str>)> = nav
@@ -922,7 +922,7 @@ mod tests {
                     "Look",
                     vec!["Appearance", "Labels", "Layout", "Colors", "Advanced"]
                 ),
-                ("Fonts", vec!["Spaces", "Windows"]),
+                ("Fonts", vec!["Fonts"]),
                 ("New items", vec!["New spaces", "New lenses"]),
                 ("DeskSpace", vec!["General", "Hotkeys", "About"]),
                 ("Animations", vec!["Startup", "Delete", "Fold"]),
@@ -1112,7 +1112,7 @@ mod tests {
         let button = nav.header.as_ref().unwrap().button.as_ref().unwrap();
         assert_eq!(button.label, "Delete space");
         // The page shape never changes: General and About are still built.
-        assert_eq!(form.pages.len(), page::WINDOW_FONTS + 1);
+        assert_eq!(form.pages.len(), page::FONTS + 1);
     }
 
     fn animation_form(config: &Config, system_on: bool) -> SettingsForm {

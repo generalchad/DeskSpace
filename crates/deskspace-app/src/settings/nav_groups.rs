@@ -30,7 +30,7 @@ pub(super) fn nav_groups(scope: ScopeKind) -> Vec<NavGroup> {
     match scope {
         ScopeKind::Global => vec![
             look,
-            NavGroup::new("Fonts", [page::SPACE_FONTS, page::WINDOW_FONTS]),
+            NavGroup::new("Fonts", [page::FONTS]),
             NavGroup::new("New items", [page::NEW_SPACES, page::LENSES]),
             NavGroup::new("DeskSpace", [page::GENERAL, page::HOTKEYS, page::ABOUT]),
             NavGroup::new(
@@ -72,7 +72,7 @@ mod tests {
             assert!(!listed.contains(&page), "page {page} is a space's");
         }
         // Every built page but the three that belong to a space.
-        assert_eq!(count, page::WINDOW_FONTS + 1 - 3);
+        assert_eq!(count, page::FONTS + 1 - 3);
     }
 
     #[test]

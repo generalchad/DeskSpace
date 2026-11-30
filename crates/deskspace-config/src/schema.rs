@@ -28,7 +28,7 @@ pub struct Config {
     /// `window` so a settings Cancel, which restores `window`, keeps them.
     #[serde(default)]
     pub recent_colors: Vec<Color>,
-    /// The fonts of every text role, from the settings window's font pages.
+    /// The fonts of the spaces' text, from the settings window's Fonts page.
     /// Global only: a space's look does not carry fonts.
     #[serde(default)]
     pub typography: Typography,

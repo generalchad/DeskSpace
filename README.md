@@ -37,8 +37,8 @@ not a finished product yet.
   and a small helper (`deskspace-watchdog.exe`, kept beside `deskspace.exe`)
   puts them back if it crashes.
 - **Themes.** All spaces share one look by default, and you can customize a
-  single space without changing the rest. Settings > Fonts (Spaces and
-  Windows) choose the family, size, and weight of each kind of text.
+  single space without changing the rest. Settings > Fonts chooses the
+  family, size, and weight of each kind of text in a space.
 - **Control center.** A tray icon, right-click menus, keyboard shortcuts, and a
   settings window where every option can be changed and previewed live. Its
   scopes pane lists Global and every space, showing each space's kind as a

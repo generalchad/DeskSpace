@@ -516,12 +516,14 @@ the cached DirectWrite formats while keeping the Direct2D factory
 open debug window in place. A settings window open at the time keeps the fonts it was
 built with until it is reopened.
 
-The saved scale is `Config::typography`. The Debug window's typography box
+The saved scale is `Config::typography`, which holds only the spaces' roles
+(`Role::SPACES`): DeskSpace's own windows and dialogs keep their defaults, so
+nothing loads or saves theirs (D26). The Debug window's typography box
 can override it for the session (`DebugTools::typography`): its picks are a
 draft until "Apply fonts", so browsing a list of families rebuilds nothing,
 and "Reset to saved fonts" drops the override. `font_choices.rs` holds the
 option lists a family, size, and weight choice shows, for the Debug box and
-the settings window's font pages alike; a size or family that no preset
+the settings window's Fonts page alike; a size or family that no preset
 lists is offered in its place, so the settings window refreshes a
 drop-down's list when it changes, not only its selection. `App::typography`
 (`app/fonts.rs`) says which scale is in force.

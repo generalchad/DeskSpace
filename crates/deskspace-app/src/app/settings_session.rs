@@ -406,8 +406,8 @@ impl App {
             (ButtonAction::OpenWindowsAnimationSettings, _) => {
                 ui.open_url(settings::windows_animation_settings_uri(windows_build()));
             }
-            (ButtonAction::ResetFonts(reset), _) => {
-                settings::reset_fonts(&mut self.config, reset);
+            (ButtonAction::ResetFonts, _) => {
+                settings::reset_fonts(&mut self.config);
                 self.sync_typography(ui);
                 self.refresh_settings(ui);
             }

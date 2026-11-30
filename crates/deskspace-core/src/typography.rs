@@ -59,6 +59,16 @@ impl Role {
         Self::Zoom,
     ];
 
+    /// The roles a user can change: the text drawn in the spaces. DeskSpace's
+    /// own windows and dialogs keep their defaults, so nothing saves theirs.
+    pub const SPACES: [Self; 5] = [
+        Self::SpaceTitle,
+        Self::ItemLabel,
+        Self::Details,
+        Self::Placeholder,
+        Self::Zoom,
+    ];
+
     /// The role's name in the settings and debug windows.
     pub fn label(self) -> &'static str {
         match self {
@@ -92,8 +102,10 @@ impl Role {
         }
     }
 
+    /// The role a saved file's `key` names; `None` for a window's role, which
+    /// 0.3.0 saved and this build does not.
     fn from_key(key: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|role| role.key() == key)
+        Self::SPACES.into_iter().find(|role| role.key() == key)
     }
 
     /// What this role is drawn for, when the settings and debug windows do not
@@ -189,8 +201,8 @@ fn nearest_weight(weight: u16) -> u16 {
 
 /// Every role's font. `Default` is the type scale every run starts with.
 ///
-/// Saved as a table per role that differs from its default, so a role left
-/// alone follows a later build's default:
+/// Saved as a table per role of `Role::SPACES` that differs from its default,
+/// so a role left alone follows a later build's default:
 ///
 /// ```toml
 /// [typography.space_title]
@@ -209,8 +221,9 @@ impl Eq for Typography {}
 
 impl Serialize for Typography {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let changed: BTreeMap<&str, &Font> = self
-            .iter()
+        let changed: BTreeMap<&str, &Font> = Role::SPACES
+            .into_iter()
+            .map(|role| (role, self.font(role)))
             .filter(|(role, font)| **font != Font::default_for(*role))
             .map(|(role, font)| (role.key(), font))
             .collect();
@@ -227,7 +240,7 @@ struct SavedFont {
 }
 
 impl<'de> Deserialize<'de> for Typography {
-    /// A role this build does not know, or a font it cannot read, is skipped
+    /// A role this build does not save, or a font it cannot read, is skipped
     /// rather than failing the whole file; the role keeps its default.
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let saved = BTreeMap::<String, Lenient<SavedFont>>::deserialize(deserializer)?;
@@ -362,31 +375,51 @@ mod tests {
 
     #[test]
     fn a_missing_part_keeps_the_roles_default() {
-        let typography = read("[typography.heading1]\nfamily = \"Georgia\"\n");
-        let font = typography.font(Role::Heading1);
+        let typography = read("[typography.space_title]\nfamily = \"Georgia\"\n");
+        let font = typography.font(Role::SpaceTitle);
         assert_eq!(font.family, "Georgia");
-        assert_eq!(font.size, Font::default_for(Role::Heading1).size);
-        assert_eq!(font.weight, Font::default_for(Role::Heading1).weight);
+        assert_eq!(font.size, Font::default_for(Role::SpaceTitle).size);
+        assert_eq!(font.weight, Font::default_for(Role::SpaceTitle).weight);
     }
 
     #[test]
     fn an_unknown_role_or_unreadable_font_is_skipped() {
         let typography = read(
             "[typography.sidebar]\nsize = 20.0\n\
-             [typography.body]\nsize = \"huge\"\n\
-             [typography.caption]\nsize = 99.0\n",
+             [typography.details]\nsize = \"huge\"\n\
+             [typography.zoom]\nsize = 99.0\n",
         );
-        assert_eq!(typography.font(Role::Body), &Font::default_for(Role::Body));
         assert_eq!(
-            typography.font(Role::Caption).size,
+            typography.font(Role::Details),
+            &Font::default_for(Role::Details)
+        );
+        assert_eq!(
+            typography.font(Role::Zoom).size,
             FONT_SIZE_RANGE.1,
             "clamped on load"
         );
     }
 
     #[test]
+    fn the_windows_fonts_are_neither_loaded_nor_saved() {
+        let typography = read("[typography.body]\nfamily = \"Georgia\"\n");
+        assert_eq!(typography, Typography::new(), "0.3.0 saved it");
+        let mut session = Typography::new();
+        session.set(Role::Heading1, Font::new("Georgia", 20.0, 700));
+        let text = toml::to_string(&File {
+            typography: session,
+        })
+        .unwrap();
+        assert!(!text.contains("heading1"), "{text}");
+    }
+
+    #[test]
     fn the_role_keys_are_unique() {
-        for role in Role::ALL {
+        let mut keys: Vec<&str> = Role::ALL.iter().map(|role| role.key()).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), Role::ALL.len());
+        for role in Role::SPACES {
             assert_eq!(Role::from_key(role.key()), Some(role));
         }
     }

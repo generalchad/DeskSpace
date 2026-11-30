@@ -1,5 +1,5 @@
 //! `App`'s type scale: which `Typography` is in force, and handing it to the
-//! platform. The saved one comes from the settings window's font pages; the
+//! platform. The saved one comes from the settings window's Fonts page; the
 //! Debug window's typography box can override it for the session.
 
 use deskspace_core::typography::Typography;

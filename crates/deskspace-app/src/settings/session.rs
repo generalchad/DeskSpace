@@ -91,7 +91,7 @@ pub struct Session {
     /// Colors page's list.
     pub themes: Vec<ThemeFile>,
     /// Every installed font family, sorted, read when the window opened, for
-    /// the font pages' family lists.
+    /// the Fonts page's family lists.
     pub fonts: Vec<String>,
     /// Each space's icon, as its title bar shows it, filled in before every
     /// form is built; a space whose icon or set is not ready has none.
