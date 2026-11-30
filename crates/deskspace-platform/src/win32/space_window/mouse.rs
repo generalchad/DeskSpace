@@ -1,8 +1,10 @@
 //! A space's mouse messages, turned into `SpaceEvent`s.
 
+use deskspace_core::geometry::Point;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::MapWindowPoints;
 use windows::Win32::System::SystemServices::{MK_CONTROL, MK_SHIFT};
+use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
@@ -173,17 +175,47 @@ pub(super) unsafe fn on_mouse_wheel(window: HWND, wparam: WPARAM, lparam: LPARAM
     }
 }
 
+/// Whether a press on a surface is ours to handle, from this process's id and
+/// the owner of the window `WindowFromPoint` found at the press. Comparing
+/// processes rather than windows keeps presses over DeskSpace's own shadow and
+/// animation overlays; `None` (no live window under the point) stays ours too.
+fn press_is_ours(this_process: u32, under_process: Option<u32>) -> bool {
+    under_process.is_none_or(|owner| owner == this_process)
+}
+
+/// Checks whether a press on `window` at `lparam` (client coordinates) landed
+/// over this process rather than another program's window reached through a
+/// mouse capture. Logs a foreign press before the caller releases the capture.
+unsafe fn is_over_our_process(window: HWND, lparam: LPARAM) -> bool {
+    let mut point = [POINT {
+        x: loword(lparam.0),
+        y: hiword(lparam.0),
+    }];
+    // SAFETY: `window` is live; `point` is a valid one-element buffer, and
+    // `GetCurrentProcessId` is a plain query.
+    let this_process = unsafe {
+        MapWindowPoints(Some(window), None, &mut point);
+        GetCurrentProcessId()
+    };
+    let screen = Point::new(point[0].x, point[0].y);
+    let under = press_trace::window_at(screen);
+    let ours = press_is_ours(this_process, under.and_then(press_trace::owner_process));
+    if !ours && let Some(under) = under {
+        press_trace::log_foreign_press(window, screen, under);
+    }
+    ours
+}
+
 pub(super) unsafe fn on_button_down(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) {
     let Modifiers { ctrl, shift } = modifiers(wparam);
-    // SAFETY: `window` is a live space window.
+    // SAFETY: `window` is a live space window. ReleaseCapture is last when a
+    // foreign press is dropped, because its synchronous WM_CAPTURECHANGED
+    // dispatches to the app.
     unsafe {
-        press_trace::log_press_from_elsewhere(
-            window,
-            POINT {
-                x: loword(lparam.0),
-                y: hiword(lparam.0),
-            },
-        );
+        if !is_over_our_process(window, lparam) {
+            let _ = ReleaseCapture();
+            return;
+        }
         // Capture so the matching button-up arrives even if the cursor leaves
         // the window mid-drag.
         // https://learn.microsoft.com/en-us/windows/win32/inputdev/about-mouse-input#mouse-capture
@@ -224,6 +256,18 @@ pub(super) unsafe fn on_button_up(window: HWND, message: u32, wparam: WPARAM, lp
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_press_is_ours_only_when_no_other_process_owns_the_window_under_it() {
+        let deskspace = 4200;
+        let explorer = 1800;
+        // Space windows, the desktop layer, shadows, and animation overlays
+        // all belong to this process.
+        assert!(press_is_ours(deskspace, Some(deskspace)));
+        assert!(!press_is_ours(deskspace, Some(explorer)));
+        // No live window at the point is not another program's window.
+        assert!(press_is_ours(deskspace, None));
+    }
 
     #[test]
     fn modifiers_come_from_the_mouse_message() {

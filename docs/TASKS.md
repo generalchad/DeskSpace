@@ -1787,20 +1787,15 @@ These are in the order we would take them. Each lands alone.
     menu, and that release frees the capture. `scripts/zorder.ps1`'s hit
     test ignores capture. What leaves a capture behind is not known yet.
   - Reproduce (maintainer): with `-Verbosity 1`, right-click the taskbar
-    until the desktop menu shows, and run `scripts/zorder.ps1` right after.
-    `win32/press_trace.rs` logs two `debug` lines. "opening the desktop
-    menu" names the window under the point, the taskbar holding it and
-    whether that taskbar is above the layer, and the window just above the
-    layer. "a press reached a surface from over another program's window"
-    says the press came through the capture, and `held_capture` whether the
-    surface still held one from an earlier press.
-  - [ ] **P55b. A press is ours only when it is over us (fix; platform).**
-    Lands without waiting for the reproduction: the rule holds whatever
-    the cause. In `on_button_down`, when the window under the press
-    belongs to another process, release the capture and drop the press (no
-    `MouseDown`). Every surface, spaces included. It compares processes, not
-    windows, so a press on DeskSpace's own shadow or animation overlays
-    still counts. The decision is a pure function with tests.
+    until the desktop menu shows (or the foreign-press line logs), and run
+    `scripts/zorder.ps1` right after. `win32/press_trace.rs` logs two `debug`
+    lines, and `on_button_down` now releases the capture and drops a press
+    over another process's window after logging it. "opening the desktop menu"
+    names the window under the point, the taskbar holding it and whether that
+    taskbar is above the layer, and the window just above the layer. "a press
+    reached a surface from over another program's window" says the press came
+    through the capture, and `held_capture` whether the surface still held one
+    from an earlier press.
   - [ ] **P55c. If the layer was above the taskbar.** After: the
     reproduction, and only if its lines show a taskbar below the layer.
     Find what raised the layer from the window logged above it, and stop
@@ -1808,7 +1803,8 @@ These are in the order we would take them. Each lands alone.
     inside a taskbar's rectangle (`taskbar_under` in
     `win32/press_trace.rs`). If it
     needs a design choice, bring the evidence to the maintainer. If the
-    lines show capture instead and P55b fixed it, delete this part.
+    lines show capture instead and P55b fixed it, delete this part and move
+    P55's check to section V.
   - P55's check below goes with whichever part lands last.
   - **[needs human]** check: with takeover on, right-click the taskbar on
     every monitor many times, including right after Win+D, a full-screen

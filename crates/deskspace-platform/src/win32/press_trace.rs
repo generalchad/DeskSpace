@@ -1,12 +1,12 @@
 //! Log lines that say where a press on a surface, or the desktop menu it
-//! opens, really came from. A press can reach a space or the desktop layer
-//! from over another program's window in two ways: through a mouse capture
-//! the surface still holds, or because the layer, which spans the desktop,
-//! rose above a taskbar. Both look the same from inside the window procedure.
+//! opens, really came from, and the hit-test queries `space_window` shares. A
+//! press can reach a space or the desktop layer from over another program's
+//! window in two ways: through a mouse capture the surface still holds, or
+//! because the layer, which spans the desktop, rose above a taskbar. Both look
+//! the same from inside the window procedure.
 
 use deskspace_core::geometry::Point;
 use windows::Win32::Foundation::{HWND, POINT};
-use windows::Win32::Graphics::Gdi::MapWindowPoints;
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetCapture;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -23,7 +23,7 @@ fn taskbar_under(taskbars: &[TaskbarRow], point: Point) -> Option<&TaskbarRow> {
 /// The window a click at `point` (screen coordinates) would reach, ignoring
 /// any capture.
 /// https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-windowfrompoint
-fn window_at(point: Point) -> Option<HWND> {
+pub(crate) fn window_at(point: Point) -> Option<HWND> {
     // SAFETY: a plain hit test; the handle is only read from.
     let window = unsafe {
         WindowFromPoint(POINT {
@@ -34,6 +34,15 @@ fn window_at(point: Point) -> Option<HWND> {
     (!window.is_invalid()).then_some(window)
 }
 
+/// The process that owns `window`, or `None` when `window` is gone.
+/// https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowthreadprocessid
+pub(crate) fn owner_process(window: HWND) -> Option<u32> {
+    let mut owner = 0;
+    // SAFETY: a plain query on a window handle; `owner` is a local.
+    let thread = unsafe { GetWindowThreadProcessId(window, Some(&mut owner)) };
+    (thread != 0 && owner != 0).then_some(owner)
+}
+
 fn class_of(window: HWND) -> String {
     let mut class = [0u16; 256];
     // SAFETY: reads a window's class into a local buffer sized for the call.
@@ -41,14 +50,11 @@ fn class_of(window: HWND) -> String {
     String::from_utf16_lossy(&class[..length])
 }
 
-/// Whether `window` belongs to another process than this one.
+/// Whether `window` belongs to a live process other than this one.
 fn is_foreign(window: HWND) -> bool {
-    let mut owner = 0;
-    // SAFETY: plain queries; `owner` is a local.
-    unsafe {
-        GetWindowThreadProcessId(window, Some(&mut owner));
-        owner != GetCurrentProcessId()
-    }
+    // SAFETY: a plain query of this process's id.
+    let this_process = unsafe { GetCurrentProcessId() };
+    owner_process(window).is_some_and(|owner| owner != this_process)
 }
 
 /// Logs where the right-click that opens the desktop menu at `at` (screen
@@ -77,22 +83,15 @@ pub(crate) fn log_desktop_menu(at: Point, layer: Option<HWND>) {
     );
 }
 
-/// Logs a press on `window` at `client` (its client coordinates) when a
-/// click there would reach another program's window, so the press came
-/// through the mouse capture. `held_capture` says whether `window` held the
-/// capture before this press, which only a press it never saw released
-/// leaves behind. Called before the press takes the capture itself.
-pub(crate) fn log_press_from_elsewhere(window: HWND, client: POINT) {
+/// Logs a press on `window` at `screen` when `under`, the window a click there
+/// would reach, belongs to another program, so the press came through the
+/// mouse capture. `held_capture` says whether `window` held the capture before
+/// this press, which only a press it never saw released leaves behind. Call
+/// before releasing or taking the capture.
+pub(crate) fn log_foreign_press(window: HWND, screen: Point, under: HWND) {
     if !tracing::enabled!(tracing::Level::DEBUG) {
         return;
     }
-    let mut point = [client];
-    // SAFETY: `window` is live; `point` is a valid one-element buffer.
-    unsafe { MapWindowPoints(Some(window), None, &mut point) };
-    let screen = Point::new(point[0].x, point[0].y);
-    let Some(under) = window_at(screen).filter(|under| is_foreign(*under)) else {
-        return;
-    };
     // SAFETY: a plain query of this thread's capture.
     let held_capture = unsafe { GetCapture() } == window;
     tracing::debug!(
@@ -161,11 +160,19 @@ mod tests {
             )
         }
         .expect("a message-only window");
+        // SAFETY: a plain query of this process's id.
+        let this_process = unsafe { GetCurrentProcessId() };
+        let owner = owner_process(window);
         let foreign = is_foreign(window);
         let class = class_of(window);
         // SAFETY: the window was created above on this thread.
         let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyWindow(window) };
+        assert_eq!(owner, Some(this_process));
         assert!(!foreign);
         assert_eq!(class, "Static");
+        // Once destroyed, the handle names no owner and is not treated as
+        // another program's window.
+        assert_eq!(owner_process(window), None);
+        assert!(!is_foreign(window));
     }
 }

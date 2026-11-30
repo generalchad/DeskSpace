@@ -56,6 +56,8 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ### Fixed
 
+- A click on the taskbar or another program's window is no longer taken by a
+  space or the taken-over desktop when an earlier click's release was missed.
 - Several spaces burning at once burn all the way. The spaces used to freeze
   partway while their flames kept rising, and other effects could stall the
   same way when many spaces played them together.
