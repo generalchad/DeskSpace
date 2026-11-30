@@ -244,10 +244,12 @@ which filters hidden entries and the view's "Show only" and "Hide" patterns
 an `ItemId` survives a refresh. Ids come from a block the watch reserved
 (`Desktop::reserve_item_ids`), and an item the model re-points tells the worker
 (`App::note_renamed_lens_item`). The worker posts the finished `LensList`, and the
-app swaps it in with `Command::SyncLens`, which only places the items; the list
+app swaps it in with `Command::SyncLens`, which places the items; the list
 it replaces is freed off the UI thread (`Desktop::take_retired_items`, in
-`App::dispatch`). A lens that would need more than its monitor's work area for
-its items stops at that edge and scrolls, and stays that size for later
+`App::dispatch`). A lens keeps its size whatever its folder lists, and scrolls,
+unless its Folder page's "Resize to fit when contents change" is on
+(`FolderView::resize_to_fit`; ROADMAP D29). One that resizes and would need more
+than its monitor's work area stops at that edge, and stays that size for later
 listings, so a huge folder never makes a window millions of pixels tall. A list
 names the `LensRules` it was built under, and one that
 no longer matches the lens, like one for a folder it no longer shows, is dropped.
@@ -332,10 +334,10 @@ virtual-desktop coordinates. `Desktop::layer()` reads it.
 `GridSpec` (fields documented there; defaults in its `Default`) is the grid
 every space lays out on.
 
-- `arrange_space` resizes the space to fit its items (unless locked or
-  user-sized) and calls `position_items`, which lays items on the grid in
-  content-relative cells: `columns` wide normally, `columns_for(width)` wide
-  for user-sized spaces. A view that places items by order (Small icons and
+- `arrange_space` resizes the space to fit its items (unless it is locked or
+  `Space::keeps_size`) and lays them on the grid in content-relative cells:
+  `columns` wide normally, `columns_for(width)` wide for a space that keeps
+  its size. `position_items` does only the second part. A view that places items by order (Small icons and
   List) does
   neither: it keeps the space's size and `Item.position` (D17). It stamps `grid.title_height` onto the space, so a
   scale change reaches the title even for user-sized spaces. It does nothing
@@ -396,8 +398,9 @@ ones a variant's doc cannot show.
   reject locked spaces and snap to the grid; `SnapAll` skips locked spaces.
 - `ResizeSpace` also rejects folded spaces and an empty edge set, marks
   the space user-sized, and (with `fit_to_grid`) fits to whole cells of the
-  `ViewMetrics` it carries. `FitToContents` clears the user size, so the
-  space grows to fit its items, never past its work area; an icon view that
+  `ViewMetrics` it carries. `FitToContents` clears the user size and sizes
+  the space to its items, never past its work area (a lens that does not
+  resize to fit then keeps that size); an icon view that
   is capped reflows into whole columns and scrolls (D23). A view that places
   items by order keeps its size otherwise, so the command sizes it once from
   the `ViewMetrics` it carries and the space's grouping, so headers count and
@@ -973,7 +976,8 @@ in `ui.rs`. What spans them:
   A lens's Folder page has its folder (or "Folder not available"), Open
   folder and Change folder…, its Title (what it shows and a custom title,
   which preview through `SetLensTitle`), Show hidden files, which previews
-  through `SetLensView`, and its Filter: "Show only" and "Hide", each a
+  through `SetLensView`, "Resize to fit when contents change", which waits for
+  the folder's next change so Cancel has no size to put back, and its Filter: "Show only" and "Hide", each a
   `;`-separated list (`settings::pages::parse_patterns`). A filter edit
   is a `SetLensView` whose new rules the worker applies to its last listing,
   without reading the folder (`FieldEffect::Lens`); the field shows the text as typed
@@ -1004,8 +1008,7 @@ in `ui.rs`. What spans them:
     shortcut choices (`App::offer_new_shortcut`);
   - a space header's "Delete space" button runs the same delete as the menu
     (with its confirmation), then falls back to All spaces;
-  - the View page's "Fit to contents" button (grey unless a resized, unlocked
-    space is being edited) runs the menu's `FitToContents`.
+  - the View page's "Fit to contents" button (grey unless `Space::can_fit`) runs the menu's `FitToContents`.
 - **Dark mode.** The app calls `Ui::set_ui_dark` with `Theme.ui_mode`
   resolved against Windows on start, on `SystemThemeChanged`, and while the
   choice is edited. The spaces follow their own `mode`. The selection bar,
@@ -1173,7 +1176,7 @@ exact steps, ranges, edge cases, and the code behind them.
 - The space and tray menus are listed in README and built in `app/menus/`.
   Rules README leaves out: Undo and Redo are named for the top entry and
   greyed when empty; Fit to contents is offered only on an unlocked space
-  that is resized or in an order-placed view; Delete space asks first unless
+  that keeps its size or is in an order-placed view; Delete space asks first unless
   the space is empty, and when it holds stored files its prompt chooses
   where they go (`STORED_FILES_CHOICES`, `app/files/delete.rs`; ROADMAP D3); a lens's Change folder… refuses a folder
   `ItemStore::allows_lens` rejects with a message, and its Sort by… and Show

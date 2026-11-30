@@ -46,6 +46,7 @@ impl App {
             path,
             title: defaults.title,
             show_hidden: defaults.show_hidden,
+            resize_to_fit: defaults.resize_to_fit,
             ..FolderView::default()
         };
         // A custom title has no text yet, so it starts as the folder's name.
@@ -291,6 +292,7 @@ mod tests {
         defaults.view.sort.key = deskspace_core::SortKey::Size;
         defaults.title = deskspace_core::LensTitle::FullPath;
         defaults.show_hidden = true;
+        defaults.resize_to_fit = true;
 
         let command = app.new_lens_command(
             "C:/Temp/lens-test".into(),
@@ -305,6 +307,7 @@ mod tests {
         assert_eq!(space.view().sort.key, deskspace_core::SortKey::Size);
         let folder = space.folder_view().unwrap();
         assert!(folder.show_hidden);
+        assert!(folder.resize_to_fit);
         assert_eq!(folder.title, LensTitle::FullPath);
         assert_eq!(space.title(), r"C:\Temp\lens-test");
     }

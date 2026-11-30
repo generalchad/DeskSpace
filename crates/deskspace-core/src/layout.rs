@@ -218,7 +218,7 @@ pub(crate) fn fit_length(length: i32, cell: i32, gap: i32, padding: i32) -> i32 
     padding * 2 + columns_for(length, cell, gap, padding) * (cell + gap) - gap
 }
 
-/// Sizes the space to fit its items (unless the user sized it) and lays the
+/// Sizes the space to fit its items (unless it keeps its size) and lays the
 /// items out. Locked spaces are left alone, and a view that places items by
 /// order keeps the space's size and `Item.position` (D17).
 pub fn arrange_space(space: &mut Space, spec: GridSpec) {
@@ -231,10 +231,16 @@ pub fn arrange_space(space: &mut Space, spec: GridSpec) {
     if space.view().places_by_order() {
         return;
     }
-    if space.user_sized {
+    if space.keeps_size() {
         position_items(space, spec);
-        return;
+    } else {
+        fit_to_items(space, spec);
     }
+}
+
+/// Sizes an icon-view space to fit its items and lays them out, whether or not
+/// it keeps its size from then on.
+pub(crate) fn fit_to_items(space: &mut Space, spec: GridSpec) {
     let columns = spec.columns.max(1) as usize;
     let rows = space.items.len().div_ceil(columns).max(1) as i32;
     let width = spec.padding * 2
@@ -247,22 +253,27 @@ pub fn arrange_space(space: &mut Space, spec: GridSpec) {
         + (rows - 1) * spec.gap;
     space.rect.width = width;
     space.rect.height = height;
-    position_items(space, spec);
+    place_in_columns(space, spec, spec.columns);
 }
 
 /// Places items on the grid. Positions are relative to the space's content
-/// area, so moving the space never has to touch its items. User-sized spaces
-/// use as many columns as their width allows; others use `spec.columns`. A view
-/// that places items by order leaves the positions alone (D17).
+/// area, so moving the space never has to touch its items. Spaces that keep
+/// their size use as many columns as their width allows; others use
+/// `spec.columns`. A view that places items by order leaves the positions
+/// alone (D17).
 pub fn position_items(space: &mut Space, spec: GridSpec) {
     if space.view().places_by_order() {
         return;
     }
-    let columns = if space.user_sized {
+    let columns = if space.keeps_size() {
         spec.columns_for(space.rect.width)
     } else {
         spec.columns
     };
+    place_in_columns(space, spec, columns);
+}
+
+fn place_in_columns(space: &mut Space, spec: GridSpec, columns: i32) {
     for (index, item) in space.items.iter_mut().enumerate() {
         item.position = spec.grid_position_in(index, columns);
     }

@@ -16,6 +16,11 @@ use super::{index_of, labels};
 /// The note after a button whose effect Cancel does not undo.
 const RIGHT_AWAY: &str = "Takes effect right away.";
 
+/// A lens's choice on its Folder page, and its default on New lenses.
+const RESIZE_TO_FIT: &str = "Resize to fit when contents change";
+const RESIZE_TO_FIT_NOTE: &str = "For the icon views. Off, a lens keeps its size and \
+     scrolls. A lens you resize keeps its size until you choose Fit to contents.";
+
 pub(super) fn general_page(config: &Config) -> SettingsPage {
     SettingsPage {
         title: "General".into(),
@@ -211,7 +216,7 @@ pub(super) fn view_page(space: Option<&Space>) -> SettingsPage {
         ),
     );
     // Fitting is geometry, not a look, so it does not wait for the space to be
-    // customized. It applies only to a resized, unlocked space.
+    // customized. It applies only where `Space::can_fit` says.
     fields.extend([
         Field::heading(field::VIEW_SIZE_HEADING, "Size"),
         Field::button(field::FIT_CONTENTS, "", "Fit to contents")
@@ -235,6 +240,12 @@ pub(super) fn new_lenses_page(config: &Config) -> SettingsPage {
             "Show hidden files",
             defaults.show_hidden,
         ),
+        Field::toggle(
+            field::LENSES_RESIZE_TO_FIT,
+            RESIZE_TO_FIT,
+            defaults.resize_to_fit,
+        ),
+        Field::note(field::LENSES_RESIZE_NOTE, RESIZE_TO_FIT_NOTE),
         Field::choice(
             field::LENSES_TITLE_MODE,
             "Title shows",
@@ -513,6 +524,12 @@ pub(super) fn folder_page(
                 "Show hidden files",
                 view.is_some_and(|view| view.show_hidden),
             ),
+            Field::toggle(
+                field::LENS_RESIZE_TO_FIT,
+                RESIZE_TO_FIT,
+                view.is_some_and(|view| view.resize_to_fit),
+            ),
+            Field::note(field::LENS_RESIZE_NOTE, RESIZE_TO_FIT_NOTE),
             Field::heading(field::LENS_FILTER_HEADING, "Filter"),
             Field::text(
                 field::LENS_SHOW_ONLY,

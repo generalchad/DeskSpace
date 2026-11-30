@@ -86,9 +86,11 @@ impl Desktop {
     /// Swaps in `items`, a list a `LensBuilder` finished, and lays them out.
     /// This runs on the UI thread, so it does nothing that grows with the list
     /// but place it. A locked lens keeps its size, and its items still need
-    /// places, as `Reflow` gives them. A lens that would need more than the
-    /// work area stops growing there and scrolls (a big folder must never make
-    /// a window millions of pixels tall).
+    /// places, as `Reflow` gives them. An unlocked one resizes only when its
+    /// view asks (`FolderView::resize_to_fit`) and the user has not sized it,
+    /// and one that would need more than the work area stops growing there
+    /// and scrolls (a big folder must never make a window millions of pixels
+    /// tall).
     pub(super) fn apply_sync_lens(
         &mut self,
         id: SpaceId,
@@ -106,8 +108,11 @@ impl Desktop {
         if space.locked {
             position_items(space, layout);
         } else {
+            let keeps_size = space.keeps_size();
             arrange_space(space, layout);
-            cap_to_bounds(space, layout, bounds);
+            if !keeps_size {
+                cap_to_bounds(space, layout, bounds);
+            }
         }
         self.retire_items(replaced);
         CommandOutcome::Applied
@@ -124,6 +129,7 @@ mod tests {
     use crate::lens_build::{LensBuilder, LensRules};
     use crate::sort::SortRule;
     use crate::source::FolderEntry;
+    use crate::view_layout::ViewMetrics;
 
     fn bounds() -> Rect {
         Rect::new(0, 0, 1920, 1080)
@@ -150,6 +156,18 @@ mod tests {
                 .is_applied()
         );
         desktop.spaces()[0].id
+    }
+
+    fn set_resize_to_fit(desktop: &mut Desktop, id: SpaceId, on: bool) {
+        let mut view = desktop.space(id).unwrap().folder_view().unwrap().clone();
+        view.resize_to_fit = on;
+        desktop.apply(Command::SetLensView { id, view }, bounds());
+    }
+
+    fn files(count: usize) -> Vec<FolderEntry> {
+        (0..count)
+            .map(|index| entry(&format!("file{index}.txt"), ItemKind::File))
+            .collect()
     }
 
     fn entry(name: &str, kind: ItemKind) -> FolderEntry {
@@ -251,6 +269,7 @@ mod tests {
     fn a_lens_too_large_for_the_work_area_stops_growing_and_scrolls() {
         let mut desktop = Desktop::new();
         let id = lens(&mut desktop, "C:/folder");
+        set_resize_to_fit(&mut desktop, id, true);
         let items: Vec<Item> = (0..2_000)
             .map(|n| {
                 Item::new(
@@ -285,6 +304,7 @@ mod tests {
     fn a_lens_that_fits_still_sizes_to_its_items() {
         let mut desktop = Desktop::new();
         let id = lens(&mut desktop, "C:/folder");
+        set_resize_to_fit(&mut desktop, id, true);
         let items = vec![Item::new(
             ItemId(1),
             "C:/folder/a.txt",
@@ -477,16 +497,92 @@ mod tests {
     }
 
     #[test]
-    fn sync_lens_grows_an_auto_space_to_fit() {
+    fn a_lens_keeps_its_size_as_its_contents_change() {
         let mut desktop = Desktop::new();
         let id = lens(&mut desktop, "C:/folder");
-        let entries = (0..6)
-            .map(|index| entry(&format!("file{index}.txt"), ItemKind::File))
-            .collect();
-        sync(&mut desktop, id, entries);
+        let rect = desktop.space(id).unwrap().rect();
+        for count in [6, 40, 1, 0, 2_000] {
+            sync(&mut desktop, id, files(count));
+            let space = desktop.space(id).unwrap();
+            assert_eq!(space.rect(), rect, "{count} items");
+            assert!(!space.user_sized());
+            desktop.apply(Command::Reflow { id }, bounds());
+            assert_eq!(desktop.space(id).unwrap().rect(), rect, "a refresh");
+        }
+        let layout = desktop.layout;
+        let columns = layout.columns_for(rect.width);
+        assert_eq!(
+            desktop.space(id).unwrap().items()[5].position,
+            layout.grid_position_in(5, columns),
+            "the items flow to the lens's own width"
+        );
+    }
+
+    #[test]
+    fn a_lens_larger_than_the_work_area_keeps_its_size() {
+        let mut desktop = Desktop::new();
+        let id = lens(&mut desktop, "C:/folder");
+        let rect = desktop.space(id).unwrap().rect();
+        let small = Rect::new(0, 0, rect.width - 40, rect.height - 40);
+        let items = vec![Item::new(
+            ItemId(1),
+            "C:/folder/a.txt",
+            ItemFacts::default(),
+        )];
+        desktop.apply(Command::SyncLens { id, items }, small);
+        assert_eq!(desktop.space(id).unwrap().rect(), rect);
+    }
+
+    #[test]
+    fn fitting_a_lens_once_does_not_make_it_follow_its_contents() {
+        let mut desktop = Desktop::new();
+        let id = lens(&mut desktop, "C:/folder");
+        sync(&mut desktop, id, files(6));
+        let before = desktop.space(id).unwrap().rect();
+        assert!(desktop.space(id).unwrap().can_fit());
+        let metrics = ViewMetrics::for_grid(desktop.layout);
+        desktop.apply(
+            Command::FitToContents {
+                id,
+                metrics,
+                grouping: None,
+            },
+            bounds(),
+        );
+        let fitted = desktop.space(id).unwrap().rect();
+        assert!(fitted.width > before.width, "four columns");
+        sync(&mut desktop, id, files(40));
+        assert_eq!(desktop.space(id).unwrap().rect(), fitted);
+    }
+
+    #[test]
+    fn a_lens_resizes_with_its_contents_only_when_asked() {
+        let mut desktop = Desktop::new();
+        let id = lens(&mut desktop, "C:/folder");
+        set_resize_to_fit(&mut desktop, id, true);
+        sync(&mut desktop, id, files(6));
         let space = desktop.space(id).unwrap();
-        assert!(space.rect().height > 120, "the lens grew to fit");
+        let grown = space.rect();
+        assert!(grown.height > 120, "the lens grew to fit");
         assert_eq!(space.items()[0].position, desktop.layout.grid_position(0));
+        sync(&mut desktop, id, files(1));
+        let shrunk = desktop.space(id).unwrap().rect();
+        assert!(shrunk.height < grown.height, "and shrank again");
+
+        set_resize_to_fit(&mut desktop, id, false);
+        sync(&mut desktop, id, files(6));
+        assert_eq!(desktop.space(id).unwrap().rect(), shrunk);
+    }
+
+    #[test]
+    fn a_lens_the_user_sized_keeps_its_size_even_when_it_resizes_to_fit() {
+        let mut desktop = Desktop::new();
+        let id = lens(&mut desktop, "C:/folder");
+        set_resize_to_fit(&mut desktop, id, true);
+        desktop.apply(Command::KeepSize { id }, bounds());
+        let rect = desktop.space(id).unwrap().rect();
+        sync(&mut desktop, id, files(40));
+        assert_eq!(desktop.space(id).unwrap().rect(), rect);
     }
 
     #[test]
@@ -540,7 +636,11 @@ mod tests {
         sync(&mut desktop, id, entries);
         let space = desktop.space(id).unwrap();
         assert_eq!(space.rect(), rect);
-        assert_eq!(space.items()[5].position, desktop.layout.grid_position(5));
+        let layout = desktop.layout;
+        assert_eq!(
+            space.items()[5].position,
+            layout.grid_position_in(5, layout.columns_for(space.rect().width))
+        );
     }
 
     #[test]
@@ -691,7 +791,11 @@ mod tests {
         );
         let space = desktop.space(id).unwrap();
         assert_eq!(space.items().len(), 6);
-        assert_eq!(space.items()[5].position, desktop.layout.grid_position(5));
+        let layout = desktop.layout;
+        assert_eq!(
+            space.items()[5].position,
+            layout.grid_position_in(5, layout.columns_for(space.rect().width))
+        );
     }
 
     #[test]

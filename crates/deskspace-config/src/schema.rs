@@ -92,8 +92,8 @@ pub struct WindowSettings {
     pub new_lens: NewLens,
 }
 
-/// The defaults a new lens starts with: its view, how its title follows its
-/// folder, and whether it lists hidden files.
+/// The defaults a new lens starts with: its view, and what its folder view
+/// starts as.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NewLens {
@@ -104,6 +104,8 @@ pub struct NewLens {
     pub title: LensTitle,
     /// Whether the new lens lists hidden files.
     pub show_hidden: bool,
+    /// Whether the new lens resizes to fit as its contents change.
+    pub resize_to_fit: bool,
 }
 
 impl Default for NewLens {
@@ -115,6 +117,7 @@ impl Default for NewLens {
             },
             title: LensTitle::FolderName,
             show_hidden: false,
+            resize_to_fit: false,
         }
     }
 }
@@ -292,6 +295,7 @@ mod tests {
         assert!(parsed.window.new_lens.view.status_bar);
         assert_eq!(parsed.window.new_lens.title, LensTitle::FolderName);
         assert!(!parsed.window.new_lens.show_hidden);
+        assert!(!parsed.window.new_lens.resize_to_fit);
 
         let mut config = Config::new();
         config.window.new_lens.view.mode = deskspace_core::ViewMode::LargeIcons;
@@ -299,6 +303,7 @@ mod tests {
         config.window.new_lens.view.sort.descending = true;
         config.window.new_lens.title = LensTitle::FullPath;
         config.window.new_lens.show_hidden = true;
+        config.window.new_lens.resize_to_fit = true;
         let text = toml::to_string_pretty(&config).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
         assert_eq!(back.window.new_lens, config.window.new_lens);

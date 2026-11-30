@@ -11,8 +11,8 @@ use crate::icon::SpaceIcon;
 use crate::id::SpaceId;
 use crate::item::Item;
 use crate::layout::{
-    GridSpec, arrange_space, clamp_to_bounds, position_items, resize_rect, resolve_collisions,
-    snap_rect,
+    GridSpec, arrange_space, clamp_to_bounds, fit_to_items, position_items, resize_rect,
+    resolve_collisions, snap_rect,
 };
 use crate::sort::SortRule;
 use crate::source::{LensTitle, SpaceSource};
@@ -217,7 +217,7 @@ impl Desktop {
                 return CommandOutcome::Rejected;
             }
             space.user_sized = false;
-            arrange_space(space, layout);
+            space.title_height = layout.title_height;
             if space.view.places_by_order() {
                 let size = fit_size(space, metrics, grouping);
                 space.rect.width = size.width;
@@ -225,10 +225,8 @@ impl Desktop {
             } else {
                 // Fit an icon grid into a narrower work area with whole
                 // columns, then let it scroll down (D23).
-                let columns = layout.columns_for(bounds.width);
-                if columns < layout.columns {
-                    arrange_space(space, GridSpec { columns, ..layout });
-                }
+                let columns = layout.columns.min(layout.columns_for(bounds.width));
+                fit_to_items(space, GridSpec { columns, ..layout });
             }
             // No fitted space is larger than its work area; items beyond it
             // scroll (D23).

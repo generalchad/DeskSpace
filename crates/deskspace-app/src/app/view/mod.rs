@@ -397,7 +397,7 @@ impl App {
     }
 
     /// Re-flows every space for a changed grid (growing spaces resize to fit,
-    /// user-sized spaces keep their size and reflow) and repaints the desktop
+    /// the others keep their size and reflow) and repaints the desktop
     /// layer, whose icons share the global scale.
     pub(super) fn relayout_all(&mut self, ui: &mut Ui) {
         let ids: Vec<SpaceId> = self
@@ -520,7 +520,7 @@ impl App {
         let Some(space) = self.config.desktop.space(id) else {
             return;
         };
-        if space.user_sized() || previous.is_none_or(|previous| previous == factor) {
+        if space.keeps_size() || previous.is_none_or(|previous| previous == factor) {
             return;
         }
         let rect = space.rect();

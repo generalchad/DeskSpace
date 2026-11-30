@@ -196,4 +196,8 @@ pub mod field {
     pub const VIEW_SIZE_HEADING: u32 = 234;
     pub const FIT_NOTE: u32 = 235;
     pub const LENS_CHANGE_NOTE: u32 = 236;
+    pub const LENS_RESIZE_TO_FIT: u32 = 237;
+    pub const LENS_RESIZE_NOTE: u32 = 238;
+    pub const LENSES_RESIZE_TO_FIT: u32 = 239;
+    pub const LENSES_RESIZE_NOTE: u32 = 240;
 }

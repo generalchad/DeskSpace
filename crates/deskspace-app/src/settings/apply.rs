@@ -331,6 +331,10 @@ pub fn apply_field(
                 config.window.new_lens.show_hidden = on;
                 FieldEffect::Pending
             }
+            (field::LENSES_RESIZE_TO_FIT, FieldValue::Toggle(on)) => {
+                config.window.new_lens.resize_to_fit = on;
+                FieldEffect::Pending
+            }
             (field::LENSES_TITLE_MODE, FieldValue::Choice(index)) => {
                 if let Some((title, _)) = LENS_TITLES.get(index) {
                     config.window.new_lens.title = *title;
@@ -433,8 +437,8 @@ fn apply_animation_field(
     true
 }
 
-/// The command for the Lens page's "Show hidden files" toggle, or `None`
-/// when the selected scope is not a lens or `id` is another field.
+/// The command for an edit on a lens's Folder page, or `None` when the
+/// selected scope is not a lens or `id` is another field.
 fn lens_edit(
     config: &Config,
     session: &mut Session,
@@ -450,6 +454,16 @@ fn lens_edit(
             (
                 Command::SetLensView { id: space.id, view },
                 FieldEffect::Lens,
+            )
+        }
+        // The folder's next change resizes the lens, not the toggle, so Cancel
+        // has no size to put back.
+        (field::LENS_RESIZE_TO_FIT, FieldValue::Toggle(on)) => {
+            let mut view = space.folder_view()?.clone();
+            view.resize_to_fit = *on;
+            (
+                Command::SetLensView { id: space.id, view },
+                FieldEffect::None,
             )
         }
         (field::LENS_SHOW_ONLY | field::LENS_HIDE, FieldValue::Text(text)) => {
@@ -1434,6 +1448,29 @@ mod tests {
             .is_none(),
             "a normal space has no Lens page"
         );
+    }
+
+    #[test]
+    fn the_lens_resize_toggle_becomes_set_lens_view() {
+        let (mut config, lens) = config_with_lens("Downloads");
+        let mut session = Session::new(&config);
+        session.select_scope(Scope::Space(lens), ScopeKind::Lens);
+        let (id, command, effect) = space_edit(
+            &config,
+            &mut session,
+            field::LENS_RESIZE_TO_FIT,
+            FieldValue::Toggle(true),
+            true,
+            Path::new(""),
+        )
+        .expect("the resize toggle has a command");
+        assert_eq!((id, effect), (lens, FieldEffect::None));
+        let rect = config.desktop.space(lens).unwrap().rect();
+        assert!(config.desktop.space(lens).unwrap().keeps_size());
+        apply(&mut config.desktop, command);
+        let space = config.desktop.space(lens).unwrap();
+        assert!(!space.keeps_size());
+        assert_eq!(space.rect(), rect, "the toggle itself resizes nothing");
     }
 
     #[test]

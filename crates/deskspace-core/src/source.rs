@@ -60,6 +60,9 @@ pub struct FolderView {
     #[serde(default, deserialize_with = "known_or_default")]
     pub title: LensTitle,
     pub show_hidden: bool,
+    /// Whether the lens resizes to fit as its contents change. Off, it keeps
+    /// its size and scrolls. A lens the user sized keeps its size either way.
+    pub resize_to_fit: bool,
     /// "Show only": `*`/`?` patterns a file's name must match to be listed,
     /// when there are any. Folders are always listed, so they stay browsable
     /// (D18). Capped by `clamped`.
@@ -81,6 +84,7 @@ impl Default for FolderView {
             path: PathBuf::new(),
             title: LensTitle::Custom,
             show_hidden: false,
+            resize_to_fit: false,
             include: Vec::new(),
             exclude: Vec::new(),
         }

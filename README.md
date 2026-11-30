@@ -145,7 +145,9 @@ help inspect the look and the desktop layer.
   All spaces > New lenses. Hover a lens's title to see the folder it shows. Its
   Folder page in Settings also filters it: "Show
   only" (`*.pdf; *.docx`) lists only matching files, and "Hide" leaves out
-  matching files and folders.
+  matching files and folders. A lens keeps its size as its folder changes
+  and scrolls; the page's "Resize to fit when contents change" lets it
+  resize in the icon views instead.
 - "Sort by" (in a space's menu) is Explorer's menu: Name, Date modified,
   Type, Size, and Date created, then Ascending or Descending, then Folders
   first and Keep sorted. Names sort the way Windows does, so `file2` comes

@@ -68,6 +68,11 @@ Notable changes to DeskSpace, newest first. The format follows
   global appearance" is "Follow All spaces".
 - Settings no longer offers fonts for DeskSpace's own windows and dialogs, and
   any chosen in 0.3.0 go back to the defaults. The spaces' fonts stay.
+- A lens keeps its size when files are added to or removed from its folder,
+  and scrolls instead. It used to resize itself in the icon views until you
+  had sized it. "Resize to fit when contents change", off by default, brings
+  that back: per lens on its Folder page, and for new lenses on the New lenses
+  page. A new lens opens at the New spaces page's default size.
 - A lens's "Folder moved:" notice is drawn as plain text along the bottom of
   the lens, like its other messages, instead of on an opaque bar.
 

@@ -1014,6 +1014,21 @@ A native, lightweight, offline Windows desktop organizer that:
     change measures nothing again. This is the painter's own measuring,
     apart from D25's seam for the app.
 
+- **D29. A lens keeps its size (2026-11-30, maintainer).** An icon-view lens
+  the user had not sized resized itself with every change to its folder, so
+  it moved its own edges with nobody at the mouse.
+  - *By default* no change to the contents resizes a lens, and neither does a
+    refresh: it keeps its size, flows its items to its width, and scrolls.
+    Existing lenses change on upgrade, on purpose (section 3, "never break
+    users").
+  - *"Resize to fit when contents change"* turns the old behavior on. It is
+    per lens, on the Folder page, with a default on New lenses, and is off in
+    both. It applies from the folder's next change. As before, a lens the
+    user sized keeps that size until Fit to contents.
+  - *A new lens* opens at the New spaces page's size. Fit to contents sizes a
+    lens once, and it then keeps that size.
+  - A normal space is unchanged.
+
 ## 3. Guiding principles
 
 - **Keep the domain pure.** All new behavior is a `Command` variant in

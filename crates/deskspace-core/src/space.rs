@@ -381,6 +381,13 @@ impl Space {
         self.user_sized
     }
 
+    /// Whether layouts leave the space's size alone, so its items flow to its
+    /// width and scroll: the user sized it, or it is a lens that does not
+    /// resize to fit.
+    pub fn keeps_size(&self) -> bool {
+        self.user_sized || self.folder_view().is_some_and(|view| !view.resize_to_fit)
+    }
+
     pub fn title_bar(&self) -> Rect {
         Rect::new(self.rect.x, self.rect.y, self.rect.width, self.title_height)
     }
@@ -431,10 +438,10 @@ impl Space {
     }
 
     /// Whether Fit to contents would do anything: an icon view already fits a
-    /// space the user has not sized, while a view that places items by order
-    /// fits only when asked, so it can always be asked again.
+    /// space that does not keep its size, while a view that places items by
+    /// order fits only when asked, so it can always be asked again.
     pub fn can_fit(&self) -> bool {
-        !self.locked && (self.user_sized || self.view.places_by_order())
+        !self.locked && (self.keeps_size() || self.view.places_by_order())
     }
 
     /// Whether dragging may not rearrange the items: the space holds its sort,
