@@ -12,6 +12,7 @@
 mod build;
 mod cards;
 mod commands;
+mod disabled;
 mod field;
 mod header;
 mod nav;
@@ -31,11 +32,12 @@ use windows::Win32::Graphics::Dwm::{
     DWMSBT_MAINWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, CreatePen, CreateSolidBrush, DT_CALCRECT, DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX,
-    DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, DeleteObject, DrawFocusRect, Ellipse, EndPaint,
-    FillRect, GetDC, GetTextMetricsW, HBRUSH, HDC, HFONT, HGDIOBJ, InvalidateRect, PAINTSTRUCT,
-    PS_SOLID, RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE, RedrawWindow, ReleaseDC,
-    RoundRect, SelectObject, SetBkColor, SetBkMode, SetTextColor, TEXTMETRICW, TRANSPARENT,
+    BeginPaint, CreatePen, CreateSolidBrush, DT_CALCRECT, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT,
+    DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, DeleteObject, DrawFocusRect, Ellipse,
+    EndPaint, FillRect, GetDC, GetTextMetricsW, HBRUSH, HDC, HFONT, HGDIOBJ, InvalidateRect,
+    PAINTSTRUCT, PS_SOLID, RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE, RedrawWindow,
+    ReleaseDC, RoundRect, SelectObject, SetBkColor, SetBkMode, SetTextColor, TEXTMETRICW,
+    TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{
@@ -55,8 +57,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SendMessageW, SetForegroundWindow, SetWindowPos, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE,
     WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX,
     WM_CTLCOLORSTATIC, WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND, WM_HSCROLL, WM_MOUSEWHEEL,
-    WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_SETFONT, WM_SIZE, WM_TIMER, WM_VSCROLL, WS_CAPTION,
-    WS_CHILD, WS_CLIPCHILDREN, WS_EX_CLIENTEDGE, WS_EX_CONTROLPARENT, WS_MINIMIZEBOX,
+    WM_NCCREATE, WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WM_SETFONT, WM_SIZE, WM_TIMER, WM_VSCROLL,
+    WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN, WS_EX_CLIENTEDGE, WS_EX_CONTROLPARENT, WS_MINIMIZEBOX,
     WS_OVERLAPPED, WS_SYSMENU, WS_TABSTOP, WS_VSCROLL,
 };
 use windows::core::{PCWSTR, w};
@@ -131,8 +133,6 @@ const PART_SECONDARY: usize = 1;
 /// than `WINDOW_STYLE`; the values are from WinUser.h / CommCtrl.h.
 /// https://learn.microsoft.com/en-us/windows/win32/controls/static-control-styles
 const SS_LEFT: u32 = 0x0000;
-const SS_CENTER: u32 = 0x0001;
-const SS_RIGHT: u32 = 0x0002;
 const SS_NOPREFIX: u32 = 0x0080;
 const SS_CENTERIMAGE: u32 = 0x0200;
 /// Trackbar messages are WM_USER-based: TBM_GETPOS is WM_USER, TBM_SETTIC
@@ -625,6 +625,8 @@ unsafe extern "system" fn wndproc(
                 on_ctl_color(window, message, wparam, lparam)
                     .unwrap_or_else(|| DefWindowProcW(window, message, wparam, lparam))
             }
+            WM_NOTIFY => disabled::on_notify(window, lparam)
+                .unwrap_or_else(|| DefWindowProcW(window, message, wparam, lparam)),
             WM_DRAWITEM => {
                 if on_owner_draw(window, lparam) {
                     LRESULT(1)
@@ -701,8 +703,8 @@ unsafe extern "system" fn page_wndproc(
     // SAFETY: forwarding a message with its original arguments to our parent.
     unsafe {
         match message {
-            WM_COMMAND | WM_HSCROLL | WM_DRAWITEM | WM_CTLCOLORSTATIC | WM_CTLCOLORBTN
-            | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => match GetParent(window) {
+            WM_COMMAND | WM_HSCROLL | WM_NOTIFY | WM_DRAWITEM | WM_CTLCOLORSTATIC
+            | WM_CTLCOLORBTN | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => match GetParent(window) {
                 Ok(parent) => SendMessageW(parent, message, Some(wparam), Some(lparam)),
                 Err(_) => DefWindowProcW(window, message, wparam, lparam),
             },

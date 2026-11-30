@@ -107,7 +107,6 @@ pub(super) fn look_pages(
                     .shadow_opacity
                     .clamp(SHADOW_OPACITY_RANGE.0, SHADOW_OPACITY_RANGE.1) as i32,
             )
-            .suffix(" %")
             .enabled(theme.show_shadow),
             Field::heading(field::APPEARANCE_ITEMS_HEADING, "Items"),
             Field::choice(
@@ -219,7 +218,6 @@ pub(super) fn look_pages(
                 .border_opacity
                 .clamp(BORDER_OPACITY_RANGE.0, BORDER_OPACITY_RANGE.1) as i32,
         )
-        .suffix(" %")
         .enabled(theme.show_border),
         Field::heading(field::COLORS_SELECTION_HEADING, "Selection"),
         Field::toggle(
@@ -420,7 +418,6 @@ pub(super) fn new_spaces_page(config: &Config) -> SettingsPage {
             value.clamp(NEW_SPACE_SIZE_RANGE.0, NEW_SPACE_SIZE_RANGE.1),
         )
         .editable()
-        .suffix(" px")
     };
     SettingsPage {
         title: "New spaces".into(),
@@ -437,12 +434,12 @@ pub(super) fn new_spaces_page(config: &Config) -> SettingsPage {
             ),
             size_slider(
                 field::NEW_SPACE_WIDTH,
-                "Default width",
+                "Default width (px)",
                 window.new_space_width,
             ),
             size_slider(
                 field::NEW_SPACE_HEIGHT,
-                "Default height",
+                "Default height (px)",
                 window.new_space_height,
             ),
             Field::toggle(
@@ -641,12 +638,11 @@ fn animation_page(page: &AnimationPage, animations: &Animations, system_on: bool
         Field::choice(page.effect, "Effect", &choice_refs, selected).enabled(system_on),
         Field::slider(
             page.duration,
-            "Duration",
+            "Duration (ms)",
             (DURATION_MS_RANGE.0.into(), DURATION_MS_RANGE.1.into()),
             settings.duration_ms.into(),
         )
         .editable()
-        .suffix(" ms")
         .enabled(animates),
     ];
     if spec.options.contains(&EffectOption::Detail) {
@@ -689,12 +685,11 @@ fn animation_page(page: &AnimationPage, animations: &Animations, system_on: bool
         fields.push(
             Field::slider(
                 field::ANIM_STAGGER,
-                "Delay between spaces",
+                "Delay between spaces (ms)",
                 (STAGGER_MS_RANGE.0.into(), STAGGER_MS_RANGE.1.into()),
                 animations.stagger_ms.into(),
             )
             .editable()
-            .suffix(" ms")
             .enabled(animates && animations.startup == StartupOrder::OneAfterAnother),
         );
     }

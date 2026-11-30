@@ -254,7 +254,7 @@ pub const STATUS_BUTTONS: [StatusButton; 2] = [
 
 pub(super) fn corner_marks() -> Vec<SliderMark> {
     vec![
-        SliderMark::new(corner::SQUARE.into(), "Square"),
+        SliderMark::new(corner::SQUARE.into(), "None"),
         SliderMark::new(corner::WINDOWS.into(), "Windows 11"),
         SliderMark::new(corner::ROUND.into(), "Round"),
         SliderMark::new(corner::MAX.into(), "Max"),

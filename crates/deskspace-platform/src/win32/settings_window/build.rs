@@ -138,9 +138,9 @@ impl Builder {
     /// Adds tick marks to `slider` and a label under each. Each label is
     /// centered on the thumb position for its value, which the trackbar
     /// reports exactly (TBM_GETTHUMBRECT) rather than this code guessing its
-    /// channel insets, and is only as wide as the space to its neighbors so
-    /// labels never overlap. Labels at the ends of the range are aligned
-    /// inward so they stay inside the page.
+    /// channel insets, and is as wide as its text, cut short only where it
+    /// would run into the next label (`mark_spans`). Labels at the ends of the
+    /// range are aligned inward so they stay inside the page.
     pub(super) unsafe fn slider_marks(
         &self,
         page: HWND,
@@ -181,27 +181,23 @@ impl Builder {
                 centers.push(slider_x + (thumb.left + thumb.right) / 2);
             }
         }
-        let widest = self.s(80);
+        let wanted = marks
+            .iter()
+            .zip(&centers)
+            .map(|(mark, center)| {
+                // SAFETY: measuring with a DC of our live page.
+                let width = unsafe { self.text_width(page, &mark.label) };
+                if mark.value <= min {
+                    (first_left, width)
+                } else if mark.value >= max {
+                    (last_right - width, width)
+                } else {
+                    (center - width / 2, width)
+                }
+            })
+            .collect();
         let mut labels = Vec::with_capacity(marks.len());
-        for (index, mark) in marks.iter().enumerate() {
-            let center = centers[index];
-            let gap_before = index.checked_sub(1).map(|i| center - centers[i]);
-            let gap_after = centers.get(index + 1).map(|next| next - center);
-            let (x, width, align) = if mark.value <= min {
-                let width = gap_after.map_or(widest, |gap| gap - gap / 2).min(widest);
-                (first_left, width, SS_LEFT)
-            } else if mark.value >= max {
-                let width = gap_before.map_or(widest, |gap| gap - gap / 2).min(widest);
-                (last_right - width, width, SS_RIGHT)
-            } else {
-                let width = gap_before
-                    .into_iter()
-                    .chain(gap_after)
-                    .min()
-                    .unwrap_or(widest)
-                    .min(widest);
-                (center - width / 2, width, SS_CENTER)
-            };
+        for (mark, (x, width)) in marks.iter().zip(mark_spans(wanted)) {
             // SAFETY: creating a child control of our own page.
             labels.extend(unsafe {
                 self.control(
@@ -209,7 +205,7 @@ impl Builder {
                     ControlSpec {
                         class: WC_STATICW,
                         text: &mark.label,
-                        style: SS_NOPREFIX | align,
+                        style: SS_NOPREFIX | SS_LEFT,
                         ex_style: WINDOW_EX_STYLE(0),
                         bounds: (x, top, width, self.s(MARK_LABEL_HEIGHT)),
                         id: 0,
@@ -219,6 +215,27 @@ impl Builder {
         }
         labels
     }
+
+    /// `text`'s width on one line, in pixels.
+    unsafe fn text_width(&self, parent: HWND, text: &str) -> i32 {
+        let mut bounds = RECT::default();
+        // SAFETY: the DC is released below; the font outlives the call.
+        unsafe {
+            let dc: HDC = GetDC(Some(parent));
+            let previous = SelectObject(dc, HGDIOBJ(self.font.0));
+            draw_text(
+                dc,
+                text,
+                &mut bounds,
+                DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX,
+            );
+            SelectObject(dc, previous);
+            ReleaseDC(Some(parent), dc);
+        }
+        bounds.right - bounds.left
+    }
+
+    /// `text`'s height wrapped to `width`, in pixels.
     pub(super) unsafe fn text_height(&self, parent: HWND, text: &str, width: i32) -> i32 {
         let mut bounds = RECT {
             left: 0,
@@ -289,6 +306,21 @@ impl Builder {
         };
         (row.controls, height)
     }
+}
+
+/// Slider mark labels as left edge and width, in order, each cut short where
+/// the next one starts.
+fn mark_spans(wanted: Vec<(i32, i32)>) -> Vec<(i32, i32)> {
+    wanted
+        .iter()
+        .enumerate()
+        .map(|(index, (x, width))| {
+            let room = wanted
+                .get(index + 1)
+                .map_or(*width, |(next, _)| (next - x).max(0));
+            (*x, (*width).min(room))
+        })
+        .collect()
 }
 
 /// The pages and fields built for a form, and each page's height.
@@ -450,8 +482,8 @@ unsafe fn build_pages(
             for (field, placement) in page.fields.iter().zip(card_plan(&page.fields)) {
                 let on_card = placement.role != Role::Heading;
                 if placement.opens_card {
-                    y += builder.s(CARD_PADDING_Y);
                     card_top = y;
+                    y += builder.s(CARD_PADDING_Y);
                 } else if placement.role == Role::Row {
                     y += builder.s(ROW_SEPARATOR_GAP);
                     cards.hairlines.push(Rect::new(
@@ -692,6 +724,14 @@ unsafe fn create_pages(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_slider_mark_is_cut_short_only_by_its_neighbor() {
+        assert_eq!(
+            mark_spans(vec![(0, 40), (39, 62), (180, 30)]),
+            [(0, 39), (39, 62), (180, 30)]
+        );
+    }
 
     #[test]
     fn layout_scales_with_dpi() {

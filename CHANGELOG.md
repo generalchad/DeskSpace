@@ -84,6 +84,13 @@ Notable changes to DeskSpace, newest first. The format follows
   and the keyboard also no longer wait for DeskSpace while it is busy.
 - In Settings, Tab and Shift+Tab on a page taller than the window scroll the
   focused control into view.
+- In Settings, "Restore default appearance" also restores icon spacing and
+  edge padding, and leaves the color mode of Settings and menus alone. It
+  used to do the opposite.
+- Settings tidying: cards have room above their first row, a greyed check box
+  or button looks greyed in dark mode, the corner slider's first mark is no
+  longer cut off, every typed value's unit is shown, and a space's name lines
+  up with its icon and scrolls when it is too long.
 
 ## [0.3.0] - 2026-11-13
 

@@ -379,8 +379,8 @@ impl App {
             }
             (ButtonAction::ResetAppearance, None) => {
                 settings::reset_appearance(&mut self.config, session);
-                ui.set_ui_dark(self.ui_dark());
                 self.restyle_all(ui);
+                self.relayout_all(ui);
                 self.refresh_settings(ui);
             }
             (ButtonAction::SaveTheme, _) => self.save_theme(ui),

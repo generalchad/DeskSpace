@@ -615,9 +615,11 @@ pub fn match_global(config: &Config, session: &mut Session) -> Option<Command> {
     })
 }
 
+/// The reset for every space that follows the shared look: the whole default
+/// look, item spacing included, and nothing else (`apply_global_theme` keeps
+/// DeskSpace's own color mode).
 pub fn reset_appearance(config: &mut Config, session: &mut Session) {
-    config.theme = Theme::default();
-    session.dirty = true;
+    apply_global_theme(config, session, &SpaceLook::default());
 }
 
 /// The look "Save theme…" writes for `scope`: a customized space's own look,
@@ -696,6 +698,24 @@ mod tests {
             "C:/Temp/lens-test",
         );
         (config, id)
+    }
+
+    #[test]
+    fn the_reset_restores_the_whole_look_and_nothing_else() {
+        let (mut config, mut session) = setup();
+        config.theme.tint_opacity = 10;
+        config.theme.ui_mode = ThemeMode::Light;
+        config.desktop.layout.gap += 1;
+        config.desktop.layout.padding += 1;
+        config.desktop.layout.snap += 1;
+        let snap = config.desktop.layout.snap;
+        reset_appearance(&mut config, &mut session);
+        assert_eq!(config.theme.tint_opacity, Theme::default().tint_opacity);
+        assert_eq!(config.desktop.layout.gap, GridSpec::default().gap);
+        assert_eq!(config.desktop.layout.padding, GridSpec::default().padding);
+        assert_eq!(config.theme.ui_mode, ThemeMode::Light);
+        assert_eq!(config.desktop.layout.snap, snap);
+        assert!(session.dirty);
     }
 
     #[test]

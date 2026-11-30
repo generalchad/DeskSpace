@@ -37,7 +37,7 @@ const GLYPH_ADD: u16 = 0xE710;
 const SLOT_STYLE: u32 = 0x000D | SS_NOTIFY;
 /// The title: an owner-drawn label that reports its double-click, drawn
 /// by DeskSpace so a long name can scroll.
-const TITLE_STYLE: u32 = 0x000B | SS_NOPREFIX | SS_NOTIFY;
+const TITLE_STYLE: u32 = SLOT_STYLE | SS_NOPREFIX;
 const SS_NOTIFY: u32 = 0x0100;
 /// STN_DBLCLK (WinUser.h): a static with SS_NOTIFY was double-clicked.
 /// https://learn.microsoft.com/en-us/windows/win32/controls/stn-dblclk
