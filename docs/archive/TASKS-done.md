@@ -7144,3 +7144,4 @@ takes an id listed here or used anywhere above
 - **O7.** Click, double-click, and drag (scripts).
 - **O6.** Send keys to the desktop (scripts).
 - **P55b.** A press is ours only when it is over us (fix; platform).
+- **P45.** Split the color picker's window procedure (refactor; unsafe).

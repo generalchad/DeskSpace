@@ -1719,24 +1719,6 @@ These are in the order we would take them. Each lands alone.
     changes, and renaming the browsed folder from Explorer still takes the lens
     back as W42's row says.
 
-- [ ] **P45. Split the color picker's window procedure (refactor; unsafe).**
-  `wndproc` in `win32/color_picker/mod.rs` (198 lines) handles its 17 messages inline
-  in one `unsafe` block. SonarCloud rates it the most complex function in the code
-  (cognitive complexity 46; `rust:S3776`).
-  - A pure move: each arm's body becomes a function named for its message
-    (`on_mouse_move`, `on_key_down`, and so on), and `wndproc` keeps the `match`
-    with one call per arm. Copy how `space_window/mod.rs` hands mouse messages to
-    `space_window/mouse.rs`. If the handlers pass about 300 lines, put them in a new
-    `color_picker/input.rs`.
-  - The picker's state is borrowed, not owned (`window_state.rs`): every handler
-    keeps its `with_state` borrows exactly as short as they are now, and
-    `WM_NCDESTROY` still only detaches. Every moved `unsafe` block keeps its
-    `// SAFETY:` comment, reworded only where its context changed.
-  - Done when: the gates pass with the same test count, and `wndproc` is under about
-    60 lines. **[needs human]** check: open the picker from Colors, drag in the
-    field, type a hex value, use the arrows and Esc, and sample from the screen with
-    a right-click. All behave as before.
-
 - [ ] **P53. Settings shows another scope's pages after a scope click (fix;
   settings window).** Found 2026-11-15 (maintainer), seen once.
   - Seen: with a lens's pages showing, a single click on Global in the
@@ -2173,6 +2155,7 @@ that has it.
 | P18b (script) | Run `./scripts/onscreen/smoke.ps1` and `./scripts/onscreen/shadows.ps1 -Pixels` from an unsandboxed `pwsh` session: each prints the `Capture state:` line (session id, console/non-console, lock state, input desktop, and each window's cloak) and passes the uncloaked check; with the space moved to another virtual desktop, the check fails and names `shell (0x2)`. |
 | O7 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start DeskSpace with `Start-DeskSpace`: `Invoke-DeskSpaceClick -At ... -Button Right` opens the space's `#32768` popup menu, `Invoke-DeskSpaceClick -At ... -DragTo ...` moves the space's window rect and saved `deskspace.toml` position, and `Get-DeskSpaceTrayRect` returns the tray icon's screen rect when visible. |
 | O6 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start DeskSpace with `Start-DeskSpace`, click the space with `Invoke-DeskSpaceClick`, run `Send-DeskSpaceKey -Chord 'Ctrl+Shift+1'` (W12) and `Send-DeskSpaceKey -Chord 'Ctrl+Z'` (U4): both the space's window rect and saved `deskspace.toml` show the view/size change and its undo. |
+| P45 (color picker) | Open the color picker from Settings > Colors, drag in the field, type a hex value, use the arrows and Esc, and sample from the screen with a right-click: all behave as before. |
 
 ## Found while working
 

@@ -330,201 +330,257 @@ unsafe fn paint(window: HWND) {
     }
 }
 
+unsafe fn is_sampling(window: HWND) -> bool {
+    // SAFETY: `window` is a live color picker; the borrow does not re-enter.
+    unsafe { with_picker(window, |picker| picker.state.is_sampling()).unwrap_or(false) }
+}
+
+/// Lets the title strip drag the popup while the eyedropper is not active.
+unsafe fn on_nchittest(window: HWND, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    // SAFETY: `window` is a live color picker; the borrow ends before
+    // DefWindowProcW.
+    unsafe {
+        let (x, y) = cursor_in(window);
+        let region = with_picker(window, |picker| picker.state.region_at(x, y)).flatten();
+        if region == Some(Region::Title) && !is_sampling(window) {
+            LRESULT(HTCAPTION as isize)
+        } else {
+            DefWindowProcW(window, WM_NCHITTEST, wparam, lparam)
+        }
+    }
+}
+
+unsafe fn on_set_cursor(window: HWND) -> LRESULT {
+    // SAFETY: `window` is a live color picker; the borrow ends before
+    // `set_cursor`.
+    unsafe {
+        let (x, y) = cursor_in(window);
+        let over_field = with_picker(window, |picker| {
+            picker.state.region_at(x, y) == Some(Region::Field)
+        }) == Some(true);
+        set_cursor(if is_sampling(window) {
+            IDC_CROSS
+        } else if over_field {
+            IDC_IBEAM
+        } else {
+            IDC_ARROW
+        });
+        LRESULT(1)
+    }
+}
+
+unsafe fn on_mouse_move(window: HWND, lparam: LPARAM) {
+    // SAFETY: `window` is a live color picker; each `with_picker` borrow ends
+    // before any Win32 call, and `act` runs last.
+    unsafe {
+        if is_sampling(window) {
+            set_cursor(IDC_CROSS);
+            if let Some(color) = color_under_cursor() {
+                with_picker(window, |picker| picker.state.sample(color));
+                invalidate(window);
+            }
+            return;
+        }
+        track_leave(window);
+        let (x, y) = mouse_point(lparam);
+        let outcome = with_picker(window, |picker| picker.state.moved(x, y));
+        act(window, outcome.unwrap_or(Outcome::Nothing));
+    }
+}
+
+unsafe fn on_mouse_leave(window: HWND) {
+    // SAFETY: `window` is a live color picker; the borrow ends before `act`.
+    unsafe {
+        let outcome = with_picker(window, |picker| {
+            picker.tracking_leave = false;
+            picker.state.left()
+        });
+        act(window, outcome.unwrap_or(Outcome::Nothing));
+    }
+}
+
+unsafe fn on_left_button_down(window: HWND, double_click: bool, lparam: LPARAM) {
+    // SAFETY: `window` is a live color picker; the borrow ends before
+    // `ReleaseCapture` and `act`, which runs last.
+    unsafe {
+        // The eyedropper picks on release, so the press goes nowhere else while
+        // it holds the mouse.
+        if is_sampling(window) {
+            return;
+        }
+        SetCapture(window);
+        let (x, y) = mouse_point(lparam);
+        let outcome = with_picker(window, |picker| {
+            if double_click {
+                picker.state.double_clicked(x, y)
+            } else {
+                picker.state.pressed(x, y)
+            }
+        });
+        if outcome == Some(Outcome::Done) {
+            let _ = ReleaseCapture();
+        }
+        act(window, outcome.unwrap_or(Outcome::Nothing));
+    }
+}
+
+unsafe fn on_left_button_up(window: HWND, lparam: LPARAM) {
+    // SAFETY: `window` is a live color picker; the borrow ends before `act`.
+    unsafe {
+        if is_sampling(window) {
+            stop_sampling(window, true);
+            return;
+        }
+        let _ = ReleaseCapture();
+        let (x, y) = mouse_point(lparam);
+        let outcome = with_picker(window, |picker| picker.state.released(x, y));
+        act(window, outcome.unwrap_or(Outcome::Nothing));
+    }
+}
+
+/// Losing the mouse to another window (Alt+Tab) cancels the eyedropper.
+unsafe fn on_capture_changed(window: HWND, lparam: LPARAM) {
+    // SAFETY: `window` is a live color picker; the borrow ends before
+    // `invalidate`.
+    unsafe {
+        if is_sampling(window) && HWND(lparam.0 as *mut core::ffi::c_void) != window {
+            with_picker(window, |picker| picker.state.end_sampling(false));
+            invalidate(window);
+        }
+    }
+}
+
+unsafe fn on_key_down(window: HWND, wparam: WPARAM) {
+    let code = wparam.0 as u16;
+    // SAFETY: `window` is a live color picker; clipboard reads and `act` run
+    // outside every `with_picker` borrow.
+    unsafe {
+        if is_sampling(window) {
+            if code == state::vk::ESCAPE {
+                stop_sampling(window, false);
+            }
+            return;
+        }
+        let Some(key) = picker_key(code, key_down(VK_CONTROL), key_down(VK_SHIFT)) else {
+            return;
+        };
+        let outcome = if key == PickerKey::Paste {
+            let text = clipboard::text();
+            with_picker(window, |picker| {
+                if let Some(text) = text {
+                    picker.state.paste(&text);
+                }
+                Outcome::Redraw
+            })
+        } else {
+            with_picker(window, |picker| picker.state.key(key))
+        };
+        act(window, outcome.unwrap_or(Outcome::Nothing));
+    }
+}
+
+unsafe fn on_char(window: HWND, wparam: WPARAM) {
+    let typed = char::from_u32(wparam.0 as u32).filter(|c| !c.is_control());
+    // SAFETY: `window` is a live color picker; the borrow ends before `act`.
+    unsafe {
+        if let Some(c) = typed
+            && !is_sampling(window)
+        {
+            let outcome = with_picker(window, |picker| {
+                picker.state.key(PickerKey::Edit(EditKey::Char(c)))
+            });
+            act(window, outcome.unwrap_or(Outcome::Nothing));
+        }
+    }
+}
+
+unsafe fn on_caret_timer(window: HWND) {
+    // SAFETY: `window` is a live color picker; the borrow ends before
+    // `invalidate`.
+    unsafe {
+        if with_picker(window, |picker| picker.state.blink()) == Some(true) {
+            invalidate(window);
+        }
+    }
+}
+
+/// Moved to a monitor with another scale: take the size Windows suggests and
+/// draw at the new scale.
+/// https://learn.microsoft.com/en-us/windows/win32/hidpi/wm-dpichanged
+unsafe fn on_dpi_changed(window: HWND, wparam: WPARAM, lparam: LPARAM) {
+    let scale = dpi::scale_for(hiword(wparam.0 as isize) as u32);
+    // SAFETY: for `WM_DPICHANGED`, `lparam` points at the suggested `RECT`;
+    // the state borrow ends before `SetWindowPos`.
+    unsafe {
+        with_picker(window, |picker| picker.state.scale = scale);
+        let suggested = *(lparam.0 as *const RECT);
+        let _ = SetWindowPos(
+            window,
+            None,
+            suggested.left,
+            suggested.top,
+            suggested.right - suggested.left,
+            suggested.bottom - suggested.top,
+            SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+        invalidate(window);
+    }
+}
+
+unsafe fn on_destroy(window: HWND) {
+    // SAFETY: `window` is a live color picker being destroyed; re-enabling the
+    // owner before it goes hands activation back to the owner.
+    unsafe {
+        let _ = KillTimer(Some(window), CARET_TIMER);
+        if let Ok(owner) = GetWindow(window, GW_OWNER) {
+            let _ = EnableWindow(owner, true);
+        }
+    }
+}
+
 unsafe extern "system" fn wndproc(
     window: HWND,
     message: u32,
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    // SAFETY: called by Windows with valid arguments for `message`; every state
-    // access is a short `with_picker` borrow that does not call back into here.
+    // SAFETY: called by Windows with valid arguments for `message`; each
+    // handler keeps its `with_picker` borrows short and non-re-entrant.
     unsafe {
-        let sampling = || with_picker(window, |picker| picker.state.is_sampling()).unwrap_or(false);
         match message {
             WM_NCCREATE => {
                 window_state::attach_create_param::<Picker>(window, lparam);
-                DefWindowProcW(window, message, wparam, lparam)
+                return DefWindowProcW(window, message, wparam, lparam);
             }
-            // The title strip drags the window.
-            WM_NCHITTEST => {
-                let (x, y) = cursor_in(window);
-                let region = with_picker(window, |picker| picker.state.region_at(x, y)).flatten();
-                if region == Some(Region::Title) && !sampling() {
-                    LRESULT(HTCAPTION as isize)
-                } else {
-                    DefWindowProcW(window, message, wparam, lparam)
-                }
-            }
+            WM_NCHITTEST => return on_nchittest(window, wparam, lparam),
             // A double-click on the title would maximize the pop-up.
-            WM_NCLBUTTONDBLCLK => LRESULT(0),
-            WM_SETCURSOR if loword(lparam.0) as u32 == HTCLIENT => {
-                let (x, y) = cursor_in(window);
-                let over_field = with_picker(window, |picker| {
-                    picker.state.region_at(x, y) == Some(Region::Field)
-                }) == Some(true);
-                set_cursor(if sampling() {
-                    IDC_CROSS
-                } else if over_field {
-                    IDC_IBEAM
-                } else {
-                    IDC_ARROW
-                });
-                LRESULT(1)
-            }
+            WM_NCLBUTTONDBLCLK => {}
+            WM_SETCURSOR if loword(lparam.0) as u32 == HTCLIENT => return on_set_cursor(window),
             // The whole client is painted in `WM_PAINT`.
-            WM_ERASEBKGND => LRESULT(1),
-            WM_PAINT => {
-                paint(window);
-                LRESULT(0)
-            }
-            WM_MOUSEMOVE => {
-                if sampling() {
-                    set_cursor(IDC_CROSS);
-                    if let Some(color) = color_under_cursor() {
-                        with_picker(window, |picker| picker.state.sample(color));
-                        invalidate(window);
-                    }
-                    return LRESULT(0);
-                }
-                track_leave(window);
-                let (x, y) = mouse_point(lparam);
-                let outcome = with_picker(window, |picker| picker.state.moved(x, y));
-                act(window, outcome.unwrap_or(Outcome::Nothing));
-                LRESULT(0)
-            }
-            WM_MOUSELEAVE => {
-                let outcome = with_picker(window, |picker| {
-                    picker.tracking_leave = false;
-                    picker.state.left()
-                });
-                act(window, outcome.unwrap_or(Outcome::Nothing));
-                LRESULT(0)
-            }
+            WM_ERASEBKGND => return LRESULT(1),
+            WM_PAINT => paint(window),
+            WM_MOUSEMOVE => on_mouse_move(window, lparam),
+            WM_MOUSELEAVE => on_mouse_leave(window),
             WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
-                // The eyedropper picks on release, so the press goes nowhere
-                // else while it holds the mouse.
-                if sampling() {
-                    return LRESULT(0);
-                }
-                SetCapture(window);
-                let (x, y) = mouse_point(lparam);
-                let outcome = with_picker(window, |picker| {
-                    if message == WM_LBUTTONDBLCLK {
-                        picker.state.double_clicked(x, y)
-                    } else {
-                        picker.state.pressed(x, y)
-                    }
-                });
-                if outcome == Some(Outcome::Done) {
-                    let _ = ReleaseCapture();
-                }
-                act(window, outcome.unwrap_or(Outcome::Nothing));
-                LRESULT(0)
+                on_left_button_down(window, message == WM_LBUTTONDBLCLK, lparam);
             }
-            WM_LBUTTONUP => {
-                if sampling() {
-                    stop_sampling(window, true);
-                    return LRESULT(0);
-                }
-                let _ = ReleaseCapture();
-                let (x, y) = mouse_point(lparam);
-                let outcome = with_picker(window, |picker| picker.state.released(x, y));
-                act(window, outcome.unwrap_or(Outcome::Nothing));
-                LRESULT(0)
-            }
-            WM_RBUTTONDOWN if sampling() => {
-                stop_sampling(window, false);
-                LRESULT(0)
-            }
-            // Losing the mouse to another window (Alt+Tab) cancels the
-            // eyedropper.
-            WM_CAPTURECHANGED => {
-                if sampling() && HWND(lparam.0 as *mut core::ffi::c_void) != window {
-                    with_picker(window, |picker| picker.state.end_sampling(false));
-                    invalidate(window);
-                }
-                LRESULT(0)
-            }
-            WM_KEYDOWN => {
-                let code = wparam.0 as u16;
-                if sampling() {
-                    if code == state::vk::ESCAPE {
-                        stop_sampling(window, false);
-                    }
-                    return LRESULT(0);
-                }
-                let Some(key) = picker_key(code, key_down(VK_CONTROL), key_down(VK_SHIFT)) else {
-                    return LRESULT(0);
-                };
-                let outcome = if key == PickerKey::Paste {
-                    let text = clipboard::text();
-                    with_picker(window, |picker| {
-                        if let Some(text) = text {
-                            picker.state.paste(&text);
-                        }
-                        Outcome::Redraw
-                    })
-                } else {
-                    with_picker(window, |picker| picker.state.key(key))
-                };
-                act(window, outcome.unwrap_or(Outcome::Nothing));
-                LRESULT(0)
-            }
-            WM_CHAR => {
-                let typed = char::from_u32(wparam.0 as u32).filter(|c| !c.is_control());
-                if let Some(c) = typed
-                    && !sampling()
-                {
-                    let outcome = with_picker(window, |picker| {
-                        picker.state.key(PickerKey::Edit(EditKey::Char(c)))
-                    });
-                    act(window, outcome.unwrap_or(Outcome::Nothing));
-                }
-                LRESULT(0)
-            }
-            WM_TIMER if wparam.0 == CARET_TIMER => {
-                if with_picker(window, |picker| picker.state.blink()) == Some(true) {
-                    invalidate(window);
-                }
-                LRESULT(0)
-            }
-            // Moved to a monitor with another scale: take the size Windows
-            // suggests and draw at the new scale.
-            // https://learn.microsoft.com/en-us/windows/win32/hidpi/wm-dpichanged
-            WM_DPICHANGED => {
-                let scale = dpi::scale_for(hiword(wparam.0 as isize) as u32);
-                with_picker(window, |picker| picker.state.scale = scale);
-                let suggested = *(lparam.0 as *const RECT);
-                let _ = SetWindowPos(
-                    window,
-                    None,
-                    suggested.left,
-                    suggested.top,
-                    suggested.right - suggested.left,
-                    suggested.bottom - suggested.top,
-                    SWP_NOZORDER | SWP_NOACTIVATE,
-                );
-                invalidate(window);
-                LRESULT(0)
-            }
+            WM_LBUTTONUP => on_left_button_up(window, lparam),
+            WM_RBUTTONDOWN if is_sampling(window) => stop_sampling(window, false),
+            WM_CAPTURECHANGED => on_capture_changed(window, lparam),
+            WM_KEYDOWN => on_key_down(window, wparam),
+            WM_CHAR => on_char(window, wparam),
+            WM_TIMER if wparam.0 == CARET_TIMER => on_caret_timer(window),
+            WM_DPICHANGED => on_dpi_changed(window, wparam, lparam),
             WM_CLOSE => {
                 let _ = DestroyWindow(window);
-                LRESULT(0)
             }
-            WM_DESTROY => {
-                let _ = KillTimer(Some(window), CARET_TIMER);
-                // Re-enabled before the pop-up goes, Windows hands the
-                // activation back to the owner instead of another app.
-                if let Ok(owner) = GetWindow(window, GW_OWNER) {
-                    let _ = EnableWindow(owner, true);
-                }
-                LRESULT(0)
-            }
+            WM_DESTROY => on_destroy(window),
             WM_NCDESTROY => {
                 window_state::detach(window);
-                DefWindowProcW(window, message, wparam, lparam)
+                return DefWindowProcW(window, message, wparam, lparam);
             }
-            _ => DefWindowProcW(window, message, wparam, lparam),
+            _ => return DefWindowProcW(window, message, wparam, lparam),
         }
+        LRESULT(0)
     }
 }
