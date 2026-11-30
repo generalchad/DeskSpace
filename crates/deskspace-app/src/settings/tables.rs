@@ -261,8 +261,8 @@ pub(super) fn corner_marks() -> Vec<SliderMark> {
     ]
 }
 
-pub(super) const HOTKEY_HINT: &str = "Combine Ctrl, Alt, Shift, or Win with a letter, digit, or F1-F24, \
-     for example Ctrl+Alt+D. Empty leaves the action unbound.";
+pub(super) const HOTKEY_HINT: &str = "These work in any program. Combine Ctrl, Alt, Shift, or Win with a \
+     letter, digit, or F1-F24, for example Ctrl+Alt+D. Empty leaves the action unbound.";
 
 /// What a global hotkey does when pressed. The app matches on it, so a new
 /// action cannot be added without a handler.

@@ -1,14 +1,129 @@
 //! The header title's scroll: measuring it, its timer and frames, and the
 //! frame that draws it. The pure motion is `crate::title_scroll`.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Gdi::{DrawTextW, IntersectClipRect, ReleaseDC, RestoreDC, SaveDC};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{IsIconic, KillTimer, SetTimer};
 
-use super::header::{TITLE_TEXT_MAX, TitleMotion, set_title_tip};
+use super::header::set_title_tip;
 use super::*;
+use crate::title_scroll::TitleScroll;
+
+/// The longest title copied onto the paint path's stack; a longer one is
+/// clipped, as it already is on screen.
+const TITLE_TEXT_MAX: usize = 512;
+
+/// The text, box width, and DPI a title was measured at. A change to any of
+/// them makes a fresh `TitleScroll`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TitleKey {
+    text: String,
+    width: i32,
+    dpi: u32,
+}
+
+impl TitleKey {
+    fn new(text: &str, width: i32, dpi: u32) -> Self {
+        Self {
+            text: text.to_owned(),
+            width,
+            dpi,
+        }
+    }
+
+    fn needs_restart(&self, text: &str, width: i32, dpi: u32) -> bool {
+        self.text != text || self.width != width || self.dpi != dpi
+    }
+}
+
+/// One header title's scroll: the measurement it was built from, its text,
+/// and the frames that move it while a traverse runs.
+pub(super) struct TitleMotion {
+    key: TitleKey,
+    scroll: TitleScroll,
+    /// UTF-16, so a frame paints without allocating.
+    text: Vec<u16>,
+    started: Instant,
+    /// Whether Windows' "Animation effects" was on when this was measured.
+    animate: bool,
+    frames: Option<frame_clock::Subscription>,
+}
+
+impl TitleMotion {
+    fn new(text: &str, width: i32, dpi: u32, scale: f32, text_width: f32, animate: bool) -> Self {
+        Self {
+            key: TitleKey::new(text, width, dpi),
+            scroll: TitleScroll::new(text_width, width as f32, scale),
+            text: text.encode_utf16().collect(),
+            started: Instant::now(),
+            animate,
+            frames: None,
+        }
+    }
+
+    /// The measurement this motion was built from; a change restarts it.
+    fn key(&self) -> TitleKey {
+        self.key.clone()
+    }
+
+    /// The title's UTF-16 text, for the frame that draws it.
+    fn text(&self) -> &[u16] {
+        &self.text
+    }
+
+    /// The part of the name that does not fit, in pixels.
+    fn overflow(&self) -> f32 {
+        self.scroll.overflow
+    }
+
+    /// Whether the title moves: it overflows and animations are on.
+    fn scrolls(&self) -> bool {
+        self.animate && self.overflow() > 0.0
+    }
+
+    /// Whether it shows an ellipsis instead of moving: it overflows but
+    /// animations are off.
+    fn ellipsizes(&self) -> bool {
+        !self.scrolls() && self.overflow() > 0.0
+    }
+
+    fn offset(&self) -> f32 {
+        if self.animate {
+            self.scroll.offset(self.started.elapsed())
+        } else {
+            0.0
+        }
+    }
+
+    fn is_moving(&self) -> bool {
+        self.animate && self.scroll.is_moving(self.started.elapsed())
+    }
+
+    fn next_move(&self) -> Option<Duration> {
+        if self.animate {
+            self.scroll.next_move(self.started.elapsed())
+        } else {
+            None
+        }
+    }
+
+    fn ensure_frames(&mut self, window: HWND) {
+        if self.frames.is_none() {
+            self.frames = Some(frame_clock::Subscription::new(window));
+        }
+    }
+
+    fn stop_frames(&mut self) {
+        self.frames = None;
+    }
+
+    fn restart(&mut self) {
+        self.started = Instant::now();
+        self.frames = None;
+    }
+}
 
 /// Measures the header's title and restarts its scroll when the text, the
 /// box, or the DPI changed. Called after the header is built or updated.
@@ -16,11 +131,11 @@ pub(super) unsafe fn sync_title(window: HWND) {
     // SAFETY: the borrow copies handles and text; measuring uses our font and
     // sends no message that re-enters the window procedure.
     unsafe {
-        let Some((controls, layout, header, font, key, renaming)) = with_state(window, |state| {
+        let Some((controls, layout, nav, font, key, renaming)) = with_state(window, |state| {
             (
                 state.header,
                 state.header_layout,
-                state.form.nav.header.clone(),
+                state.form.nav.clone(),
                 state.heading_font,
                 state.title_motion.as_ref().map(TitleMotion::key),
                 state.renaming,
@@ -28,33 +143,27 @@ pub(super) unsafe fn sync_title(window: HWND) {
         }) else {
             return;
         };
-        let Some(header) = header else {
+        if nav.header.is_none() {
             with_state(window, |state| state.title_motion = None);
             stop_title(window);
             set_title_tip(window, controls, "");
             return;
-        };
+        }
         if controls.title.is_none() {
             return;
         }
-        let (_, title_rect) = layout.place(header.icon.is_some());
+        let (_, title_rect) = layout.place(&nav);
+        let heading = nav.heading();
         let width = title_rect.width.max(0);
         let dpi = GetDpiForWindow(window).max(96);
-        if key.is_some_and(|key| !key.needs_restart(&header.title, width, dpi)) {
+        if key.is_some_and(|key| !key.needs_restart(&heading, width, dpi)) {
             return;
         }
         let animate = crate::win32::system::system_animations();
-        let text_width = measure_title(window, &header.title, font);
-        let motion = TitleMotion::new(
-            &header.title,
-            width,
-            dpi,
-            dpi as f32 / 96.0,
-            text_width,
-            animate,
-        );
+        let text_width = measure_title(window, &heading, font);
+        let motion = TitleMotion::new(&heading, width, dpi, dpi as f32 / 96.0, text_width, animate);
         let tip = if motion.overflow() > 0.0 {
-            header.title.clone()
+            heading
         } else {
             String::new()
         };
@@ -274,5 +383,32 @@ pub(super) unsafe fn on_draw_title(window: HWND, item: &DRAWITEMSTRUCT) {
         if saved != 0 {
             let _ = RestoreDC(item.hDC, saved);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_title_restarts_when_its_text_box_or_dpi_changes() {
+        let key = TitleKey::new("A long title", 100, 96);
+        assert!(!key.needs_restart("A long title", 100, 96));
+        assert!(key.needs_restart("Another title", 100, 96));
+        assert!(key.needs_restart("A long title", 120, 96));
+        assert!(key.needs_restart("A long title", 100, 144));
+    }
+
+    #[test]
+    fn only_an_overflowing_title_scrolls_and_only_with_animations_on() {
+        let overflows = |animate| TitleMotion::new("Long", 100, 96, 1.0, 200.0, animate);
+        assert!(overflows(true).scrolls());
+        assert!(!overflows(true).ellipsizes());
+        assert!(!overflows(false).scrolls());
+        assert!(overflows(false).ellipsizes());
+
+        let fits = TitleMotion::new("Short", 100, 96, 1.0, 80.0, true);
+        assert!(!fits.scrolls());
+        assert!(!fits.ellipsizes());
     }
 }

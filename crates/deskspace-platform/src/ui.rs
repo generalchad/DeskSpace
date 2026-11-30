@@ -227,7 +227,7 @@ pub struct SettingsNav {
     /// The selected entry, indexing the flattened [`SettingsNav::entries`]
     /// order. Group titles are not selectable.
     pub selected: usize,
-    /// A title and an optional switch shown above the page.
+    /// A title and an optional button shown above the page.
     pub header: Option<SettingsHeader>,
 }
 
@@ -242,21 +242,22 @@ pub struct SettingsScope {
     pub icon: Option<Glyph>,
     /// Indents the row under the one above it.
     pub indent: bool,
-    /// Draws the row in disabled text, for a scope that only inherits.
-    pub dimmed: bool,
+    /// Draws a marker dot, for a space with a look of its own.
+    pub marked: bool,
 }
 
-/// The line above the page: a title, a switch the app can use to unlock the
-/// page (reported as `SettingsEvent::HeaderSwitch`), and an optional action
-/// button (reported as `SettingsEvent::HeaderButton`).
+/// The line above the page: the scope's title, which the window follows with
+/// the page's, and an optional action button (reported as
+/// `SettingsEvent::HeaderButton`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsHeader {
     pub title: String,
-    pub switch: Option<SettingsSwitch>,
-    /// Shown to the left of the switch only when the header has one. Absent
-    /// hides it, so the same header space can hold a button for one scope and
-    /// not another (the page shape is unaffected).
+    /// Absent hides it, so the same header space can hold a button for one
+    /// scope and not another (the page shape is unaffected); see
+    /// `SettingsNav::header_button`.
     pub button: Option<SettingsButton>,
+    /// What a tooltip says about the button.
+    pub button_tip: String,
     /// The slot left of the title; `None` has no slot (All spaces), and the
     /// title stays at the left edge.
     pub icon: Option<HeaderIcon>,
@@ -273,12 +274,6 @@ pub enum HeaderIcon {
     /// A space without an icon: an outlined "+", which a double-click opens
     /// the picker from, as it does on an icon.
     Placeholder,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SettingsSwitch {
-    pub label: String,
-    pub on: bool,
 }
 
 /// An action button in the header. The platform reports a press; the app owns
@@ -302,8 +297,15 @@ pub struct SettingsNavEntry {
     pub label: String,
     /// Index into [`SettingsForm::pages`].
     pub page: usize,
-    /// Draws a marker dot (for example, a space with appearance overrides).
-    pub marked: bool,
+    pub banner: SettingsBanner,
+}
+
+/// The line between the header and the page: what the page applies to, and
+/// an optional button that changes it (`SettingsEvent::BannerButton`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SettingsBanner {
+    pub text: String,
+    pub button: Option<SettingsButton>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -558,6 +560,32 @@ impl SettingsNav {
         self.groups.iter().flat_map(|group| group.entries.iter())
     }
 
+    /// The selected entry.
+    pub fn selected_entry(&self) -> Option<&SettingsNavEntry> {
+        self.entries().nth(self.selected)
+    }
+
+    /// The header's title as shown: the scope's and the page's.
+    pub fn heading(&self) -> String {
+        let scope = self.header.as_ref().map(|header| header.title.as_str());
+        let page = self.selected_entry().map(|entry| entry.label.as_str());
+        [scope, page]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" \u{203A} ")
+    }
+
+    /// The header's button on the selected page. It gives way to a banner's,
+    /// so a destructive one is never beside the button that is wanted there.
+    pub fn header_button(&self) -> Option<&SettingsButton> {
+        let banner = self.selected_entry().map(|entry| &entry.banner);
+        if banner.is_some_and(|banner| banner.button.is_some()) {
+            return None;
+        }
+        self.header.as_ref()?.button.as_ref()
+    }
+
     /// The page that the `entry`-th flattened entry points at.
     pub fn page_of(&self, entry: usize) -> Option<usize> {
         self.entries().nth(entry).map(|entry| entry.page)
@@ -719,18 +747,18 @@ mod tests {
             nav: SettingsNav {
                 groups: vec![SettingsNavGroup {
                     title: "Settings".into(),
-                    entries: vec![nav_entry("Page", 0, false)],
+                    entries: vec![nav_entry("Page", 0)],
                 }],
                 ..Default::default()
             },
         }
     }
 
-    fn nav_entry(label: &str, page: usize, marked: bool) -> SettingsNavEntry {
+    fn nav_entry(label: &str, page: usize) -> SettingsNavEntry {
         SettingsNavEntry {
             label: label.into(),
             page,
-            marked,
+            banner: SettingsBanner::default(),
         }
     }
 
@@ -749,11 +777,11 @@ mod tests {
             groups: vec![
                 SettingsNavGroup {
                     title: "Settings".into(),
-                    entries: vec![nav_entry("Appearance", 0, false)],
+                    entries: vec![nav_entry("Appearance", 0)],
                 },
                 SettingsNavGroup {
                     title: "Spaces".into(),
-                    entries: vec![nav_entry("Work", 7, true), nav_entry("Games", 7, false)],
+                    entries: vec![nav_entry("Work", 7), nav_entry("Games", 7)],
                 },
             ],
             selected: 2,
@@ -774,7 +802,7 @@ mod tests {
         a.nav = SettingsNav {
             groups: vec![SettingsNavGroup {
                 title: "Spaces".into(),
-                entries: vec![nav_entry("Work", 0, true)],
+                entries: vec![nav_entry("Work", 0)],
             }],
             selected: 0,
             ..Default::default()

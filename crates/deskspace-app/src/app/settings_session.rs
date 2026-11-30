@@ -285,7 +285,12 @@ impl App {
                     self.on_settings_button(ui, action);
                 }
             }
-            SettingsEvent::HeaderSwitch { on } => {
+            SettingsEvent::BannerButton => {
+                let on = session
+                    .scope
+                    .space()
+                    .and_then(|id| self.config.desktop.space(id))
+                    .is_some_and(|space| !space.custom());
                 let command = settings::customize_space(&self.config, session, on);
                 self.apply_space_setting(ui, command);
             }
@@ -559,8 +564,8 @@ impl App {
         }
     }
 
-    /// Dispatches a space command from the settings window (the Customize
-    /// switch, "Copy from All spaces") and shows its result.
+    /// Dispatches a space command from the settings window (the banner's
+    /// button, "Copy from All spaces") and shows its result.
     fn apply_space_setting(&mut self, ui: &mut Ui, command: Option<Command>) {
         let id = match &command {
             Some(Command::CustomizeSpace { id, .. } | Command::SetSpaceLook { id, .. }) => *id,

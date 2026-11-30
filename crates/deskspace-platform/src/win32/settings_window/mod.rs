@@ -67,8 +67,7 @@ use crate::error::PlatformError;
 use crate::input::{Event, SettingsEvent};
 use crate::settings_cards::Role;
 use crate::ui::{
-    Field, FieldKind, FieldValue, SettingsForm, SettingsHeader, SettingsNav, SettingsScope,
-    SliderMark,
+    Field, FieldKind, FieldValue, SettingsForm, SettingsNav, SettingsScope, SliderMark,
 };
 use crate::win32::app_icon::{Badge, WindowIcons};
 use crate::win32::dark_mode::{self, UiColors};
@@ -79,7 +78,7 @@ use windows::Win32::UI::WindowsAndMessaging::{WA_INACTIVE, WM_ACTIVATE, WM_SETCU
 
 use build::build;
 use commands::{on_field_command, on_scroll};
-use nav::{NavRow, on_header_switch, on_nav_changed, on_scope_changed};
+use nav::{NavRow, on_nav_changed, on_scope_changed};
 use paint::{
     erase_body, on_draw_header_button, on_draw_item, on_draw_scope, on_draw_swatch, on_paint,
 };
@@ -93,16 +92,17 @@ const ID_CANCEL: usize = 2;
 const ID_APPLY: usize = 3;
 const ID_LIST: usize = 5;
 const ID_SCOPES: usize = 6;
-const ID_HEADER_SWITCH: usize = 7;
+const ID_BANNER_BUTTON: usize = 7;
 const ID_HEADER_BUTTON: usize = 8;
 const ID_HEADER_ICON: usize = 9;
 const ID_HEADER_TITLE: usize = 10;
 const ID_HEADER_EDIT: usize = 11;
+const ID_BANNER: usize = 12;
 /// The header title's pause timer; the frames themselves use the frame
 /// clock's `messages::FRAME`.
 const TITLE_TIMER: usize = 1;
-/// A muted Windows critical red: the wash and edge of the destructive header
-/// button (a space's "Delete space").
+/// A muted Windows critical red: the pressed header button's wash (a space's
+/// "Delete space").
 const DELETE_RED: Color = Color::rgb(0xC4, 0x2B, 0x1C);
 /// Segoe Fluent Icons / Segoe MDL2 Assets "Eyedropper" (`\u{EF3C}`), drawn on
 /// a color field's swatch button.
@@ -117,10 +117,12 @@ const SCOPE_WIDTH: i32 = 176;
 const SCOPE_INDENT: i32 = 16;
 /// The gap between a scope's glyph and its label, at 96 DPI.
 const SCOPE_GLYPH_GAP: i32 = 8;
-/// Height of the header line above the page, at 96 DPI.
-const HEADER_HEIGHT: i32 = 44;
-/// Width of the header switch, at 96 DPI.
-const HEADER_SWITCH_WIDTH: i32 = 200;
+/// Height of the header's title line, at 96 DPI.
+const HEADER_HEIGHT: i32 = 36;
+/// Height of the banner, between the title line and the page, at 96 DPI.
+const BANNER_HEIGHT: i32 = 36;
+/// Width of the banner's button, at 96 DPI.
+const BANNER_BUTTON_WIDTH: i32 = 132;
 /// Width of the header action button (for example "Delete space"), at 96 DPI.
 const HEADER_BUTTON_WIDTH: i32 = 132;
 /// Field controls get `CONTROL_BASE + index * 4 + part`, so the field index
@@ -182,11 +184,11 @@ pub(super) struct SettingsState {
     scopes_list: Option<HWND>,
     /// The scopes pane's rows, rebuilt when they change.
     scope_rows: Vec<SettingsScope>,
-    /// The header's title, switch, and action button, when the form has a rail.
+    /// The controls above the page (`header.rs`).
     header: header::HeaderControls,
     header_layout: header::HeaderLayout,
     /// The header title's scroll, when it overflows.
-    title_motion: Option<header::TitleMotion>,
+    title_motion: Option<title::TitleMotion>,
     /// Space icons drawn for the scopes pane and the header.
     glyphs: crate::win32::glyphs::GlyphCache,
     /// Vertical lines between the panes: x, top, bottom.
@@ -215,7 +217,7 @@ pub(super) struct SettingsState {
     /// The card fill behind a group of fields.
     card_brush: HBRUSH,
     command_bar_brush: HBRUSH,
-    /// The accent fill for the rail's selected bar and the marked dot.
+    /// The accent fill for the selected bar and a marked scope's dot.
     accent_brush: HBRUSH,
     icons: WindowIcons,
 }
@@ -491,7 +493,7 @@ unsafe fn on_command(window: HWND, wparam: WPARAM, lparam: LPARAM) {
             ID_APPLY => settings_event(SettingsEvent::Apply),
             ID_LIST if code == LBN_SELCHANGE => on_nav_changed(window),
             ID_SCOPES if code == LBN_SELCHANGE => on_scope_changed(window),
-            ID_HEADER_SWITCH if code == BN_CLICKED => on_header_switch(window, control),
+            ID_BANNER_BUTTON if code == BN_CLICKED => settings_event(SettingsEvent::BannerButton),
             ID_HEADER_BUTTON if code == BN_CLICKED => settings_event(SettingsEvent::HeaderButton),
             ID_HEADER_TITLE => header::on_title_command(window, code),
             ID_HEADER_ICON => header::on_icon_command(code),
@@ -514,12 +516,13 @@ unsafe fn on_ctl_color(
     // SAFETY: `window` is the live settings window and `dc` the control's
     // device context for this message; the state borrow is short.
     unsafe {
-        let (colors, body, field, disabled, rail, background, description) =
+        let (colors, body, field, disabled, rail, background, secondary) =
             with_state(window, |state| {
                 let index = state.field_of_control(control);
                 let background = index.map(|index| state.field_background(index));
                 let description =
                     index.is_some_and(|index| state.roles.get(index) == Some(&Role::Description));
+                let secondary = description || state.header.banner == Some(control);
                 (
                     state.colors,
                     state.body_brush,
@@ -527,9 +530,16 @@ unsafe fn on_ctl_color(
                     state.is_disabled_label(control),
                     [state.list, state.scopes_list].contains(&Some(control)),
                     background,
-                    description,
+                    secondary,
                 )
             })?;
+        let text = if disabled {
+            colors.disabled_text
+        } else if secondary {
+            colors.secondary_text
+        } else {
+            colors.text
+        };
         // The rail panes are part of the window body, not input fields: below
         // their rows they show the body color too.
         if rail {
@@ -537,16 +547,8 @@ unsafe fn on_ctl_color(
             return Some(LRESULT(body.0 as isize));
         }
         // A field on a card sits on the card's fill, whatever its kind, so a
-        // label or a check box never shows a body-colored box. A description
-        // (a note about the row above it) is grey.
+        // label or a check box never shows a body-colored box.
         if let Some((color, brush)) = background {
-            let text = if disabled {
-                colors.disabled_text
-            } else if description {
-                colors.secondary_text
-            } else {
-                colors.text
-            };
             SetTextColor(dc, colorref(text));
             SetBkColor(dc, colorref(color));
             return Some(LRESULT(brush.0 as isize));
@@ -562,11 +564,6 @@ unsafe fn on_ctl_color(
             (colors.command_bar, field)
         } else {
             (colors.body, body)
-        };
-        let text = if disabled {
-            colors.disabled_text
-        } else {
-            colors.text
         };
         SetTextColor(dc, colorref(text));
         SetBkColor(dc, colorref(background));

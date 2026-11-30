@@ -252,10 +252,8 @@ pub enum SettingsEvent {
     ScopeChanged {
         scope: usize,
     },
-    /// The header switch (`SettingsHeader::switch`) was turned on or off.
-    HeaderSwitch {
-        on: bool,
-    },
+    /// The banner's button (`SettingsBanner::button`) was pressed.
+    BannerButton,
     /// The header button (`SettingsHeader::button`) was pressed.
     HeaderButton,
     /// The title's in-place edit ended with `title` (Enter, or the focus

@@ -927,15 +927,21 @@ in `ui.rs`. What spans them:
   the window clear it.
 - **The app's form** (`settings/`): the scopes (`settings::Scope`) are
   DeskSpace itself, then All spaces, the look and defaults every space that is
-  not customized follows, then every space indented, dimmed while it follows
-  All spaces. Each row shows its kind's glyph in the row's text color, so a
-  dimmed row dims its glyph too, or the space's own icon in its place. A
-  space's page header shows its icon left of its name, or an outlined + for a
-  space without one (`settings_window/header.rs`); the other scopes have none.
-  A name too long for the header scrolls (`settings_window/title.rs`) and
-  shows its full name in a tooltip. The app hands the icons over as
-  `Session::glyphs`, filled before every form is built, and the window draws
-  them through its own `GlyphCache` in its text color.
+  not customized follows, then every space indented, with an accent dot once
+  it is customized. Each row shows its kind's glyph in the row's text color,
+  or the space's own icon in its place. The header names the scope and the
+  page (`SettingsNav::heading`); a space's shows its icon left of its name, or
+  an outlined + for a space without one (`settings_window/header.rs`), and the
+  other scopes have none. A title too long for the line scrolls
+  (`settings_window/title.rs`) and shows in full in a tooltip. The app hands
+  the icons over as `Session::glyphs`, filled before every form is built, and
+  the window draws them through its own `GlyphCache` in its text color. The
+  line under the header, the banner, says what the page applies to
+  (`SettingsBanner`, one per categories entry, since the window switches pages
+  itself). On a space's look pages it says whether the space follows All
+  spaces and holds the button that changes it; the header's "Delete space"
+  gives way to that button (`SettingsNav::header_button`), so the two are
+  never side by side.
   The pages are `settings::Page`, and the categories pane lists each scope's
   in groups (`settings/nav_groups.rs`, the one source for the pane and
   `listed_pages`): DeskSpace's without titles, All spaces' look and the
@@ -951,7 +957,7 @@ in `ui.rs`. What spans them:
   Fonts (`settings/fonts.rs`) has a card per text role of the spaces, edits
   writing `Config::typography` and previewed through `App::sync_typography`.
   A space's look pages show its values (from All spaces until customized),
-  greyed unless the header's "Customize this space" switch is on. Its View
+  greyed until the banner's Customize button is pressed. Its View
   page (the view mode, the status bar, the extension choice, and the sort
   rule, which preview through `SetSpaceView`, and Fit to contents) and its
   Items page are always enabled. The Items page's preview asks the icon
@@ -967,7 +973,7 @@ in `ui.rs`. What spans them:
   (`Session::filter_texts`), so the form never rewrites it mid-edit. A
   lens whose filters leave no entry says "No items match the filter".
   DeskSpace's and All spaces' edits write `Config` directly; a space's edits
-  become `SetSpaceLook` commands, the switch `CustomizeSpace`, and the theme
+  become `SetSpaceLook` commands, the banner's button `CustomizeSpace`, and the theme
   page's reset becomes "Copy from All spaces". Cancel restores each space's
   `SpaceSnapshot` (its look, its view, a lens's folder view, and its title); a space menu edit
   made while the window is open goes into that snapshot, because the menu
@@ -1199,9 +1205,9 @@ exact steps, ranges, edge cases, and the code behind them.
 **Settings**
 
 - All spaces' edits apply to every space that is not customized. A space's
-  look pages show those values, greyed, until "Customize this space" is
-  ticked; its edits then apply to that space alone. A space's header also has
-  a "Delete space" button. Selecting a space highlights it on the desktop for
+  look pages show those values, greyed, until Customize is pressed; its edits
+  then apply to that space alone, and Follow All spaces goes back, keeping the
+  look for later. A space's own pages also have a "Delete space" button. Selecting a space highlights it on the desktop for
   about 1.2 s.
 - Edits preview live. Icon size, spacing, and edge padding re-flow every
   space; icon size scales the icon and its grid cell, defaults to 100 %

@@ -1,9 +1,8 @@
 //! Refreshes an open settings window in place from a new SettingsForm.
 
 use super::commands::{show_page, window_text};
-use super::header::{HeaderControls, HeaderLayout, apply_header};
+use super::header::sync_header;
 use super::nav::{NavRow, entry_row, fill_list, nav_rows};
-use super::title::sync_title;
 use super::*;
 use windows::Win32::UI::WindowsAndMessaging::CB_RESETCONTENT;
 
@@ -56,13 +55,6 @@ pub(super) enum Update {
     Repaint(HWND),
 }
 
-/// The header controls, their layout, and the header they should show.
-struct HeaderUpdate {
-    controls: HeaderControls,
-    layout: HeaderLayout,
-    header: Option<SettingsHeader>,
-}
-
 /// The controls to update after a plan is made, collected so no state borrow
 /// is held while control messages run.
 struct UpdatePlan {
@@ -72,7 +64,8 @@ struct UpdatePlan {
     page: Option<usize>,
     pages: Vec<HWND>,
     scopes: Option<(HWND, Vec<SettingsScope>, bool, usize)>,
-    header: Option<HeaderUpdate>,
+    /// Whether the lines above the page changed.
+    header: bool,
 }
 
 /// Refreshes control values, labels, and enabled state from `form`. Returns
@@ -88,7 +81,9 @@ pub(crate) fn update(hwnd: HWND, form: &SettingsForm) -> bool {
     unsafe {
         update_pages(plan.updates, plan.apply, form);
         update_panes(hwnd, plan.rail, plan.page, plan.pages, plan.scopes);
-        update_header(hwnd, plan.header);
+        if plan.header {
+            sync_header(hwnd);
+        }
         with_state(hwnd, |state| state.updating = false);
     }
     true
@@ -127,13 +122,9 @@ unsafe fn plan_update(hwnd: HWND, form: &SettingsForm) -> Option<UpdatePlan> {
                 let selected = form.nav.selected_scope;
                 (list, new_scopes.clone(), rebuild, selected)
             });
-            let new_header = form.nav.header.clone();
-            let old_header = state.form.nav.header.as_ref();
-            let header = (old_header != new_header.as_ref()).then_some(HeaderUpdate {
-                controls: state.header,
-                layout: state.header_layout,
-                header: new_header,
-            });
+            let old_nav = &state.form.nav;
+            let header = old_nav.header != form.nav.header
+                || old_nav.selected_entry() != form.nav.selected_entry();
             state.nav_rows = new_rows.clone();
             state.scope_rows = new_scopes;
             state.form = form.clone();
@@ -240,20 +231,6 @@ unsafe fn update_panes(
                 fill_list(list, scopes.iter().map(|scope| scope.label.as_str()));
             }
             sync_selection(list, rebuild, Some(selected));
-        }
-    }
-}
-
-/// Shows the header's title, button, and switch.
-unsafe fn update_header(settings: HWND, header: Option<HeaderUpdate>) {
-    if let Some(header) = header {
-        // SAFETY: every handle is a live control of this window.
-        unsafe {
-            apply_header(header.controls, header.layout, header.header.as_ref());
-        }
-        // SAFETY: the header is built and the state is live.
-        unsafe {
-            sync_title(settings);
         }
     }
 }

@@ -250,7 +250,7 @@ pub(super) fn new_lenses_page(config: &Config) -> SettingsPage {
 
 pub(super) fn hotkeys_page(session: &Session) -> SettingsPage {
     let mut fields = vec![
-        Field::heading(field::HOTKEYS_HEADING, "Work in any program"),
+        Field::heading(field::HOTKEYS_HEADING, "Hotkeys"),
         Field::note(field::HOTKEYS_NOTE, HOTKEY_HINT),
     ];
     for (slot, binding) in HOTKEY_BINDINGS.iter().enumerate() {

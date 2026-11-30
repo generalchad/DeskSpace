@@ -476,7 +476,7 @@ unsafe fn build_pages(
         let mut page_cards = Vec::new();
         let mut heights = Vec::with_capacity(pages.len());
         for (&container, page) in pages.iter().zip(&form.pages) {
-            let mut y = builder.s(16);
+            let mut y = builder.s(8);
             let mut cards = PageCards::default();
             let mut card_top = 0;
             for (field, placement) in page.fields.iter().zip(card_plan(&page.fields)) {
@@ -538,7 +538,7 @@ unsafe fn build_panes(
 ) -> Panes {
     // SAFETY: every list is a child of our live window.
     unsafe {
-        let header_height = builder.s(HEADER_HEIGHT);
+        let header_height = builder.s(HEADER_HEIGHT + BANNER_HEIGHT);
         let panes_height = header_height + page_height;
         let rail = builder.s(NAV_WIDTH);
         let mut scopes_list = None;
@@ -656,7 +656,7 @@ unsafe fn available_page_height(builder: &Builder, dpi: u32, margin: i32) -> i32
     work.height
         - (frame.bottom - frame.top)
         - 2 * margin
-        - builder.s(HEADER_HEIGHT)
+        - builder.s(HEADER_HEIGHT + BANNER_HEIGHT)
         - command_bar_height(builder)
 }
 

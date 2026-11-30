@@ -9,15 +9,19 @@ use crate::win32::system::draw_text;
 use deskspace_core::geometry::Rect;
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, AlphaBlend, BLENDFUNCTION, CreateCompatibleDC, DeleteDC,
+    GetStockObject, NULL_PEN,
 };
 
 /// A space's own icon in the scopes pane, at 96 DPI.
 const SCOPE_ICON_SIDE: i32 = 16;
 
+/// The radius of a marked scope's dot, at 96 DPI.
+const MARK_RADIUS: i32 = 4;
+
 /// Paints one row of the scopes pane like a rail entry: an accent bar when
-/// selected, indented rows moved right, and dimmed rows (scopes that only
-/// inherit) in disabled text unless selected. A row's kind glyph sits before
-/// its label, in the same color.
+/// selected, indented rows moved right, and an accent dot on a marked one (a
+/// space with its own look). A row's kind glyph sits before its label, in the
+/// same color.
 pub(super) unsafe fn on_draw_scope(window: HWND, item: &DRAWITEMSTRUCT) {
     // SAFETY: `item.hDC` is a live DC owned by the list box during
     // WM_DRAWITEM; the borrowed data is cloned out before any GDI call.
@@ -44,8 +48,6 @@ pub(super) unsafe fn on_draw_scope(window: HWND, item: &DRAWITEMSTRUCT) {
         let selected = item.itemState.0 & ODS_SELECTED.0 != 0;
         let text = if selected {
             colors.text
-        } else if row.dimmed {
-            colors.disabled_text
         } else {
             colors.secondary_text
         };
@@ -110,6 +112,16 @@ pub(super) unsafe fn on_draw_scope(window: HWND, item: &DRAWITEMSTRUCT) {
         let mut rect = item.rcItem;
         rect.left = left;
         rect.right -= scaled(12, dpi);
+        if row.marked {
+            let radius = scaled(MARK_RADIUS, dpi);
+            let (cx, cy) = (rect.right - radius, (rect.top + rect.bottom) / 2);
+            let previous_brush = SelectObject(item.hDC, HGDIOBJ(accent.0));
+            let previous_pen = SelectObject(item.hDC, GetStockObject(NULL_PEN));
+            let _ = Ellipse(item.hDC, cx - radius, cy - radius, cx + radius, cy + radius);
+            SelectObject(item.hDC, previous_pen);
+            SelectObject(item.hDC, previous_brush);
+            rect.right = cx - 2 * radius;
+        }
         draw_text(
             item.hDC,
             &row.label,
@@ -128,8 +140,7 @@ const GLYPH_CHEVRON_RIGHT: u16 = 0xE76C;
 const CARET_WIDTH: i32 = 16;
 
 /// Paints one row of the navigation rail: group titles in secondary text,
-/// entries in normal text, an accent bar on the selected entry, and an accent
-/// dot on a marked one.
+/// entries in normal text, and an accent bar on the selected entry.
 pub(super) unsafe fn on_draw_item(window: HWND, item: &DRAWITEMSTRUCT) {
     // SAFETY: `item.hDC` is a live DC owned by the list box during
     // WM_DRAWITEM; the borrowed data is cloned out before any GDI call.
@@ -207,13 +218,6 @@ pub(super) unsafe fn on_draw_item(window: HWND, item: &DRAWITEMSTRUCT) {
             &mut rect,
             DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
         );
-        if matches!(row, NavRow::Entry { marked: true, .. }) {
-            let radius = scaled(3, dpi);
-            let (cx, cy) = (rect.right, (rect.top + rect.bottom) / 2);
-            let previous_brush = SelectObject(item.hDC, HGDIOBJ(accent.0));
-            let _ = Ellipse(item.hDC, cx - radius, cy - radius, cx + radius, cy + radius);
-            SelectObject(item.hDC, previous_brush);
-        }
         SelectObject(item.hDC, previous);
     }
 }
@@ -273,28 +277,31 @@ pub(super) unsafe fn erase_body(settings: HWND, window: HWND, dc: HDC) -> bool {
 }
 
 /// Paints the header action button (a space's "Delete space") as an owner-draw
-/// control: a slight red wash with a red edge, so the destructive action stands
-/// out while the text stays readable in both color modes.
+/// control: plain, so a destructive action does not draw the eye, with a red
+/// wash while it is pressed.
 pub(super) unsafe fn on_draw_header_button(window: HWND, item: &DRAWITEMSTRUCT) {
     // SAFETY: `item.hDC` is a live DC owned by the button during WM_DRAWITEM;
     // the borrowed state is copied out before any GDI call.
     unsafe {
-        let Some((colors, font, dpi)) =
-            with_state(window, |state| (state.colors, state.font, state.dpi))
-        else {
+        let Some((colors, body, font, dpi)) = with_state(window, |state| {
+            (state.colors, state.body_brush, state.font, state.dpi)
+        }) else {
             return;
         };
         let disabled = item.itemState.0 & ODS_DISABLED.0 != 0;
         let pressed = item.itemState.0 & ODS_SELECTED.0 != 0;
-        // A deeper wash while pressed; the base is the dialog body, so the tint
-        // reads as a shade of red in both light and dark mode.
-        let amount = if pressed { 0.40 } else { 0.20 };
-        let fill = blend(colors.body, DELETE_RED, amount);
+        // The wash is over the card, so it reads as a shade of red in both
+        // light and dark mode.
+        let amount = if pressed { 0.40 } else { 0.0 };
+        let fill = blend(colors.card, DELETE_RED, amount);
+        // The edge of the dark visual style's own push buttons.
+        let edge = blend(colors.body, colors.text, 0.5);
         let brush = CreateSolidBrush(colorref(fill));
-        let pen = CreatePen(PS_SOLID, 1, colorref(DELETE_RED));
+        let pen = CreatePen(PS_SOLID, 1, colorref(edge));
         let old_pen = SelectObject(item.hDC, HGDIOBJ(pen.0));
         let old_brush = SelectObject(item.hDC, HGDIOBJ(brush.0));
-        let radius = scaled(8, dpi);
+        let radius = scaled(6, dpi);
+        FillRect(item.hDC, &item.rcItem, body);
         let _ = RoundRect(
             item.hDC,
             item.rcItem.left,

@@ -24,7 +24,6 @@ pub(super) enum NavRow {
     /// `entry` is the entry's index in `SettingsNav::entries`.
     Entry {
         label: String,
-        marked: bool,
         nested: bool,
         entry: usize,
     },
@@ -60,7 +59,6 @@ pub(super) fn nav_rows(nav: &SettingsNav, collapsed: &[String]) -> Vec<NavRow> {
             if !hidden {
                 rows.push(NavRow::Entry {
                     label: each.label.clone(),
-                    marked: each.marked,
                     nested: titled,
                     entry,
                 });
@@ -291,6 +289,7 @@ pub(super) unsafe fn on_nav_changed(window: HWND) {
         if let Some(page) = nav.page_of(entry) {
             let started = std::time::Instant::now();
             show_page(window, &pages, page);
+            super::header::sync_header(window);
             tracing::debug!(
                 page,
                 elapsed_us = started.elapsed().as_micros(),
@@ -363,18 +362,6 @@ pub(super) unsafe fn on_scope_changed(window: HWND) {
     }
 }
 
-/// Reports the header switch's new state, unless the window set it itself.
-pub(super) unsafe fn on_header_switch(window: HWND, control: HWND) {
-    // SAFETY: `control` is the live header checkbox of `window`.
-    unsafe {
-        if with_state(window, |state| state.updating) != Some(false) {
-            return;
-        }
-        let on = SendMessageW(control, BM_GETCHECK, None, None).0 == 1;
-        settings_event(SettingsEvent::HeaderSwitch { on });
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -388,7 +375,7 @@ mod tests {
                 .map(|label| SettingsNavEntry {
                     label: (*label).into(),
                     page: 0,
-                    marked: false,
+                    banner: Default::default(),
                 })
                 .collect(),
         }

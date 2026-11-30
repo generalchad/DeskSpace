@@ -58,6 +58,12 @@ Notable changes to DeskSpace, newest first. The format follows
   replace Appearance, Labels, Layout, Colors, and Advanced. The three animation
   pages are one, and Fit to contents is on a space's View page. Greyed
   settings say why, and actions that Cancel does not undo say so.
+- Settings' header names the page as well as the scope, and a line under it
+  says what the page applies to. On a space's look pages that line says
+  whether the space follows All spaces, with a Customize or Follow All spaces
+  button in place of the "Customize this space" check box. A customized space
+  has a dot in the list, and one that is not is no longer dimmed. "Delete
+  space" is plainer and shows only on the space's own pages.
 - The "Settings icon size" view is now "Custom icon size", and a space's "Use
   global appearance" is "Follow All spaces".
 - Settings no longer offers fonts for DeskSpace's own windows and dialogs, and

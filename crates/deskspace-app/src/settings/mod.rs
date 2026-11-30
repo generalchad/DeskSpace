@@ -53,8 +53,8 @@ use deskspace_core::{
     ViewMode,
 };
 use deskspace_platform::{
-    ColumnAlign, Field, FieldValue, HeaderIcon, SettingsButton, SettingsForm, SettingsHeader,
-    SettingsNav, SettingsNavEntry, SettingsNavGroup, SettingsPage, SettingsScope, SettingsSwitch,
+    ColumnAlign, Field, FieldValue, HeaderIcon, SettingsBanner, SettingsButton, SettingsForm,
+    SettingsHeader, SettingsNav, SettingsNavEntry, SettingsNavGroup, SettingsPage, SettingsScope,
     SliderMark, SpacePreview,
 };
 
@@ -209,6 +209,43 @@ fn over(base: Color, top: Color) -> Color {
     Color::rgb(mix(base.r, top.r), mix(base.g, top.g), mix(base.b, top.b))
 }
 
+/// The header's "Delete space" tooltip.
+const DELETE_TIP: &str = "Takes effect right away. Cancel does not bring the space back.";
+
+/// What the banner above `page` says it applies to in a scope of `kind`; on a
+/// space's look pages, whether the space follows All spaces, with the button
+/// that changes it.
+fn banner(page: Page, kind: ScopeKind, space: Option<&Space>) -> SettingsBanner {
+    if let Some(space) = space
+        && Page::LOOK.contains(&page)
+    {
+        let (text, label) = if space.custom() {
+            ("This space has its own look.", "Follow All spaces")
+        } else {
+            ("This space follows All spaces.", "Customize")
+        };
+        return SettingsBanner {
+            text: text.into(),
+            button: Some(SettingsButton {
+                label: label.into(),
+            }),
+        };
+    }
+    let text = match (kind, page) {
+        (_, Page::NewSpaces) => "New spaces start with these. Existing spaces keep theirs.",
+        (_, Page::NewLenses) => "New lenses start with these. Existing lenses keep theirs.",
+        (_, Page::Fonts) => "Every space uses these fonts.",
+        (ScopeKind::App, _) => "These settings are for DeskSpace itself.",
+        (ScopeKind::AllSpaces, _) => "Spaces follow this look unless you customize them.",
+        (ScopeKind::Space, _) => "These settings are for this space only.",
+        (ScopeKind::Lens, _) => "These settings are for this lens only.",
+    };
+    SettingsBanner {
+        text: text.into(),
+        button: None,
+    }
+}
+
 /// Builds the settings form. `preview` is what the Items page shows for the
 /// selected space and whether its folder is available (every page is built
 /// for every scope, so the form keeps its shape; `nav_groups` says which each
@@ -266,7 +303,7 @@ pub fn build_form(
     let entry = |page: &Page| SettingsNavEntry {
         label: pages[page.index()].title.clone(),
         page: page.index(),
-        marked: false,
+        banner: banner(*page, kind, space),
     };
     // `listed_pages` is the groups flattened, so `selected` indexes their
     // entries.
@@ -283,7 +320,7 @@ pub fn build_form(
         glyph: Some(kind.glyph()),
         icon: None,
         indent: false,
-        dimmed: false,
+        marked: false,
     };
     let mut scopes = vec![
         shared_scope(APP_SCOPE, ScopeKind::App),
@@ -294,7 +331,7 @@ pub fn build_form(
         glyph: Some(ScopeKind::of(space).glyph()),
         icon: session.glyphs.get(&space.id).cloned(),
         indent: true,
-        dimmed: !space.custom(),
+        marked: space.custom(),
     }));
     let header = match space {
         None => SettingsHeader {
@@ -302,8 +339,8 @@ pub fn build_form(
                 ScopeKind::App => APP_SCOPE.into(),
                 _ => ALL_SPACES_SCOPE.into(),
             },
-            switch: None,
             button: None,
+            button_tip: String::new(),
             icon: None,
             renamable: false,
         },
@@ -317,10 +354,6 @@ pub fn build_form(
             ),
             renamable: true,
             title: space.title().to_owned(),
-            switch: Some(SettingsSwitch {
-                label: "Customize this space".into(),
-                on: space.custom(),
-            }),
             button: Some(SettingsButton {
                 // The ellipsis promises a confirmation dialog, which only a
                 // non-empty space shows (matching the space menu).
@@ -330,6 +363,7 @@ pub fn build_form(
                     "Delete space\u{2026}".into()
                 },
             }),
+            button_tip: DELETE_TIP.into(),
         },
     };
 
@@ -940,7 +974,7 @@ mod tests {
                     scope.label.as_str(),
                     scope.glyph,
                     scope.indent,
-                    scope.dimmed,
+                    scope.marked,
                 )
             })
             .collect();
@@ -949,9 +983,9 @@ mod tests {
             [
                 ("DeskSpace", Some('\u{E713}'), false, false),
                 ("All spaces", Some('\u{E81E}'), false, false),
-                ("Work", Some('\u{F0E2}'), true, true),
-                ("Games", Some('\u{F0E2}'), true, false),
-                ("Downloads", Some('\u{E8B7}'), true, true),
+                ("Work", Some('\u{F0E2}'), true, false),
+                ("Games", Some('\u{F0E2}'), true, true),
+                ("Downloads", Some('\u{E8B7}'), true, false),
             ]
         );
         assert_eq!(nav.selected_scope, 1, "All spaces");
@@ -973,7 +1007,6 @@ mod tests {
         );
         let header = nav.header.as_ref().unwrap();
         assert_eq!(header.title, "All spaces");
-        assert!(header.switch.is_none());
         assert!(header.button.is_none(), "All spaces cannot be deleted");
     }
 
@@ -1186,13 +1219,63 @@ mod tests {
                 "Icons & labels"
             ]
         );
-        let switch = nav.header.as_ref().unwrap().switch.as_ref().unwrap();
-        assert_eq!(switch.label, "Customize this space");
-        assert!(!switch.on);
         let button = nav.header.as_ref().unwrap().button.as_ref().unwrap();
         assert_eq!(button.label, "Delete space");
         // The page shape never changes: General and About are still built.
         assert_eq!(form.pages.len(), Page::ALL.len());
+    }
+
+    #[test]
+    fn a_space_s_look_banner_offers_to_customize_it_or_follow_again() {
+        let (mut config, id) = config_with_space("Work");
+        let shown = |config: &Config, page: Page| {
+            let mut session = Session::new(config);
+            session.select_scope(Scope::Space(id), ScopeKind::Space);
+            session.page = page;
+            let form = form(config, &session);
+            let banner = form.nav.selected_entry().unwrap().banner.clone();
+            (form.nav.heading(), banner)
+        };
+        let label = |banner: &SettingsBanner| banner.button.as_ref().map(|b| b.label.clone());
+
+        let (heading, banner) = shown(&config, Page::Border);
+        assert_eq!(heading, "Work \u{203A} Border & shadow");
+        assert_eq!(banner.text, "This space follows All spaces.");
+        assert_eq!(label(&banner).as_deref(), Some("Customize"));
+        let (_, banner) = shown(&config, Page::View);
+        assert_eq!(banner.button, None, "a view is always the space's own");
+        let mut session = Session::new(&config);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
+        session.page = Page::View;
+        let on_view = form(&config, &session);
+        assert!(nav(&on_view).header_button().is_some(), "Delete space");
+        session.page = Page::Border;
+        let on_look = form(&config, &session);
+        assert_eq!(nav(&on_look).header_button(), None, "never by Customize");
+
+        let seed = SpaceLook::from_global(&config.theme, &config.desktop.layout);
+        apply(
+            &mut config.desktop,
+            Command::CustomizeSpace { id, on: true, seed },
+        );
+        let (_, banner) = shown(&config, Page::Border);
+        assert_eq!(banner.text, "This space has its own look.");
+        assert_eq!(label(&banner).as_deref(), Some("Follow All spaces"));
+    }
+
+    #[test]
+    fn every_entry_s_banner_says_what_its_page_applies_to() {
+        let (config, mut session) = setup();
+        for (scope, kind) in [
+            (Scope::App, ScopeKind::App),
+            (Scope::AllSpaces, ScopeKind::AllSpaces),
+        ] {
+            session.select_scope(scope, kind);
+            for entry in form(&config, &session).nav.entries() {
+                assert!(!entry.banner.text.is_empty(), "{}", entry.label);
+                assert_eq!(entry.banner.button, None, "{}", entry.label);
+            }
+        }
     }
 
     fn animation_form(config: &Config, system_on: bool) -> SettingsForm {

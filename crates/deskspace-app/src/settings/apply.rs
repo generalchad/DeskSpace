@@ -588,7 +588,7 @@ pub fn space_edit(
     Some((space.id, command, effect))
 }
 
-/// The command for the Customize switch: customize the selected space, or let
+/// The command for the banner's button: customize the selected space, or let
 /// it follow All spaces again (keeping its look for later).
 pub fn customize_space(config: &Config, session: &mut Session, on: bool) -> Option<Command> {
     let space = scope_space(config, session)?;
