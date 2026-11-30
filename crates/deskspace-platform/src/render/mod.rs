@@ -46,9 +46,11 @@ pub const ITEM_ICON_SIZE: i32 = 48;
 pub const ITEM_ICON_TOP: i32 = 2;
 const ITEM_LABEL_GAP: i32 = 2;
 const ITEM_LABEL_BOTTOM: i32 = 2;
-/// One label line at 100 % label size, in pixels; the label font does not
-/// grow with the display scale, so neither does this.
-pub(crate) const ITEM_LABEL_LINE_HEIGHT: f32 = 16.0;
+/// One label line at 100 % label size and 96 DPI; it grows with the display,
+/// as the label font does, but not with the icon size.
+const ITEM_LABEL_LINE_HEIGHT: f32 = 16.0;
+/// The DPI sizes are given at.
+pub(crate) const BASE_DPI: u32 = 96;
 /// How far short of the next icon cell, to the right and below, a highlight
 /// stops: Explorer's is 74 px wide on its 75 px step.
 pub(crate) const ITEM_FRAME_GAP: i32 = 1;
@@ -82,10 +84,14 @@ pub struct ItemMetrics {
     /// The inline cell's left inset and the gap after its icon.
     pub inline_inset: i32,
     pub inline_gap: i32,
+    /// The DPI of the display the surface is on, which its text is drawn at.
+    /// The icon size leaves it alone, as it does Explorer's labels.
+    pub text_dpi: u32,
 }
 
 impl ItemMetrics {
-    /// The metrics for a display/icon factor (`1.0` is the 96-DPI base).
+    /// The metrics for a display/icon factor (`1.0` is the 96-DPI base), with
+    /// text for a 96-DPI display (`on_display`).
     pub fn for_scale(scale: f32) -> Self {
         let scale = scale.max(0.1);
         let scaled = |value: i32| ((value as f32 * scale).round() as i32).max(1);
@@ -98,7 +104,22 @@ impl ItemMetrics {
             check_box_margin: scaled(ITEM_CHECK_BOX_MARGIN),
             inline_inset: scaled(INLINE_INSET),
             inline_gap: scaled(INLINE_GAP),
+            text_dpi: BASE_DPI,
         }
+    }
+
+    /// The same metrics with text for a display of `scale` (`1.0` is 96 DPI).
+    pub fn on_display(self, scale: f32) -> Self {
+        Self {
+            text_dpi: (scale * BASE_DPI as f32).round().max(1.0) as u32,
+            ..self
+        }
+    }
+
+    /// One label line at `label_size` percent (`LABEL_SIZE_RANGE`), in pixels.
+    pub(crate) fn label_line_height(&self, label_size: u8) -> f32 {
+        let size = label_size.clamp(LABEL_SIZE_RANGE.0, LABEL_SIZE_RANGE.1) as f32 / 100.0;
+        ITEM_LABEL_LINE_HEIGHT * size * self.text_dpi as f32 / BASE_DPI as f32
     }
 
     /// How tall an icon cell's highlight is around a label of `label_lines`
@@ -107,9 +128,8 @@ impl ItemMetrics {
     /// them. It hugs the item, as Explorer's does, so a one-line name gets a
     /// shorter highlight than a two-line one.
     pub fn grid_frame_height(&self, label_lines: u8, label_size: u8) -> i32 {
-        let size = label_size.clamp(LABEL_SIZE_RANGE.0, LABEL_SIZE_RANGE.1) as f32 / 100.0;
         let lines = label_lines.clamp(1, 2) as f32;
-        let label = (lines * ITEM_LABEL_LINE_HEIGHT * size).ceil() as i32;
+        let label = (lines * self.label_line_height(label_size)).ceil() as i32;
         self.icon_top + self.icon_size + self.label_gap + label + self.label_bottom
     }
 
@@ -282,6 +302,20 @@ mod tests {
         assert_eq!(metrics.grid_frame_height(1, 100), 62);
         assert_eq!(metrics.grid_frame_height(2, 100), 62 + 16);
         assert_eq!(metrics.grid_frame_height(9, 100), 62 + 16, "two at most");
+    }
+
+    #[test]
+    fn a_label_line_grows_with_the_display_and_not_with_the_icon() {
+        let line = |metrics: ItemMetrics| metrics.label_line_height(100);
+        let base = ItemMetrics::for_scale(1.0);
+        assert_eq!(line(base), 16.0);
+        assert_eq!(line(ItemMetrics::for_scale(2.0)), 16.0, "a larger icon");
+        assert_eq!(line(base.on_display(1.25)), 20.0);
+        assert_eq!(
+            base.on_display(1.5).grid_frame_height(2, 100) - base.grid_frame_height(2, 100),
+            16,
+            "two lines of 24 rather than 16 px"
+        );
     }
 
     #[test]

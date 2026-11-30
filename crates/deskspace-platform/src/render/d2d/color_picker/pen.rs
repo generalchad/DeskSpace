@@ -79,7 +79,7 @@ pub(super) struct Formats {
 
 impl Formats {
     pub(super) unsafe fn new(graphics: &Graphics) -> Result<Self, PlatformError> {
-        let text = graphics.text_family;
+        let text = graphics.families.text;
         let semi = DWRITE_FONT_WEIGHT_SEMI_BOLD;
         let normal = DWRITE_FONT_WEIGHT_NORMAL;
         let leading = DWRITE_TEXT_ALIGNMENT_LEADING;
@@ -98,7 +98,7 @@ impl Formats {
                 )?,
                 value: line_format(graphics, text, normal, 14.0, leading)?,
                 button: line_format(graphics, text, semi, 14.0, DWRITE_TEXT_ALIGNMENT_CENTER)?,
-                glyph: match graphics.glyph_family {
+                glyph: match graphics.families.glyph {
                     Some(family) => Some(line_format(
                         graphics,
                         family,

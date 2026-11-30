@@ -24,6 +24,7 @@ mod label_widths;
 #[cfg(test)]
 pub(crate) mod png;
 mod prepared;
+mod text_formats;
 mod title;
 mod zoom_bar;
 
@@ -102,8 +103,8 @@ pub(crate) use graphics::rebuild_text_formats;
 use graphics::{GRAPHICS, Graphics, graphics};
 use item::{ItemText, draw_item, draw_marquee};
 use label_lines::LabelLines;
+use text_formats::TextFormats;
 
-const LABEL_LINE_HEIGHT: f32 = crate::render::ITEM_LABEL_LINE_HEIGHT;
 const SCROLL_THUMB_ALPHA: u8 = 110;
 /// The placeholder text's alpha factor: about 60 % of the label color.
 const PLACEHOLDER_ALPHA: u8 = 153;
@@ -154,6 +155,8 @@ pub(crate) fn release_graphics() {
 #[derive(Clone, Copy)]
 pub(super) struct DrawContext<'a> {
     graphics: &'a Graphics,
+    /// The formats for the display the scene is drawn for.
+    text: &'a TextFormats,
     target: &'a ID2D1RenderTarget,
     brush: &'a ID2D1SolidColorBrush,
 }
@@ -276,8 +279,10 @@ impl Painter {
     ) -> Result<(), PlatformError> {
         let graphics = graphics()?;
         let (resources, brush) = self.canvas.ensure(&graphics, hwnd)?;
+        let text = graphics.text_at(prepared.scene.metrics.text_dpi);
         let ctx = DrawContext {
             graphics: &graphics,
+            text: &text,
             target: &resources,
             brush: &brush,
         };
@@ -461,7 +466,7 @@ impl Painter {
                         target,
                         brush,
                         text,
-                        &ctx.graphics.placeholder_format,
+                        &ctx.text.placeholder_format,
                         inset(
                             rect_f(0.0, items_top, width, content_bottom),
                             PLACEHOLDER_INSET,
@@ -478,7 +483,7 @@ impl Painter {
                         target,
                         brush,
                         text,
-                        &ctx.graphics.placeholder_format,
+                        &ctx.text.placeholder_format,
                         notice_rect(area, scene.title_height as f32),
                         scene.item_text.fade(PLACEHOLDER_ALPHA),
                         scene

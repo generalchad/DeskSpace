@@ -88,6 +88,7 @@ pub(super) unsafe fn draw_item(
         graphics,
         target,
         brush,
+        ..
     } = ctx;
     let ItemText {
         label,
@@ -180,15 +181,16 @@ unsafe fn draw_item_label(
     alpha: u8,
 ) {
     let DrawContext {
-        graphics,
+        text: formats,
         target,
         brush,
+        ..
     } = ctx;
     let Some(label_rect) = layout.label else {
         return;
     };
     // The format a name is measured in too (`label_widths`).
-    let format = graphics.item_label_format_for(scene.label_size, scene.item_layout);
+    let format = formats.item_label_format_for(scene.label_size, scene.item_layout);
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
         if let (Some(buffer), Some((_, text_edit))) = (edit, &scene.editing_item) {
@@ -200,7 +202,7 @@ unsafe fn draw_item_label(
                 ctx,
                 text_edit,
                 buffer,
-                &format,
+                format,
                 layout.edit,
                 scene.edit,
                 scene.caret_visible,
@@ -210,7 +212,7 @@ unsafe fn draw_item_label(
                 target,
                 brush,
                 label,
-                &format,
+                format,
                 label_rect,
                 item.label_color.unwrap_or(scene.item_text).fade(alpha),
                 scene.text_shadow.map(|shadow| shadow.fade(alpha)),
@@ -232,9 +234,10 @@ unsafe fn draw_details_cells(
     alpha: u8,
 ) {
     let DrawContext {
-        graphics,
+        text: formats,
         target,
         brush,
+        ..
     } = ctx;
     let Some(details_view) = &scene.details else {
         return;
@@ -243,15 +246,15 @@ unsafe fn draw_details_cells(
     unsafe {
         for (column, text) in details_view.columns.iter().skip(1).zip(cells) {
             let format = match column.align {
-                ColumnAlign::Left => graphics.details_format.clone(),
-                ColumnAlign::Right => graphics.details_right_format.clone(),
+                ColumnAlign::Left => &formats.details_format,
+                ColumnAlign::Right => &formats.details_right_format,
             };
             let pad = details_view.cell_pad as f32;
             draw_text(
                 target,
                 brush,
                 text,
-                &format,
+                format,
                 rect_f(
                     column.rect.x as f32 + pad,
                     cell.top,
@@ -278,9 +281,10 @@ unsafe fn draw_tile_lines(
     alpha: u8,
 ) {
     let DrawContext {
-        graphics,
+        text: formats,
         target,
         brush,
+        ..
     } = ctx;
     let metrics = scene.metrics;
     let line_height = layout.line_height;
@@ -294,7 +298,7 @@ unsafe fn draw_tile_lines(
                 target,
                 brush,
                 text,
-                &graphics.details_format,
+                &formats.details_format,
                 rect_f(
                     name_left,
                     top,
@@ -321,9 +325,10 @@ unsafe fn draw_content_meta(
     alpha: u8,
 ) {
     let DrawContext {
-        graphics,
+        text: formats,
         target,
         brush,
+        ..
     } = ctx;
     let metrics = scene.metrics;
     let meta_left = layout.meta_left;
@@ -341,7 +346,7 @@ unsafe fn draw_content_meta(
                 target,
                 brush,
                 text,
-                &graphics.details_right_format,
+                &formats.details_right_format,
                 rect_f(left, cell.top, right, cell.bottom),
                 scene.item_text.fade(CONTENT_META_ALPHA),
                 scene.text_shadow.map(|shadow| shadow.fade(alpha)),
@@ -422,8 +427,7 @@ impl CellLayout {
             )
         };
         let margin = metrics.check_box_margin as f32;
-        let scale = label_size.clamp(LABEL_SIZE_RANGE.0, LABEL_SIZE_RANGE.1) as f32 / 100.0;
-        let line_height = LABEL_LINE_HEIGHT * scale;
+        let line_height = metrics.label_line_height(label_size);
         let inset = metrics.inline_inset as f32;
         let center_y = (cell.top + cell.bottom) / 2.0;
         let name_left = icon_left + icon_size + metrics.inline_gap as f32;
@@ -634,7 +638,7 @@ mod tests {
         assert_eq!(label.right - label.left, grid_label_width(96.0));
         assert_eq!(
             label.bottom - label.top,
-            2.0 * LABEL_LINE_HEIGHT,
+            2.0 * ItemMetrics::for_scale(1.0).label_line_height(100),
             "two lines"
         );
         assert!(
@@ -664,7 +668,7 @@ mod tests {
         assert_eq!((one.right - one.left, one.bottom - one.top), (74.0, 62.0));
         // A name that wraps gets one more line, which fills the row.
         let two = grid(cell, metrics, 2).frame;
-        assert_eq!(two.bottom - two.top, 62.0 + LABEL_LINE_HEIGHT);
+        assert_eq!(two.bottom - two.top, 62.0 + metrics.label_line_height(100));
         assert_eq!(
             two.bottom,
             cell.bottom - FRAME_GAP,
@@ -786,7 +790,10 @@ mod tests {
             .unwrap();
             label.bottom - label.top
         };
-        assert_eq!(height(100, 1), LABEL_LINE_HEIGHT);
+        assert_eq!(
+            height(100, 1),
+            ItemMetrics::for_scale(1.0).label_line_height(100)
+        );
         assert_eq!(height(100, 9), height(100, 2), "two lines at most");
         assert_eq!(height(255, 1), height(LABEL_SIZE_RANGE.1, 1));
     }

@@ -34,9 +34,10 @@ impl Painter {
             return;
         };
         let DrawContext {
-            graphics,
+            text,
             target,
             brush,
+            ..
         } = ctx;
         let scene = &prepared.scene;
         let height = details.header_height as f32;
@@ -62,7 +63,7 @@ impl Painter {
             {
                 let mut right = column.rect.right() as f32 - pad;
                 if let Some((_, up)) = details.sorted.filter(|(sorted, _)| *sorted == index)
-                    && let Some(format) = &graphics.glyph_format
+                    && let Some(format) = &text.glyph_format
                 {
                     let glyph_width = height * 0.6;
                     brush.SetColor(&color_f(scene.item_text.fade(200)));
@@ -80,7 +81,7 @@ impl Painter {
                     target,
                     brush,
                     label,
-                    &graphics.details_format,
+                    &text.details_format,
                     rect_f(column.rect.x as f32 + pad, top, right, bottom),
                     scene.item_text.fade(190),
                     scene.text_shadow,
@@ -110,9 +111,10 @@ impl Painter {
         width: f32,
     ) {
         let DrawContext {
-            graphics,
+            text,
             target,
             brush,
+            ..
         } = ctx;
         let scene = &prepared.scene;
         for (header, label) in scene.group_headers.iter().zip(&prepared.group_labels) {
@@ -120,7 +122,7 @@ impl Painter {
             let glyph_width = (rect.bottom - rect.top) * 0.8;
             // SAFETY: caller is inside BeginDraw/EndDraw.
             unsafe {
-                if let Some(format) = &graphics.glyph_format {
+                if let Some(format) = &text.glyph_format {
                     brush.SetColor(&color_f(scene.item_text.fade(200)));
                     target.DrawText(
                         if header.folded {
@@ -139,7 +141,7 @@ impl Painter {
                     target,
                     brush,
                     label,
-                    &graphics.details_format,
+                    &text.details_format,
                     rect_f(rect.left + glyph_width, rect.top, rect.right, rect.bottom),
                     scene.item_text,
                     scene.text_shadow,
@@ -165,9 +167,10 @@ impl Painter {
         status: &StatusBar,
     ) {
         let DrawContext {
-            graphics,
+            text,
             target,
             brush,
+            ..
         } = ctx;
         let scene = &prepared.scene;
         let rect = to_rect_f(status.rect);
@@ -191,7 +194,7 @@ impl Painter {
                 target,
                 brush,
                 &prepared.status_segments,
-                &graphics.details_format,
+                &text.details_format,
                 rect_f(rect.left + pad, rect.top, text_right, rect.bottom),
                 scene.item_text.fade(200),
                 scene.text_shadow,
@@ -212,7 +215,7 @@ impl Painter {
                         },
                     );
                 }
-                if let Some(format) = &graphics.glyph_format {
+                if let Some(format) = &text.glyph_format {
                     brush.SetColor(&color_f(scene.item_text.fade(if button.checked {
                         255
                     } else {

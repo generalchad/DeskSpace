@@ -544,8 +544,10 @@ impl App {
 
     /// `on_dpi_changed` for a space event, which may name the desktop layer.
     pub(super) fn on_surface_dpi_changed(&mut self, ui: &mut Ui, surface: Surface) {
-        if let Surface::Space(id) = surface {
-            self.on_dpi_changed(ui, id);
+        match surface {
+            Surface::Space(id) => self.on_dpi_changed(ui, id),
+            // Explorer places the layer's items; only their text follows.
+            Surface::Desktop => self.refresh_desktop_layer(ui),
         }
     }
 

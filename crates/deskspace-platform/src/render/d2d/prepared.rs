@@ -135,13 +135,16 @@ impl PreparedScene {
 fn count_label_lines(scene: &SpaceScene, labels: &[Vec<u16>]) -> Vec<u8> {
     let allowed = scene.label_lines.clamp(1, 2);
     let measured = scene.item_layout == ItemLayout::Grid && allowed > 1;
-    let graphics = measured.then(|| graphics().ok()).flatten();
+    let text = measured
+        .then(|| graphics().ok())
+        .flatten()
+        .map(|graphics| graphics.text_at(scene.metrics.text_dpi));
     scene
         .items
         .iter()
         .zip(labels)
-        .map(|(item, label)| match &graphics {
-            Some(graphics) => graphics.item_label_lines(scene, item, label),
+        .map(|(item, label)| match &text {
+            Some(text) => text.item_label_lines(scene, item, label),
             None => allowed,
         })
         .collect()

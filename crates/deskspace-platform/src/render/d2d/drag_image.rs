@@ -41,8 +41,10 @@ pub(crate) fn render_items(
             .CreateSolidColorBrush(&color_f(Color::TRANSPARENT), None)
             .ok()?;
 
+        let formats = graphics.text_at(scene.metrics.text_dpi);
         let ctx = DrawContext {
             graphics: &graphics,
+            text: &formats,
             target: &target,
             brush: &brush,
         };
@@ -81,7 +83,7 @@ pub(crate) fn render_items(
                 .and_then(|icon| upload_icon(&target, icon));
             let text = ItemText {
                 label: &label,
-                lines: graphics.item_label_lines(&scene, &item, &label),
+                lines: formats.item_label_lines(&scene, &item, &label),
                 cells: &cells,
             };
             draw_item(ctx, &scene, &item, text, icon.as_ref(), None);

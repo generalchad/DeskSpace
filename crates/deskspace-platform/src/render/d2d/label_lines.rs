@@ -50,7 +50,7 @@ impl Memo {
     }
 }
 
-impl Graphics {
+impl TextFormats {
     /// How many lines `label` takes as `item`'s in `scene`: one or two in an
     /// icon grid, by how the label wraps and how many lines the look allows.
     /// Every other view draws a name on one line.
@@ -103,7 +103,7 @@ impl Graphics {
         unsafe {
             let layout = self
                 .dwrite
-                .CreateTextLayout(label, &format, width.max(1.0), MEASURE_HEIGHT)
+                .CreateTextLayout(label, format, width.max(1.0), MEASURE_HEIGHT)
                 .ok()?;
             let _ = layout.GetLineMetrics(None, &mut count);
         }
@@ -126,10 +126,12 @@ mod tests {
         // SAFETY: initialises COM on the test thread; a repeat call is
         // harmless.
         let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-        let graphics = graphics().expect("graphics");
+        let text_formats = graphics()
+            .expect("graphics")
+            .text_at(crate::render::BASE_DPI);
         // Explorer's 75 px desktop step.
         let lines =
-            |label: &str, allowed| graphics.grid_label_lines(&text(label), 75.0, 100, allowed);
+            |label: &str, allowed| text_formats.grid_label_lines(&text(label), 75.0, 100, allowed);
         assert_eq!(lines("Word", 2), 1);
         assert_eq!(lines("Quarterly budget review", 2), 2);
         assert_eq!(
@@ -143,7 +145,7 @@ mod tests {
         );
         assert_eq!(lines("", 2), 1);
         // A wide cell holds on one line what a narrow one wraps.
-        let wide = graphics.grid_label_lines(&text("Quarterly budget review"), 400.0, 100, 2);
+        let wide = text_formats.grid_label_lines(&text("Quarterly budget review"), 400.0, 100, 2);
         assert_eq!(wide, 1);
         assert_eq!(
             lines("Quarterly budget review", 2),

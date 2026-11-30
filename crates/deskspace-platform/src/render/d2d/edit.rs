@@ -19,7 +19,7 @@ pub(super) unsafe fn draw_edit_title(ctx: DrawContext, prepared: &PreparedScene,
             ctx,
             edit,
             buffer,
-            &ctx.graphics.edit_format,
+            &ctx.text.edit_format,
             area,
             scene.edit,
             scene.caret_visible,
@@ -179,6 +179,7 @@ pub(super) unsafe fn draw_edit_buffer(
         graphics,
         target,
         brush,
+        ..
     } = ctx;
     let rect = area.rect;
     let width = (rect.right - rect.left).max(1.0);
@@ -445,14 +446,15 @@ mod tests {
         size: u8,
     ) -> (Vec<EditLine>, D2D_RECT_F) {
         let text: Vec<u16> = name.encode_utf16().collect();
-        let format = graphics.item_label_format_for(size, ItemLayout::Grid);
+        let formats = graphics.text_at(crate::render::BASE_DPI);
+        let format = formats.item_label_format_for(size, ItemLayout::Grid);
         let rect = rect_f(100.0, 40.0, 100.0 + width, 40.0 + EDIT_MAX_HEIGHT);
         // SAFETY: the layout is made from a live format for this call; nothing
         // is drawing, and the COM apartment belongs to this test thread.
         let lines = unsafe {
             let layout = graphics
                 .dwrite
-                .CreateTextLayout(&text, &format, width, EDIT_MAX_HEIGHT)
+                .CreateTextLayout(&text, format, width, EDIT_MAX_HEIGHT)
                 .expect("a text layout");
             edit_lines(&layout)
         };

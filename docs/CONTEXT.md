@@ -531,6 +531,13 @@ drop-down's list when it changes, not only its selection. `App::typography`
 change, and skips an unchanged scale, because each hand-off rebuilds every
 DirectWrite format.
 
+A space's text is as large on its monitor as Explorer's. `ItemMetrics::text_dpi`
+(the space's monitor, or the desktop layer's) reaches the painter with the
+scene, and `Graphics::text_at` keeps one `TextFormats` set per DPI, so spaces
+on monitors of different scale each keep their own. A label line's height
+follows it (`ItemMetrics::label_line_height`), so the layout, the hit tests,
+and the painter agree; the icon size leaves it alone, as it does Explorer's.
+
 `text::Key` is a user-visible message and `text::lookup(language, key)` its
 only reader; `Language` is English or a pseudo-localization that accents and
 frames each string, which the Debug window can switch to. This is the seam

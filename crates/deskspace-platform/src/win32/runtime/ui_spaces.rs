@@ -119,8 +119,8 @@ impl Ui {
     }
 
     /// The width in pixels each of `labels` takes drawn on one line as an
-    /// item's name in `layout` at `label_size` percent, as a space's painter
-    /// draws it (ROADMAP D25), for sizing a column to its labels. Each is a
+    /// item's name in `layout` at `label_size` percent on a display of `dpi`,
+    /// as a space's painter draws it (ROADMAP D25), for sizing a column to its labels. Each is a
     /// text layout on the UI thread, so pass only the candidates
     /// (`longest_by_chars`).
     pub fn measure_label_widths(
@@ -128,8 +128,9 @@ impl Ui {
         labels: &[&str],
         layout: ItemLayout,
         label_size: u8,
+        dpi: u32,
     ) -> Vec<i32> {
-        d2d::measure_label_widths(labels, layout, label_size)
+        d2d::measure_label_widths(labels, layout, label_size, dpi)
     }
 
     pub fn space_ids(&self) -> Vec<u64> {

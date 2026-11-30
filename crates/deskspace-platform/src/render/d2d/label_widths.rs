@@ -9,7 +9,7 @@ use crate::render::ItemLayout;
 /// The height a label is laid out in to measure it: any line fits.
 const MEASURE_HEIGHT: f32 = 4096.0;
 
-impl Graphics {
+impl TextFormats {
     /// The width in pixels each of `labels` takes on one line, drawn as an
     /// item's name in `layout` at `size` percent: in the format the painter
     /// draws it with (`item_label_format_for`), rounded up to whole pixels.
@@ -18,7 +18,7 @@ impl Graphics {
         let format = self.item_label_format_for(size, layout);
         labels
             .iter()
-            .map(|label| self.one_line_width(label, &format).unwrap_or(0))
+            .map(|label| self.one_line_width(label, format).unwrap_or(0))
             .collect()
     }
 
@@ -44,11 +44,16 @@ impl Graphics {
     }
 }
 
-/// `Graphics::label_widths` on this thread's factories; every width is 0
-/// when they cannot be made.
-pub(crate) fn measure_label_widths(labels: &[&str], layout: ItemLayout, size: u8) -> Vec<i32> {
+/// `TextFormats::label_widths` at `dpi` on this thread's factories; every
+/// width is 0 when they cannot be made.
+pub(crate) fn measure_label_widths(
+    labels: &[&str],
+    layout: ItemLayout,
+    size: u8,
+    dpi: u32,
+) -> Vec<i32> {
     match graphics() {
-        Ok(graphics) => graphics.label_widths(labels, layout, size),
+        Ok(graphics) => graphics.text_at(dpi).label_widths(labels, layout, size),
         Err(error) => {
             tracing::warn!(%error, "could not measure labels");
             vec![0; labels.len()]
@@ -66,7 +71,7 @@ mod tests {
         // SAFETY: initialises COM on the test thread; a repeat call is
         // harmless.
         let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-        measure_label_widths(labels, layout, 100)
+        measure_label_widths(labels, layout, 100, crate::render::BASE_DPI)
     }
 
     #[test]

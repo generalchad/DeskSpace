@@ -277,6 +277,13 @@ pub fn space_dpi(id: u64) -> f32 {
     .unwrap_or(1.0)
 }
 
+/// The desktop layer's DPI scale (1.0 = 96 DPI), or 1.0 without a layer.
+pub fn layer_dpi() -> f32 {
+    desktop_layer_window().map_or(1.0, |hwnd| {
+        crate::win32::dpi::scale_for(crate::win32::dpi::window_dpi(hwnd))
+    })
+}
+
 pub(crate) fn settings_closed(window: HWND) {
     with_runtime(|runtime| {
         if runtime.settings == Some(window) {

@@ -101,6 +101,11 @@ Notable changes to DeskSpace, newest first. The format follows
   and the keyboard also no longer wait for DeskSpace while it is busy.
 - In Settings, Tab and Shift+Tab on a page taller than the window scroll the
   focused control into view.
+- Text in spaces and lenses, and on the taken-over desktop, is as large as
+  Explorer's on a display scaled above 100 %. It was drawn at its 100 % size
+  on every display, so at 125 % a label was 12 px beside Explorer's 15 px.
+  On such a display rows are a little taller to match: a space that sizes
+  itself grows, and one you sized keeps its size and fits fewer rows.
 - In Settings, "Restore default look" (it was "Restore default appearance")
   also restores icon spacing and edge padding, and leaves the color mode of Settings and menus alone. It
   used to do the opposite.

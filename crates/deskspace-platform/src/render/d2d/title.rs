@@ -32,6 +32,8 @@ struct Cluster {
 /// the kept clusters without DirectWrite; only a new title measures again.
 pub(super) struct TitleCut {
     full: Vec<u16>,
+    /// The font size it was measured at, which follows the display.
+    size: f32,
     clusters: Vec<Cluster>,
     ellipsis: f32,
     width: f32,
@@ -120,7 +122,13 @@ impl Painter {
         width: f32,
         height: f32,
     ) -> &'a [u16] {
-        if self.title_cut.as_ref().is_none_or(|cut| cut.full != title) {
+        // SAFETY: a live format of this thread.
+        let size = unsafe { format.GetFontSize() };
+        if self
+            .title_cut
+            .as_ref()
+            .is_none_or(|cut| cut.full != title || cut.size != size)
+        {
             let measured = clusters(dwrite, format, title, height).zip(
                 clusters(dwrite, format, ELLIPSIS, height)
                     .map(|marks| marks.iter().map(|mark| mark.width).sum()),
@@ -128,6 +136,7 @@ impl Painter {
             let (clusters, ellipsis) = measured.unwrap_or_default();
             self.title_cut = Some(TitleCut {
                 full: title.to_vec(),
+                size,
                 clusters,
                 ellipsis,
                 width: f32::NAN,
@@ -209,9 +218,10 @@ pub(super) unsafe fn draw_title(
     title_height: f32,
 ) {
     let DrawContext {
-        graphics,
+        text: formats,
         target,
         brush,
+        ..
     } = ctx;
     let scene = &prepared.scene;
     let title_icon = scene.title_icon.as_ref();
@@ -233,7 +243,7 @@ pub(super) unsafe fn draw_title(
     let text = layout.text;
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
-        if let (Some(back), Some(format)) = (scene.back_button, &graphics.glyph_format) {
+        if let (Some(back), Some(format)) = (scene.back_button, &formats.glyph_format) {
             brush.SetColor(&color_f(scene.title_text));
             target.DrawText(
                 BACK_GLYPH,
@@ -279,8 +289,8 @@ pub(super) unsafe fn draw_title(
         } else {
             let title = if scene.title_keeps_end {
                 painter.title_keeping_end(
-                    &graphics.dwrite,
-                    &graphics.title_format,
+                    &formats.dwrite,
+                    &formats.title_format,
                     &prepared.title,
                     text.right - text.left,
                     title_height,
@@ -292,13 +302,13 @@ pub(super) unsafe fn draw_title(
                 target,
                 brush,
                 title,
-                &graphics.title_format,
+                &formats.title_format,
                 text,
                 scene.title_text,
                 scene.text_shadow,
             );
         }
-        if let (Some(lock), Some(format)) = (layout.lock, &graphics.glyph_format) {
+        if let (Some(lock), Some(format)) = (layout.lock, &formats.glyph_format) {
             brush.SetColor(&color_f(scene.title_text.fade(LOCK_ALPHA)));
             target.DrawText(
                 LOCK_GLYPH,
@@ -325,9 +335,10 @@ unsafe fn draw_title_icon_button(
     has_image: bool,
 ) {
     let DrawContext {
-        graphics,
+        text: formats,
         target,
         brush,
+        ..
     } = ctx;
     let scene = &prepared.scene;
     let icon = rect_f(
@@ -364,7 +375,7 @@ unsafe fn draw_title_icon_button(
             1.0,
             None,
         );
-        if let Some(format) = &graphics.glyph_format {
+        if let Some(format) = &formats.glyph_format {
             brush.SetColor(&color_f(scene.title_text.fade(160)));
             target.DrawText(
                 ADD_GLYPH,
