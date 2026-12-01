@@ -184,6 +184,11 @@ pub(super) struct SettingsState {
     scopes_list: Option<HWND>,
     /// The scopes pane's rows, rebuilt when they change.
     scope_rows: Vec<SettingsScope>,
+    /// The last scopes row the pointer hovered, so moving to another row pops
+    /// the tooltip and asks for the new row's text.
+    scope_tip_row: Option<usize>,
+    /// UTF-16 buffer backing `NMTTDISPINFOW.lpszText` for the scopes tooltip.
+    scope_tip_text: Vec<u16>,
     /// The controls above the page (`header.rs`).
     header: header::HeaderControls,
     header_layout: header::HeaderLayout,
@@ -337,6 +342,8 @@ pub(crate) fn create(form: &SettingsForm, dark: bool) -> Result<HWND, PlatformEr
             collapsed: Vec::new(),
             scopes_list: None,
             scope_rows: Vec::new(),
+            scope_tip_row: None,
+            scope_tip_text: Vec::new(),
             header: header::HeaderControls::default(),
             header_layout: header::HeaderLayout::default(),
             title_motion: None,
@@ -623,6 +630,7 @@ unsafe extern "system" fn wndproc(
                     .unwrap_or_else(|| DefWindowProcW(window, message, wparam, lparam))
             }
             WM_NOTIFY => disabled::on_notify(window, lparam)
+                .or_else(|| nav::on_scope_tip_notify(window, lparam))
                 .unwrap_or_else(|| DefWindowProcW(window, message, wparam, lparam)),
             WM_DRAWITEM => {
                 if on_owner_draw(window, lparam) {

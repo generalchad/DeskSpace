@@ -1500,7 +1500,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-65 | Group by, as Explorer (every space) | M4 | Done; check pending (`TASKS.md` V: W37, W38); decided in D18 |
 | F-66 | Measuring guides while moving or resizing a space: alignment lines, gaps in pixels, and equal-gap and equal-size marks (optional) | M6 | Open; decided in D21 (M6 item 4) |
 | F-67 | A lens follows its folder when it is renamed or moved | M4 | Done; check pending (`TASKS.md` V: W45); decided in D19 |
-| F-68 | Settings window polish: a fading highlight, a one-line icon and name header, scrolling long names, and cards | M3 | Open; decided in D26; S11, S12, G1-G6, and G10-G12 are built; G7 and G8 are built and confirmed; G9 is `TASKS.md` section G |
+| F-68 | Settings window polish: a fading highlight, a one-line icon and name header, scrolling long names, and cards | M3 | Done (built; decided in D26; G7 and G8 confirmed; S11, S12, G1-G6, G9, and G10-G12 awaiting on-screen checks in `TASKS.md` section V) |
 | F-69 | Draw a space or lens on the desktop: a right-drag lasso, then "New space here" or "New lens here…" at the drawn rectangle, fitted to the grid | M3 | Open; decided in D27; its design for Explorer's desktop comes first (`TASKS.md` C13) |
 
 

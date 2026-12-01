@@ -18,6 +18,82 @@ const SCOPE_ICON_SIDE: i32 = 16;
 /// The radius of a marked scope's dot, at 96 DPI.
 const MARK_RADIUS: i32 = 4;
 
+/// The text area of a scope row inside `row_rect`, after its indent and
+/// `symbol_width` (icon or kind glyph, 0 when absent) and before any marked
+/// dot. Shared by `on_draw_scope` and the scopes tooltip so the two cannot
+/// disagree about when a label is clipped.
+pub(super) fn scope_text_rect(
+    row_rect: RECT,
+    row: &SettingsScope,
+    symbol_width: i32,
+    dpi: u32,
+) -> RECT {
+    let inset = scaled(12, dpi);
+    let mut left = row_rect.left
+        + inset
+        + if row.indent {
+            scaled(SCOPE_INDENT, dpi)
+        } else {
+            0
+        };
+    if symbol_width > 0 {
+        left += symbol_width + scaled(SCOPE_GLYPH_GAP, dpi);
+    }
+    let mut right = row_rect.right - inset;
+    if row.marked {
+        let radius = scaled(MARK_RADIUS, dpi);
+        right -= 3 * radius;
+    }
+    RECT {
+        left,
+        top: row_rect.top,
+        right,
+        bottom: row_rect.bottom,
+    }
+}
+
+/// Whether `row`'s label overflows its text area in `row_rect` and therefore
+/// draws with an ellipsis. `dc` is a live device context for the window; `font`
+/// is the scopes pane's body font.
+pub(super) unsafe fn scope_label_clipped(
+    dc: HDC,
+    font: HFONT,
+    glyph_font: HFONT,
+    row_rect: RECT,
+    row: &SettingsScope,
+    dpi: u32,
+) -> bool {
+    // SAFETY: `dc`, `font`, and `glyph_font` are live GDI handles; the prior
+    // font is restored before returning.
+    unsafe {
+        let previous = SelectObject(dc, HGDIOBJ(font.0));
+        let symbol_width = if row.icon.is_some() {
+            scaled(SCOPE_ICON_SIDE, dpi)
+        } else if row
+            .glyph
+            .filter(|_| !glyph_font.is_invalid())
+            .and_then(|glyph| u16::try_from(u32::from(glyph)).ok())
+            .is_some()
+        {
+            let mut metrics = TEXTMETRICW::default();
+            let _ = GetTextMetricsW(dc, &mut metrics);
+            metrics.tmHeight.max(0)
+        } else {
+            0
+        };
+        let available = scope_text_rect(row_rect, row, symbol_width, dpi);
+        let mut measured = RECT::default();
+        draw_text(
+            dc,
+            &row.label,
+            &mut measured,
+            DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX,
+        );
+        SelectObject(dc, previous);
+        (measured.right - measured.left) > (available.right - available.left)
+    }
+}
+
 /// Paints one row of the scopes pane like a rail entry: an accent bar when
 /// selected, indented rows moved right, and an accent dot on a marked one (a
 /// space with its own look). A row's kind glyph sits before its label, in the
@@ -61,7 +137,7 @@ pub(super) unsafe fn on_draw_scope(window: HWND, item: &DRAWITEMSTRUCT) {
         }
         SetBkMode(item.hDC, TRANSPARENT);
         let previous = SelectObject(item.hDC, HGDIOBJ(font.0));
-        let mut left = item.rcItem.left
+        let left = item.rcItem.left
             + scaled(12, dpi)
             + if row.indent {
                 scaled(SCOPE_INDENT, dpi)
@@ -82,6 +158,7 @@ pub(super) unsafe fn on_draw_scope(window: HWND, item: &DRAWITEMSTRUCT) {
             .glyph
             .filter(|_| icon.is_none() && !glyph_font.is_invalid())
             .and_then(|glyph| u16::try_from(u32::from(glyph)).ok());
+        let mut symbol_width = 0;
         if let Some(icon) = &icon {
             let top = item.rcItem.top + (item.rcItem.bottom - item.rcItem.top - side) / 2;
             let square = RECT {
@@ -91,7 +168,7 @@ pub(super) unsafe fn on_draw_scope(window: HWND, item: &DRAWITEMSTRUCT) {
                 bottom: top + side,
             };
             blit_icon(item.hDC, icon, square, 255);
-            left = square.right + scaled(SCOPE_GLYPH_GAP, dpi);
+            symbol_width = side;
         } else if let Some(glyph) = glyph {
             let mut metrics = TEXTMETRICW::default();
             let _ = GetTextMetricsW(item.hDC, &mut metrics);
@@ -105,23 +182,21 @@ pub(super) unsafe fn on_draw_scope(window: HWND, item: &DRAWITEMSTRUCT) {
                     bottom: top + side,
                 };
                 crate::win32::system::draw_glyph(item.hDC, glyph_font, glyph, square, text);
-                left = square.right + scaled(SCOPE_GLYPH_GAP, dpi);
+                symbol_width = side;
             }
         }
         SetTextColor(item.hDC, colorref(text));
-        let mut rect = item.rcItem;
-        rect.left = left;
-        rect.right -= scaled(12, dpi);
         if row.marked {
             let radius = scaled(MARK_RADIUS, dpi);
-            let (cx, cy) = (rect.right - radius, (rect.top + rect.bottom) / 2);
+            let right = item.rcItem.right - scaled(12, dpi);
+            let (cx, cy) = (right - radius, (item.rcItem.top + item.rcItem.bottom) / 2);
             let previous_brush = SelectObject(item.hDC, HGDIOBJ(accent.0));
             let previous_pen = SelectObject(item.hDC, GetStockObject(NULL_PEN));
             let _ = Ellipse(item.hDC, cx - radius, cy - radius, cx + radius, cy + radius);
             SelectObject(item.hDC, previous_pen);
             SelectObject(item.hDC, previous_brush);
-            rect.right = cx - 2 * radius;
         }
+        let mut rect = scope_text_rect(item.rcItem, &row, symbol_width, dpi);
         draw_text(
             item.hDC,
             &row.label,
@@ -462,4 +537,54 @@ pub(super) fn blend(base: Color, over: Color, amount: f32) -> Color {
         mix(base.g, over.g),
         mix(base.b, over.b),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scope(indent: bool, marked: bool) -> SettingsScope {
+        SettingsScope {
+            label: "Space".into(),
+            indent,
+            marked,
+            glyph: None,
+            icon: None,
+        }
+    }
+
+    #[test]
+    fn scope_text_rect_leaves_room_for_indent_symbol_and_mark() {
+        let row = RECT {
+            left: 0,
+            top: 0,
+            right: 176,
+            bottom: 30,
+        };
+        let plain = scope_text_rect(row, &scope(false, false), 0, 96);
+        assert_eq!((plain.left, plain.right), (12, 164));
+
+        let indented = scope_text_rect(row, &scope(true, false), 16, 96);
+        assert_eq!(
+            (indented.left, indented.right),
+            (12 + SCOPE_INDENT + 16 + SCOPE_GLYPH_GAP, 164)
+        );
+
+        let marked = scope_text_rect(row, &scope(true, true), 16, 96);
+        assert_eq!(marked.left, indented.left);
+        assert_eq!(marked.right, 164 - 3 * MARK_RADIUS);
+    }
+
+    #[test]
+    fn scope_text_rect_scales_with_dpi() {
+        let row = RECT {
+            left: 0,
+            top: 0,
+            right: 264,
+            bottom: 45,
+        };
+        let scaled_rect = scope_text_rect(row, &scope(true, true), 24, 144);
+        assert_eq!(scaled_rect.left, 18 + 24 + 24 + 12);
+        assert_eq!(scaled_rect.right, 264 - 18 - 18);
+    }
 }

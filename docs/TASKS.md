@@ -912,43 +912,8 @@ Rules for every N task:
 
 ## G. Settings window polish (ROADMAP D26, F-68)
 
-Read D26 first; it is the spec. There are three strands, and each can run
-alongside the others:
-
-- the highlight fades: done (G1-G3);
-- cards: done (G4-G6);
-- long names: done (G7, G8); G9 remains.
-
-G1, G4, and G7 were pure code that only their partner task called, so each
-landed in its partner's commit. A junior could write and test the pure half
-first, and a second person could take the Win32 half on the same branch.
-
-The header's icon and inline rename landed as S11 and S12 (archived), in
-`settings_window/header.rs`; G8's scrolling title is in
-`settings_window/title.rs`.
-
-G9 crosses the junior line in section P, so it says why and names what a
-senior reviews. Unless a task says otherwise, a name in `code` that does not
-exist yet is one the task creates.
-
-- [ ] **G9. Tooltips for long names in the scopes pane (platform).**
-  **[needs human]** After G8. D26: scope rows do not scroll; a row that ends
-  in an ellipsis (`on_draw_scope` already draws `DT_END_ELLIPSIS`) shows
-  its full label in a tooltip.
-  - Add a second tool to G8's tooltip, on the scopes list box
-    (`TTF_IDISHWND | TTF_SUBCLASS`), with `LPSTR_TEXTCALLBACKW` text. On
-    `TTN_GETDISPINFOW`, find the row under the cursor (`LB_ITEMFROMPOINT`).
-    Give its label only if the label is wider than the row's text area, as
-    `on_draw_scope` measures it; otherwise give no text.
-  - When the pointer moves to another row, `TTM_POP` the tip so the next one
-    asks again. Record the last row in `SettingsState`.
-  - Put the "is it cut off" width check in one function that
-    `on_draw_scope` and the tooltip share, so the two cannot disagree.
-  - Senior review: `unsafe` Win32, and the tool subclasses the list box.
-  - **[needs human]** check: in a scopes pane with one long-named and one
-    short-named space, hovering the long one shows its full name, the short
-    one shows nothing, and moving between rows updates the tip. It works in
-    light and dark and at 150 %.
+All three strands of D26 (fading highlight, cards, and long names) are built;
+their remaining on-screen checks are in section V.
 
 ## T. Animations (ROADMAP D12, D13, F-33)
 
@@ -2154,6 +2119,7 @@ that has it.
 | O6 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start DeskSpace with `Start-DeskSpace`, click the space with `Invoke-DeskSpaceClick`, run `Send-DeskSpaceKey -Chord 'Ctrl+Shift+1'` (W12) and `Send-DeskSpaceKey -Chord 'Ctrl+Z'` (U4): both the space's window rect and saved `deskspace.toml` show the view/size change and its undo. |
 | P45 (color picker) | Open the color picker from Settings > Theme & colors, drag in the field, type a hex value, use the arrows and Esc, and sample from the screen with a right-click: all behave as before. |
 | P16c (D25) | In Details on a normal space and a 50,000-file lens, at 100 % and 150 %: right-click the header and choose "Size all columns to fit": every shown column sizes to fit its header and values with no clipping and no stall, and one Ctrl+Z ("Undo Size all columns to fit") puts the widths back. |
+| G9 (D26) | In Settings' scopes pane with one long-named and one short-named space, at 100 % and 150 %, light and dark: hovering the long-named row shows its full name in a tooltip, hovering the short-named row shows nothing, and moving between rows updates the tip. |
 
 ## Found while working
 

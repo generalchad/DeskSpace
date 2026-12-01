@@ -4,7 +4,9 @@
 use super::cards::PageCards;
 use super::commands::show_page;
 use super::header::build_header;
-use super::nav::{NavRow, entry_row, fill_list, nav_rows, rail_list, watch_title_clicks};
+use super::nav::{
+    NavRow, entry_row, fill_list, nav_rows, rail_list, watch_scope_hover, watch_title_clicks,
+};
 use super::scroll::set_bar;
 use super::title::sync_title;
 use super::update::apply_enabled;
@@ -398,8 +400,15 @@ pub(super) unsafe fn build(hwnd: HWND, form: &SettingsForm) -> Result<(), Platfo
         };
         let mut panes = build_panes(&builder, hwnd, &form.nav, view, margin, page_width);
         panes.client_width += bar;
-        let (header, header_layout) =
-            build_header(&builder, hwnd, &form.nav, panes.pages_x, page_width, margin);
+        let (header, header_layout) = build_header(
+            &builder,
+            hwnd,
+            &form.nav,
+            panes.pages_x,
+            page_width,
+            margin,
+            panes.scopes_list,
+        );
 
         for (page, scroll) in pages.iter().zip(&scrolls) {
             let width = page_width + if scroll.overflows() { bar } else { 0 };
@@ -555,6 +564,7 @@ unsafe fn build_panes(
                     Some(WPARAM(nav.selected_scope)),
                     None,
                 );
+                watch_scope_hover(created);
             }
             x += width + builder.s(6);
             dividers.push((x - builder.s(3), margin, margin + panes_height));

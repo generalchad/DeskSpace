@@ -9,6 +9,8 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ### Added
 
+- Hovering a long space or lens name in Settings' scopes pane shows its full
+  name in a tooltip when the row ends in an ellipsis.
 - Right-clicking a Details header now offers "Size all columns to fit", sizing
   each shown column to fit its header and values in one undoable step.
 - Settings > General's "Suggest icons" gives every space without an icon the

@@ -122,7 +122,8 @@ impl HeaderLayout {
     }
 }
 
-/// Creates the icon slot, title, button, and banner above the page.
+/// Creates the icon slot, title, button, and banner above the page, and wires
+/// their tooltips (along with `scopes`'s callback tooltip).
 pub(super) unsafe fn build_header(
     builder: &Builder,
     hwnd: HWND,
@@ -130,6 +131,7 @@ pub(super) unsafe fn build_header(
     pages_x: i32,
     page_width: i32,
     margin: i32,
+    scopes: Option<HWND>,
 ) -> (HeaderControls, HeaderLayout) {
     // SAFETY: every control is a child of our live window.
     unsafe {
@@ -264,7 +266,13 @@ pub(super) unsafe fn build_header(
             let _ = SetWindowSubclass(edit, Some(edit_subclass), EDIT_SUBCLASS, 0);
         }
         let button_tip = nav.header.as_ref().map_or("", |header| &header.button_tip);
-        let tooltip = header_tooltip(hwnd, icon, title, button.map(|each| (each, button_tip)));
+        let tooltip = header_tooltip(
+            hwnd,
+            icon,
+            title,
+            button.map(|each| (each, button_tip)),
+            scopes,
+        );
         let controls = HeaderControls {
             title,
             button,
@@ -369,20 +377,22 @@ unsafe fn set_text(control: HWND, text: &str) {
     }
 }
 
-/// The header's tooltips, owned by the settings window, so they close with it.
-/// The tools subclass their controls, so they show and hide by themselves. The
-/// icon slot describes its double-click and the button what it does; the title
-/// shows its full text while that is cut off.
+/// The header's and scopes pane's tooltips, owned by the settings window, so
+/// they close with it. The tools subclass their controls, so they show and
+/// hide by themselves. The icon slot describes its double-click and the button
+/// what it does; the title shows its full text while that is cut off; the
+/// scopes list asks for each hovered row's label via `TTN_GETDISPINFOW`.
 unsafe fn header_tooltip(
     settings: HWND,
     icon: Option<HWND>,
     title: Option<HWND>,
     button: Option<(HWND, &str)>,
+    scopes: Option<HWND>,
 ) -> Option<HWND> {
     // SAFETY: creating a tooltip owned by our live window; TTM_ADDTOOLW
     // copies each tool and its text, which outlive the call.
     unsafe {
-        if icon.is_none() && title.is_none() {
+        if icon.is_none() && title.is_none() && scopes.is_none() {
             return None;
         }
         let tooltip = CreateWindowExW(
@@ -409,7 +419,38 @@ unsafe fn header_tooltip(
         if let Some((button, tip)) = button {
             add_tool(tooltip, settings, button, tip);
         }
+        if let Some(scopes) = scopes {
+            add_callback_tool(tooltip, settings, scopes);
+        }
         Some(tooltip)
+    }
+}
+
+/// `LPSTR_TEXTCALLBACKW` (`(LPWSTR)-1`, CommCtrl.h): asks the tooltip's owner
+/// for the text via `TTN_GETDISPINFOW`.
+/// https://learn.microsoft.com/en-us/windows/win32/controls/tttoolinfo
+const TEXT_CALLBACK: PWSTR = PWSTR((-1isize) as *mut u16);
+
+/// Adds one subclassing tool to `tooltip` whose text is supplied on
+/// `TTN_GETDISPINFOW`.
+unsafe fn add_callback_tool(tooltip: HWND, settings: HWND, control: HWND) {
+    // SAFETY: `tooltip` and `control` are live windows of ours;
+    // `TEXT_CALLBACK` asks the owner for text on demand.
+    unsafe {
+        let tool = TTTOOLINFOW {
+            cbSize: std::mem::size_of::<TTTOOLINFOW>() as u32,
+            uFlags: TTF_IDISHWND | TTF_SUBCLASS,
+            hwnd: settings,
+            uId: control.0 as usize,
+            lpszText: TEXT_CALLBACK,
+            ..Default::default()
+        };
+        SendMessageW(
+            tooltip,
+            TTM_ADDTOOLW,
+            None,
+            Some(LPARAM(&tool as *const TTTOOLINFOW as isize)),
+        );
     }
 }
 

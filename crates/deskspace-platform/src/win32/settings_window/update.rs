@@ -126,6 +126,9 @@ unsafe fn plan_update(hwnd: HWND, form: &SettingsForm) -> Option<UpdatePlan> {
             let header = old_nav.header != form.nav.header
                 || old_nav.selected_entry() != form.nav.selected_entry();
             state.nav_rows = new_rows.clone();
+            if state.scope_rows != new_scopes {
+                state.scope_tip_row = None;
+            }
             state.scope_rows = new_scopes;
             state.form = form.clone();
             state.updating = true;

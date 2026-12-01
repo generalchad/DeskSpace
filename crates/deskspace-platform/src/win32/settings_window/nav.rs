@@ -3,14 +3,19 @@
 
 use super::build::Builder;
 use super::commands::show_page;
+use super::paint::scope_label_clipped;
 use super::*;
 use crate::win32::dialog::ControlSpec;
 use crate::win32::system::{hiword, loword};
+use windows::Win32::Foundation::POINT;
+use windows::Win32::Graphics::Gdi::ScreenToClient;
+use windows::Win32::UI::Controls::{NMHDR, NMTTDISPINFOW, TTM_POP, TTN_GETDISPINFOW};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    LB_GETTOPINDEX, LB_ITEMFROMPOINT, LB_SETTOPINDEX, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
-    WM_SETREDRAW,
+    LB_GETITEMRECT, LB_GETTOPINDEX, LB_ITEMFROMPOINT, LB_SETTOPINDEX, WM_LBUTTONDBLCLK,
+    WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_SETREDRAW,
 };
+use windows::core::PWSTR;
 
 /// One row of the navigation rail. A group title is never selected: a click
 /// on it collapses or expands its group, and the keyboard steps over it.
@@ -342,6 +347,125 @@ fn keyboard_target(
         above.find(is_entry).or_else(|| below.find(is_entry))
     } else {
         below.find(is_entry).or_else(|| above.find(is_entry))
+    }
+}
+
+/// The subclass's id on the scopes list (`SetWindowSubclass`).
+const SCOPE_HOVER: usize = 2;
+
+/// Watches pointer movement over the scopes list so moving from one row to
+/// another pops the tooltip and makes it ask for the new row's label.
+pub(super) fn watch_scope_hover(list: HWND) {
+    // SAFETY: `list` is the live scopes list; the subclass removes itself in
+    // WM_NCDESTROY.
+    unsafe {
+        let _ = SetWindowSubclass(list, Some(scope_hover_subclass), SCOPE_HOVER, 0);
+    }
+}
+
+unsafe extern "system" fn scope_hover_subclass(
+    list: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    id: usize,
+    _data: usize,
+) -> LRESULT {
+    // SAFETY: comctl32 calls this for the live scopes list with its message's
+    // own arguments; its parent is the settings window.
+    unsafe {
+        match message {
+            WM_MOUSEMOVE => {
+                let hit = SendMessageW(list, LB_ITEMFROMPOINT, None, Some(lparam)).0;
+                let row = (hiword(hit) == 0).then_some(loword(hit) as usize);
+                let window = GetParent(list).unwrap_or_default();
+                let pop = with_state(window, |state| {
+                    let changed = state.scope_tip_row != row;
+                    state.scope_tip_row = row;
+                    changed.then_some(state.header.tooltip).flatten()
+                })
+                .flatten();
+                if let Some(tooltip) = pop {
+                    SendMessageW(tooltip, TTM_POP, None, None);
+                }
+                DefSubclassProc(list, message, wparam, lparam)
+            }
+            WM_NCDESTROY => {
+                let _ = RemoveWindowSubclass(list, Some(scope_hover_subclass), id);
+                DefSubclassProc(list, message, wparam, lparam)
+            }
+            _ => DefSubclassProc(list, message, wparam, lparam),
+        }
+    }
+}
+
+/// Answers `TTN_GETDISPINFOW` for the scopes pane's tooltip: gives the hovered
+/// row's full label only when it is wider than the row's text area, as
+/// `on_draw_scope` measures it.
+pub(super) unsafe fn on_scope_tip_notify(window: HWND, lparam: LPARAM) -> Option<LRESULT> {
+    let header = lparam.0 as *const NMHDR;
+    if header.is_null() {
+        return None;
+    }
+    // SAFETY: Windows passes a live NMHDR with WM_NOTIFY, which starts an
+    // NMTTDISPINFOW when its code is TTN_GETDISPINFOW. Every state borrow ends
+    // before any Win32 call that sends messages.
+    unsafe {
+        if (*header).code != TTN_GETDISPINFOW {
+            return None;
+        }
+        let info = &mut *(lparam.0 as *mut NMTTDISPINFOW);
+        let (list, font, glyph_font, dpi) = with_state(window, |state| {
+            let list = state.scopes_list?;
+            (info.hdr.idFrom == list.0 as usize).then_some((
+                list,
+                state.font,
+                state.glyph_font,
+                state.dpi,
+            ))
+        })
+        .flatten()?;
+        let mut point = POINT::default();
+        if GetCursorPos(&mut point).is_err() || !ScreenToClient(list, &mut point).as_bool() {
+            return Some(LRESULT(0));
+        }
+        if point.x < 0 || point.y < 0 {
+            return Some(LRESULT(0));
+        }
+        let packed = LPARAM(((point.y as u16 as usize) << 16 | (point.x as u16 as usize)) as isize);
+        let hit = SendMessageW(list, LB_ITEMFROMPOINT, None, Some(packed)).0;
+        if hiword(hit) != 0 {
+            return Some(LRESULT(0));
+        }
+        let index = loword(hit) as usize;
+        let row = with_state(window, |state| state.scope_rows.get(index).cloned()).flatten();
+        let Some(row) = row else {
+            return Some(LRESULT(0));
+        };
+        let mut row_rect = RECT::default();
+        if SendMessageW(
+            list,
+            LB_GETITEMRECT,
+            Some(WPARAM(index)),
+            Some(LPARAM(&mut row_rect as *mut RECT as isize)),
+        )
+        .0 < 0
+        {
+            return Some(LRESULT(0));
+        }
+        let dc = GetDC(Some(list));
+        let clipped = scope_label_clipped(dc, font, glyph_font, row_rect, &row, dpi);
+        ReleaseDC(Some(list), dc);
+        if clipped {
+            let ptr = with_state(window, |state| {
+                state.scope_tip_text = wide(&row.label);
+                state.scope_tip_text.as_mut_ptr()
+            });
+            if let Some(ptr) = ptr {
+                info.lpszText = PWSTR(ptr);
+            }
+        }
+        Some(LRESULT(0))
     }
 }
 
