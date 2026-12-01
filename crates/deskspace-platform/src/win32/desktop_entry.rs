@@ -99,15 +99,12 @@ unsafe fn write_verb(verb: &DesktopVerb) -> Result<(), PlatformError> {
 /// whether a controller window was found.
 ///
 /// The title is the settings file's key, so with two instances running a
-/// verb reaches the one for the same file. A window without that title is
-/// tried too, so the signal still finds an older build.
+/// verb or CLI flag reaches only the one for the same file.
 fn signal(message: u32, key: &str) -> bool {
     let title = wide(key);
-    // SAFETY: plain window queries; the message id belongs to our controller.
+    // SAFETY: plain window query; the message id belongs to our controller.
     unsafe {
-        let controller = FindWindowW(controller::CLASS_NAME, PCWSTR(title.as_ptr()))
-            .or_else(|_| FindWindowW(controller::CLASS_NAME, PCWSTR::null()));
-        let Ok(controller) = controller else {
+        let Ok(controller) = FindWindowW(controller::CLASS_NAME, PCWSTR(title.as_ptr())) else {
             return false;
         };
         if controller.is_invalid() {

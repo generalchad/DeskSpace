@@ -1089,8 +1089,8 @@ in `ui.rs`. What spans them:
    to about 5 seconds for the running instance's controller window, then
    exits rather than start a second copy. Each settings file is one instance,
    keyed by its path, so a scratch `--config` runs beside the real one; the
-   key titles the controller window, and a signal falls back to the class
-   alone so it still finds an older build. Otherwise it loads or creates
+   key titles the controller window, so signals reach only the instance for
+   that file. Otherwise it loads or creates
    `Config` (migrating older files; `--reset` backs up the old file and refuses
    to start if the backup fails; a load refuses to start, with an alert naming
    the file, rather than replace a file it could not read or back up), merges
