@@ -118,6 +118,7 @@ impl App {
                 check_box_anchor: CheckBoxAnchor::Icon,
                 ..ItemMetrics::for_scale(self.icon_scale(&self.config.theme))
                     .on_display(layer_dpi())
+                    .with_label_font_size(self.item_label_font_size())
             },
         }
     }

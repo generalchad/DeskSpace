@@ -14,7 +14,7 @@ use deskspace_core::typography::Role;
 /// The text families, found once for every set.
 #[derive(Clone, Copy)]
 pub(super) struct Families {
-    /// Item labels in an icon grid.
+    /// The default UI text family, as a wide string.
     pub(super) text: PCWSTR,
     /// What a role that names no family is drawn with.
     pub(super) default: &'static str,
@@ -73,12 +73,7 @@ impl TextFormats {
             let mut inline_label_formats = HashMap::new();
             for percent in (LABEL_SIZE_RANGE.0..=LABEL_SIZE_RANGE.1).step_by(10) {
                 let size = f32::from(percent) / 100.0;
-                let format = make_format(
-                    dwrite,
-                    families.text,
-                    DWRITE_FONT_WEIGHT_NORMAL,
-                    12.0 * size * display,
-                )?;
+                let format = role(Role::ItemLabel, size)?;
                 format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)?;
                 format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
                 format.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP)?;
@@ -200,5 +195,33 @@ mod tests {
             Rc::ptr_eq(&graphics.text_at(120), &graphics.text_at(120)),
             "a set is made once"
         );
+    }
+
+    #[test]
+    fn grid_labels_follow_the_item_label_role() {
+        use deskspace_core::typography::{Font, Typography};
+
+        // SAFETY: initialises COM on the test thread; a repeat call is
+        // harmless.
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let mut custom = Typography::new();
+        custom.set(Role::ItemLabel, Font::new("", 18.0, 700));
+        crate::win32::typography::set(custom);
+        crate::render::d2d::rebuild_text_formats();
+
+        let graphics = graphics().expect("graphics");
+        let formats = graphics.text_at(96);
+        let grid = formats.item_label_format_for(100, ItemLayout::Grid);
+        let inline = formats.item_label_format_for(100, ItemLayout::Inline);
+        // SAFETY: live formats of this thread.
+        unsafe {
+            assert_eq!(grid.GetFontSize(), 18.0);
+            assert_eq!(grid.GetFontSize(), inline.GetFontSize());
+            assert_eq!(grid.GetFontWeight().0, 700);
+            assert_eq!(grid.GetFontWeight(), inline.GetFontWeight());
+        }
+
+        crate::win32::typography::set(Typography::default());
+        crate::render::d2d::rebuild_text_formats();
     }
 }

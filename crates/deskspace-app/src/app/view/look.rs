@@ -167,8 +167,9 @@ impl App {
     pub(in crate::app) fn effective_layout(&self) -> GridSpec {
         let theme = &self.config.theme;
         let icon = self.icon_scale(theme);
-        let row =
-            ItemMetrics::for_scale(icon).grid_cell_height(theme.label_lines, theme.label_size);
+        let row = ItemMetrics::for_scale(icon)
+            .with_label_font_size(self.item_label_font_size())
+            .grid_cell_height(theme.label_lines, theme.label_size);
         self.base_layout(
             theme,
             self.config.desktop.layout,
@@ -210,6 +211,7 @@ impl App {
             None => ItemMetrics::for_scale(self.space_scale(id)),
         }
         .on_display(dpi)
+        .with_label_font_size(self.item_label_font_size())
     }
 
     /// The space's view mode, or the default when it is gone.
@@ -595,5 +597,19 @@ mod tests {
             app.effective_layout().title_height,
             app.config.desktop.layout.title_height
         );
+    }
+
+    #[test]
+    fn a_larger_item_label_font_grows_the_grid_row() {
+        use deskspace_core::typography::{Font, Role};
+
+        let mut app = app_with_display(ShellDisplay::default());
+        let id = create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 300, 300));
+        let default_row = app.layout_for(id).cell_height;
+        app.config
+            .typography
+            .set(Role::ItemLabel, Font::new("", 24.0, 400));
+        assert!(app.layout_for(id).cell_height > default_row);
+        assert!(app.effective_layout().cell_height > default_row);
     }
 }

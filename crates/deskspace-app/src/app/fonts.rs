@@ -2,7 +2,7 @@
 //! platform. The saved one comes from the settings window's Fonts page; the
 //! Debug window's typography box can override it for the session.
 
-use deskspace_core::typography::Typography;
+use deskspace_core::typography::{Role, Typography};
 use deskspace_platform::Ui;
 
 use super::App;
@@ -48,15 +48,26 @@ impl App {
         )
     }
 
+    /// The 96-DPI font size of `Role::ItemLabel` in force.
+    pub(super) fn item_label_font_size(&self) -> f32 {
+        self.typography().font(Role::ItemLabel).size
+    }
+
     /// Hands the type scale in force to the platform when it changed since
-    /// the last hand-off.
+    /// the last hand-off, and reflows spaces when item labels changed.
     pub(super) fn sync_typography(&mut self, ui: &mut Ui) {
         if self.fonts.shown.as_ref() == Some(self.typography()) {
             return;
         }
+        let previous = self.fonts.shown.clone();
         let typography = self.typography().clone();
         ui.set_typography(&typography);
-        self.fonts.shown = Some(typography);
+        self.fonts.shown = Some(typography.clone());
+        if let Some(previous) = previous
+            && previous.font(Role::ItemLabel) != typography.font(Role::ItemLabel)
+        {
+            self.relayout_all(ui);
+        }
     }
 }
 

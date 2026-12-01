@@ -32,6 +32,7 @@ pub use zoom_bar::ZoomBar;
 
 use deskspace_core::geometry::Rect;
 use deskspace_core::theme::LABEL_SIZE_RANGE;
+use deskspace_core::typography::{Font, Role};
 
 /// Icon size within an item cell, at the 96-DPI / 100 % base. 48 px is
 /// Windows' default desktop icon size ("Medium icons" at 100 % DPI), so the
@@ -90,7 +91,7 @@ pub enum CheckBoxAnchor {
 
 /// Item sizes scaled for DPI and the icon-size setting. The painter and the
 /// app's hit tests share these so they always agree.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ItemMetrics {
     pub icon_size: i32,
     /// From an icon cell's top, where its highlight starts, to the icon.
@@ -112,6 +113,8 @@ pub struct ItemMetrics {
     /// The DPI of the display the surface is on, which its text is drawn at.
     /// The icon size leaves it alone, as it does Explorer's labels.
     pub text_dpi: u32,
+    /// The 96-DPI font size of `Role::ItemLabel` (`12.0` by default).
+    pub label_font_size: f32,
 }
 
 /// `value` at `scale`, in whole pixels and never nothing.
@@ -136,6 +139,7 @@ impl ItemMetrics {
             inline_inset: scaled(INLINE_INSET),
             inline_gap: scaled(INLINE_GAP),
             text_dpi: BASE_DPI,
+            label_font_size: Font::default_for(Role::ItemLabel).size,
         }
     }
 
@@ -151,10 +155,20 @@ impl ItemMetrics {
         }
     }
 
+    /// The same metrics with `Role::ItemLabel`'s 96-DPI font size, so label
+    /// lines grow with Settings > Fonts > Item label.
+    pub fn with_label_font_size(self, size: f32) -> Self {
+        Self {
+            label_font_size: size.max(1.0),
+            ..self
+        }
+    }
+
     /// One label line at `label_size` percent (`LABEL_SIZE_RANGE`), in pixels.
     pub(crate) fn label_line_height(&self, label_size: u8) -> f32 {
+        let font_scale = self.label_font_size / Font::default_for(Role::ItemLabel).size;
         let size = label_size.clamp(LABEL_SIZE_RANGE.0, LABEL_SIZE_RANGE.1) as f32 / 100.0;
-        ITEM_LABEL_LINE_HEIGHT * size * self.text_dpi as f32 / BASE_DPI as f32
+        ITEM_LABEL_LINE_HEIGHT * font_scale * size * self.text_dpi as f32 / BASE_DPI as f32
     }
 
     /// How tall an icon cell's highlight is around a label of `label_lines`
@@ -374,6 +388,15 @@ mod tests {
             16,
             "two lines of 24 rather than 16 px"
         );
+    }
+
+    #[test]
+    fn a_label_line_grows_with_the_item_label_font_size() {
+        let base = ItemMetrics::for_scale(1.0);
+        let bigger = base.with_label_font_size(18.0);
+        assert_eq!(bigger.label_line_height(100), 24.0);
+        assert_eq!(bigger.on_display(1.5).label_line_height(100), 36.0);
+        assert!(bigger.grid_frame_height(2, 100) > base.grid_frame_height(2, 100));
     }
 
     #[test]
