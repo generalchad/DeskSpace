@@ -110,6 +110,7 @@ pub mod field {
 
     pub const LENS_HEADING: u32 = 110;
     pub const LENS_PATH: u32 = 111;
+    pub const LENS_UNAVAILABLE_NOTE: u32 = 241;
     pub const LENS_OPEN: u32 = 112;
     pub const LENS_CHANGE: u32 = 113;
     pub const LENS_CONTENTS_HEADING: u32 = 114;

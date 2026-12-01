@@ -493,11 +493,11 @@ pub(super) fn folder_page(
             .or_else(|| view.map(|view| format_patterns(patterns(view))))
             .unwrap_or_default()
     };
-    let path = view.map(|view| view.path.display().to_string());
-    let folder = match (path, available) {
-        (Some(path), true) => path,
-        (Some(path), false) => format!("Folder not available\n{path}"),
-        (None, _) => String::new(),
+    let path = view.map_or_else(String::new, |view| view.path.display().to_string());
+    let unavailable_note = if view.is_some() && !available {
+        "Folder not available"
+    } else {
+        ""
     };
     let title = view.map_or(LensTitle::Custom, |view| view.title);
     let custom_text = space.map_or("", |space| space.title());
@@ -505,7 +505,8 @@ pub(super) fn folder_page(
         title: "Folder".into(),
         fields: vec![
             Field::heading(field::LENS_HEADING, "Folder"),
-            Field::note(field::LENS_PATH, folder),
+            Field::read_only_text(field::LENS_PATH, "Location", path),
+            Field::note(field::LENS_UNAVAILABLE_NOTE, unavailable_note),
             Field::button(field::LENS_OPEN, "", "Open folder"),
             Field::button(field::LENS_CHANGE, "", "Change folder\u{2026}"),
             Field::note(field::LENS_CHANGE_NOTE, RIGHT_AWAY),

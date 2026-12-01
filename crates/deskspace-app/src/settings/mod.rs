@@ -1180,14 +1180,37 @@ mod tests {
             ..SpacePreview::default()
         };
         let unavailable = build_form(&config, &session, true, true, Path::new("x"), preview);
-        let note = &unavailable.field(field::LENS_PATH).unwrap().label;
-        assert!(note.starts_with("Folder not available"));
-        assert!(note.contains("lens-test"));
+        let FieldKind::Text {
+            value: path,
+            read_only,
+        } = &unavailable.field(field::LENS_PATH).unwrap().kind
+        else {
+            panic!("expected read-only text for LENS_PATH");
+        };
+        assert!(*read_only);
+        assert!(path.contains("lens-test"));
+        assert_eq!(
+            unavailable
+                .field(field::LENS_UNAVAILABLE_NOTE)
+                .unwrap()
+                .label,
+            "Folder not available"
+        );
 
         let available = form(&config, &session);
-        let note = &available.field(field::LENS_PATH).unwrap().label;
-        assert!(!note.contains("Folder not available"));
-        assert!(note.contains("lens-test"));
+        let FieldKind::Text {
+            value: path,
+            read_only,
+        } = &available.field(field::LENS_PATH).unwrap().kind
+        else {
+            panic!("expected read-only text for LENS_PATH");
+        };
+        assert!(*read_only);
+        assert!(path.contains("lens-test"));
+        assert_eq!(
+            available.field(field::LENS_UNAVAILABLE_NOTE).unwrap().label,
+            ""
+        );
     }
 
     #[test]
