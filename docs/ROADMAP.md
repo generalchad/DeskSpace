@@ -1013,6 +1013,11 @@ A native, lightweight, offline Windows desktop organizer that:
     is prepared and is remembered per label, so a hover or a selection
     change measures nothing again. This is the painter's own measuring,
     apart from D25's seam for the app.
+  - *Check boxes (2026-12-01, maintainer).* Explorer's windows put an icon
+    view's check box in the highlight's corner, and its desktop on the icon's.
+    A space follows the windows in every icon view, Match Explorer included,
+    although its highlight's size is the desktop's. The desktop layer follows
+    the desktop.
 
 - **D29. A lens keeps its size (2026-11-30, maintainer).** An icon-view lens
   the user had not sized resized itself with every change to its folder, so

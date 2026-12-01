@@ -119,6 +119,9 @@ Notable changes to DeskSpace, newest first. The format follows
   and on the taken-over desktop it grew and shrank with the icons, and at
   125 % with Explorer's 48 px icons it was 13 px beside Explorer's 16 px. An
   unchecked box drew a pixel larger than a checked one, with a blurred border.
+- An item's check box is where Explorer's is: in a space, in the highlight's
+  top-left corner in the icon views and at its left edge in the others, as in
+  an Explorer window; on the taken-over desktop, on the icon's corner.
   On such a display rows are a little taller to match: a space that sizes
   itself grows, and one you sized keeps its size and fits fewer rows.
 - In Settings, "Restore default look" (it was "Restore default appearance")

@@ -4,7 +4,7 @@
 use super::edit::{EDIT_MAX_HEIGHT, EditArea, draw_edit_buffer};
 use super::geometry::{color_f, draw_text, rect_f, to_rect_f};
 use super::*;
-use crate::render::{DetailsView, ItemLayout, ItemMetrics};
+use crate::render::{DetailsView, ItemLayout, ItemMetrics, item_check_box};
 
 /// The selection box fill's alpha, a translucent shade of its color like
 /// Explorer's rubber band.
@@ -426,7 +426,6 @@ impl CellLayout {
                 cell.top + metrics.icon_top as f32,
             )
         };
-        let margin = metrics.check_box_margin as f32;
         let line_height = metrics.label_line_height(label_size);
         let inset = metrics.inline_inset as f32;
         let center_y = (cell.top + cell.bottom) / 2.0;
@@ -492,19 +491,17 @@ impl CellLayout {
                 (row.top + height).min(row.bottom - FRAME_GAP),
             )
         };
-        let check_box = if beside_icon {
-            CheckBoxRect {
-                left: cell.left + inset,
-                top: cell.top
-                    + (((cell.bottom - cell.top) as i32 - metrics.check_box_size) / 2) as f32,
-                size: metrics.check_box_size as f32,
-            }
-        } else {
-            CheckBoxRect {
-                left: icon_left + margin,
-                top: icon_top + margin,
-                size: metrics.check_box_size as f32,
-            }
+        let in_cell = Rect::new(
+            0,
+            0,
+            (cell.right - cell.left) as i32,
+            (cell.bottom - cell.top) as i32,
+        );
+        let check_box = item_check_box(in_cell, metrics, mode);
+        let check_box = CheckBoxRect {
+            left: cell.left + check_box.x as f32,
+            top: cell.top + check_box.y as f32,
+            size: check_box.width as f32,
         };
         Self {
             frame,
@@ -538,9 +535,8 @@ impl CellLayout {
     }
 }
 
-/// Where an item's check box is drawn: its top-left corner and side length.
-/// The painter keeps the icon's float position, so this can sit a rounding
-/// pixel away from `item_check_box`, the whole-pixel rect hit tests use.
+/// Where an item's check box is drawn: its top-left corner and side length,
+/// from `item_check_box`, which the hit tests use too.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct CheckBoxRect {
     left: f32,
@@ -548,7 +544,7 @@ struct CheckBoxRect {
     size: f32,
 }
 
-/// Draws Explorer's item check box at the top-left of an icon. Checked, it is
+/// Draws Explorer's item check box. Checked, it is
 /// filled with the accent (`check_fill`) and shows a white tick, as Windows
 /// draws a checked box; unchecked, it is a light box with a dark border that
 /// stays visible on any backdrop.
@@ -613,7 +609,7 @@ mod tests {
     }
 
     #[test]
-    fn the_icon_is_centred_on_whole_pixels_with_the_check_box_at_its_corner() {
+    fn the_icon_is_centred_on_whole_pixels() {
         let metrics = ItemMetrics::for_scale(1.0);
         let cell = rect_f(100.0, 200.0, 197.0, 304.0);
         let layout = layout(cell);
@@ -624,11 +620,41 @@ mod tests {
         assert_eq!(layout.icon.left + size / 2.0, middle);
         assert_eq!(layout.icon.top, cell.top + metrics.icon_top as f32);
         assert_eq!(layout.icon.right - layout.icon.left, size);
-        let margin = metrics.check_box_margin as f32;
-        assert_eq!(
-            (layout.check_box.left, layout.check_box.top),
-            (layout.icon.left + margin, layout.icon.top + margin)
-        );
+    }
+
+    #[test]
+    fn the_check_box_is_drawn_where_it_is_hit() {
+        let cell = Rect::new(100, 200, 97, 104);
+        for mode in [
+            ItemLayout::Grid,
+            ItemLayout::Inline,
+            ItemLayout::Details,
+            ItemLayout::Tiles,
+            ItemLayout::Content,
+        ] {
+            let metrics = ItemMetrics::for_scale(1.25).on_display(1.25);
+            let hit = item_check_box(cell, metrics, mode);
+            let drawn = CellLayout::new(to_rect_f(cell), metrics, 100, 1, mode, None).check_box;
+            assert_eq!(
+                (drawn.left, drawn.top, drawn.size),
+                (hit.x as f32, hit.y as f32, hit.width as f32),
+                "{mode:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_rows_check_box_sits_between_its_highlights_edge_and_its_icon() {
+        // Explorer's Details row at 125 %: the box 5 px inside the highlight
+        // and the icon 24 px, 3 px after the box.
+        let cell = rect_f(100.0, 200.0, 400.0, 237.0);
+        let metrics = ItemMetrics {
+            icon_size: 20,
+            ..ItemMetrics::for_scale(1.25).on_display(1.25)
+        };
+        let layout = CellLayout::new(cell, metrics, 100, 1, ItemLayout::Details, None);
+        assert_eq!(layout.check_box.left - layout.frame.left, 5.0);
+        assert_eq!(layout.icon.left - layout.frame.left, 24.0);
     }
 
     #[test]

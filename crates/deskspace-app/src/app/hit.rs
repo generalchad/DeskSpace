@@ -7,7 +7,8 @@ use deskspace_core::geometry::{Point, Rect};
 use deskspace_core::layout::GridSpec;
 use deskspace_core::{Item, ItemId, Palette, Space, SpaceId, Theme};
 use deskspace_platform::{
-    CheckBoxMode, ItemLayout, ItemMetrics, item_check_box_hit, layer_dpi, virtual_desktop_rect,
+    CheckBoxAnchor, CheckBoxMode, ItemLayout, ItemMetrics, item_check_box_hit, layer_dpi,
+    virtual_desktop_rect,
 };
 
 use super::{App, Surface};
@@ -113,9 +114,11 @@ impl App {
     pub(super) fn surface_metrics(&self, surface: Surface) -> ItemMetrics {
         match surface {
             Surface::Space(id) => self.metrics_for(id),
-            Surface::Desktop => {
-                ItemMetrics::for_scale(self.icon_scale(&self.config.theme)).on_display(layer_dpi())
-            }
+            Surface::Desktop => ItemMetrics {
+                check_box_anchor: CheckBoxAnchor::Icon,
+                ..ItemMetrics::for_scale(self.icon_scale(&self.config.theme))
+                    .on_display(layer_dpi())
+            },
         }
     }
 
@@ -419,7 +422,7 @@ mod tests {
     }
 
     #[test]
-    fn checkbox_hit_test_matches_the_icon_corner() {
+    fn checkbox_hit_test_matches_the_highlight_corner() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
         let mut app = App::new(Config::new(), store, false, false);
         let id =

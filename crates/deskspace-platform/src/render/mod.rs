@@ -58,19 +58,35 @@ pub(crate) const ITEM_FRAME_GAP: i32 = 1;
 /// How far the highlight and focus rectangle of a row or tile (every view
 /// but the icon grids) sit inside its cell.
 pub(crate) const ITEM_FRAME_INSET: i32 = 2;
-/// Explorer-style item check box, anchored at the icon's top-left corner. As
+/// Explorer-style item check box, placed as `CheckBoxAnchor` says. As
 /// measured in an Explorer window on Windows 11, it is 16 px at 125 % in the
 /// icon views, List, Details, Tiles, and Content, with icons from 16 to 256 px,
 /// so it grows with the display and not with the icon.
 pub const ITEM_CHECK_BOX_SIZE: i32 = 13;
-pub const ITEM_CHECK_BOX_MARGIN: i32 = 1;
+/// How far the check box sits inside the highlight's left and top edges, as
+/// measured in the same window: 5 and 3 px at 125 %.
+const ITEM_CHECK_BOX_LEFT: i32 = 4;
+const ITEM_CHECK_BOX_TOP: i32 = 2;
 /// Slack around the drawn box that still counts as a click on it.
 const ITEM_CHECK_BOX_SLACK: i32 = 2;
 /// Inline cell (Small icons, and List later) at the base size: the inset from
-/// the cell's left edge and the gap after the icon. The check box sits in the
-/// inset, the icon after it, and the label after the icon.
+/// the cell's left edge and the gap after the icon. The icon leaves the inset,
+/// a check box, and a gap to its left, and the label comes after it.
 const INLINE_INSET: i32 = 4;
 const INLINE_GAP: i32 = 4;
+
+/// What an icon cell's check box is placed from. Explorer has two answers, and
+/// each surface takes the one of what it stands in for. A row's or a tile's box
+/// is always at its highlight's left edge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckBoxAnchor {
+    /// Inside the highlight's top-left corner, wherever the icon is, as in an
+    /// Explorer window: a space.
+    Highlight,
+    /// On the icon's top-left corner, as on Explorer's desktop: the desktop
+    /// layer.
+    Icon,
+}
 
 /// Item sizes scaled for DPI and the icon-size setting. The painter and the
 /// app's hit tests share these so they always agree.
@@ -86,7 +102,10 @@ pub struct ItemMetrics {
     /// The check box's side. The icon size leaves it alone, as it does
     /// Explorer's.
     pub check_box_size: i32,
-    pub check_box_margin: i32,
+    /// From the highlight's left and top edges to the check box.
+    pub check_box_left: i32,
+    pub check_box_top: i32,
+    pub check_box_anchor: CheckBoxAnchor,
     /// The inline cell's left inset and the gap after its icon.
     pub inline_inset: i32,
     pub inline_gap: i32,
@@ -111,7 +130,9 @@ impl ItemMetrics {
             label_gap: scaled(ITEM_LABEL_GAP),
             label_bottom: scaled(ITEM_LABEL_BOTTOM),
             check_box_size: ITEM_CHECK_BOX_SIZE,
-            check_box_margin: scaled(ITEM_CHECK_BOX_MARGIN),
+            check_box_left: ITEM_CHECK_BOX_LEFT,
+            check_box_top: ITEM_CHECK_BOX_TOP,
+            check_box_anchor: CheckBoxAnchor::Highlight,
             inline_inset: scaled(INLINE_INSET),
             inline_gap: scaled(INLINE_GAP),
             text_dpi: BASE_DPI,
@@ -123,6 +144,8 @@ impl ItemMetrics {
     pub fn on_display(self, scale: f32) -> Self {
         Self {
             check_box_size: scaled(ITEM_CHECK_BOX_SIZE, scale),
+            check_box_left: scaled(ITEM_CHECK_BOX_LEFT, scale),
+            check_box_top: scaled(ITEM_CHECK_BOX_TOP, scale),
             text_dpi: (scale * BASE_DPI as f32).round().max(1.0) as u32,
             ..self
         }
@@ -159,18 +182,22 @@ impl ItemMetrics {
 }
 
 /// The check box's rectangle inside an item cell, in the same coordinate
-/// system as the cell. Matches where the painter draws it.
+/// system as the cell. The painter draws it here.
 pub fn item_check_box(cell: Rect, metrics: ItemMetrics, layout: ItemLayout) -> Rect {
     let (left, top) = match layout {
-        ItemLayout::Grid => {
-            let icon_left = cell.x + metrics.grid_icon_left(cell.width);
-            (
-                icon_left + metrics.check_box_margin,
-                cell.y + metrics.icon_top + metrics.check_box_margin,
-            )
-        }
+        // A grid's highlight starts at its cell's corner.
+        ItemLayout::Grid => match metrics.check_box_anchor {
+            CheckBoxAnchor::Highlight => (
+                cell.x + metrics.check_box_left,
+                cell.y + metrics.check_box_top,
+            ),
+            CheckBoxAnchor::Icon => (
+                cell.x + metrics.grid_icon_left(cell.width),
+                cell.y + metrics.icon_top,
+            ),
+        },
         ItemLayout::Inline | ItemLayout::Details | ItemLayout::Tiles | ItemLayout::Content => (
-            cell.x + metrics.inline_inset + metrics.check_box_margin,
+            cell.x + ITEM_FRAME_INSET + metrics.check_box_left,
             cell.y + (cell.height - metrics.check_box_size) / 2,
         ),
     };
@@ -262,19 +289,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn check_box_sits_at_the_icon_corner() {
-        let cell = Rect::new(100, 200, 96, 104);
-        let metrics = ItemMetrics::for_scale(1.0);
-        let checkbox = item_check_box(cell, metrics, ItemLayout::Grid);
-        // The icon is centered in the highlight, which stops a pixel short
-        // of the cell's right edge.
+    fn a_spaces_check_box_sits_in_the_highlights_corner_at_any_icon_size() {
+        let cell = Rect::new(100, 200, 344, 400);
+        for icon_size in [16, 60, 320] {
+            let metrics = ItemMetrics {
+                icon_size,
+                ..ItemMetrics::for_scale(icon_size as f32 / ITEM_ICON_SIZE as f32).on_display(1.25)
+            };
+            assert_eq!(
+                item_check_box(cell, metrics, ItemLayout::Grid),
+                Rect::new(105, 203, 16, 16),
+                "Explorer's, with a {icon_size} px icon"
+            );
+        }
+    }
+
+    #[test]
+    fn the_layers_check_box_sits_on_the_icons_corner() {
+        // Measured on a list view with the desktop's styles at 125 %: a 60 px
+        // icon 17 px into its 95 px cell, with the box on its corner.
+        let metrics = ItemMetrics {
+            check_box_anchor: CheckBoxAnchor::Icon,
+            icon_size: 60,
+            ..ItemMetrics::for_scale(1.0).on_display(1.25)
+        };
         assert_eq!(
-            checkbox.x,
-            100 + (95 - ITEM_ICON_SIZE) / 2 + ITEM_CHECK_BOX_MARGIN
+            item_check_box(Rect::new(100, 200, 95, 122), metrics, ItemLayout::Grid),
+            Rect::new(117, 202, 16, 16)
         );
-        assert_eq!(checkbox.y, 200 + ITEM_ICON_TOP + ITEM_CHECK_BOX_MARGIN);
-        assert_eq!(checkbox.width, ITEM_CHECK_BOX_SIZE);
-        assert_eq!(checkbox.height, ITEM_CHECK_BOX_SIZE);
     }
 
     #[test]
@@ -282,10 +324,7 @@ mod tests {
         let cell = Rect::new(100, 200, 200, 22);
         let metrics = ItemMetrics::for_scale(1.0);
         let checkbox = item_check_box(cell, metrics, ItemLayout::Inline);
-        assert_eq!(
-            checkbox.x,
-            100 + metrics.inline_inset + ITEM_CHECK_BOX_MARGIN
-        );
+        assert_eq!(checkbox.x, 100 + ITEM_FRAME_INSET + ITEM_CHECK_BOX_LEFT);
         assert_eq!(checkbox.y, 200 + (22 - ITEM_CHECK_BOX_SIZE) / 2);
         assert_eq!(checkbox.width, ITEM_CHECK_BOX_SIZE);
         let hit = item_check_box_hit(cell, metrics, ItemLayout::Inline);
