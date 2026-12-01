@@ -9,6 +9,8 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ### Added
 
+- A new Scroll animation effect curls a space's body into a shaded roll along
+  an edge on Startup, Delete, and Fold.
 - Hovering a long space or lens name in Settings' scopes pane shows its full
   name in a tooltip when the row ends in an ellipsis.
 - Right-clicking a Details header now offers "Size all columns to fit", sizing

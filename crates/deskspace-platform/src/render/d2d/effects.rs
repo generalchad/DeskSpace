@@ -57,15 +57,22 @@ impl Painter {
                 &resources.layer,
                 transition.opacity,
                 mask,
-                || match &resources.pixelated {
-                    Some((bitmap, source)) => target.DrawBitmap(
+                || match (
+                    &resources.pixelated,
+                    &resources.snapshot,
+                    transition.content,
+                ) {
+                    (Some((bitmap, source)), _, _) => target.DrawBitmap(
                         bitmap,
                         Some(&whole),
                         1.0,
                         D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
                         Some(source),
                     ),
-                    None => self.draw_scene(ctx, prepared, frame, size),
+                    (_, Some(bitmap), Content::Strips { .. }) => {
+                        self.draw_scroll_strips(ctx, bitmap, size, transition.content)
+                    }
+                    _ => self.draw_scene(ctx, prepared, frame, size),
                 },
             );
             // Only the band of cells the burn marks is drawn: the rest of
@@ -84,6 +91,81 @@ impl Painter {
                 let alpha = (glow * f32::from(CRT_GLOW.a)).round() as u8;
                 brush.SetColor(&color_f(CRT_GLOW.with_alpha(alpha)));
                 target.FillRectangle(&whole, brush);
+            }
+        }
+    }
+
+    /// Draws Scroll's flat portion and its shaded cylinder strips from the
+    /// space's snapshot bitmap, reusing `self.scroll_strips` with no
+    /// per-frame allocation.
+    ///
+    /// # Safety
+    /// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
+    unsafe fn draw_scroll_strips(
+        &mut self,
+        ctx: DrawContext,
+        bitmap: &ID2D1Bitmap,
+        (width, height): (f32, f32),
+        content: Content,
+    ) {
+        let Content::Strips {
+            side,
+            progress,
+            body,
+            radius,
+        } = content
+        else {
+            return;
+        };
+        let DrawContext { target, brush, .. } = ctx;
+        let (anchor, free_end) = body;
+        let edge = free_end - progress * (free_end - anchor);
+        let flat = match side {
+            Side::Top => rect_f(0.0, 0.0, width, (edge - radius).clamp(0.0, height)),
+            Side::Bottom => rect_f(0.0, (edge + radius).clamp(0.0, height), width, height),
+            Side::Left => rect_f(0.0, 0.0, (edge - radius).clamp(0.0, width), height),
+            Side::Right => rect_f((edge + radius).clamp(0.0, width), 0.0, width, height),
+        };
+        scroll::scroll_strips(progress, body, radius, &mut self.scroll_strips);
+        // SAFETY: the caller is inside BeginDraw/EndDraw on `target`.
+        unsafe {
+            if flat.right > flat.left && flat.bottom > flat.top {
+                target.DrawBitmap(
+                    bitmap,
+                    Some(&flat),
+                    1.0,
+                    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                    Some(&flat),
+                );
+            }
+            for strip in self.scroll_strips {
+                let (s0, s1) = (strip.src.0.min(strip.src.1), strip.src.0.max(strip.src.1));
+                let (d0, d1) = (strip.dst.0.min(strip.dst.1), strip.dst.0.max(strip.dst.1));
+                if s1 - s0 < 0.01 || d1 - d0 < 0.01 {
+                    continue;
+                }
+                let (src_rect, dst_rect) = match side {
+                    Side::Top | Side::Bottom => {
+                        (rect_f(0.0, s0, width, s1), rect_f(0.0, d0, width, d1))
+                    }
+                    Side::Left | Side::Right => {
+                        (rect_f(s0, 0.0, s1, height), rect_f(d0, 0.0, d1, height))
+                    }
+                };
+                target.DrawBitmap(
+                    bitmap,
+                    Some(&dst_rect),
+                    1.0,
+                    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                    Some(&src_rect),
+                );
+                let alpha = ((1.0 - strip.shade) * 0.6 * 255.0)
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
+                if alpha > 0 {
+                    brush.SetColor(&color_f(Color::rgba(0, 0, 0, alpha)));
+                    target.FillRectangle(&dst_rect, brush);
+                }
             }
         }
     }

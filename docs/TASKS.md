@@ -1008,41 +1008,6 @@ same way:
    section V ("Each Startup effect") rather than adding a new row, unless
    the task asks for its own check.
 
-- [ ] **T20. Scroll (core, platform).** **[needs human]**
-  - Row: `effect(Effect::Scroll, "scroll", &[Direction])`, and add
-    `Effect::Scroll` to Fold's `Offers::Only` list in `KINDS`.
-  - Rect: Roll's (it collapses into `edge`; Automatic is the top), made
-    taller by the cylinder's radius toward the moving edge and clamped to
-    the space's full rect, so the cylinder fits inside the window.
-  - Pure math in `render/scroll.rs`: `scroll_radius(rolled_px, scale) ->
-    f32`, growing with the square root of the rolled length between
-    `SCROLL_RADIUS_MIN` (6 px) and `SCROLL_RADIUS_MAX` (28 px) at 96 DPI,
-    times `scale`; and `scroll_strips(progress, body, radius, out: &mut
-    [Strip; SCROLL_STRIPS])`, with `SCROLL_STRIPS` = 24. The cylinder's
-    front half is cut into that many bands by angle θ from -π/2 to π/2.
-    A band's destination is centred on the moving edge at `radius ·
-    sin θ`, its source is the content row at arc length `radius · (θ +
-    π/2)` past the edge, and its `shade` is `cos θ` (dark at the rims,
-    full at the middle). `Strip { src: (f32, f32), dst: (f32, f32), shade:
-    f32 }` along the rolling axis only.
-  - Frame: a `Content::Strips` variant carrying the radius and the
-    progress, which the painter turns into its strips.
-  - Painter (`render/d2d/`, its `match` on `Content`): the flat part
-    draws as Roll's does. The cylinder draws each strip from the snapshot the animation
-    already makes at its start (`DrawBitmap` from the source band to the
-    destination band), then fills the band with black at `(1 - shade) ·
-    0.6` alpha. No allocation per frame: the strips live in a fixed array
-    in the painter.
-  - Tests: the bands are contiguous and in order, lie within `radius` of
-    the edge, start their sources at the edge's row, and their shade
-    peaks in the middle band; at progress 0 nothing is rolled (radius at
-    its minimum, no source rows used); the radius grows with the rolled
-    length and stays within its range.
-  - **[needs human]** check: Scroll on Fold (menu and title
-    double-click), Startup, and Delete, from each edge, on every backdrop
-    at 100 % and 150 %: the body curls into a round, shaded roll that
-    grows as it winds; the items stay legible on the roll; reversing
-    mid-way unrolls from where it is; folded, only the title bar is left.
 - [ ] **T21. Magic lamp (core, app, platform).** D12's Magic lamp (amended 2026-10-29, maintainer) is the spec.
   The space pours into a spout on its own title; in Fold the spout
   settles back into the title, and on Delete and Startup's Out the title
@@ -2120,6 +2085,7 @@ that has it.
 | P45 (color picker) | Open the color picker from Settings > Theme & colors, drag in the field, type a hex value, use the arrows and Esc, and sample from the screen with a right-click: all behave as before. |
 | P16c (D25) | In Details on a normal space and a 50,000-file lens, at 100 % and 150 %: right-click the header and choose "Size all columns to fit": every shown column sizes to fit its header and values with no clipping and no stall, and one Ctrl+Z ("Undo Size all columns to fit") puts the widths back. |
 | G9 (D26) | In Settings' scopes pane with one long-named and one short-named space, at 100 % and 150 %, light and dark: hovering the long-named row shows its full name in a tooltip, hovering the short-named row shows nothing, and moving between rows updates the tip. |
+| T20 (D12) | Scroll on Fold (menu and title double-click), Startup, and Delete, from each edge, on every backdrop at 100 % and 150 %: the body curls into a round, shaded roll that grows as it winds; the items stay legible on the roll; reversing mid-way unrolls from where it is; folded, only the title bar is left. |
 
 ## Found while working
 

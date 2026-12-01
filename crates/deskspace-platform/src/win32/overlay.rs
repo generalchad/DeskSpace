@@ -31,7 +31,8 @@ fn kind_for(effect: Effect) -> Option<OverlayKind> {
         | Effect::Dissolve
         | Effect::Fly
         | Effect::Crt
-        | Effect::Bounce => None,
+        | Effect::Bounce
+        | Effect::Scroll => None,
     }
 }
 

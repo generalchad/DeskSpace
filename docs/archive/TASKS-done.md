@@ -7147,3 +7147,4 @@ takes an id listed here or used anywhere above
 - **P45.** Split the color picker's window procedure (refactor; unsafe).
 - **P16c.** "Size all columns to fit" (feature).
 - **G9.** Tooltips for long names in the scopes pane (platform).
+- **T20.** Scroll (core, platform).

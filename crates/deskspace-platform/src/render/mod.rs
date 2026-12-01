@@ -12,6 +12,7 @@ pub(crate) mod highlight;
 pub(crate) mod math;
 pub mod noise;
 pub mod scene;
+pub mod scroll;
 pub mod shadow;
 pub mod transition;
 pub mod zoom_bar;

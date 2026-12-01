@@ -15,6 +15,7 @@ use deskspace_core::animation::{AutoEdge, DETAIL_RANGE, Edge, Effect};
 use deskspace_core::geometry::{Point, Rect, Size};
 
 use super::math::lerp;
+use super::scroll::scroll_radius;
 
 /// Which way a play runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -248,6 +249,16 @@ pub enum Content {
     /// Whole, under the beam's light, `glow` from above 0 to 1: CRT's line,
     /// then the flash as its raster fills.
     Lit { glow: f32 },
+    /// Curled into a shaded cylinder along `side` (Scroll). `progress` is how
+    /// far rolled the body is (0 open, 1 rolled), `body` is `(anchor, free_end)`
+    /// along the rolling axis in space coordinates, and `radius` is the
+    /// cylinder's radius in physical pixels.
+    Strips {
+        side: Side,
+        progress: f32,
+        body: (f32, f32),
+        radius: f32,
+    },
 }
 
 impl Content {
@@ -272,7 +283,7 @@ impl Content {
     /// Whether the contents cover every pixel they cover at rest.
     fn covers(self) -> bool {
         match self {
-            Content::Whole | Content::Lit { .. } => true,
+            Content::Whole | Content::Lit { .. } | Content::Strips { .. } => true,
             // A block takes its whole area's color, so its edges blend.
             Content::Pixelated { .. } => false,
         }
@@ -466,6 +477,66 @@ fn frame(play: &Play, geometry: &Geometry, shown: f32, time: f32) -> TransitionF
             }
         }
         Effect::Crt => crt(geometry.rect, shown, whole),
+        Effect::Scroll => scroll_frame(play, geometry, shown, whole),
+    }
+}
+
+/// One frame of Scroll: Roll's rect, expanded by the cylinder's radius toward
+/// the moving edge and clamped to the space's full rect so the cylinder fits
+/// inside the window. Folded (`shown == 0`) leaves only `geometry.rolled`.
+fn scroll_frame(
+    play: &Play,
+    geometry: &Geometry,
+    shown: f32,
+    whole: TransitionFrame,
+) -> TransitionFrame {
+    let gone = 1.0 - shown;
+    if shown >= 1.0 {
+        return whole;
+    }
+    if shown <= 0.0 {
+        let rect = geometry.rolled;
+        return TransitionFrame {
+            rect,
+            content_offset: offset_of(geometry.rect, rect),
+            ..whole
+        };
+    }
+    let side = play.side(geometry.rect, geometry.work_area);
+    let scale = geometry.dpi.max(96) as f32 / 96.0;
+    let body = match side {
+        Side::Top => (
+            (geometry.rolled.bottom() - geometry.rect.top()) as f32,
+            geometry.rect.height as f32,
+        ),
+        Side::Bottom => ((geometry.rolled.top() - geometry.rect.top()) as f32, 0.0),
+        Side::Left => (
+            (geometry.rolled.right() - geometry.rect.left()) as f32,
+            geometry.rect.width as f32,
+        ),
+        Side::Right => ((geometry.rolled.left() - geometry.rect.left()) as f32, 0.0),
+    };
+    let rolled_px = (body.1 - body.0).abs() * gone;
+    let radius = scroll_radius(rolled_px, scale);
+    let roll = geometry.rolled.lerp(geometry.rect, shown);
+    let pad = radius.ceil() as i32;
+    let expanded = match side {
+        Side::Top => Rect::new(roll.x, roll.y, roll.width, roll.height + pad),
+        Side::Bottom => Rect::new(roll.x, roll.y - pad, roll.width, roll.height + pad),
+        Side::Left => Rect::new(roll.x, roll.y, roll.width + pad, roll.height),
+        Side::Right => Rect::new(roll.x - pad, roll.y, roll.width + pad, roll.height),
+    };
+    let rect = expanded.intersection(geometry.rect);
+    TransitionFrame {
+        rect,
+        content_offset: offset_of(geometry.rect, rect),
+        content: Content::Strips {
+            side,
+            progress: gone,
+            body,
+            radius,
+        },
+        ..whole
     }
 }
 
@@ -619,7 +690,7 @@ mod tests {
     fn block(frame: TransitionFrame) -> u32 {
         match frame.content {
             Content::Pixelated { block } => block,
-            Content::Whole | Content::Lit { .. } => 1,
+            Content::Whole | Content::Lit { .. } | Content::Strips { .. } => 1,
         }
     }
 
@@ -628,7 +699,7 @@ mod tests {
     fn glow(frame: &TransitionFrame) -> f32 {
         match frame.content {
             Content::Lit { glow } => glow,
-            Content::Whole | Content::Pixelated { .. } => 0.0,
+            Content::Whole | Content::Pixelated { .. } | Content::Strips { .. } => 0.0,
         }
     }
 
@@ -1058,5 +1129,42 @@ mod tests {
             matches!(frame.mask, Mask::Burn { dpi: 144, .. }),
             "the field burns at the window's scale"
         );
+    }
+
+    #[test]
+    fn scroll_expands_roll_by_its_radius_and_leaves_only_the_title_when_folded() {
+        let unfolded = Rect::new(100, 100, 240, 200);
+        let folded = Rect::new(100, 100, 240, 32);
+        let play = play(Effect::Scroll, Way::Out);
+        let geometry = Geometry::for_fold(unfolded, folded, work_area(), 96);
+        let transition = Transition::new(play, geometry, Duration::ZERO);
+
+        let start = transition.frame(ms(0));
+        assert_eq!(start.rect, unfolded);
+        assert_eq!(start.content, Content::Whole);
+
+        let mid = transition.frame(ms(100));
+        let roll_mid = folded.lerp(unfolded, mid.shown);
+        let Content::Strips {
+            side,
+            progress,
+            body,
+            radius,
+        } = mid.content
+        else {
+            panic!("expected Content::Strips mid-scroll");
+        };
+        assert_eq!(side, Side::Top);
+        assert!((progress - 0.5).abs() < 1e-4);
+        assert_eq!(body, (32.0, 200.0));
+        assert_eq!(
+            mid.rect.height,
+            (roll_mid.height + radius.ceil() as i32).min(unfolded.height)
+        );
+        assert!(mid.rect.bottom() <= unfolded.bottom());
+
+        let end = transition.frame(ms(200));
+        assert_eq!(end.rect, folded, "folded leaves only the title bar");
+        assert_eq!(end.content, Content::Whole);
     }
 }

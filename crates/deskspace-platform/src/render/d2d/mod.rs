@@ -90,6 +90,7 @@ use crate::edit::TextEdit;
 use crate::error::PlatformError;
 use crate::render::Icon;
 use crate::render::scene::{ColumnAlign, ItemState, ItemVisual, SpaceScene};
+use crate::render::scroll::{self, SCROLL_STRIPS, Strip};
 use crate::render::transition::{Content, TransitionFrame};
 
 use bitmap::to_icon;
@@ -172,6 +173,8 @@ struct FrameResources {
     mask: Option<ID2D1Brush>,
     /// Pixelate's small scene, and the part of it the scene covers.
     pixelated: Option<(ID2D1Bitmap, D2D_RECT_F)>,
+    /// Full-size snapshot of the space for strip-deformed effects (Scroll).
+    snapshot: Option<ID2D1Bitmap>,
     /// Burn's glow, char, and scorch, laid over the contents: the bitmap,
     /// the part of it to draw, and where that goes on the space.
     burn_marks: Option<(ID2D1Bitmap, D2D_RECT_F, D2D_RECT_F)>,
@@ -204,6 +207,8 @@ pub struct Painter {
     icons: HashMap<u64, ID2D1Bitmap>,
     /// What an animation's frames are drawn with.
     effects: Effects,
+    /// Reusable buffer for Scroll's cylinder strips so frames allocate nothing.
+    scroll_strips: [Strip; SCROLL_STRIPS],
     /// The last title cut from its start, so a repaint measures nothing.
     title_cut: Option<title::TitleCut>,
 }
@@ -343,11 +348,16 @@ impl Painter {
         transition: &TransitionFrame,
         size: (f32, f32),
     ) -> Result<FrameResources, PlatformError> {
-        let pixelated = match transition.content {
-            Content::Pixelated { block } => {
-                Some(self.draw_small(window, prepared, frame, size, block)?)
-            }
-            Content::Whole | Content::Lit { .. } => None,
+        let (pixelated, snapshot) = match transition.content {
+            Content::Pixelated { block } => (
+                Some(self.draw_small(window, prepared, frame, size, block)?),
+                None,
+            ),
+            Content::Strips { .. } => (
+                None,
+                Some(self.draw_snapshot(window, prepared, frame, size)?),
+            ),
+            Content::Whole | Content::Lit { .. } => (None, None),
         };
         Ok(FrameResources {
             size,
@@ -356,8 +366,35 @@ impl Painter {
                 .effects
                 .mask_brush(window.target, transition.mask, size)?,
             pixelated,
+            snapshot,
             burn_marks: self.effects.burn_marks(transition.mask, size),
         })
+    }
+
+    /// Draws the whole space at 1:1 onto the reusable offscreen bitmap target,
+    /// for effects that slice or deform the snapshot (Scroll).
+    fn draw_snapshot(
+        &mut self,
+        window: DrawContext,
+        prepared: &PreparedScene,
+        frame: PaintFrame,
+        size: (f32, f32),
+    ) -> Result<ID2D1Bitmap, PlatformError> {
+        let offscreen = self.effects.pixel_target(window.target, size)?;
+        let ctx = DrawContext {
+            target: &offscreen,
+            ..window
+        };
+        // SAFETY: drawing on a live offscreen target between its own
+        // BeginDraw and EndDraw, before the window's target begins.
+        unsafe {
+            offscreen.BeginDraw();
+            offscreen.Clear(Some(&color_f(Color::TRANSPARENT)));
+            offscreen.SetTransform(&Matrix3x2::identity());
+            self.draw_scene(ctx, prepared, frame, size);
+            offscreen.EndDraw(None, None)?;
+            Ok(offscreen.GetBitmap()?)
+        }
     }
 
     /// Draws the scene at 1 / `block` of `size` on Pixelate's offscreen

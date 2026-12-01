@@ -36,6 +36,8 @@ pub enum Effect {
     Burn,
     /// Drops in from beyond an edge and settles in shrinking bounces.
     Bounce,
+    /// Curls the body into a shaded cylinder along an edge, like a scroll.
+    Scroll,
 }
 
 /// An option an effect can use, beyond the duration every effect has.
@@ -190,6 +192,7 @@ pub const EFFECTS: &[EffectSpec] = &[
             curve: Curve::Bounce,
         },
     ),
+    effect(Effect::Scroll, "scroll", &[Direction], PACE_NORMAL),
 ];
 
 const fn effect(
@@ -314,7 +317,7 @@ pub const KINDS: &[KindSpec] = &[
     KindSpec {
         kind: Kind::Fold,
         key: "fold",
-        offers: Offers::Only(&[Effect::None, Effect::Roll]),
+        offers: Offers::Only(&[Effect::None, Effect::Roll, Effect::Scroll]),
         options: &[],
         follows: None,
         startup: false,
@@ -555,15 +558,15 @@ mod tests {
 
     /// Every effect. The match makes a new `Effect` a compile error here, so
     /// it cannot miss its `EFFECTS` row.
-    fn every_effect() -> [Effect; 10] {
+    fn every_effect() -> [Effect; 11] {
         use Effect::*;
         let effects = [
-            None, Roll, Fade, Pixelate, Gradient, Dissolve, Fly, Crt, Burn, Bounce,
+            None, Roll, Fade, Pixelate, Gradient, Dissolve, Fly, Crt, Burn, Bounce, Scroll,
         ];
         for effect in effects {
             match effect {
                 None | Roll | Fade | Pixelate | Gradient | Dissolve => {}
-                Fly | Crt | Burn | Bounce => {}
+                Fly | Crt | Burn | Bounce | Scroll => {}
             }
         }
         effects
@@ -581,7 +584,13 @@ mod tests {
     #[test]
     fn effects_use_the_options_d12_gives_them() {
         let detail = [Effect::Pixelate, Effect::Dissolve, Effect::Burn];
-        let direction = [Effect::Roll, Effect::Gradient, Effect::Fly, Effect::Bounce];
+        let direction = [
+            Effect::Roll,
+            Effect::Gradient,
+            Effect::Fly,
+            Effect::Bounce,
+            Effect::Scroll,
+        ];
         for spec in EFFECTS {
             assert_eq!(spec.effect.uses(Detail), detail.contains(&spec.effect));
             assert_eq!(
