@@ -583,7 +583,15 @@ unsafe fn draw_check_box(
             brush.SetColor(&color_f(UNCHECKED_FILL));
             target.FillRoundedRectangle(&rounded, brush);
             brush.SetColor(&color_f(UNCHECKED_BORDER));
-            target.DrawRoundedRectangle(&rounded, brush, 1.0, None);
+            // A stroke is centered on its outline, so this one runs half a
+            // pixel in: the border is the box's outermost pixel, as
+            // Explorer's is, and an unchecked box is as large as a checked one.
+            let border = D2D1_ROUNDED_RECT {
+                rect: super::geometry::inset(rect, 0.5),
+                radiusX: radius - 0.5,
+                radiusY: radius - 0.5,
+            };
+            target.DrawRoundedRectangle(&border, brush, 1.0, None);
         }
     }
 }

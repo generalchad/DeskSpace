@@ -115,6 +115,10 @@ Notable changes to DeskSpace, newest first. The format follows
 - Text in spaces and lenses, and on the taken-over desktop, is as large as
   Explorer's on a display scaled above 100 %. It was drawn at its 100 % size
   on every display, so at 125 % a label was 12 px beside Explorer's 15 px.
+- An item's check box is the size of Explorer's. In the Custom icon size view
+  and on the taken-over desktop it grew and shrank with the icons, and at
+  125 % with Explorer's 48 px icons it was 13 px beside Explorer's 16 px. An
+  unchecked box drew a pixel larger than a checked one, with a blurred border.
   On such a display rows are a little taller to match: a space that sizes
   itself grows, and one you sized keeps its size and fits fewer rows.
 - In Settings, "Restore default look" (it was "Restore default appearance")

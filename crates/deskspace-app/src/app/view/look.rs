@@ -199,7 +199,7 @@ impl App {
     /// Scaled icon, label, and check-box sizes for one space. A view with its
     /// own icon size (every view but Icons) draws that icon and scales the
     /// rest for the display alone, so the look and a zoom leave it alone. Text
-    /// is always sized for the display alone.
+    /// and check boxes are always sized for the display alone.
     pub(in crate::app) fn metrics_for(&self, id: SpaceId) -> ItemMetrics {
         let dpi = space_dpi(id.0);
         match self.view_mode(id).item_icon_at(dpi) {
@@ -499,6 +499,21 @@ mod tests {
         );
         assert_eq!(layout.padding, app.config.desktop.layout.padding);
         assert_eq!(layout.snap, app.config.desktop.layout.snap);
+    }
+
+    #[test]
+    fn a_looks_icon_size_leaves_the_check_box_alone() {
+        let mut app = app_with_display(ShellDisplay::default());
+        app.config.theme.preset = Preset::Custom;
+        let id = space_in_view(&mut app, ViewMode::Icons);
+        let check_boxes = |app: &App| {
+            [Surface::Space(id), Surface::Desktop]
+                .map(|surface| app.surface_metrics(surface).check_box_size)
+        };
+        let (icon, boxes) = (app.metrics_for(id).icon_size, check_boxes(&app));
+        app.config.theme.icon_size = 200;
+        assert!(app.metrics_for(id).icon_size > icon);
+        assert_eq!(check_boxes(&app), boxes);
     }
 
     #[test]

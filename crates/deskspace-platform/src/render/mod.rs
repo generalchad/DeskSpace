@@ -58,7 +58,10 @@ pub(crate) const ITEM_FRAME_GAP: i32 = 1;
 /// How far the highlight and focus rectangle of a row or tile (every view
 /// but the icon grids) sit inside its cell.
 pub(crate) const ITEM_FRAME_INSET: i32 = 2;
-/// Explorer-style item check box, anchored at the icon's top-left corner.
+/// Explorer-style item check box, anchored at the icon's top-left corner. As
+/// measured in an Explorer window on Windows 11, it is 16 px at 125 % in the
+/// icon views, List, Details, Tiles, and Content, with icons from 16 to 256 px,
+/// so it grows with the display and not with the icon.
 pub const ITEM_CHECK_BOX_SIZE: i32 = 13;
 pub const ITEM_CHECK_BOX_MARGIN: i32 = 1;
 /// Slack around the drawn box that still counts as a click on it.
@@ -80,6 +83,8 @@ pub struct ItemMetrics {
     pub label_gap: i32,
     /// From the label's last line to the highlight's bottom edge.
     pub label_bottom: i32,
+    /// The check box's side. The icon size leaves it alone, as it does
+    /// Explorer's.
     pub check_box_size: i32,
     pub check_box_margin: i32,
     /// The inline cell's left inset and the gap after its icon.
@@ -90,18 +95,22 @@ pub struct ItemMetrics {
     pub text_dpi: u32,
 }
 
+/// `value` at `scale`, in whole pixels and never nothing.
+fn scaled(value: i32, scale: f32) -> i32 {
+    ((value as f32 * scale.max(0.1)).round() as i32).max(1)
+}
+
 impl ItemMetrics {
     /// The metrics for a display/icon factor (`1.0` is the 96-DPI base), with
-    /// text for a 96-DPI display (`on_display`).
+    /// text and check boxes for a 96-DPI display (`on_display`).
     pub fn for_scale(scale: f32) -> Self {
-        let scale = scale.max(0.1);
-        let scaled = |value: i32| ((value as f32 * scale).round() as i32).max(1);
+        let scaled = |value| scaled(value, scale);
         Self {
             icon_size: scaled(ITEM_ICON_SIZE),
             icon_top: scaled(ITEM_ICON_TOP),
             label_gap: scaled(ITEM_LABEL_GAP),
             label_bottom: scaled(ITEM_LABEL_BOTTOM),
-            check_box_size: scaled(ITEM_CHECK_BOX_SIZE),
+            check_box_size: ITEM_CHECK_BOX_SIZE,
             check_box_margin: scaled(ITEM_CHECK_BOX_MARGIN),
             inline_inset: scaled(INLINE_INSET),
             inline_gap: scaled(INLINE_GAP),
@@ -109,9 +118,11 @@ impl ItemMetrics {
         }
     }
 
-    /// The same metrics with text for a display of `scale` (`1.0` is 96 DPI).
+    /// The same metrics with text and check boxes for a display of `scale`
+    /// (`1.0` is 96 DPI).
     pub fn on_display(self, scale: f32) -> Self {
         Self {
+            check_box_size: scaled(ITEM_CHECK_BOX_SIZE, scale),
             text_dpi: (scale * BASE_DPI as f32).round().max(1.0) as u32,
             ..self
         }
@@ -282,11 +293,18 @@ mod tests {
     }
 
     #[test]
-    fn metrics_and_check_box_scale_together() {
+    fn a_check_box_grows_with_the_display_and_not_with_the_icon() {
+        // Explorer's is 16 px at 125 %, whatever the icon size.
+        for icon_scale in [0.25, 1.0, 256.0 / ITEM_ICON_SIZE as f32] {
+            let metrics = ItemMetrics::for_scale(icon_scale);
+            assert_eq!(metrics.check_box_size, 13);
+            assert_eq!(metrics.on_display(1.25).check_box_size, 16);
+            assert_eq!(metrics.on_display(1.5).check_box_size, 20);
+            assert_eq!(metrics.on_display(2.0).check_box_size, 26);
+        }
         let cell = Rect::new(0, 0, 144, 156);
-        let metrics = ItemMetrics::for_scale(1.5);
+        let metrics = ItemMetrics::for_scale(1.5).on_display(1.5);
         assert_eq!(metrics.icon_size, ITEM_ICON_SIZE * 3 / 2);
-        assert_eq!(metrics.check_box_size, 20);
         let checkbox = item_check_box(cell, metrics, ItemLayout::Grid);
         assert_eq!(checkbox.width, metrics.check_box_size);
         // The hit region is always at least the drawn box.

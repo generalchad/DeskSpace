@@ -540,6 +540,8 @@ scene, and `Graphics::text_at` keeps one `TextFormats` set per DPI, so spaces
 on monitors of different scale each keep their own. A label line's height
 follows it (`ItemMetrics::label_line_height`), so the layout, the hit tests,
 and the painter agree; the icon size leaves it alone, as it does Explorer's.
+An item's check box follows the monitor alone the same way
+(`ItemMetrics::on_display`).
 
 `text::Key` is a user-visible message and `text::lookup(language, key)` its
 only reader; `Language` is English or a pseudo-localization that accents and
