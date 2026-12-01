@@ -165,9 +165,10 @@ help inspect the look and the desktop layer.
   selected files' size, and two view buttons. Settings > View toggles it, and
   it is on for new lenses. Changing a space's view keeps its sort rule,
   direction, Keep sorted, and status bar.
-- In Details, right-click the header to choose which columns show, drag a
-  divider to resize a column, and drag a header to reorder it (Esc cancels
-  either; Name stays first). Click a header to sort by it.
+- In Details, right-click the header to choose which columns show or choose
+  "Size all columns to fit", drag a divider to resize a column, and drag a
+  header to reorder it (Esc cancels either; Name stays first). Click a header
+  to sort by it.
 - Click an item to select it (Ctrl+click toggles, Shift+click selects a range,
   drag empty space for a box selection, Ctrl+A selects all). Drag a selection to
   rearrange it in a space (not one that keeps sorted), or out to another space,

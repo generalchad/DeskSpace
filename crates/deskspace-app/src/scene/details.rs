@@ -10,7 +10,7 @@ use crate::settings::{NAME_MIN_WIDTH, shown_details_columns};
 use super::chrome::{SCROLL_THUMB_MARGIN, SCROLL_THUMB_WIDTH, thumb_end_margin, thumb_span};
 
 /// The gap between a Details column's text and its divider, at 96 DPI.
-const DETAILS_CELL_PAD: i32 = 6;
+pub(crate) const DETAILS_CELL_PAD: i32 = 6;
 
 /// The app's Details row text: one item in, its column texts out.
 pub type DetailsCellText<'a> = &'a mut dyn FnMut(&Item) -> Vec<String>;

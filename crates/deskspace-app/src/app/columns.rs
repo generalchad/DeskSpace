@@ -9,15 +9,30 @@
 //! instead, since Name has no width of its own to set.
 
 use deskspace_core::geometry::Point;
-use deskspace_core::{Column, Command, Space, SpaceId, SpaceView, ViewMode};
-use deskspace_platform::{DetailsColumnVisual, DetailsView, Ui, drag_threshold, space_dpi};
+use deskspace_core::label::longest_by_chars;
+use deskspace_core::{Column, ColumnSpec, Command, Space, SpaceId, SpaceView, ViewMode};
+use deskspace_platform::{
+    DetailsColumnVisual, DetailsView, ItemLayout, Ui, drag_threshold, space_dpi,
+};
 
 use super::drag::Drag;
 use super::{App, RESIZE_BORDER, Surface};
+use crate::scene::{DETAILS_CELL_PAD, details_cells, item_label_str};
+use crate::settings::shown_details_columns;
 
 /// How far from a divider a press still grabs it, each way, at 96 DPI.
 /// Provisional until the divider's on-screen check compares it with Explorer's.
 const DIVIDER_SLOP: i32 = 4;
+/// Standard Windows baseline DPI, used to turn a display scale into a DPI value.
+const BASE_DPI: f32 = 96.0;
+/// How many longest Name candidates "Size all columns to fit" measures (D25).
+const FIT_NAME_CANDIDATES: usize = 64;
+/// Extra width added to a fitted column at 96 DPI, so a wide label short on
+/// characters does not clip (D25).
+const FIT_SLACK: i32 = 8;
+/// Share of the Details header height reserved for the sort chevron in
+/// `render/d2d/chrome.rs`.
+const SORT_ARROW_HEIGHT_RATIO: f32 = 0.6;
 
 /// The shown column whose right edge is the divider at `x`, relative to the
 /// content area. A space showing only Name has no divider, since nothing can
@@ -152,6 +167,68 @@ fn logical(pixels: i32, scale: f32) -> u16 {
     (pixels as f32 / scale)
         .round()
         .clamp(0.0, f32::from(u16::MAX)) as u16
+}
+
+/// Non-text measurements needed to turn measured Details text widths into
+/// saved 96-DPI column widths (D25).
+#[derive(Clone, Copy)]
+struct FitColumnGeometry {
+    /// Non-text width in Name's column: check box, icon, gaps, and right pad,
+    /// in physical pixels.
+    name_overhead: i32,
+    /// Non-text width in any other column: left and right cell pad, in
+    /// physical pixels.
+    cell_overhead: i32,
+    /// Non-text width in a column header: both cell pads plus the sort arrow,
+    /// in physical pixels.
+    header_overhead: i32,
+    /// Extra pixels added to a measured cell width for D25's slack, in
+    /// physical pixels.
+    slack: i32,
+    /// Display scale (1.0 is 96 DPI) for converting physical pixels to saved
+    /// 96-DPI column widths.
+    scale: f32,
+}
+
+/// `view` with every shown column sized to the wider of its header and its
+/// widest measured cell (D25), converted to 96-DPI widths and clamped to
+/// `COLUMN_WIDTH_RANGE`. `header_widths` and `cell_widths` carry one maximum
+/// text width in physical pixels per shown column, in `view.columns` order.
+fn fit_columns_view(
+    view: &SpaceView,
+    header_widths: &[i32],
+    cell_widths: &[i32],
+    geometry: FitColumnGeometry,
+) -> SpaceView {
+    let scale = geometry.scale.max(0.1);
+    let columns = view
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(index, spec)| {
+            let header =
+                header_widths.get(index).copied().unwrap_or(0).max(0) + geometry.header_overhead;
+            let cell_max = cell_widths.get(index).copied().unwrap_or(0).max(0);
+            let overhead = if spec.id == Column::Name {
+                geometry.name_overhead
+            } else {
+                geometry.cell_overhead
+            };
+            let content = if cell_max > 0 {
+                cell_max + overhead + geometry.slack
+            } else {
+                0
+            };
+            ColumnSpec {
+                id: spec.id,
+                width: Some(logical(header.max(content), scale)),
+            }
+        })
+        .collect();
+    SpaceView {
+        columns: ColumnSpec::sanitize(columns),
+        ..view.clone()
+    }
 }
 
 impl App {
@@ -446,6 +523,102 @@ impl App {
         self.undo.cancel();
         true
     }
+
+    /// Sizes every shown Details column of space `id` to fit its header and
+    /// items as one undo entry (D25). Name measures the longest 64 labels
+    /// across the whole space; the other columns measure their visible rows.
+    pub(super) fn size_columns_to_fit(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
+        let Some(layout) = self.view_layout(id) else {
+            return;
+        };
+        let Some(space) = self.config.desktop.space(id) else {
+            return;
+        };
+        if space.view().mode != ViewMode::Details {
+            return;
+        }
+        let view = space.view().clone();
+        let show_extensions = self.shows_extensions(Surface::Space(id));
+        let label_size = self.theme_for(id).label_size;
+        let metrics = self.metrics_for(id);
+        let scale = space_dpi(id.0).max(0.1);
+        let dpi = (scale * BASE_DPI).round().max(1.0) as u32;
+        let scroll = self.view_cache.scroll_of(id);
+        let content_size = space.content_rect().size();
+
+        let headers: Vec<&str> = shown_details_columns(&view)
+            .map(|(column, _)| column.label)
+            .collect();
+        let all_names: Vec<&str> = space
+            .items()
+            .iter()
+            .map(|item| item_label_str(item, show_extensions))
+            .collect();
+        let name_candidates = longest_by_chars(&all_names, FIT_NAME_CANDIDATES);
+
+        let other_count = view.columns.len().saturating_sub(1);
+        let mut other_cells: Vec<Vec<String>> = vec![Vec::new(); other_count];
+        for index in layout.visible_items(scroll, content_size) {
+            let Some(item) = space.items().get(index) else {
+                continue;
+            };
+            for (slot, text) in other_cells.iter_mut().zip(details_cells(&view, item)) {
+                if !text.is_empty() {
+                    slot.push(text);
+                }
+            }
+        }
+
+        let mut batch: Vec<&str> = Vec::with_capacity(
+            headers.len() + name_candidates.len() + other_cells.iter().map(Vec::len).sum::<usize>(),
+        );
+        batch.extend_from_slice(&headers);
+        batch.extend_from_slice(&name_candidates);
+        for column_texts in &other_cells {
+            batch.extend(column_texts.iter().map(String::as_str));
+        }
+
+        let measured = ui.measure_label_widths(&batch, ItemLayout::Details, label_size, dpi);
+        let mut offset = headers.len();
+        let header_widths = &measured[..offset];
+
+        let mut cell_widths = Vec::with_capacity(view.columns.len());
+        let name_max = measured[offset..offset + name_candidates.len()]
+            .iter()
+            .copied()
+            .max()
+            .unwrap_or(0);
+        offset += name_candidates.len();
+        cell_widths.push(name_max);
+        for column_texts in &other_cells {
+            let max = measured[offset..offset + column_texts.len()]
+                .iter()
+                .copied()
+                .max()
+                .unwrap_or(0);
+            offset += column_texts.len();
+            cell_widths.push(max);
+        }
+
+        let cell_pad = (DETAILS_CELL_PAD as f32 * scale).round().max(1.0) as i32;
+        let sort_arrow = (layout.header_height() as f32 * SORT_ARROW_HEIGHT_RATIO).ceil() as i32;
+        let geometry = FitColumnGeometry {
+            name_overhead: metrics.inline_inset
+                + metrics.check_box_size
+                + metrics.inline_gap
+                + metrics.icon_size
+                + metrics.inline_gap
+                + cell_pad,
+            cell_overhead: cell_pad * 2,
+            header_overhead: cell_pad * 2 + sort_arrow,
+            slack: (FIT_SLACK as f32 * scale).round().max(1.0) as i32,
+            scale,
+        };
+        let next = fit_columns_view(&view, header_widths, &cell_widths, geometry);
+        if next != view {
+            self.set_space_view_labelled(ui, id, next, at, "Size all columns to fit");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -683,5 +856,88 @@ mod tests {
         assert!(
             ColumnResize::new(SpaceId(1), &SpaceView::default(), &columns(), 9, 500, 1.0).is_none()
         );
+    }
+
+    fn fit_geometry(scale: f32) -> FitColumnGeometry {
+        FitColumnGeometry {
+            name_overhead: 48,
+            cell_overhead: 12,
+            header_overhead: 28,
+            slack: 8,
+            scale,
+        }
+    }
+
+    #[test]
+    fn fitting_columns_picks_the_wider_of_each_header_and_its_cells() {
+        let view = SpaceView::default();
+        // Name: cell 120 + 48 + 8 = 176 > header 35 + 28 = 63.
+        // Date modified: header 80 + 28 = 108 > cell 85 + 12 + 8 = 105.
+        // Type: cell 90 + 12 + 8 = 110 > header 30 + 28 = 58.
+        // Size: empty cells -> header 25 + 28 = 53.
+        let fitted = fit_columns_view(
+            &view,
+            &[35, 80, 30, 25],
+            &[120, 85, 90, 0],
+            fit_geometry(1.0),
+        );
+        assert_eq!(width_of(&fitted, Column::Name), Some(176));
+        assert_eq!(width_of(&fitted, Column::Modified), Some(108));
+        assert_eq!(width_of(&fitted, Column::Kind), Some(110));
+        assert_eq!(width_of(&fitted, Column::Size), Some(53));
+    }
+
+    #[test]
+    fn fitting_columns_scales_back_to_96_dpi_and_clamps_to_the_range() {
+        let (low, high) = deskspace_core::COLUMN_WIDTH_RANGE;
+        let view = SpaceView::default();
+        let fitted = fit_columns_view(
+            &view,
+            &[10, 10, 10, 10],
+            &[0, 10_000, 180, 0],
+            fit_geometry(1.5),
+        );
+        // Header 10 + 28 = 38 -> 25 at 96 DPI -> clamped to low.
+        assert_eq!(width_of(&fitted, Column::Name), Some(low));
+        // Huge cell -> clamped to high.
+        assert_eq!(width_of(&fitted, Column::Modified), Some(high));
+        // Type: 180 + 12 + 8 = 200 physical -> 133 at 96 DPI.
+        assert_eq!(width_of(&fitted, Column::Kind), Some(133));
+        assert_eq!(width_of(&fitted, Column::Size), Some(low));
+    }
+
+    #[test]
+    fn fitting_columns_keeps_the_order_and_other_view_settings() {
+        let view = SpaceView {
+            mode: ViewMode::Details,
+            status_bar: true,
+            compact: true,
+            columns: ColumnSpec::sanitize(vec![
+                ColumnSpec {
+                    id: Column::Size,
+                    width: Some(90),
+                },
+                ColumnSpec {
+                    id: Column::Created,
+                    width: None,
+                },
+            ]),
+            ..SpaceView::default()
+        };
+        let fitted = fit_columns_view(&view, &[40, 30, 70], &[100, 50, 110], fit_geometry(1.0));
+        assert_eq!(fitted.mode, ViewMode::Details);
+        assert!(fitted.status_bar);
+        assert!(fitted.compact);
+        assert_eq!(
+            fitted
+                .columns
+                .iter()
+                .map(|spec| spec.id)
+                .collect::<Vec<_>>(),
+            [Column::Name, Column::Size, Column::Created]
+        );
+        assert_eq!(width_of(&fitted, Column::Name), Some(156));
+        assert_eq!(width_of(&fitted, Column::Size), Some(70));
+        assert_eq!(width_of(&fitted, Column::Created), Some(130));
     }
 }

@@ -9,6 +9,8 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ### Added
 
+- Right-clicking a Details header now offers "Size all columns to fit", sizing
+  each shown column to fit its header and values in one undoable step.
 - Settings > General's "Suggest icons" gives every space without an icon the
   best match for its name, after asking once. Automatic icons also find more
   names now: "Email & Communication" gets a mail icon, "Artcraft" a paint

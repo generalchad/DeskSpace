@@ -1532,11 +1532,6 @@ Logs, tooling, readability, docs, and checks that may close a task.
   P16. Measure Explorer's limit on a List column's width, and whether a change
   re-flows. Record it in P16e, with the date.
 
-- [ ] **P16c. "Size all columns to fit" (feature).** After: P16a, P16b. Part of P16. In
-  the Details header menu, by the menu recipe. It records one undo entry, like Choose
-  columns. Take the widths from plain data in a function, and test it. **[needs
-  human]** check: on a space and a 50,000-file lens, no column clips and no stall.
-
 - [ ] **P47a. See whether a browsed lens lists too often (no code).** Part of P47.
   While a lens is browsed into a subfolder, the worker watches the lens's whole
   folder tree (`Folder::open` in `win32/folder_watch/folder.rs` asks for the subtree when
@@ -1606,8 +1601,8 @@ These are in the order we would take them. Each lands alone.
 
 - [ ] **P16. Measure labels.** Two Explorer behaviors wait for this: the Details
   header menu's "Size all columns to fit" (W30) and List columns sized to the longest
-  label (W17 uses a fixed 200 px and an ellipsis). The design is ROADMAP D25. P16c
-  and P16d are in the junior list, so this is the part that remains:
+  label (W17 uses a fixed 200 px and an ellipsis). The design is ROADMAP D25. P16d
+  is in the junior list, so this is the part that remains:
   - [ ] **P16e.** After: P16a, P16b, P16d. List's cell width follows the longest
     label: where it is stored, and when it is measured again. A `SyncLens` is the
     likely trigger, and no scene or wheel notch may measure.
@@ -2158,6 +2153,7 @@ that has it.
 | O7 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start DeskSpace with `Start-DeskSpace`: `Invoke-DeskSpaceClick -At ... -Button Right` opens the space's `#32768` popup menu, `Invoke-DeskSpaceClick -At ... -DragTo ...` moves the space's window rect and saved `deskspace.toml` position, and `Get-DeskSpaceTrayRect` returns the tray icon's screen rect when visible. |
 | O6 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start DeskSpace with `Start-DeskSpace`, click the space with `Invoke-DeskSpaceClick`, run `Send-DeskSpaceKey -Chord 'Ctrl+Shift+1'` (W12) and `Send-DeskSpaceKey -Chord 'Ctrl+Z'` (U4): both the space's window rect and saved `deskspace.toml` show the view/size change and its undo. |
 | P45 (color picker) | Open the color picker from Settings > Theme & colors, drag in the field, type a hex value, use the arrows and Esc, and sample from the screen with a right-click: all behave as before. |
+| P16c (D25) | In Details on a normal space and a 50,000-file lens, at 100 % and 150 %: right-click the header and choose "Size all columns to fit": every shown column sizes to fit its header and values with no clipping and no stall, and one Ctrl+Z ("Undo Size all columns to fit") puts the widths back. |
 
 ## Found while working
 

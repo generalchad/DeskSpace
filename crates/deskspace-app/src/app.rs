@@ -235,10 +235,12 @@ enum MenuId {
     GroupByCreated = 87,
     GroupAscending = 88,
     GroupDescending = 89,
+    /// The Details header menu's "Size all columns to fit" (D25).
+    SizeColumnsToFit = 90,
 }
 
 impl MenuId {
-    const ALL: [Self; 70] = [
+    const ALL: [Self; 71] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -309,6 +311,7 @@ impl MenuId {
         Self::GroupByCreated,
         Self::GroupAscending,
         Self::GroupDescending,
+        Self::SizeColumnsToFit,
     ];
 
     fn from_id(id: u32) -> Option<Self> {

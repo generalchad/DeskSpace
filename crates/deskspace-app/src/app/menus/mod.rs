@@ -378,18 +378,21 @@ impl App {
     }
 
     /// Explorer's menu for a Details header: a check per column, which shows
-    /// or hides it. The menu pumps messages, so the space is looked up again
-    /// after it.
+    /// or hides it, and "Size all columns to fit". The menu pumps messages, so
+    /// the space is looked up again after it.
     pub(super) fn show_details_header_menu(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
         let Some(space) = self.config.desktop.space(id) else {
             return;
         };
         let entries = details_header_menu(space.view());
-        let Some(column) = ui
-            .popup_menu(&entries, at)
-            .and_then(MenuId::from_id)
-            .and_then(column_choice)
-        else {
+        let Some(choice) = ui.popup_menu(&entries, at).and_then(MenuId::from_id) else {
+            return;
+        };
+        if choice == MenuId::SizeColumnsToFit {
+            self.size_columns_to_fit(ui, id, at);
+            return;
+        }
+        let Some(column) = column_choice(choice) else {
             return;
         };
         let Some(space) = self.config.desktop.space(id) else {

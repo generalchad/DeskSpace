@@ -28,7 +28,7 @@ pub use chrome::{
 };
 pub use details::DetailsCellText;
 pub(crate) use details::{
-    details_cells, details_columns, details_header_column_at, details_max_scroll,
+    DETAILS_CELL_PAD, details_cells, details_columns, details_header_column_at, details_max_scroll,
     details_rule_after, details_view, drop_mark_x,
 };
 pub(crate) use status::{status_button_at, status_button_rect, status_tip};
@@ -646,18 +646,24 @@ fn content_cells(item: &Item) -> Vec<String> {
 /// when "File name extensions" is on, so only real files can gain one; both
 /// forms come from the path, so toggling the option is reflected live and a
 /// label captured while extensions were on does not keep its extension.
-pub(crate) fn item_label(item: &Item, show_extensions: bool) -> String {
+/// The borrowed label `item` shows under `show_extensions`, allocating nothing
+/// so a caller can scan a huge lens before measuring.
+pub(crate) fn item_label_str(item: &Item, show_extensions: bool) -> &str {
     if item.kind == ItemKind::File
         && let Some(name) = item.file_name()
     {
         if show_extensions {
-            return name.to_string();
+            return name;
         }
         if let Some(stem) = item.path.file_stem().and_then(OsStr::to_str) {
-            return stem.to_string();
+            return stem;
         }
     }
-    item.label.clone()
+    &item.label
+}
+
+pub(crate) fn item_label(item: &Item, show_extensions: bool) -> String {
+    item_label_str(item, show_extensions).to_owned()
 }
 
 /// Explorer's compressed (blue) and encrypted (green) label colors, used when

@@ -93,10 +93,11 @@ pub(super) fn space_view_menu(space: &Space, shows_extensions: bool) -> MenuEntr
     MenuEntry::submenu("View", entries)
 }
 
-/// The Details header's menu: a check per column, on for the ones `view` shows.
-/// Name is always shown, so its entry is on and grey (D18).
+/// The Details header's menu: a check per column, on for the ones `view` shows,
+/// followed by "Size all columns to fit". Name is always shown, so its entry is
+/// on and grey (D18, D25).
 pub(super) fn details_header_menu(view: &SpaceView) -> Vec<MenuEntry> {
-    COLUMN_MENU_IDS
+    let mut entries: Vec<MenuEntry> = COLUMN_MENU_IDS
         .iter()
         .map(|(id, column)| {
             let label = DETAILS_COLUMNS
@@ -108,7 +109,13 @@ pub(super) fn details_header_menu(view: &SpaceView) -> Vec<MenuEntry> {
                 .checked(shown)
                 .enabled(*column != Column::Name)
         })
-        .collect()
+        .collect();
+    entries.push(MenuEntry::Separator);
+    entries.push(menu_item(
+        MenuId::SizeColumnsToFit,
+        "Size all columns to fit",
+    ));
+    entries
 }
 
 /// The column a Details header menu choice names, or `None` for any other id.
@@ -635,10 +642,13 @@ mod tests {
                 (Some(MenuId::ColumnKind), true),
                 (Some(MenuId::ColumnSize), true),
                 (Some(MenuId::ColumnCreated), false),
+                (Some(MenuId::SizeColumnsToFit), false),
             ]
         );
         assert_eq!(item_enabled(&entries, MenuId::ColumnName), Some(false));
         assert_eq!(item_enabled(&entries, MenuId::ColumnSize), Some(true));
+        assert_eq!(item_enabled(&entries, MenuId::SizeColumnsToFit), Some(true));
+        assert_eq!(entries[COLUMN_MENU_IDS.len()], MenuEntry::Separator);
 
         let shown = view.with_column_toggled(Column::Created);
         let hidden = shown.with_column_toggled(Column::Size);
@@ -650,6 +660,7 @@ mod tests {
                 (Some(MenuId::ColumnKind), true),
                 (Some(MenuId::ColumnSize), false),
                 (Some(MenuId::ColumnCreated), true),
+                (Some(MenuId::SizeColumnsToFit), false),
             ]
         );
     }
