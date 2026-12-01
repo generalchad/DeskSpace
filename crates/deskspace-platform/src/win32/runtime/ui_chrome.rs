@@ -4,7 +4,9 @@
 
 use std::time::Duration;
 
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, MB_SETFOREGROUND, MESSAGEBOX_STYLE};
+use windows::Win32::UI::WindowsAndMessaging::{
+    IDCANCEL, KillTimer, MB_SETFOREGROUND, MESSAGEBOX_STYLE,
+};
 
 use super::*;
 use crate::input::ShellItem;
@@ -404,7 +406,7 @@ impl Ui {
             .iter()
             .enumerate()
             .map(|(index, label)| TASKDIALOG_BUTTON {
-                nButtonID: index as i32,
+                nButtonID: CHOOSE_BUTTON_BASE + index as i32,
                 pszButtonText: PCWSTR(label.as_ptr()),
             })
             .collect();
@@ -419,7 +421,7 @@ impl Ui {
             pszContent: PCWSTR(text.as_ptr()),
             cButtons: entries.len() as u32,
             pButtons: entries.as_ptr(),
-            nDefaultButton: default as i32,
+            nDefaultButton: CHOOSE_BUTTON_BASE + default as i32,
             ..Default::default()
         };
         let mut pressed = -1i32;
@@ -433,10 +435,10 @@ impl Ui {
             }
             TaskDialogIndirect(&config, Some(&mut pressed), None, None)
         };
-        if result.is_err() || pressed < 0 {
+        if result.is_err() {
             None
         } else {
-            Some(pressed as usize)
+            choose_result(pressed, buttons.len())
         }
     }
 
@@ -531,4 +533,38 @@ unsafe extern "system" fn close_at_limit(_: HWND, _: u32, id: usize, _: u32) {
         let _ = KillTimer(None, id);
     }
     post_close();
+}
+
+/// First custom button id passed to `TaskDialogIndirect`, above Windows'
+/// standard dialog ids (`IDOK`, `IDCANCEL`, ...), so Esc (`IDCANCEL` = 2)
+/// can never collide with a caller's button.
+const CHOOSE_BUTTON_BASE: i32 = 100;
+
+fn choose_result(pressed: i32, button_count: usize) -> Option<usize> {
+    if pressed == IDCANCEL.0 {
+        return None;
+    }
+    let index = usize::try_from(pressed.checked_sub(CHOOSE_BUTTON_BASE)?).ok()?;
+    (index < button_count).then_some(index)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn choose_result_maps_cancel_and_out_of_range_to_none() {
+        assert_eq!(choose_result(IDCANCEL.0, 3), None);
+        assert_eq!(choose_result(-1, 3), None);
+        assert_eq!(choose_result(0, 3), None);
+        assert_eq!(choose_result(CHOOSE_BUTTON_BASE - 1, 3), None);
+        assert_eq!(choose_result(CHOOSE_BUTTON_BASE + 3, 3), None);
+    }
+
+    #[test]
+    fn choose_result_maps_button_ids_to_indices() {
+        assert_eq!(choose_result(CHOOSE_BUTTON_BASE, 3), Some(0));
+        assert_eq!(choose_result(CHOOSE_BUTTON_BASE + 1, 3), Some(1));
+        assert_eq!(choose_result(CHOOSE_BUTTON_BASE + 2, 3), Some(2));
+    }
 }
