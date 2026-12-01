@@ -682,8 +682,8 @@ function Start-DeskSpace {
     $folder = Join-Path $env:TEMP ('deskspace-onscreen-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path $folder | Out-Null
     $configPath = Join-Path $folder 'deskspace.toml'
-    if (Test-Path $Config -PathType Leaf) {
-        $Config = Get-Content -Raw $Config
+    if (-not $Config.Contains("`n") -and -not $Config.Contains("`r") -and $Config.IndexOfAny([System.IO.Path]::GetInvalidPathChars()) -lt 0 -and (Test-Path -LiteralPath $Config -PathType Leaf)) {
+        $Config = Get-Content -Raw -LiteralPath $Config
     }
     Set-Content -Path $configPath -Value $Config -Encoding utf8 -NoNewline
 
