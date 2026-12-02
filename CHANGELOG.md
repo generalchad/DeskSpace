@@ -7,6 +7,13 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-01
+
+### Known issues
+
+- The builds are not code-signed yet, so Windows SmartScreen warns before
+  the first run.
+
 ### Added
 
 - A new Scroll animation effect curls a space's body into a shaded roll along
@@ -125,14 +132,30 @@ Notable changes to DeskSpace, newest first. The format follows
   On such a display rows are a little taller to match: a space that sizes
   itself grows, and one you sized keeps its size and fits fewer rows.
 - In Settings, "Restore default look" (it was "Restore default appearance")
-  also restores icon spacing and edge padding, and leaves the color mode of Settings and menus alone. It
-  used to do the opposite.
+  also restores icon spacing and edge padding, and leaves the color mode of
+  Settings and menus alone. It used to do the opposite.
 - A new lens takes "Show hidden files" and "Title shows" from the New lenses
   page. It ignored both, and a custom title now starts as the folder's name.
 - Settings tidying: cards have room above their first row, a greyed check box
   or button looks greyed in dark mode, the corner slider's first mark is no
   longer cut off, every typed value's unit is shown, and a space's name lines
   up with its icon and scrolls when it is too long.
+- Choosing a font for Item labels in Settings now applies to the icon views
+  too, and rows grow with larger font sizes instead of clipping labels.
+- A lens's folder path on its Settings page is shown in a read-only box
+  instead of a one-line note, so long paths are not cut off, with "Folder not
+  available" on its own line below it.
+- Pressing Esc or closing a prompt dialog cancels it instead of choosing its
+  third button.
+- Running DeskSpace with `--config` alongside `--settings`, `--show`, or
+  `--new-space` signals or starts only the instance for that settings file,
+  instead of waking another running copy.
+- Scrolling Details sideways moves each row's check box, icon, and name with
+  the Name header, clips rows and header labels at the side padding, keeps
+  check-box clicks aligned with where they are drawn, and scrolls back to
+  Name when renaming an item.
+- When a missing or deleted item returns (for example on Undo), its icon
+  reloads instead of staying blank.
 
 ## [0.3.0] - 2026-11-13
 
@@ -167,9 +190,8 @@ seven entries under "Fixed" are new since that pre-release.
 - An icon picker: while a space's title is renamed, its icon becomes a button
   that opens a searchable grid of the icon set.
 - Details scrolls sideways when its columns are wider than the space:
-  Shift+wheel or a tilt wheel scroll it, the header and every row's name and
-  cells follow, and a bar shows where you are. Renaming an item scrolls back
-  to its name.
+  Shift+wheel or a tilt wheel scroll it, the header follows, and a bar shows
+  where you are.
 - A redesigned color picker: a color square with hue and opacity sliders,
   hex, RGB, or HSL text, copy and paste, an eyedropper that samples any pixel
   on screen, and recent colors that survive a restart and a settings Cancel.
@@ -486,7 +508,8 @@ The first public release (preceded by `0.2.0-alpha.1` the same day).
   settings window with live preview.
 - A portable zip and an NSIS installer.
 
-[Unreleased]: https://github.com/generalchad/DeskSpace/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/generalchad/DeskSpace/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/generalchad/DeskSpace/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/generalchad/DeskSpace/compare/v0.2.4...v0.3.0
 [0.2.4]: https://github.com/generalchad/DeskSpace/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/generalchad/DeskSpace/compare/v0.2.2...v0.2.3

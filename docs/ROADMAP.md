@@ -1060,16 +1060,18 @@ A native, lightweight, offline Windows desktop organizer that:
 
 **Released:** v0.2.0 (2026-10-13, the first public release), v0.2.1 (in-app
 update checking, F-45), v0.2.2 (adding shortcuts to spaces, F-50/F-53), v0.2.3
-(the space menu's Add files, F-55, and the right-button drag, F-36), and
-v0.2.4 (animations, F-33, and the debug window, F-61), and v0.3.0
+(the space menu's Add files, F-55, and the right-button drag, F-36),
+v0.2.4 (animations, F-33, and the debug window, F-61), v0.3.0
 (2026-11-13, "Lenses": M4 and everything else built since v0.2.4, and the
-first release with an update feed; section 6 lists it). Takeover ships
+first release with an update feed; section 6 lists it), and v0.3.1
+(2026-12-01, post-v0.3.0 fixes, Burn and CRT animation improvements, Scroll,
+and Settings regrouping). Takeover ships
 opt-in (D8, D9). v0.3.0 followed the pre-release v0.3.0-alpha.1
 (2026-11-05). It was tagged (maintainer) with every fix of its gate landed
 and the gate's checks still open: the lens, file, undo, install, and update
 rows of `TASKS.md` section V, which section Z now runs against the release.
-The keyboard hook's stall (P32) shipped as a known issue, and was fixed
-after the tag.
+The keyboard hook's stall (P32) shipped as a known issue in v0.3.0, and was
+fixed in v0.3.1.
 
 **Done:** M0 (foundations), M1 (renderer and Windows 11 look), and M4
 (lenses, phases 0-5).
@@ -1414,7 +1416,7 @@ catalog.
   of M2 and M3, with takeover opt-in (D8, D9). The rest of M2 and M3 (the
   stored-file watch, the desktop verbs) ships in a v0.2.x release or with
   v0.3, as the maintainer decides. Undo (D11) landed after v0.2.4.
-- **v0.3 "Lenses"** (v0.3.0, section 4): M4, phases 0-5 (D18, amended
+- **v0.3 "Lenses"** (v0.3.0-v0.3.1, section 4): M4, phases 0-5 (D18, amended
   2026-10-31). It also ships everything else built since v0.2.4: undo (D11),
   drawn shadows (D15), theme files (F-58), space icons (D16), the settings
   window's polish (D26), and the first update feed (D6).
