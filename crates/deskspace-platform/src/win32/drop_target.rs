@@ -34,8 +34,9 @@ use windows::Win32::System::Ole::{
 };
 use windows::Win32::System::SystemServices::{MK_RBUTTON, MK_SHIFT, MODIFIERKEYS_FLAGS};
 use windows::Win32::UI::Shell::{
-    CLSID_DragDropHelper, DROPDESCRIPTION, DROPIMAGE_NOIMAGE, DROPIMAGETYPE, DragQueryFileW, HDROP,
-    IDropTargetHelper, IShellItemArray, SHCreateShellItemArrayFromDataObject,
+    CLSID_DragDropHelper, DROPDESCRIPTION, DROPIMAGE_INVALID, DROPIMAGE_NOIMAGE, DROPIMAGETYPE,
+    DragQueryFileW, HDROP, IDropTargetHelper, IShellItemArray,
+    SHCreateShellItemArrayFromDataObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::GetParent;
 use windows::core::{PCWSTR, Ref, Result as WinResult};
@@ -105,6 +106,10 @@ struct SpaceDropTarget {
     /// from `DragEnter`. A right drop shows a menu instead of using the
     /// modifiers, as Explorer does.
     right_drag: Cell<bool>,
+    /// Data object from `DragEnter` for `DropDescription` updates in `DragOver`.
+    data: RefCell<Option<IDataObject>>,
+    /// Last `DropDescription` image written during the current drag.
+    description: Cell<Option<DROPIMAGETYPE>>,
 }
 
 impl SpaceDropTarget {
@@ -132,33 +137,26 @@ impl IDropTarget_Impl for SpaceDropTarget_Impl {
         let kind = self.kind_of(data.as_ref());
         let right = keys.contains(MK_RBUTTON);
         self.right_drag.set(right);
+        let into = space_window::drop_into(self.window);
+        let chosen = drag_effect(kind, right, keys, allowed, into);
         tracing::debug!(
             space = self.id,
-            allowed = allowed.0,
             keys = keys.0,
             ?kind,
-            right,
-            "drag entered space"
+            ?into,
+            chosen = chosen.0,
+            "enter"
         );
         if let Some(data) = data.as_ref() {
             log_formats(data);
         }
         self.accepts.set(kind);
-        let chosen = drag_effect(
-            kind,
-            right,
-            keys,
-            allowed,
-            space_window::drop_into(self.window),
-        );
+        *self.data.borrow_mut() = data.as_ref().cloned();
+        self.description.set(None);
         // SAFETY: as above.
         unsafe { *effect = chosen };
-        // A shell source (Explorer, the desktop) puts a default action hint
-        // like "Move" on the data object; clearing it here leaves the drag
-        // showing only the item image, matching a DeskSpace-originated drag.
-        if let Some(data) = data.as_ref().filter(|_| kind != DragKind::None) {
-            let _ = set_drop_description(data, DROPIMAGE_NOIMAGE);
-        }
+        // Clear the shell's action label when accepted, or show `INVALID` ("no") when refused.
+        self.sync_description(chosen);
         with_image_helper(|helper| {
             // SAFETY: forwarding this call's own arguments.
             unsafe { helper.DragEnter(self.window, data.as_ref(), &screen(point), chosen) }
@@ -189,6 +187,7 @@ impl IDropTarget_Impl for SpaceDropTarget_Impl {
         );
         // SAFETY: as above.
         unsafe { *effect = chosen };
+        self.sync_description(chosen);
         // SAFETY: forwarding this call's own arguments.
         with_image_helper(|helper| unsafe { helper.DragOver(&screen(point), chosen) });
         Ok(())
@@ -197,6 +196,12 @@ impl IDropTarget_Impl for SpaceDropTarget_Impl {
     fn DragLeave(&self) -> WinResult<()> {
         self.accepts.set(DragKind::None);
         self.right_drag.set(false);
+        let data = self.data.borrow_mut().take();
+        if self.description.replace(None) == Some(DROPIMAGE_NOIMAGE)
+            && let Some(data) = data
+        {
+            let _ = set_drop_description(&data, DROPIMAGE_INVALID);
+        }
         // SAFETY: matches the forwarded DragEnter.
         with_image_helper(|helper| unsafe { helper.DragLeave() });
         Ok(())
@@ -215,6 +220,8 @@ impl IDropTarget_Impl for SpaceDropTarget_Impl {
         let kind = self.kind_of(data);
         let right = self.right_drag.replace(false);
         self.accepts.set(DragKind::None);
+        self.data.borrow_mut().take();
+        self.description.set(None);
         // The image is removed before the app runs: handling the drop can take
         // a moment (file moves) and must not leave the image frozen on screen.
         let (plan, chosen) = if right && kind == DragKind::Files {
@@ -251,6 +258,17 @@ impl IDropTarget_Impl for SpaceDropTarget_Impl {
 }
 
 impl SpaceDropTarget {
+    /// Keeps `DropDescription` in sync with `chosen`.
+    fn sync_description(&self, chosen: DROPEFFECT) {
+        if let Some(image) =
+            drop_description_image(self.accepts.get(), chosen, self.description.get())
+            && let Some(data) = self.data.borrow().clone()
+        {
+            let _ = set_drop_description(&data, image);
+            self.description.set(Some(image));
+        }
+    }
+
     /// Raises `FilesDropped` for the drag's file list, telling the app which
     /// `action` the user chose (a modifier on a left drop, the menu on a right
     /// one).
@@ -348,6 +366,8 @@ pub(crate) fn register(window: HWND, id: u64, hosted: bool) -> Result<(), Platfo
         hosted,
         accepts: Cell::new(DragKind::None),
         right_drag: Cell::new(false),
+        data: RefCell::new(None),
+        description: Cell::new(None),
     }
     .into();
     // SAFETY: `window` was created by this runtime and OLE is initialized on
@@ -517,6 +537,20 @@ fn drag_effect(
     } else {
         drop_plan(kind, keys, allowed, into).1
     }
+}
+
+/// Next `DropDescription` image to write, or `None` when unchanged.
+fn drop_description_image(
+    kind: DragKind,
+    chosen: DROPEFFECT,
+    current: Option<DROPIMAGETYPE>,
+) -> Option<DROPIMAGETYPE> {
+    let next = (kind != DragKind::None).then_some(if chosen == DROPEFFECT_NONE {
+        DROPIMAGE_INVALID
+    } else {
+        DROPIMAGE_NOIMAGE
+    })?;
+    (current != Some(next)).then_some(next)
 }
 
 /// The effect a right drop reports for a chosen plan: a move moves, so the
@@ -1040,6 +1074,46 @@ mod tests {
         assert_eq!(
             drag_effect(DragKind::Files, false, MK_SHIFT, ALL, DropInto::Space),
             DROPEFFECT_COPY
+        );
+    }
+
+    #[test]
+    fn drop_description_clears_hint_only_when_drop_is_accepted() {
+        assert_eq!(
+            drop_description_image(DragKind::None, DROPEFFECT_NONE, None),
+            None
+        );
+        assert_eq!(
+            drop_description_image(DragKind::Files, DROPEFFECT_NONE, None),
+            Some(DROPIMAGE_INVALID)
+        );
+        assert_eq!(
+            drop_description_image(DragKind::Files, DROPEFFECT_MOVE, None),
+            Some(DROPIMAGE_NOIMAGE)
+        );
+        assert_eq!(
+            drop_description_image(DragKind::Files, DROPEFFECT_MOVE, Some(DROPIMAGE_NOIMAGE)),
+            None
+        );
+    }
+
+    #[test]
+    fn toggling_shift_over_a_folder_flips_effect_and_description() {
+        let initial = drag_effect(DragKind::Files, false, NO_KEYS, ALL, DropInto::Folder);
+        assert_eq!(initial, DROPEFFECT_MOVE);
+        let first_image = drop_description_image(DragKind::Files, initial, None);
+        assert_eq!(first_image, Some(DROPIMAGE_NOIMAGE));
+
+        let shifted = drag_effect(DragKind::Files, false, MK_SHIFT, ALL, DropInto::Folder);
+        assert_eq!(shifted, DROPEFFECT_NONE);
+        let shifted_image = drop_description_image(DragKind::Files, shifted, first_image);
+        assert_eq!(shifted_image, Some(DROPIMAGE_INVALID));
+
+        let released = drag_effect(DragKind::Files, false, NO_KEYS, ALL, DropInto::Folder);
+        assert_eq!(released, DROPEFFECT_MOVE);
+        assert_eq!(
+            drop_description_image(DragKind::Files, released, shifted_image),
+            Some(DROPIMAGE_NOIMAGE)
         );
     }
 }

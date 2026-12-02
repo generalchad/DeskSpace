@@ -1665,27 +1665,6 @@ A rare loss of a user's file, memory that only grows, a broken install's shell e
 
 Logs, tooling, readability, docs, and checks that may close a task.
 
-- [ ] **P54. Show "no" while Shift-dragging files over a lens (fix; drop
-  target).** Found 2026-11-15 in Z5a: W3c's Shift-drag of a file from
-  Explorer onto a hand-made lens moved nothing, as it should, but the cursor
-  showed Explorer's normal move cursor, not "no" (Windows 11, 100 %). The
-  rest of W3c passed.
-  - `drop_plan` (`win32/drop_target.rs`) already answers `DROPEFFECT_NONE`
-    for `DragKind::Files` into `DropInto::Folder` with `MK_SHIFT`, and its
-    tests say so, so the hover path reaches it with something else. Read
-    what `DragEnter` and `DragOver` pass to `drag_effect`: the `keys` (is
-    Shift in `grfKeyState` there?), the `into` (is the lens's surface
-    resolved as a folder while hovering, as it is at the drop?), and whether
-    a cached effect from `DragEnter` is returned when only the modifiers
-    change. Log the three with `-Verbosity 1` while reproducing. If the
-    cause is outside this file or needs a design choice, stop and ask.
-  - A test for the case found, beside the existing `drop_plan` tests.
-  - **[needs human]** check: Shift-drag a file from Explorer onto a lens:
-    "no" shows, whether Shift is pressed before the drag starts or during
-    it, and nothing moves; releasing Shift over the lens shows the move
-    cursor again; a Shift-drag onto a normal space still keeps the file in
-    place.
-
 - [ ] **P12a. See whether a swallowed Alt shows anything (no code).**
   **[needs human]** The first step of P12. With an item selected, press
   Alt+Enter, Alt+Left, and Alt+Up, and watch for focus cues or any change on the
@@ -2332,6 +2311,7 @@ that has it.
 | Centered update and prompt dialogs | With Settings closed, trigger "Check for updates…" from the tray icon: the result dialog spawns centered on the active monitor (not at the top-left corner). Then open Settings > About and trigger "Check for updates…": the dialog opens centered over Settings. |
 | I9 (D8) | With Takeover off and on, and normal and maximized app windows open, put the machine to sleep and wake it (and also press Debug → Simulate → "System resumed from sleep"): top-level spaces, shadows, and the takeover layer stay visible and interactive above the desktop immediately on wake, Explorer's icons stay hidden with takeover on, and taskbars remain clickable. |
 | C20 | At 100 % and 150 %, light and dark: a lens on a folder deleted in Explorer, one on a share whose server is off, and one on a disconnected mapped drive each show their stock icon in the title bar, the scopes pane, and the page header, and their wording (`"Folder not found"` / `"Network location not available"`) in the body, the tooltip, and the Folder page; bringing the folder or share back restores the folder's own icon. |
+| P54 | Shift-drag a file from Explorer onto a lens: "no" shows, whether Shift is pressed before the drag starts or during it, and nothing moves; releasing Shift over the lens shows the move cursor again; a Shift-drag onto a normal space still keeps the file in place. |
 
 ## Found while working
 

@@ -7152,3 +7152,4 @@ takes an id listed here or used anywhere above
 - **I9b.** Handle WM_POWERBROADCAST on resume and add debug simulator (platform, app).
 - **I9.** Sleep/wake z-order and takeover resilience (platform, app).
 - **C20.** A folder picture for why a lens's folder is unavailable (core, platform, app).
+- **P54.** Show "no" while Shift-dragging files over a lens (fix; drop target).
