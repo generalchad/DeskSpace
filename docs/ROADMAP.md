@@ -616,7 +616,9 @@ A native, lightweight, offline Windows desktop organizer that:
     (Amended 2026-10-31: Fly and Bounce cast none while the
     work area clips them. A shadow of a new size reaches the screen a frame
     after its window, and it is hollow, so crossing the edge left an empty
-    outlined box.)
+    outlined box. Transformed visuals such as Black hole also cast none while
+    transformed, because the stationary hollow shadow cutout would otherwise
+    stay as a ghost border as the space recedes from its borders.)
   - *Debug window (amends D14):* a "Shadow settings" box edits the three
     settings as the settings window does, and saves them at once, as the
     animation settings box does. Two session-only toggles outline every

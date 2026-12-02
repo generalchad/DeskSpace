@@ -238,9 +238,12 @@ impl TransitionFrame {
     /// far as the space has faded, or as far as it has gone. A clipped one
     /// casts none: a shadow of a new size reaches the screen a frame after
     /// its window, and it is hollow, so a space crossing the edge left an
-    /// empty outlined box behind it.
+    /// empty outlined box behind it. A transformed visual casts none either:
+    /// the hollow shadow stays at the window's rect, so its cutout edge would
+    /// remain as a ghost border once the visual rotates and shrinks away from
+    /// its borders.
     pub fn shadow_strength(&self) -> f32 {
-        if self.clipped {
+        if self.clipped || self.transform.is_some() {
             0.0
         } else if self.covers_window() {
             1.0
@@ -806,8 +809,8 @@ mod tests {
             assert_eq!(transition.frame(ms(0)).shadow_strength(), 1.0, "{effect:?}");
             let midway = transition.frame(ms(100));
             let strength = midway.shadow_strength();
-            if midway.clipped {
-                assert_eq!(strength, 0.0, "{effect:?} is crossing the edge");
+            if midway.clipped || midway.transform.is_some() {
+                assert_eq!(strength, 0.0, "{effect:?} cannot align a hollow shadow");
             } else if midway.covers_window() {
                 assert_eq!(strength, 1.0, "{effect:?} only moves the window");
             } else {
@@ -833,6 +836,37 @@ mod tests {
                 }
             }
             assert!(clipped > 0, "{effect:?} crosses the edge");
+        }
+    }
+
+    #[test]
+    fn a_space_casts_no_shadow_while_a_visual_transform_is_active() {
+        for way in [Way::Out, Way::In] {
+            let transition = start(Effect::BlackHole, way);
+            let mut transformed = 0;
+            for step in 0..=40 {
+                let frame = transition.frame(ms(step * 5));
+                if frame.transform.is_some() {
+                    transformed += 1;
+                    assert_eq!(
+                        frame.shadow_strength(),
+                        0.0,
+                        "BlackHole {way:?} at step {step}"
+                    );
+                }
+            }
+            assert!(transformed > 0, "BlackHole {way:?} transforms mid-play");
+
+            let at_rest = match way {
+                Way::Out => transition.frame(ms(0)),
+                Way::In => transition.frame(ms(200)),
+            };
+            assert!(at_rest.transform.is_none(), "BlackHole {way:?} at rest");
+            assert_eq!(
+                at_rest.shadow_strength(),
+                1.0,
+                "BlackHole {way:?} casts full shadow at rest"
+            );
         }
     }
 
