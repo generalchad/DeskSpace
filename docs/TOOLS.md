@@ -89,7 +89,9 @@ only prints what it would do. Never run a copy with the real steps in place.
   `Stop-DeskSpace`, `Get-DeskSpaceWindows`, `Get-DeskSpaceTrayRect`,
   `Get-CaptureState`, `Send-DeskSpaceKey` (focuses `Progman`/`WorkerW` and
   sends key chords or typed text via `SendInput`), `Invoke-DeskSpaceClick`
-  (`SendInput` mouse clicks, double-clicks, and stepped drags), and the
+  (`SendInput` mouse clicks, double-clicks, and stepped drags),
+  `Invoke-DeskSpaceDrop` (OLE `SHDoDragDrop` drops of `CF_HDROP` paths or
+  `FileGroupDescriptorW` shell items), and the
   `%TEMP%` file and Recycle Bin helpers (`New-DeskSpaceFixture`,
   `Set-FixtureReadOnly`, `Hold-FixtureOpen`, `Get-RecycleBinItem`,
   `Clear-FixtureRecycleBin`, which refuse paths outside their fixture).

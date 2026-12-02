@@ -20,8 +20,11 @@ $ErrorActionPreference = 'Stop'
 
 Add-Type @"
 using System;
+using System.Collections.Generic;
 using System.Text;
+using System.Threading;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
 
 public static class DeskSpaceOnScreen {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
@@ -345,6 +348,302 @@ public static class DeskSpaceOnScreen {
   // The backdrop's brush and window procedure live here, in C# statics, so
   // they survive a PowerShell module reload: the window class is registered
   // once per process and must never point at a collected delegate.
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern uint RegisterClipboardFormatW(string lpszFormat);
+  [DllImport("kernel32.dll")] public static extern IntPtr GlobalAlloc(uint uFlags, UIntPtr dwBytes);
+  [DllImport("kernel32.dll")] public static extern IntPtr GlobalLock(IntPtr hMem);
+  [DllImport("kernel32.dll")] public static extern bool GlobalUnlock(IntPtr hMem);
+  [DllImport("kernel32.dll")] public static extern IntPtr GlobalFree(IntPtr hMem);
+  [DllImport("kernel32.dll")] public static extern UIntPtr GlobalSize(IntPtr hMem);
+  [DllImport("ole32.dll")] public static extern int OleInitialize(IntPtr pvReserved);
+  [DllImport("ole32.dll")] public static extern void OleUninitialize();
+  [DllImport("ole32.dll")] public static extern void ReleaseStgMedium(ref STGMEDIUM pmedium);
+  [DllImport("shell32.dll")] public static extern int SHDoDragDrop(IntPtr hwnd, IDataObject pdtobj, IDropSource pdsrc, uint dwEffect, out uint pdwEffect);
+
+  [ComImport, Guid("00000121-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IDropSource {
+    [PreserveSig] int QueryContinueDrag([MarshalAs(UnmanagedType.Bool)] bool fEscapePressed, uint grfKeyState);
+    [PreserveSig] int GiveFeedback(uint dwEffect);
+  }
+
+  public sealed class ScriptDropResult {
+    public int HResult;
+    public uint Effect;
+  }
+
+  sealed class ScriptDropSource : IDropSource {
+    const int S_OK = 0;
+    const int DRAGDROP_S_DROP = 0x00040100;
+    const int DRAGDROP_S_CANCEL = 0x00040101;
+    const int DRAGDROP_S_USEDEFAULTCURSORS = 0x00040102;
+    const uint MK_LBUTTON = 0x0001;
+
+    public int QueryContinueDrag(bool fEscapePressed, uint grfKeyState) {
+      if (fEscapePressed) { return DRAGDROP_S_CANCEL; }
+      if ((grfKeyState & MK_LBUTTON) == 0) { return DRAGDROP_S_DROP; }
+      return S_OK;
+    }
+
+    public int GiveFeedback(uint dwEffect) {
+      return DRAGDROP_S_USEDEFAULTCURSORS;
+    }
+  }
+
+  sealed class ScriptEnumFormatEtc : IEnumFORMATETC {
+    readonly FORMATETC[] formats;
+    int index;
+
+    public ScriptEnumFormatEtc(FORMATETC[] formats, int index) {
+      this.formats = formats;
+      this.index = index;
+    }
+
+    public int Next(int celt, FORMATETC[] rgelt, int[] pceltFetched) {
+      int copied = 0;
+      while (copied < celt && index < formats.Length) {
+        rgelt[copied] = formats[index];
+        copied++;
+        index++;
+      }
+      if (pceltFetched != null && pceltFetched.Length > 0) { pceltFetched[0] = copied; }
+      return copied == celt ? 0 : 1;
+    }
+
+    public int Skip(int celt) {
+      int next = index + celt;
+      if (next > formats.Length) { index = formats.Length; return 1; }
+      index = next;
+      return 0;
+    }
+
+    public int Reset() { index = 0; return 0; }
+    public void Clone(out IEnumFORMATETC newEnum) { newEnum = new ScriptEnumFormatEtc(formats, index); }
+  }
+
+  public sealed class ScriptDataObject : IDataObject {
+    const int DV_E_FORMATETC = unchecked((int)0x80040064);
+    const int E_NOTIMPL = unchecked((int)0x80004001);
+    const uint CF_HDROP = 15;
+    const uint GMEM_MOVEABLE_ZEROINIT = 0x0042;
+    readonly object gate = new object();
+    readonly List<FORMATETC> formats = new List<FORMATETC>();
+    readonly List<byte[]> payloads = new List<byte[]>();
+
+    public static ScriptDataObject ForPaths(string[] paths) {
+      var obj = new ScriptDataObject();
+      obj.AddEntry((short)CF_HDROP, -1, BuildDropFilesBytes(paths));
+      return obj;
+    }
+
+    public static ScriptDataObject ForShellItem(string name, byte[] contents) {
+      var obj = new ScriptDataObject();
+      short fgd = (short)RegisterClipboardFormatW("FileGroupDescriptorW");
+      short fc = (short)RegisterClipboardFormatW("FileContents");
+      byte[] body = contents ?? Encoding.UTF8.GetBytes("[InternetShortcut]\r\nURL=https://example.com/\r\n");
+      obj.AddEntry(fgd, -1, BuildFileGroupDescriptorBytes(name, (uint)body.Length));
+      obj.AddEntry(fc, 0, body);
+      return obj;
+    }
+
+    public static byte[] BuildDropFilesBytes(string[] paths) {
+      var bytes = new List<byte>(128);
+      bytes.AddRange(BitConverter.GetBytes((uint)20)); // pFiles = sizeof(DROPFILES)
+      bytes.AddRange(new byte[12]);                    // pt.x, pt.y, fNC = 0
+      bytes.AddRange(BitConverter.GetBytes((uint)1));  // fWide = 1
+      foreach (string p in paths) {
+        bytes.AddRange(Encoding.Unicode.GetBytes(p + "\0"));
+      }
+      bytes.AddRange(Encoding.Unicode.GetBytes("\0"));
+      return bytes.ToArray();
+    }
+
+    public static byte[] BuildFileGroupDescriptorBytes(string name, uint fileSizeLow) {
+      byte[] buf = new byte[4 + 592];
+      Buffer.BlockCopy(BitConverter.GetBytes((uint)1), 0, buf, 0, 4);        // cItems = 1
+      Buffer.BlockCopy(BitConverter.GetBytes((uint)0x80004040), 0, buf, 4, 4); // FD_UNICODE | FD_PROGRESSUI | FD_FILESIZE
+      Buffer.BlockCopy(BitConverter.GetBytes(fileSizeLow), 0, buf, 72, 4);    // nFileSizeLow
+      byte[] nameBytes = Encoding.Unicode.GetBytes(name);
+      int copyLen = Math.Min(nameBytes.Length, 518);
+      Buffer.BlockCopy(nameBytes, 0, buf, 76, copyLen);                      // cFileName[260]
+      return buf;
+    }
+
+    void AddEntry(short cfFormat, int lindex, byte[] data) {
+      var fmt = new FORMATETC {
+        cfFormat = cfFormat,
+        ptd = IntPtr.Zero,
+        dwAspect = DVASPECT.DVASPECT_CONTENT,
+        lindex = lindex,
+        tymed = TYMED.TYMED_HGLOBAL
+      };
+      lock (gate) {
+        for (int i = 0; i < formats.Count; i++) {
+          if (formats[i].cfFormat == cfFormat && formats[i].lindex == lindex) {
+            formats[i] = fmt;
+            payloads[i] = data;
+            return;
+          }
+        }
+        formats.Add(fmt);
+        payloads.Add(data);
+      }
+    }
+
+    int FindIndex(ref FORMATETC fmt) {
+      if (fmt.dwAspect != DVASPECT.DVASPECT_CONTENT || (fmt.tymed & TYMED.TYMED_HGLOBAL) == 0) {
+        return -1;
+      }
+      for (int i = 0; i < formats.Count; i++) {
+        if (formats[i].cfFormat == fmt.cfFormat && (formats[i].lindex == -1 || formats[i].lindex == fmt.lindex)) {
+          return i;
+        }
+      }
+      return -1;
+    }
+
+    static IntPtr AllocHGlobal(byte[] data) {
+      IntPtr hMem = GlobalAlloc(GMEM_MOVEABLE_ZEROINIT, (UIntPtr)Math.Max(1, data.Length));
+      if (hMem == IntPtr.Zero) { throw new OutOfMemoryException("GlobalAlloc failed."); }
+      IntPtr ptr = GlobalLock(hMem);
+      if (ptr == IntPtr.Zero) { GlobalFree(hMem); throw new InvalidOperationException("GlobalLock failed."); }
+      try {
+        if (data.Length > 0) { Marshal.Copy(data, 0, ptr, data.Length); }
+      } finally {
+        GlobalUnlock(hMem);
+      }
+      return hMem;
+    }
+
+    static byte[] ReadHGlobal(IntPtr hMem) {
+      if (hMem == IntPtr.Zero) { return new byte[0]; }
+      ulong size = GlobalSize(hMem).ToUInt64();
+      byte[] bytes = new byte[size];
+      if (size > 0) {
+        IntPtr ptr = GlobalLock(hMem);
+        if (ptr != IntPtr.Zero) {
+          try { Marshal.Copy(ptr, bytes, 0, (int)size); } finally { GlobalUnlock(hMem); }
+        }
+      }
+      return bytes;
+    }
+
+    public byte[] TryGetDataBytes(string formatName) {
+      short cf = (short)RegisterClipboardFormatW(formatName);
+      lock (gate) {
+        for (int i = 0; i < formats.Count; i++) {
+          if (formats[i].cfFormat == cf) { return (byte[])payloads[i].Clone(); }
+        }
+      }
+      return null;
+    }
+
+    public void GetData(ref FORMATETC format, out STGMEDIUM medium) {
+      byte[] copy;
+      lock (gate) {
+        int idx = FindIndex(ref format);
+        if (idx < 0) { throw new COMException("DV_E_FORMATETC", DV_E_FORMATETC); }
+        copy = payloads[idx];
+      }
+      medium = new STGMEDIUM {
+        tymed = TYMED.TYMED_HGLOBAL,
+        unionmember = AllocHGlobal(copy),
+        pUnkForRelease = null
+      };
+    }
+
+    public void GetDataHere(ref FORMATETC format, ref STGMEDIUM medium) {
+      throw new COMException("E_NOTIMPL", E_NOTIMPL);
+    }
+
+    public int QueryGetData(ref FORMATETC format) {
+      lock (gate) {
+        return FindIndex(ref format) >= 0 ? 0 : DV_E_FORMATETC;
+      }
+    }
+
+    public int GetCanonicalFormatEtc(ref FORMATETC formatIn, out FORMATETC formatOut) {
+      formatOut = formatIn;
+      formatOut.ptd = IntPtr.Zero;
+      return 0x00040130; // DATA_S_SAMEFORMATETC
+    }
+
+    public void SetData(ref FORMATETC formatIn, ref STGMEDIUM medium, bool release) {
+      if ((medium.tymed & TYMED.TYMED_HGLOBAL) != 0) {
+        AddEntry(formatIn.cfFormat, formatIn.lindex, ReadHGlobal(medium.unionmember));
+      }
+      if (release) {
+        STGMEDIUM tmp = medium;
+        ReleaseStgMedium(ref tmp);
+      }
+    }
+
+    public IEnumFORMATETC EnumFormatEtc(DATADIR direction) {
+      if (direction != DATADIR.DATADIR_GET) { throw new COMException("E_NOTIMPL", E_NOTIMPL); }
+      lock (gate) { return new ScriptEnumFormatEtc(formats.ToArray(), 0); }
+    }
+
+    public int DAdvise(ref FORMATETC pFormatetc, ADVF advf, IAdviseSink adviseSink, out int connection) {
+      connection = 0;
+      return E_NOTIMPL;
+    }
+    public void DUnadvise(int connection) { throw new COMException("E_NOTIMPL", E_NOTIMPL); }
+    public int EnumDAdvise(out IEnumSTATDATA enumAdvise) { enumAdvise = null; return E_NOTIMPL; }
+  }
+
+  public static ScriptDropResult RunOleDrop(int x, int y, IDataObject data, uint allowedEffects) {
+    const uint MOVE_ABS_VDESK = 0x0001 | 0x8000 | 0x4000;
+    const uint LEFT_DOWN = 0x0002;
+    const uint LEFT_UP = 0x0004;
+    int startDx = 0, startDy = 0, endDx = 0, endDy = 0;
+    VirtualDesktopPoint(x - 2, y, out startDx, out startDy);
+    VirtualDesktopPoint(x, y, out endDx, out endDy);
+
+    // Fail fast (e.g. Win32 error 5 under UIPI/sandbox) before entering SHDoDragDrop.
+    SendMousePacket(startDx, startDy, MOVE_ABS_VDESK);
+    SendMousePacket(startDx, startDy, LEFT_DOWN);
+
+    var result = new ScriptDropResult();
+    Exception threadError = null;
+    bool leftUpSent = false;
+    try {
+      var driver = new Thread(() => {
+        try {
+          Thread.Sleep(35);
+          SendMousePacket(endDx, endDy, MOVE_ABS_VDESK);
+          Thread.Sleep(35);
+          SendMousePacket(endDx, endDy, LEFT_UP);
+          leftUpSent = true;
+        } catch {}
+      });
+      driver.IsBackground = true;
+
+      var thread = new Thread(() => {
+        int init = OleInitialize(IntPtr.Zero);
+        bool initialized = init == 0 || init == 1;
+        try {
+          driver.Start();
+          var source = new ScriptDropSource();
+          uint finalEffect = 0;
+          result.HResult = SHDoDragDrop(IntPtr.Zero, data, source, allowedEffects, out finalEffect);
+          result.Effect = finalEffect;
+        } catch (Exception ex) {
+          threadError = ex;
+        } finally {
+          if (initialized) { OleUninitialize(); }
+        }
+      });
+      thread.SetApartmentState(ApartmentState.STA);
+      thread.Start();
+      thread.Join();
+      driver.Join(500);
+    } finally {
+      if (!leftUpSent) {
+        try { SendMousePacket(endDx, endDy, LEFT_UP); } catch {}
+      }
+    }
+    if (threadError != null) { throw threadError; }
+    return result;
+  }
+
   public static IntPtr BackdropBrush = IntPtr.Zero;
   static readonly WndProc backdropProc = BackdropWndProc;
 
@@ -393,6 +692,7 @@ $script:Checks = [System.Collections.Generic.List[object]]::new()
 $script:MousePacketHook = $null
 $script:KeyPacketHook = $null
 $script:FocusDesktopHook = $null
+$script:DropHook = $null
 
 # A check whose branch this machine does not select is reported, never passed.
 function Assert-Check {
@@ -1440,7 +1740,125 @@ function Send-DeskSpaceKey {
     }
 }
 
+function ConvertFrom-DropEffect {
+    param([uint32]$Mask)
+    switch ($Mask) {
+        0 { 'None' }
+        1 { 'Move' }
+        2 { 'Copy' }
+        4 { 'Link' }
+        default { "0x{0:X}" -f $Mask }
+    }
+}
+
+function Invoke-DeskSpaceDrop {
+    <#
+    .SYNOPSIS
+        Drives an OLE SHDoDragDrop of files (CF_HDROP) or a virtual shell item
+        (FileGroupDescriptorW) onto screen coordinates (x, y).
+    #>
+    [CmdletBinding(DefaultParameterSetName = 'Files')]
+    param(
+        [Parameter(Mandatory, ParameterSetName = 'Files')]
+        [string[]]$Path,
+
+        [Parameter(Mandatory, ParameterSetName = 'ShellItem')]
+        [string]$ShellItemName,
+
+        [Parameter(ParameterSetName = 'ShellItem')]
+        [byte[]]$ShellItemBytes = $null,
+
+        [Parameter(Mandatory)]
+        [int[]]$At,
+
+        [ValidateSet('All', 'Move', 'Copy', 'Link')]
+        [string]$Effect = 'All',
+
+        [switch]$Shift,
+        [switch]$Alt
+    )
+
+    if ($At.Count -ne 2) {
+        throw "Invoke-DeskSpaceDrop -At expects two coordinates (x, y), got $($At.Count)."
+    }
+
+    [uint32]$DROPEFFECT_MOVE = 1
+    [uint32]$DROPEFFECT_COPY = 2
+    [uint32]$DROPEFFECT_LINK = 4
+    [uint32]$allowed = switch ($Effect) {
+        'All'  { $DROPEFFECT_MOVE -bor $DROPEFFECT_COPY -bor $DROPEFFECT_LINK }
+        'Move' { $DROPEFFECT_MOVE }
+        'Copy' { $DROPEFFECT_COPY }
+        'Link' { $DROPEFFECT_LINK }
+    }
+
+    $dataObject = if ($PSCmdlet.ParameterSetName -eq 'Files') {
+        $resolved = [System.Collections.Generic.List[string]]::new()
+        foreach ($item in $Path) {
+            if ([string]::IsNullOrWhiteSpace($item)) {
+                throw 'Invoke-DeskSpaceDrop -Path received an empty path.'
+            }
+            $full = [System.IO.Path]::GetFullPath($item)
+            if (-not (Test-Path -LiteralPath $full)) {
+                throw "Invoke-DeskSpaceDrop -Path target does not exist: $full"
+            }
+            $resolved.Add([DeskSpaceOnScreen]::LongPath($full))
+        }
+        [DeskSpaceOnScreen+ScriptDataObject]::ForPaths($resolved.ToArray())
+    } else {
+        if ([string]::IsNullOrWhiteSpace($ShellItemName)) {
+            throw 'Invoke-DeskSpaceDrop -ShellItemName must not be empty.'
+        }
+        [DeskSpaceOnScreen+ScriptDataObject]::ForShellItem($ShellItemName, $ShellItemBytes)
+    }
+
+    [uint16]$VK_SHIFT = 0x10
+    [uint16]$VK_MENU = 0x12
+    [uint32]$KEYEVENTF_KEYUP = 0x0002
+    $heldMods = [System.Collections.Generic.List[uint16]]::new()
+    try {
+        if ($Shift) {
+            Send-KeyPacket -Vk $VK_SHIFT -Scan 0 -Flags 0
+            $heldMods.Add($VK_SHIFT)
+        }
+        if ($Alt) {
+            Send-KeyPacket -Vk $VK_MENU -Scan 0 -Flags 0
+            $heldMods.Add($VK_MENU)
+        }
+        if ($heldMods.Count -gt 0) {
+            Start-Sleep -Milliseconds 15
+        }
+
+        if ($null -ne $script:DropHook) {
+            $raw = & $script:DropHook $At[0] $At[1] $dataObject $allowed
+        } else {
+            $raw = [DeskSpaceOnScreen]::RunOleDrop($At[0], $At[1], $dataObject, $allowed)
+        }
+    } finally {
+        for ($i = $heldMods.Count - 1; $i -ge 0; $i--) {
+            try { Send-KeyPacket -Vk $heldMods[$i] -Scan 0 -Flags $KEYEVENTF_KEYUP } catch {}
+        }
+    }
+
+    if ($script:Instance -and $null -eq $script:DropHook) {
+        Start-Sleep -Milliseconds 80
+        $controller = Get-DeskSpaceWindows |
+            Where-Object { $_.Class -eq 'DeskSpaceController' } |
+            Select-Object -First 1
+        if ($null -ne $controller) {
+            [DeskSpaceOnScreen]::WaitWindowProcessed($controller.Handle, 2000)
+        }
+    }
+
+    [pscustomobject]@{
+        HResult    = [int]$raw.HResult
+        EffectMask = [uint32]$raw.Effect
+        Effect     = ConvertFrom-DropEffect -Mask ([uint32]$raw.Effect)
+        DataObject = $dataObject
+    }
+}
+
 Export-ModuleMember -Function Assert-Check, Clear-FixtureRecycleBin, Complete-Checks, Get-CaptureState,
     Get-DeskSpaceTrayRect, Get-DeskSpaceWindows, Get-Pixel, Get-RecycleBinItem, Get-ScreenPixels,
-    Hold-FixtureOpen, Invoke-DeskSpaceClick, New-DeskSpaceFixture, Send-DeskSpaceKey, Set-FixtureReadOnly,
-    Show-Backdrop, Start-DeskSpace, Stop-Backdrop, Stop-DeskSpace
+    Hold-FixtureOpen, Invoke-DeskSpaceClick, Invoke-DeskSpaceDrop, New-DeskSpaceFixture, Send-DeskSpaceKey,
+    Set-FixtureReadOnly, Show-Backdrop, Start-DeskSpace, Stop-Backdrop, Stop-DeskSpace

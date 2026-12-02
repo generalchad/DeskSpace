@@ -20,7 +20,6 @@ are collected in section V instead of blocking:
 - section P's "Juniors and interns" list, the best place for a first task,
   ranked most severe first, so take one from the top;
 - section B's icon picker tasks: B49 next;
-- O8 (junior), the remaining harness ability in section O;
 - the M5-M7 feature tracks in section C (C24-C30) and section J (J7, then
   J1-J6): each starts with a senior design task marked **[needs decision]**,
   followed by junior and senior one-commit implementation tasks ready once
@@ -2059,19 +2058,6 @@ backdrop window, never a Windows setting. A check whose branch this
 machine's settings do not select (Transparency effects on or off, a 150 %
 monitor) is reported as **not covered**, never passed.
 
-- [ ] **O8. Drop a file or a shortcut (scripts).** **(junior)** After: O4.
-  - Why: the file rows are the riskiest and most numerous the release waits
-    on, and only a drop reaches them.
-  - `OnScreen.psm1`: `Invoke-DeskSpaceDrop -Path <path> -At (x,y)
-    [-Effect Move|Copy|Link]` with an OLE `IDataObject` (`CF_HDROP` for a path,
-    `FileGroupDescriptorW` for a shell or Start item) driven through
-    `SHDoDragDrop` at the window under the point. The drag image and cursor are
-    taste and stay human.
-  - Rows: W15, W42, G5a-c, L2, L5, L6, Drag and drop, Desktop drop,
-    Spaces above the layer, U5, U7, X7-X9, Delete stress spaces, P25.
-  - Done when: a drop moves a fixture file into a space, the config lists it,
-    and a Shift-drop leaves it where it was.
-
 - **R20. Test the app without Win32 (`ENGINEERING.md` section 3).**
   `deskspace-platform` is about 55 % of the code (2026-10-21) and holds two
   things: the data the app hands it (`SpaceScene`, `Event`, `SettingsForm`,
@@ -2312,6 +2298,7 @@ that has it.
 | I9 (D8) | With Takeover off and on, and normal and maximized app windows open, put the machine to sleep and wake it (and also press Debug → Simulate → "System resumed from sleep"): top-level spaces, shadows, and the takeover layer stay visible and interactive above the desktop immediately on wake, Explorer's icons stay hidden with takeover on, and taskbars remain clickable. |
 | C20 | At 100 % and 150 %, light and dark: a lens on a folder deleted in Explorer, one on a share whose server is off, and one on a disconnected mapped drive each show their stock icon in the title bar, the scopes pane, and the page header, and their wording (`"Folder not found"` / `"Network location not available"`) in the body, the tooltip, and the Folder page; bringing the folder or share back restores the folder's own icon. |
 | P54 | Shift-drag a file from Explorer onto a lens: "no" shows, whether Shift is pressed before the drag starts or during it, and nothing moves; releasing Shift over the lens shows the move cursor again; a Shift-drag onto a normal space still keeps the file in place. |
+| O8 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start DeskSpace with `Start-DeskSpace`, create a fixture file with `New-DeskSpaceFixture`, and run `Invoke-DeskSpaceDrop -Path <file> -At <space>`: the file moves into the space and `deskspace.toml` lists it; with `-Shift`, the original stays where it was. |
 
 ## Found while working
 
