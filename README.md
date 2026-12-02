@@ -1,84 +1,137 @@
-# DeskSpace
+<div align="center">
+  <img src="docs/media/logo.png" alt="DeskSpace logo" width="96" height="96">
+  <h1>DeskSpace</h1>
+  <p><strong>A fast, native, offline desktop organizer for Windows 10 and 11.</strong></p>
+  <p>
+    <a href="https://github.com/generalchad/DeskSpace/releases/latest"><img src="https://img.shields.io/github/v/release/generalchad/DeskSpace?style=flat-square" alt="Latest release"></a>
+    <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20(x64)-0078D4?style=flat-square" alt="Windows 10 and 11 x64">
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square" alt="Apache-2.0 license"></a>
+    <a href="https://github.com/generalchad/DeskSpace/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/generalchad/DeskSpace/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
+  </p>
+  <p>
+    <a href="#features">Features</a> &middot;
+    <a href="#download">Download</a> &middot;
+    <a href="#controls">Controls</a> &middot;
+    <a href="#build-from-source">Build</a> &middot;
+    <a href="#documentation">Docs</a>
+  </p>
+  <p>
+    <img src="docs/media/hero-desktop.png" alt="DeskSpace organizing desktop apps, quick-access tiles, and a live Projects folder lens with Windows 11 acrylic blur" width="100%">
+  </p>
+</div>
 
-DeskSpace is a free and open-source desktop organizer for Windows. It groups your desktop icons into movable boxes called
-*spaces* that you can arrange, resize, and style on a per-space basis. Spaces fit right in on
-Windows 11, with translucent, softly blurred backgrounds and rounded corners.
-DeskSpace is a native app that works offline: no browser engine, no background
-service, and most importantly: no tracking or telemetry. The only network
-access is the update check, which runs when you choose "Check for updates…" or,
-if you turn it on in Settings, about once a day, and the space icons' one-time
-icon-set download, which asks first (Settings > General, "Icon downloads"). You
-can also let the installed version install updates on its own while you are
-away. Both ask GitHub and send nothing about you or your files.
+DeskSpace groups desktop icons into movable, frosted-glass **spaces** and mirrors any folder on your PC as a live **lens**. Written in Rust directly on Win32 and Direct2D, it starts fast, stays quiet at idle, and works completely offline without telemetry or background services.
 
-Spaces hold desktop items and shortcuts, and *lenses* show the live contents
-of a folder. Other planned features include
-auto-hiding, multiple pages, and saved layouts; see
-[`ROADMAP.md`](docs/ROADMAP.md) for the full plan.
+> **Status:** Early but usable. Core spaces, lenses, themes, and settings are in place; see [`ROADMAP.md`](docs/ROADMAP.md) for upcoming work such as auto-hide, multi-page layouts, and snapshots.
 
-Status: early but usable. Spaces, desktop items, and the tray, menus, and
-settings window are in place; some behaviors are still being checked. This is
-not a finished product yet.
+## Why DeskSpace
+
+- **Native performance.** Built directly on Win32, Direct2D, and DirectWrite with no web view or JavaScript runtime.
+- **Private and offline.** No accounts, analytics, or telemetry. Network access happens only when you check for updates or accept the one-time Fluent icon download.
+- **At home on Windows 11.** Uses Windows 11 acrylic blur, rounded corners, dark and light themes, and Explorer's native file dialogs and context menus.
+- **Real files, full undo.** Items are real files on disk, never copies. Move, rename, delete, or reorder with `Ctrl+Z` / `Ctrl+Y` undo and redo.
 
 ## Features
 
-- **Spaces.** Movable, resizable, lockable boxes for your desktop icons, each
-  with its own title bar. Fold a space up to just its title when you need room.
-- **Real files.** Everything in a space is a real file. Dropping something into
-  a space moves the file into a private store (nothing is copied), so items can
-  move between spaces without being duplicated.
-- **Familiar item controls.** Click, Ctrl+click, Shift+click, and drag a box to
-  select; drag items in, out, and between spaces with a picture of what you are
-  moving; cut, copy, and paste; delete to the Recycle Bin; rename in place; and
-  hover for details. Icons keep their shortcut arrows and badges.
-- **Optional desktop takeover** (off by default; turn on "Take over the
-  desktop" in Settings > Desktop). DeskSpace can hide Explorer's own desktop icons
-  and draw them itself for a consistent look. Closing DeskSpace puts them back,
-  and a small helper (`deskspace-watchdog.exe`, kept beside `deskspace.exe`)
-  puts them back if it crashes.
-- **Themes.** All spaces share one look by default, and you can customize a
-  single space without changing the rest. Settings > Fonts chooses the
-  family, size, and weight of each kind of text in a space.
-- **Control center.** A tray icon, right-click menus, keyboard shortcuts, and a
-  settings window where every option can be changed and previewed live. Its
-  scopes pane lists DeskSpace itself, All spaces (the look they share), and
-  every space, showing each space's kind as a
-  symbol or its own icon.
+### Spaces
 
-## Install
+Organize shortcuts, files, and folders into clean containers anywhere on your desktop. Drag title bars to move, drag edges to resize, lock a layout in place, or double-click a title bar to fold a space out of the way.
 
-DeskSpace runs on Windows 10 or 11 (x64). Blur needs Windows 10 1803 or newer;
-rounded corners need Windows 11.
+- **Real file storage.** Dropping a file into a space moves it into a shared local store with no duplication; hold `Shift` to leave it where it is or `Alt` to add a shortcut.
+- **Space icons and per-space looks.** Match Fluent UI icons automatically from space names or pick your own while renaming. Customize colors, acrylic/blur/solid/clear backdrops, borders, shadows, and fonts globally or per space.
+- **Optional desktop takeover.** Turn on *Take over the desktop* in Settings to let DeskSpace draw loose desktop icons itself. Closing DeskSpace restores Explorer's icons, and `deskspace-watchdog.exe` restores them automatically if the app ever exits unexpectedly.
 
-Download the latest release from the
-[Releases page](https://github.com/generalchad/DeskSpace/releases/latest):
+### Lenses and Explorer views
 
-- **Installer**: `deskspace_<version>_x64-setup.exe`. It adds a Start menu
-  entry and an uninstaller, and the in-app updater can install new versions.
-- **Portable**: `deskspace-v<version>-x86_64-pc-windows-msvc.zip`. Unzip it
-  anywhere and run `deskspace.exe`; keep `deskspace-watchdog.exe` beside it.
-  Compare the zip with its `.sha256` file to check the download.
+Create a **lens** from any folder to mirror its live contents directly on your desktop without moving a single file. Browse subfolders in place, filter files with include/exclude patterns, and switch views at any time while keeping your sort order and status bar.
 
-DeskSpace is not yet code-signed, so Windows SmartScreen may warn about an
-unrecognized app; choose "More info", then "Run anyway".
+- Supports Explorer's eight views: **Extra large**, **Large**, **Medium**, and **Small icons**, **List**, **Details** (with resizable, reorderable columns), **Tiles**, and **Content**.
+- Sort by Name, Date modified, Type, Size, or Date created; group items under collapsible headers; or tighten rows with Compact view.
 
-## Build from source
+<p align="center">
+  <img src="docs/media/lenses-views.png" alt="Three live DeskSpace lenses showing the same folder in Details, Tiles, and Grouped icon views" width="100%">
+</p>
 
-You need [rustup](https://rustup.rs) with the MSVC toolchain; it installs the
-pinned Rust version from `rust-toolchain.toml` on the first build. There are no
-other system dependencies.
+### Native animations
 
-```
-cargo build --release
-cargo run -p deskspace-app -- --no-icons
-```
+Smooth animations accompany hiding, showing, startup, exit, deleting, and folding. Effects honor Windows' *Animation effects* setting and include **Burn**, **Scroll**, **Roll**, **Fade**, **CRT**, **Dissolve**, **Pixelate**, **Fly**, **Gradient**, and **Bounce**—and pressing your toggle hotkey mid-way reverses the animation cleanly.
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) covers the development loop, tests, and
-checks.
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/media/demo-burn.gif" alt="DeskSpace Burn animation showing spaces burning away with flames and smoke and un-burning back in" width="100%"><br>
+      <strong>Burn</strong> &mdash; seeded fire spread, embers, and rising smoke
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/media/demo-scroll.gif" alt="DeskSpace Scroll animation curling spaces smoothly into their title bar and unrolling them" width="100%"><br>
+      <strong>Scroll</strong> &mdash; shaded page curl on show, hide, and fold
+    </td>
+  </tr>
+</table>
 
-### Command-line options
+### Settings and themes
 
-```
+Open Settings from the tray icon or `Alt+Enter` to adjust every option with live preview. Changes are organized clearly by scope (**DeskSpace**, **All spaces**, and each individual space), and the custom color picker includes an eyedropper and recent colors. Save and share any space's look as a `.deskspace-theme.toml` theme file.
+
+<p align="center">
+  <img src="docs/media/settings-window.png" alt="DeskSpace Settings window showing grouped scopes, theme controls, and color picker swatches" width="90%">
+</p>
+
+## Download
+
+Requires **Windows 10 or 11 (x64)**. Acrylic blur requires Windows 10 1803 or newer; rounded corners require Windows 11.
+
+Download the latest release from the [Releases page](https://github.com/generalchad/DeskSpace/releases/latest):
+
+| Package | File | Notes |
+|---------|------|-------|
+| **Installer** *(recommended)* | `deskspace_<version>_x64-setup.exe` | Per-user install with Start menu entry, uninstaller, and signed in-app auto-updates. |
+| **Portable ZIP** | `deskspace-v<version>-x86_64-pc-windows-msvc.zip` | Extract anywhere and run `deskspace.exe` (keep `deskspace-watchdog.exe` beside it). Verify with the `.sha256` file. |
+
+> **Note:** Releases are not code-signed yet, so Windows SmartScreen may warn on first launch. Choose **More info**, then **Run anyway**.
+
+## Controls
+
+### Mouse and space actions
+
+| Action | Result |
+|--------|--------|
+| Drag title bar / edge | Move or resize a space |
+| Double-click title bar | Fold or unfold a space |
+| Right-click a space | Undo/redo, fold, rename, lock, fit to contents, add shortcuts or files, view/sort/group, create space or lens, or open Settings |
+| Mouse wheel | Scroll items vertically |
+| `Shift` + wheel (or tilt wheel) | Scroll Details columns sideways |
+| `Ctrl` + wheel | Scale icons (or step through Explorer views on a fixed-view space) |
+| Drag files onto a space | Move into space (`Shift` leaves in place; `Alt` creates a shortcut; right-drag chooses) |
+| Double-click folder in a lens | Browse subfolder in place (use title-bar Back button or `Backspace` to return) |
+| Left-click / right-click tray icon | Open Settings (left-click) or access Undo, Redo, Show/Hide, New space, New lens, Update check, and Exit |
+
+### Keyboard shortcuts
+
+Shortcuts apply while a space or the desktop is active.
+
+| Shortcut | Action |
+|----------|--------|
+| `Ctrl+Alt+D` | Show or hide all spaces (customizable in Settings > Hotkeys) |
+| `F2` | Rename selected item, or space title when nothing is selected (click the title icon while renaming to pick an icon) |
+| `Enter` / `Escape` | Open selected item / clear selection |
+| `Alt+Enter` | Open item Properties, or DeskSpace Settings |
+| `Delete` / `Shift+Delete` | Send selected items to Recycle Bin / permanently delete |
+| `Ctrl+X` / `Ctrl+C` / `Ctrl+V` | Cut, copy, and paste items |
+| `Ctrl+Z` / `Ctrl+Y` | Undo and redo layout, view, and file actions |
+| `Ctrl+A` / `F5` / `Shift+F10` | Select all / refresh / open context menu |
+| `Ctrl++` / `Ctrl+-` / `Ctrl+0` | Zoom icons in, out, or reset to 100 % |
+| `Ctrl+Shift+1` .. `Ctrl+Shift+8` | Switch between Extra large, Large, Medium, Small icons, List, Details, Tiles, and Content |
+| Arrow keys / typing / `Home` / `End` | Navigate selection, jump by name, or scroll |
+
+## Configuration and CLI
+
+Settings live in `%APPDATA%\DeskSpace\DeskSpace\config\deskspace.toml`, and dropped files are stored in `%LOCALAPPDATA%\DeskSpace\DeskSpace\data\storage`. Passing `--config <FILE>` keeps both the settings file and its `storage` folder beside that file for isolated testing. Older configs upgrade automatically on load.
+
+<details>
+<summary>Command-line options</summary>
+
+```text
 --config <FILE>          Path to an explicit configuration file
 --placement <PLACEMENT>  top-level | desktop-background | desktop-foreground
                          (desktop-hosted spaces are opaque, with no blur;
@@ -96,195 +149,36 @@ checks.
 -v, --verbose            More logging: -v debug, -vv trace (RUST_LOG overrides)
 ```
 
-The hidden development flags `--on-top`, `--takeover`, and `--takeover-layer`
-help inspect the look and the desktop layer.
+Development inspection flags (`--on-top`, `--takeover`, `--takeover-layer`) are also available for testing appearance and desktop layering.
 
-## Controls
+</details>
 
-- Drag a space title bar to move it; drag an edge or corner to resize it. The
-  wheel scrolls a space whose items do not fit, Shift+wheel or the tilt wheel
-  scrolls a Details space's columns sideways, and Ctrl+wheel changes the icon
-  size: under "Match
-  Explorer's display" (the default) it resizes the
-  desktop's own icons and the spaces together, as Ctrl+wheel on the desktop
-  does; under "Custom" it changes DeskSpace's icon size. On a space showing
-  one of Explorer's views (Extra large icons through Content), Ctrl+wheel,
-  Ctrl+Plus, and Ctrl+Minus step through those views instead, and Ctrl+0
-  returns to "Custom icon size". A pop-up at the top
-  of the screen shows the size as a percentage, with buttons to zoom out, zoom
-  in, and reset to 100 %.
-- A new space (from any menu or the hotkey) opens on the screen you clicked
-  or pointed at, to the right of the top row of spaces there, lined up with
-  them and spaced like them. When that row is full it goes to the next row,
-  or a new row underneath. New spaces start with the defaults on Settings >
-  All spaces > New spaces: title, size, lock, icon, and view.
-- Double-click a space title bar to fold or unfold it (animated; Settings >
-  Animations sets the speed). Right-click a space for
-  undo, redo, fold, rename, lock, fit to contents, new shortcut, appearance,
-  sort, delete, new space, new lens, settings, hide/show spaces, and exit. "New shortcut"
-  lists your installed apps (Store apps included) to tick and add,
-  opens "Custom shortcut…" to type or browse to any file, folder, program, or
-  web address, pastes a shortcut to what you copied in Explorer ("Paste
-  shortcut"), or moves files you pick ("Add files…"). In Settings, a space's
-  "Items" page shows a preview of the space: click an item's ✕ to delete
-  it, or the + tile to add a shortcut.
-- "New lens…" (in a space's menu, the tray menu, and the desktop menu) asks
-  for a folder and opens a lens on it: a space that shows what is in the
-  folder and follows changes made in Explorer. Dropping, pasting, or adding
-  files or shortcuts on a lens puts them in its folder (Explorer asks before
-  replacing a file, and "Copy here" copies); deleting an item from a lens
-  sends its file to the Recycle Bin. Deleting a lens leaves the folder and
-  its files where they are. A lens whose folder is gone says so, and a very
-  large folder stops at the screen edge and scrolls. Change folder… to the
-  folder a lens already shows keeps its items, and a lens cannot point into
-  DeskSpace's storage. Double-click a folder in a lens to show it in
-  place; the title names the folders below the lens's own, and a restart
-  or "Change folder…" returns to the lens's folder. Right-click a lens to
-  open the folder it shows, change its folder, or choose its order and
-  show hidden files. New lenses start with the defaults on Settings >
-  All spaces > New lenses. Hover a lens's title to see the folder it shows. Its
-  Folder page in Settings also filters it: "Show
-  only" (`*.pdf; *.docx`) lists only matching files, and "Hide" leaves out
-  matching files and folders. A lens keeps its size as its folder changes
-  and scrolls; the page's "Resize to fit when contents change" lets it
-  resize in the icon views instead.
-- "Sort by" (in a space's menu) is Explorer's menu: Name, Date modified,
-  Type, Size, and Date created, then Ascending or Descending, then Folders
-  first and Keep sorted. Names sort the way Windows does, so `file2` comes
-  before `file10`. A normal space sorts once, or holds the order as
-  items come and go once Keep sorted is on; a lens always holds it.
-  "Folders first" stands in both directions.
-- "Group by" (in a space's menu) groups its items under headers, as Explorer's
-  does: by Name, Date modified, Type, Size, or Date created. Click a header to
-  fold or open its group.
-- View ▸ "Compact view" tightens the rows of Small icons, List, Details, Tiles,
-  and Content, as Explorer's does.
-- View ▸ "File name extensions" shows or hides extensions for that space;
-  Settings > View also offers Automatic, Show, or Hide.
-- A space can show Explorer's status bar: the item and selection counts, the
-  selected files' size, and two view buttons. Settings > View toggles it, and
-  it is on for new lenses. Changing a space's view keeps its sort rule,
-  direction, Keep sorted, and status bar.
-- In Details, right-click the header to choose which columns show or choose
-  "Size all columns to fit", drag a divider to resize a column, and drag a
-  header to reorder it (Esc cancels either; Name stays first). Click a header
-  to sort by it.
-- Click an item to select it (Ctrl+click toggles, Shift+click selects a range,
-  drag empty space for a box selection, Ctrl+A selects all). Drag a selection to
-  rearrange it in a space (not one that keeps sorted), or out to another space,
-  a folder, an app, or the desktop.
-- When Explorer's desktop shows item check boxes, each item gets one: with
-  auto-check-select, hover shows the box and the tick mirrors the selection,
-  and clicking an item ticks it and unticks the others; with independent
-  boxes, clicking a box toggles a tick that stays through an empty-space or
-  desktop click, and Delete, Cut, Copy, and drag act on the ticked items.
-  Ctrl+click ticks several.
-- Double-click an item to open it; right-click for Explorer's context menu,
-  with DeskSpace's Rename and "Fit to contents" on top (Fit is greyed when the
-  space cannot fit). Right-clicking an item in a multi-selection keeps the
-  selection, and Explorer's Delete there sends the item to the Recycle Bin.
-  Dragging an item onto the desktop takes it out of the space (with the
-  desktop takeover on, it opens a new space instead). Click a selected item
-  again (slowly) to rename it; loose icons on the taken-over desktop rename
-  the same ways.
-- With the desktop takeover on, right-click an empty spot of the desktop for
-  the classic desktop menu (View, Sort by, New, Personalize, ...; on
-  Windows 11 the one "Show more options" opens) with New space, New lens,
-  DeskSpace settings, and hide/show spaces on top.
-- `Ctrl+X` / `Ctrl+C` / `Ctrl+V` cut, copy, and paste items, and `Ctrl+Z` /
-  `Ctrl+Y` undo and redo while a space is current. Undo covers layout and
-  view changes, file moves and renames, deletes (restored from the Recycle
-  Bin), copies, pastes, new shortcuts, and a lens's sort, hidden files,
-  folder, and creation. `Delete` sends the selection to the Recycle Bin
-  (Shift+Delete removes it for good).
-- `F2` renames the selected item, or the current space's title when no item is
-  selected. On a lens, the title is a nickname; clear it and press `Enter` to
-  show the folder's name again. While a space's title is being renamed, click
-  its icon to choose another one: a space with no icon shows a placeholder to
-  click. A space with an automatic icon follows its name ("Email" gets a mail
-  icon, "Artcraft" a paint brush), and Settings > General's "Suggest icons"
-  fills in the spaces that have none, after asking once. `Alt+Enter` opens the
-  selected item's Properties, or DeskSpace Settings when no item is selected.
-  `Enter` opens the selected item, `Escape` clears the selection, `F5`
-  refreshes the spaces, and the Menu key or `Shift+F10` opens the context
-  menu. `Ctrl+Plus` and `Ctrl+Minus` make the
-  icons larger and smaller, `Ctrl+0` resets them to 100 %, and `Ctrl+Shift+1`
-  through `Ctrl+Shift+8` pick Extra large, Large, Medium, or Small icons, List,
-  Details, Tiles, or Content.
-- The arrow keys move the selection (Shift extends it, Ctrl moves only the
-  focus), typing a name jumps to it, and `Home` / `End` / `PageUp` /
-  `PageDown` scroll the space.
-- In a lens showing a subfolder, the Back button at the left of its title
-  bar, `Backspace`, `Alt+Left`, `Alt+Up`, and the mouse's back button go to
-  the parent folder, never above the lens's own folder.
-- Drag files from Explorer or the desktop onto a space to move them into it;
-  hold Shift to leave them where they are, or Alt to add a shortcut instead.
-  Over a lens, Shift (keep in place) is refused, and dragging an item from a
-  lens onto a normal space moves its file there.
-  A right drag onto a space opens a menu to move or copy the files, create
-  shortcuts to them, or just show them; a right drag out of a space to
-  Explorer or the desktop shows the shell's own menu.
-  Apps dragged from the Start menu or the taskbar become shortcuts.
-- With the desktop takeover on, dropping anything on the desktop itself opens
-  a new space there with it, an item dragged out of another space included.
-- Hiding the spaces (tray, space menu, or hotkey) hides only the spaces; with
-  the desktop takeover on, your loose desktop icons stay visible. Hiding and
-  showing are animated (a roll by default); pick the effect and its speed
-  under Settings > Animations, where the first card also animates new spaces and
-  the spaces appearing at startup (one after another by default) and
-  leaving at exit, before Explorer's icons come back (within 2 s). Delete
-  and Fold have their own cards; deleting plays the first card's effect by
-  default. Press the hotkey again mid-way and the animation turns around.
-  DeskSpace follows Windows' "Animation effects" switch: with it off,
-  nothing animates.
-- The tray icon opens Settings on left-click (or keyboard select) and offers
-  Undo, Redo, Settings, hide/show spaces, new space, new lens, check for
-  updates, and exit on right-click.
-- Settings > Theme & colors saves a space's whole look to a theme file and loads one
-  with "Save theme…" and "Load theme…". A theme carries the colors, border,
-  shadow, icon size and spacing, and labels; the Theme list shows the
-  `.deskspace-theme.toml` files in the `themes` folder beside your settings
-  file (reopen Settings to see a theme you just saved). A load is a preview,
-  so Cancel puts the old look back.
-- Press `Ctrl+Alt+D` to hide or show the spaces. The Hotkeys settings page
-  changes it and can also bind keys for a new space and for Settings. While
-  spaces are hidden, the desktop's right-click menu (under "Show more options"
-  on Windows 11) has "Show DeskSpace spaces".
+## Build from source
 
-## Configuration
+Install [rustup](https://rustup.rs) with the Windows MSVC toolchain. `rust-toolchain.toml` pins the exact Rust version automatically, with no extra system dependencies.
 
-Settings are saved to a TOML file in your user profile
-(`%APPDATA%\DeskSpace\DeskSpace\config\deskspace.toml`). Files dropped into
-spaces are moved into a shared store
-(`%LOCALAPPDATA%\DeskSpace\DeskSpace\data\storage`). Passing an explicit
-`--config <FILE>` puts both the settings and a `storage` folder next to that
-file, so a scratch profile never touches your real data.
-
-Every setting can also be changed in the settings window, so you never have to
-edit the file by hand. Older settings files are upgraded on load, and an
-unreadable file is backed up before defaults are used.
-
-## Project layout
-
-```
-crates/deskspace-core      The data model and layout logic (no Windows code)
-crates/deskspace-config    Reading, writing, and upgrading the settings file
-crates/deskspace-platform  The Windows layer: windows, drawing, tray, menus,
-                           and the settings window
-crates/deskspace-update    Checking for, downloading, and installing updates
-crates/deskspace-app       The program itself: the command line, event
-                           handling, and the crash helper
+```powershell
+cargo build --release
+cargo run -p deskspace-app -- --no-icons
 ```
 
-The platform is the only crate that talks to Windows, and the parts that do not
-(the model, layout, and settings) stay free of it. The app describes what to
-show and the platform turns that into windows and pixels.
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the development loop, test suite, and quality checks.
+
+### Project layout
+
+| Crate | Responsibility |
+|-------|----------------|
+| [`crates/deskspace-core`](crates/deskspace-core) | Pure domain model, views, sorting, and layout logic (no Windows code) |
+| [`crates/deskspace-config`](crates/deskspace-config) | Reading, writing, and migrating the TOML configuration |
+| [`crates/deskspace-platform`](crates/deskspace-platform) | Win32, Direct2D, DWM, shell integration, tray, menus, and settings UI |
+| [`crates/deskspace-update`](crates/deskspace-update) | Signed update checking, download, and installation |
+| [`crates/deskspace-app`](crates/deskspace-app) | Application binary, CLI, event loop, and crash-recovery watchdog |
 
 ## Documentation
 
 | File | Contents |
 |------|----------|
-| [`ENGINEERING.md`](docs/ENGINEERING.md) | Engineering rules, commands, and gotchas |
+| [`ENGINEERING.md`](docs/ENGINEERING.md) | Engineering rules, commands, and Win32 gotchas |
 | [`CONTEXT.md`](docs/CONTEXT.md) | Architecture and current behavior (authoritative) |
 | [`ROADMAP.md`](docs/ROADMAP.md) | The plan, milestones, and the feature index |
 | [`TASKS.md`](docs/TASKS.md) | Open, one-commit work items and the on-screen check list |
@@ -299,13 +193,8 @@ show and the platform turns that into windows and pixels.
 
 ## Contributing
 
-Contributions are welcome. [`CONTRIBUTING.md`](CONTRIBUTING.md) explains how to
-set up, find a task, and submit a change; [`ENGINEERING.md`](docs/ENGINEERING.md)
-has the engineering rules. Please report security problems privately as described in
-[`SECURITY.md`](SECURITY.md), and follow the
-[Code of Conduct](CODE_OF_CONDUCT.md).
+Contributions are welcome. Start with [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`ENGINEERING.md`](docs/ENGINEERING.md). Report security vulnerabilities privately per [`SECURITY.md`](SECURITY.md), and follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
-Copyright 2026 Timothy W. Brown. Licensed under the Apache License, Version 2.0;
-see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+Copyright 2026 Timothy W. Brown. Licensed under the Apache License, Version 2.0; see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
