@@ -14,10 +14,11 @@ use windows::Win32::System::DataExchange::{
 };
 use windows::Win32::UI::Shell::NIN_SELECT;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, PostQuitMessage, RegisterWindowMessageW,
-    SPI_SETCLIENTAREAANIMATION, WM_CLIPBOARDUPDATE, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY,
-    WM_DWMCOLORIZATIONCOLORCHANGED, WM_ENDSESSION, WM_HOTKEY, WM_INPUT, WM_QUERYENDSESSION,
-    WM_SETTINGCHANGE, WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND,
+    PostQuitMessage, RegisterWindowMessageW, SPI_SETCLIENTAREAANIMATION, WM_CLIPBOARDUPDATE,
+    WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_DWMCOLORIZATIONCOLORCHANGED, WM_ENDSESSION, WM_HOTKEY,
+    WM_INPUT, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_TIMER, WS_EX_TOOLWINDOW,
+    WS_POPUP,
 };
 use windows::core::{PCWSTR, w};
 
@@ -96,6 +97,13 @@ unsafe fn is_color_set_change(lparam: LPARAM) -> bool {
 /// https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-settingchange
 fn is_animation_change(wparam: WPARAM) -> bool {
     wparam.0 == SPI_SETCLIENTAREAANIMATION.0 as usize
+}
+
+/// Whether a `WM_POWERBROADCAST` `wParam` reports that the system resumed
+/// from sleep or hibernation.
+/// https://learn.microsoft.com/en-us/windows/win32/power/wm-powerbroadcast
+fn is_resume_broadcast(wparam: usize) -> bool {
+    matches!(wparam as u32, PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND)
 }
 
 /// The event a posted or plain notification message stands for, decoded from
@@ -224,6 +232,13 @@ unsafe extern "system" fn wndproc(
                 runtime::dispatch(Event::SystemColorChanged);
                 LRESULT(0)
             }
+            WM_POWERBROADCAST => {
+                if is_resume_broadcast(wparam.0) {
+                    desktop_icons::rehide_if_active();
+                    desktop_watch::on_power_resume();
+                }
+                LRESULT(1)
+            }
             WM_CLOSE => {
                 let _ = DestroyWindow(window);
                 LRESULT(0)
@@ -291,7 +306,23 @@ mod tests {
         assert_eq!(event(messages::SELECTION_KEY, usize::MAX, 0), None);
         assert_eq!(event(messages::OUTSIDE_PROBE, 0, 0), None);
         assert_eq!(event(messages::REANCHOR_DESKTOP, 0, 0), None);
+        assert_eq!(
+            event(WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC as usize, 0),
+            None
+        );
         assert_eq!(event(WM_CLOSE, 0, 0), None);
+    }
+
+    #[test]
+    fn only_resume_power_broadcasts_trigger_wake_recovery() {
+        use windows::Win32::UI::WindowsAndMessaging::{PBT_APMPOWERSTATUSCHANGE, PBT_APMSUSPEND};
+
+        assert!(is_resume_broadcast(PBT_APMRESUMEAUTOMATIC as usize));
+        assert!(is_resume_broadcast(PBT_APMRESUMESUSPEND as usize));
+        assert!(!is_resume_broadcast(PBT_APMSUSPEND as usize));
+        assert!(!is_resume_broadcast(PBT_APMPOWERSTATUSCHANGE as usize));
+        assert!(!is_resume_broadcast(0));
+        assert!(!is_resume_broadcast(0xFFFF));
     }
 
     #[test]

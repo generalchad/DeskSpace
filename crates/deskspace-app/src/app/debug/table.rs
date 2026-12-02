@@ -305,6 +305,11 @@ pub(crate) const DEBUG_CONTROLS: &[DebugRow] = &[
         label: "Explorer restarted",
     },
     DebugRow {
+        id: DebugId::PowerResumed,
+        section: DebugSectionId::Simulate,
+        label: "System resumed from sleep",
+    },
+    DebugRow {
         id: DebugId::ReadOnlyConfig,
         section: DebugSectionId::Simulate,
         label: "Make the configuration file read-only",

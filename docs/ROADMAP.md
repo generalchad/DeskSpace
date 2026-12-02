@@ -1113,10 +1113,10 @@ checks collect in `TASKS.md` section V and no longer block work):
    L1's findings (section L) join it.
 4. **Code signing** (R10), when SignPath approves it.
 5. **The planned work** (`TASKS.md`, updated 2026-12-02): the UI thread's
-   measurement and trim (`B52`), the `app.rs` id split (`K14`), sleep/wake
-   z-order and takeover resilience (`I9`), the animations (section T), and
-   the M5-M7 feature tracks (`C24`-`C30` and section J starting with `J7`).
-   Section 8 holds brainstormed ideas awaiting a decision.
+   measurement and trim (`B52`), the `app.rs` id split (`K14`), the
+   animations (section T), and the M5-M7 feature tracks (`C24`-`C30` and
+   section J starting with `J7`). Section 8 holds brainstormed ideas awaiting
+   a decision.
 
 Not next: mapping Explorer's desktop view mode. The desktop offers only the
 three icon views, and its Small icons keep labels below, so F-40 closes with
@@ -1157,12 +1157,12 @@ Remaining:
    stored file made outside DeskSpace is noticed only by an item action or at
    startup. Lenses will reuse the same watcher (M4 phase 2). No task covers
    it yet; it is scoped with M4 phase 2.
-2. **Sleep/wake z-order and takeover resilience.** Listen for
-   `WM_POWERBROADCAST` (`PBT_APMRESUMEAUTOMATIC`) on the controller so
-   top-level spaces, shadows, and the takeover layer re-anchor above
-   `desktop_shell::icon_host()` and Explorer's icons re-hide immediately
-   after resume from sleep (extending v0.3.2's `Win+D` and `TaskbarCreated`
-   hardening; D8, `TASKS.md` I9).
+2. **[done]** **Sleep/wake z-order and takeover resilience.** `WM_POWERBROADCAST`
+   (`PBT_APMRESUMEAUTOMATIC` / `PBT_APMRESUMESUSPEND`) on the controller
+   re-anchors top-level spaces, shadows, and the takeover layer above
+   `desktop_shell::icon_host()` and re-hides Explorer's icons immediately
+   after resume from sleep (D8; on-screen check pending in `TASKS.md`
+   section V, I9).
 
 Exit criteria:
 - With DeskSpace running, Explorer's icon layer is gone and the desktop items
@@ -1507,7 +1507,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-16 | System tray | M3 | Done; a pause-takeover entry is open, snapshot entries wait for M6 |
 | F-17 | Settings window | M3, M4 | Done: a scopes/pages/page layout and the Lens, View, and Lenses pages (W10, W20, W23); checks pending (`TASKS.md` section V) |
 | F-18 | Hotkeys | M3 | Done; check pending (Hotkeys page binds show/hide, new space, and settings) |
-| F-19 | Multi-monitor & display-topology resilience | M1, M6 | Partial: per-monitor work areas and DPI (`WM_DPICHANGED`); immediate sleep/wake z-order and re-hide ready (`TASKS.md` I9), monitor assignment and `WM_DISPLAYCHANGE` topology resilience open (`TASKS.md` C26) |
+| F-19 | Multi-monitor & display-topology resilience | M1, M6 | Partial: per-monitor work areas and DPI (`WM_DPICHANGED`); sleep/wake z-order and takeover re-hide built (check pending, `TASKS.md` V: I9); monitor assignment and `WM_DISPLAYCHANGE` topology resilience open (`TASKS.md` C26) |
 | F-20 | Backup / restore / snapshots | M6 | Open (config file only; `TASKS.md` C27) |
 | F-21 | Event-driven auto-consolidate rules for incoming desktop icons | M7 | Open (`TASKS.md` C29) |
 | F-22 | Exclude rules / filters | M7 | Partial: lens filters are done, check pending (`TASKS.md` V: W35); rules for normal spaces are open; decided in D18 |

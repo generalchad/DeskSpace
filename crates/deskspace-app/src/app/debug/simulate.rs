@@ -26,6 +26,13 @@ impl App {
         ui.simulate_taskbar_created();
     }
 
+    /// Posts `WM_POWERBROADCAST` (`PBT_APMRESUMEAUTOMATIC`), as Windows does
+    /// when waking from sleep.
+    pub(super) fn simulate_power_resume(&mut self, ui: &mut Ui) {
+        tracing::info!("debug: simulating a resume from sleep");
+        ui.simulate_power_resume();
+    }
+
     /// Whether the configuration file is read-only now.
     pub(super) fn config_read_only(&self) -> bool {
         std::fs::metadata(self.store.path())

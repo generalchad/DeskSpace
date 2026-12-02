@@ -58,10 +58,11 @@ pub(crate) enum DebugId {
     OutlineShadows = 50,
     HideShadows = 51,
     BlockUiThread = 52,
+    PowerResumed = 53,
 }
 
 impl DebugId {
-    pub(crate) const ALL: [Self; 52] = [
+    pub(crate) const ALL: [Self; 53] = [
         Self::SpacesVisible,
         Self::DeleteAllSpaces,
         Self::CreateTestSpaces,
@@ -114,6 +115,7 @@ impl DebugId {
         Self::OutlineShadows,
         Self::HideShadows,
         Self::BlockUiThread,
+        Self::PowerResumed,
     ];
 
     pub(crate) fn id(self) -> u32 {

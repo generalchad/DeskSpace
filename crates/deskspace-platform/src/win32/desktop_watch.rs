@@ -266,6 +266,14 @@ pub(crate) fn on_reanchor_message() {
     space_window::reanchor_desktop_stack();
 }
 
+/// Re-anchors top-level spaces, shadows, and the takeover layer after the
+/// system resumes from sleep, arming the short settle schedule for late shell
+/// z-order changes.
+pub(crate) fn on_power_resume() {
+    tracing::debug!("power resume broadcast; re-anchoring desktop stack");
+    schedule_reanchor();
+}
+
 fn install_shell_hooks() -> Vec<HWINEVENTHOOK> {
     let Some(desktop) = desktop_shell::icon_host() else {
         return Vec::new();
@@ -497,6 +505,18 @@ mod tests {
         assert_eq!(schedule.arm(), SETTLE_DELAYS_MS[0]);
         assert_eq!(schedule.advance(), Some(SETTLE_DELAYS_MS[1]));
         schedule.disarm();
+        assert_eq!(schedule.advance(), None);
+    }
+
+    #[test]
+    fn repeated_reanchor_requests_coalesce_and_rearm_settle_schedule() {
+        let mut schedule = SettleSchedule::default();
+        assert_eq!(schedule.arm(), SETTLE_DELAYS_MS[0]);
+        assert_eq!(schedule.advance(), Some(SETTLE_DELAYS_MS[1]));
+        // A second wake broadcast mid-settle restarts from step 0 cleanly.
+        assert_eq!(schedule.arm(), SETTLE_DELAYS_MS[0]);
+        assert_eq!(schedule.advance(), Some(SETTLE_DELAYS_MS[1]));
+        assert_eq!(schedule.advance(), Some(SETTLE_DELAYS_MS[2]));
         assert_eq!(schedule.advance(), None);
     }
 

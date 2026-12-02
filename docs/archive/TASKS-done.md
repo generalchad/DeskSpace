@@ -7148,3 +7148,6 @@ takes an id listed here or used anywhere above
 - **P16c.** "Size all columns to fit" (feature).
 - **G9.** Tooltips for long names in the scopes pane (platform).
 - **T20.** Scroll (core, platform).
+- **I9a.** Pure resume-event classifier and settle-schedule coalescing tests (platform).
+- **I9b.** Handle WM_POWERBROADCAST on resume and add debug simulator (platform, app).
+- **I9.** Sleep/wake z-order and takeover resilience (platform, app).

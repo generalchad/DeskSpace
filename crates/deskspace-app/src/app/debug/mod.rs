@@ -169,6 +169,7 @@ impl App {
             DebugId::ThemeChanged
             | DebugId::AnimationsChanged
             | DebugId::ExplorerRestarted
+            | DebugId::PowerResumed
             | DebugId::CrashNow
             | DebugId::BlockUiThread
             | DebugId::SaveNow
@@ -316,6 +317,7 @@ impl App {
             DebugId::TakeoverState => {}
             DebugId::ThemeChanged => self.simulate_theme_change(ui),
             DebugId::ExplorerRestarted => self.simulate_explorer_restart(ui),
+            DebugId::PowerResumed => self.simulate_power_resume(ui),
             DebugId::ReadOnlyConfig => {
                 if let DebugInput::Toggle(on) = input {
                     self.set_config_read_only(ui, on);

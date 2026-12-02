@@ -296,6 +296,23 @@ impl Ui {
         }
     }
 
+    /// Posts `WM_POWERBROADCAST` (`PBT_APMRESUMEAUTOMATIC`) to the controller
+    /// window, as Windows does on resume from sleep, for the debug window.
+    pub fn simulate_power_resume(&mut self) {
+        let Some(controller) = with_runtime(|runtime| runtime.controller) else {
+            return;
+        };
+        // SAFETY: `controller` is our own live top-level window.
+        unsafe {
+            let _ = PostMessageW(
+                Some(controller),
+                windows::Win32::UI::WindowsAndMessaging::WM_POWERBROADCAST,
+                WPARAM(windows::Win32::UI::WindowsAndMessaging::PBT_APMRESUMEAUTOMATIC as usize),
+                LPARAM(0),
+            );
+        }
+    }
+
     /// Every taskbar's topmost flag and whether it is above the desktop
     /// layer, which would otherwise take its clicks.
     pub fn taskbars(&self) -> Vec<crate::win32::debug_info::TaskbarRow> {

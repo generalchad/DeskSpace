@@ -20,8 +20,6 @@ are collected in section V instead of blocking:
 - section P's "Juniors and interns" list, the best place for a first task,
   ranked most severe first, so take one from the top;
 - section B's icon picker tasks: B49 next;
-- section I's sleep/wake resilience tasks: I9a (junior) and I9b (senior,
-  after I9a), whose spec is settled in ROADMAP D8 and M2 item 2;
 - O8 (junior), the remaining harness ability in section O;
 - the M5-M7 feature tracks in section C (C24-C30) and section J (J7, then
   J1-J6): each starts with a senior design task marked **[needs decision]**,
@@ -573,37 +571,6 @@ drop side is `win32/drop_target.rs` (`DragKind`, `drag_kind`, `DropPlan`,
     per source the allowed effects, the formats, the cursor, and the result,
     here (replace this bullet).
   - Done when: the findings are recorded.
-
-## I. Desktop takeover and resilience (ROADMAP M2, D8)
-
-`I1`-`I8` landed and are archived in `archive/TASKS-done.md`. `I9` extends
-v0.3.2's `Win+D` and `TaskbarCreated` hardening (ROADMAP D8, M2 item 2) to
-resume from sleep.
-
-- [ ] **I9. Sleep/wake z-order and takeover resilience (platform, app).**
-  - [ ] **I9a (junior, platform, pure).** Add a pure resume-event classifier
-    `is_resume_broadcast(wparam: usize) -> bool` in `win32/controller.rs` (or
-    `win32/desktop_watch.rs`) matching `PBT_APMRESUMEAUTOMATIC` and
-    `PBT_APMRESUMESUSPEND`, and ignoring `PBT_APMSUSPEND`,
-    `PBT_APMPOWERSTATUSCHANGE`, and unknown values. Add unit tests for the
-    classifier and for `SettleSchedule` / re-anchor coalescing so repeated
-    resume broadcasts arm cleanly without double-scheduling. Touches no
-    `unsafe` code.
-  - [ ] **I9b (senior, platform, app).** After: I9a. Handle
-    `WM_POWERBROADCAST` in `win32/controller.rs`'s `wndproc` (check whether
-    `Win32_System_Power` is needed in `deskspace-platform/Cargo.toml`; if
-    added, keep `Cargo.lock` current and verify `cargo deny check all`). On
-    a resume broadcast, call `desktop_icons::rehide_if_active()` and a new
-    `desktop_watch::on_power_resume()` that re-anchors top-level spaces,
-    shadows, and the takeover layer directly above
-    `desktop_shell::icon_host()` and arms the settle timer. Add a Simulate
-    button ("System resumed from sleep") in `app/debug/` following the
-    debug-control recipe. Update `CONTEXT.md` and `CHANGELOG.md`
-    ("Unreleased"). **[needs human]** check: with takeover off and on,
-    normal and maximized apps open, put the machine to sleep and wake it;
-    spaces, shadows, and the takeover layer stay visible and interactive
-    above the desktop immediately on wake, Explorer's icons stay hidden when
-    takeover is on, and taskbars remain clickable.
 
 ## C. Features (ROADMAP M3, M5-M7)
 
@@ -2405,6 +2372,7 @@ that has it.
 | Lens path box | On a lens's Folder page at 100 % and 150 %, in light and dark: a long path shows in a read-only box that scrolls horizontally and can be copied, and moving or deleting the folder shows "Folder not available" on its own note line underneath without cutting the path. |
 | Win+D and Peek protection (D8) | With Takeover on and with Takeover off, while normal app windows (side-by-side and maximized) are open: press Win+D (first and second press) and click the taskbar's Show Desktop corner, hover the corner / press Win+, (Aero Peek), click/drag/open an item inside a space while Show Desktop is active, press Win+M, and restart Explorer (`taskkill /f /im explorer.exe` then `explorer.exe`). Verify spaces show zero flicker across both Win+D presses, spaces, shadows, and the Takeover layer stay visible and interactive on the desktop throughout, do not turn into glass outlines during Peek, keep taskbars clickable, let restored or newly opened app windows cover them normally after the second Win+D, and leave Remote Desktop / fullscreen apps unaffected. |
 | Centered update and prompt dialogs | With Settings closed, trigger "Check for updates…" from the tray icon: the result dialog spawns centered on the active monitor (not at the top-left corner). Then open Settings > About and trigger "Check for updates…": the dialog opens centered over Settings. |
+| I9 (D8) | With Takeover off and on, and normal and maximized app windows open, put the machine to sleep and wake it (and also press Debug → Simulate → "System resumed from sleep"): top-level spaces, shadows, and the takeover layer stay visible and interactive above the desktop immediately on wake, Explorer's icons stay hidden with takeover on, and taskbars remain clickable. |
 
 ## Found while working
 

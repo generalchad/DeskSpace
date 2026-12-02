@@ -10,6 +10,7 @@ Notable changes to DeskSpace, newest first. The format follows
 ### Fixed
 
 - Eliminated the brief flicker on top-level spaces when pressing `Win+D` by pre-empting Show Desktop with a brief bottom-of-topmost shield until the desktop finishes rising, watching Explorer's desktop thread for reorder events, and disabling OS DWM transitions on spaces and shadows.
+- Re-anchor spaces, shadows, and the takeover layer and re-hide Explorer's desktop icons immediately on resume from sleep (`WM_POWERBROADCAST`), with a Simulate button in the debug window.
 
 ## [0.3.2] - 2026-12-01
 

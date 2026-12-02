@@ -637,10 +637,10 @@ default in `Default`.
 - `window.take_over_desktop` (M2, opt-in; ROADMAP D7-D9) hides Explorer's
   desktop icons and draws the loose items on DeskSpace's own layer. Turning
   it on (or the hidden `--takeover` flag) also draws the layer; a clean exit
-  and every startup restore the icons, and `TaskbarCreated` plus a 5-second
-  health timer re-hide them after Explorer restarts. The `deskspace-watchdog`
-  helper restores them after a crash (section 6). Apply turns it on or off
-  at once.
+  and every startup restore the icons, and `TaskbarCreated`, sleep resume
+  (`WM_POWERBROADCAST`), and a 5-second health timer re-hide them after
+  Explorer restarts or wakes. The `deskspace-watchdog` helper restores them
+  after a crash (section 6). Apply turns it on or off at once.
 
 ## 6. Platform layer (`deskspace-platform`)
 
@@ -748,7 +748,10 @@ one arm in `App::on_event`, whose match is exhaustive.
   window raised by `Win+D`. `desktop_watch` watches foreground, minimize,
   desktop-switch, and Explorer desktop-thread reorder/show events with
   `SetWinEventHook` to re-anchor the pinned stack directly above the desktop
-  shell window, and pre-empts `Win+D` via raw keyboard input with a brief
+  shell window, listens for `WM_POWERBROADCAST` resume broadcasts
+  (`desktop_watch::on_power_resume`) to re-anchor spaces, shadows, and the
+  layer and re-hide Explorer's icons on wake, and pre-empts `Win+D` via raw
+  keyboard input with a brief
   bottom-of-topmost shield (`shield_for_show_desktop`, never applied to the
   desktop layer or `--on-top` spaces) so the rising desktop window cannot
   cover spaces for a frame. `dwm::exclude_from_peek` sets
