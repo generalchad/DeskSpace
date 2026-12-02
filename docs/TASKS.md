@@ -608,12 +608,13 @@ drop side is `win32/drop_target.rs` (`DragKind`, `drag_kind`, `DropPlan`,
     `compressed` and `encrypted`. Reading attributes never downloads a
     placeholder; nothing may open the file.
   - Which lenses: a OneDrive folder is one under a OneDrive account's root.
-    The candidate source is each `HKCU\Software\Microsoft\OneDrive\Accounts\*`
-    key's `UserFolder` value (and the `OneDrive*` environment variables).
-    Read it off the UI thread when a lens binds or changes its folder, not
-    per paint. Confirm on a signed-in machine that it also covers a
-    SharePoint library synced into the account; if the keys differ from
-    this, stop and ask.
+    The roots are each `HKCU\Software\Microsoft\OneDrive\Accounts\*` key's
+    `UserFolder` value, plus every value name under that account's
+    `Tenants\*` subkeys, which is where synced SharePoint libraries are
+    listed (decided 2026-12-02, maintainer, after a signed-in machine showed
+    both a personal and a business account with their roots under
+    `Tenants`). Read them off the UI thread when a lens binds or changes its
+    folder, not per paint.
   - Column: a `Column` variant and a `DETAILS_COLUMNS` row
     (`settings/tables.rs`), with a sort key. The header's column menu
     (`app/menus.rs`) lists Status only on a OneDrive lens. A new OneDrive
