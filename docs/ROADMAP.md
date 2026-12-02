@@ -1112,10 +1112,11 @@ checks collect in `TASKS.md` section V and no longer block work):
    then the rest, starting with the checks a script can make (section O).
    L1's findings (section L) join it.
 4. **Code signing** (R10), when SignPath approves it.
-5. **The planned work** (`TASKS.md`, 2026-11-05): the UI thread's
-   measurements and trims (B51-B55), the file splits (K10-K18), and the
-   animations (section T, with Burn's groundwork T41 first). Section 8
-   holds brainstormed ideas awaiting a decision.
+5. **The planned work** (`TASKS.md`, updated 2026-12-02): the UI thread's
+   measurement and trim (`B52`), the `app.rs` id split (`K14`), sleep/wake
+   z-order and takeover resilience (`I9`), the animations (section T), and
+   the M5-M7 feature tracks (`C24`-`C30` and section J starting with `J7`).
+   Section 8 holds brainstormed ideas awaiting a decision.
 
 Not next: mapping Explorer's desktop view mode. The desktop offers only the
 three icon views, and its Small icons keep labels below, so F-40 closes with
@@ -1161,7 +1162,7 @@ Remaining:
    top-level spaces, shadows, and the takeover layer re-anchor above
    `desktop_shell::icon_host()` and Explorer's icons re-hide immediately
    after resume from sleep (extending v0.3.2's `Win+D` and `TaskbarCreated`
-   hardening; D8).
+   hardening; D8, `TASKS.md` I9).
 
 Exit criteria:
 - With DeskSpace running, Explorer's icon layer is gone and the desktop items
@@ -1231,11 +1232,11 @@ Remaining:
    layer, which "Hide spaces" leaves visible, D9), and reveal them on a
    desktop click, a hotkey, or a peek (F-11, F-13). Double-clicking empty
    desktop toggles them, as in comparable tools (F-10). For Peek overlay
-   (F-13), a configurable global hotkey (`HOTKEY_BINDINGS`; avoid hardcoding
-   Windows-reserved `Win+Space`) temporarily elevates all spaces above open
-   or maximized windows so users can launch apps or drag files out without
-   minimizing their workspace, then returns them to the desktop layer on
-   release or dismissal.
+   (F-13, `TASKS.md` C24), a configurable global hotkey (`HOTKEY_BINDINGS`;
+   avoid hardcoding Windows-reserved `Win+Space`) temporarily elevates all
+   spaces above open or maximized windows so users can launch apps or drag
+   files out without minimizing their workspace, then returns them to the
+   desktop layer on release or dismissal.
 3. Hover opacity: idle spaces fade to a chosen opacity and become solid on
    hover (F-32).
 4. Title bar style: hidden, hover-only, or always shown, with alignment and
@@ -1256,10 +1257,11 @@ Remaining:
    or chosen in a picker from the rename box or the space's settings, from
    a downloaded Fluent icon set (F-62, D16). Built (S1-S14), awaiting the
    on-screen checks in `TASKS.md` section V.
-8. Privacy mode (F-70): a per-space or global toggle that blurs icons and
-   masks filenames until the pointer hovers over the space, protecting
-   sensitive items during screen shares or in shared workspaces. Complements
-   hover opacity (F-32) and Y5; needs a design decision before building.
+8. Privacy mode (F-70, `TASKS.md` C25): a per-space or global toggle that blurs
+   icons and masks filenames until the pointer hovers over the space,
+   protecting sensitive items during screen shares or in shared workspaces.
+   Complements hover opacity (F-32) and Y5; needs a design decision before
+   building.
 
 Exit criteria: hide-all and peek are instant and reversible, and the fold
 policy can be set per space.
@@ -1277,14 +1279,16 @@ Remaining:
    (`WM_DISPLAYCHANGE`, `WM_POWERBROADCAST`), and keep the layout when
    monitors are added, removed, or rearranged so spaces and the takeover
    desktop layer re-clamp and rescale without coordinate drift, blur, or
-   scattering across mixed-DPI setups and sleep/wake cycles (F-19).
+   scattering across mixed-DPI setups and sleep/wake cycles (F-19,
+   `TASKS.md` C26; immediate sleep/wake z-order and takeover re-hide are
+   `I9`).
 2. Snapshots: export and import the full layout plus a manifest of the managed
-   store, and restore from them (F-20). Take a snapshot before bulk
-   operations.
+   store, and restore from them (F-20, `TASKS.md` C27). Take a snapshot before
+   bulk operations.
 3. Pages: several named layouts per monitor, with horizontal swipe or toggle
    switching between distinct workspace layouts (for example Work, Gaming,
-   Media) via a page switcher (F-12). A page is a stored layout, so it
-   builds on the snapshot format.
+   Media) via a page switcher (F-12, `TASKS.md` C28). A page is a stored
+   layout, so it builds on the snapshot format.
 4. Snapping to other spaces, with alignment guides (F-35).
    - Optional measuring guides while a space is moved or resized (F-66),
      like the smart guides in Photoshop. Lines show when an edge or center
@@ -1303,15 +1307,16 @@ Remaining:
      data-driven.
    - It comes after items 1 and 3, so it is built on the final monitor and
      page model.
-6. Tabs in spaces (F-49). Off by default. When on, a space is paginated: its
-   items split across pages, one page shown at a time, so a space holds more
-   icons without scrolling; or multiple spaces can be merged into one tabbed
-   container group to conserve screen real estate while keeping related
-   categories together (whether to offer one or both needs a design decision
-   before building). A tab strip drawn on a chosen edge (top, bottom, left,
-   right) switches tabs or pages, and its size is set per space. A per-space
-   "Tabs" settings section carries the basic options now (enable, orientation,
-   size), with room for advanced visual and placement settings later.
+6. Tabs in spaces (F-49, `TASKS.md` section J, starting with J7). Off by
+   default. When on, a space is paginated: its items split across pages, one
+   page shown at a time, so a space holds more icons without scrolling; or
+   multiple spaces can be merged into one tabbed container group to conserve
+   screen real estate while keeping related categories together (whether to
+   offer one or both needs a design decision before building). A tab strip
+   drawn on a chosen edge (top, bottom, left, right) switches tabs or pages,
+   and its size is set per space. A per-space "Tabs" settings section carries
+   the basic options now (enable, orientation, size), with room for advanced
+   visual and placement settings later.
    - Distinct from F-12: pages are whole-desktop layouts per monitor; tabs
      paginate a single space or group spaces in one frame. They share the
      idea of a switcher but not the model.
@@ -1328,7 +1333,7 @@ Remaining:
    time via the existing `ReadDirectoryChangesW` Desktop watcher
    (`folder_watch/`, active whenever rules are enabled, even with takeover
    off) into target spaces by file extension, filename pattern, or creation
-   date, create new spaces, or leave them loose (F-21).
+   date, create new spaces, or leave them loose (F-21, `TASKS.md` C29).
 2. Include/exclude filters and an ignore list for shortcuts (F-22).
 3. Keyboard navigation between spaces and onto the desktop layer (F-23).
    Within a space it is done: arrows, type-to-select, Home/End/Page, Enter,
@@ -1342,10 +1347,10 @@ Remaining:
    the running instance, the out-of-process extension point that the desktop
    menu (F-52) and "Send to" (F-56) can share (`TASKS.md` R16). In-process
    plugins are a non-goal for now.
-7. Inline search/filter bar (F-71): an on-demand inline search/filter bar
-   inside a space or lens (for example `Ctrl+F`) to filter visible items live
-   as you type, complementing the Folder page's persistent glob filters (F-22)
-   and Y1 global search.
+7. Inline search/filter bar (F-71, `TASKS.md` C30): an on-demand inline
+   search/filter bar inside a space or lens (for example `Ctrl+F`) to filter
+   visible items live as you type, complementing the Folder page's
+   persistent glob filters (F-22) and Y1 global search.
 
 Exit criteria: new icons file themselves according to the rules, and a full
 workflow is possible without a mouse.
@@ -1495,16 +1500,16 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-09 | Lens show-as / icon size | M4 | Done: show-as (W11) and all eight Explorer views (W12, W16-W22), with Ctrl+wheel stepping through them (W39); checks pending (`TASKS.md` section V) |
 | F-10 | Hide all on desktop double-click | M5 | Open |
 | F-11 | Auto-hide | M5 | Open |
-| F-12 | Pages / multi-page desktop layouts (swipe or toggle between workspaces) | M6 | Open |
-| F-13 | Quick peek overlay (elevate spaces above open windows on a hotkey) / transparency toggle | M5 | Open |
+| F-12 | Pages / multi-page desktop layouts (swipe or toggle between workspaces) | M6 | Open (`TASKS.md` C28; after C26, C27) |
+| F-13 | Quick peek overlay (elevate spaces above open windows on a hotkey) / transparency toggle | M5 | Open (`TASKS.md` C24) |
 | F-14 | Right-click context menu | M2 (basic), M3 (full) | Space menu, Explorer item menu, and the takeover desktop menu done (desktop menu check pending); lens and arrange entries open |
 | F-15 | Snap to grid / auto-arrange | Core | Done |
 | F-16 | System tray | M3 | Done; a pause-takeover entry is open, snapshot entries wait for M6 |
 | F-17 | Settings window | M3, M4 | Done: a scopes/pages/page layout and the Lens, View, and Lenses pages (W10, W20, W23); checks pending (`TASKS.md` section V) |
 | F-18 | Hotkeys | M3 | Done; check pending (Hotkeys page binds show/hide, new space, and settings) |
-| F-19 | Multi-monitor & display-topology resilience | M1, M6 | Partial: per-monitor work areas and DPI (`WM_DPICHANGED`); monitor assignment, `WM_DISPLAYCHANGE`, and sleep/wake (`WM_POWERBROADCAST`) resilience open |
-| F-20 | Backup / restore / snapshots | M6 | Open (config file only) |
-| F-21 | Event-driven auto-consolidate rules for incoming desktop icons | M7 | Open |
+| F-19 | Multi-monitor & display-topology resilience | M1, M6 | Partial: per-monitor work areas and DPI (`WM_DPICHANGED`); immediate sleep/wake z-order and re-hide ready (`TASKS.md` I9), monitor assignment and `WM_DISPLAYCHANGE` topology resilience open (`TASKS.md` C26) |
+| F-20 | Backup / restore / snapshots | M6 | Open (config file only; `TASKS.md` C27) |
+| F-21 | Event-driven auto-consolidate rules for incoming desktop icons | M7 | Open (`TASKS.md` C29) |
 | F-22 | Exclude rules / filters | M7 | Partial: lens filters are done, check pending (`TASKS.md` V: W35); rules for normal spaces are open; decided in D18 |
 | F-23 | Keyboard navigation | M7 | Partial: within one space (`TASKS.md` G1, G3; check pending); between spaces open |
 | F-24 | Appearance: color, translucency, blur | M1, M3 | Done, globally and per space (a customized space has its own copy of every look setting); border thickness and color and drawn shadows (D15) built 2026-10-19, check pending (`TASKS.md` section V, "Border settings", "Drawn shadows") |
@@ -1516,7 +1521,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-30 | Settings and menu theme override | M3 | Done; check pending |
 | F-31 | Sort items in normal spaces | M3, M4 | Done: Explorer's Sort by (W14) and Keep sorted (W15); check pending (`TASKS.md` V: W15) |
 | F-32 | Hover opacity | M5 | Open |
-| F-33 | Animations: startup and exit, hide/show, new space, delete, fold | M5 | Partial: built for Startup, Delete, and Fold with the effects in `EFFECTS` (D12; `TASKS.md` section T), awaiting the on-screen checks in section V; Bounce is built and awaits its check (T19); Scroll and Magic lamp are ready (T20-T21) |
+| F-33 | Animations: startup and exit, hide/show, new space, delete, fold | M5 | Partial: built for Startup, Delete, and Fold with the effects in `EFFECTS` (D12; `TASKS.md` section T), awaiting the on-screen checks in section V; Bounce and Scroll are built and await their checks (T19-T20); Magic lamp is ready (T21) |
 | F-34 | Start with Windows | M3, M8 | Done; check pending |
 | F-35 | Snap to other spaces | M6 | Open |
 | F-36 | Explorer-parity drag (move default, OLE drop target, right-button drag per D9) | M2 | Done (G5a-G5c); check pending |
@@ -1532,7 +1537,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-46 | Per-space looks in the settings window (scopes pane, Customize switch, highlight) | M3 | Done; check pending (`TASKS.md` H5, H4) |
 | F-47 | Desktop overview map (monitors, wallpaper, miniature spaces) | M6 | Open; after F-19 and F-12 |
 | F-48 | Item display presets (Match Explorer / Custom; more presets and import/export later) | M3, M6 | Partial: `Match Explorer's display` / `Custom` dropdown (`TASKS.md` C5); named presets open (C6), sharing through theme files (C10) |
-| F-49 | Tabs in spaces (per-space pagination or tabbed container groups, off by default) | M6 | Open (`TASKS.md` section J) |
+| F-49 | Tabs in spaces (per-space pagination or tabbed container groups, off by default) | M6 | Open (`TASKS.md` section J; J7 decides pagination vs. container groups) |
 | F-50 | Accept non-file shell drags (Start menu / taskbar apps) as shortcuts | M2 | Done; check pending (`TASKS.md` V: L2; L1 findings) |
 | F-51 | Modern color picker (replace the dated system `ChooseColor` dialog) | M3 | Done, and redesigned after the mockup: acrylic, hue and opacity sliders, hex/RGB/HSL entry, copy and paste, an eyedropper, and recent colors; check pending (`TASKS.md` V: F14) |
 | F-52 | Spaces entries on the desktop background context menu (New space, DeskSpace Settings, ...) | M3 | Done: New space, DeskSpace Settings, and Show spaces (only while hidden) on the desktop background menu, each handing off to the running instance; check pending (`TASKS.md` section V: C9). M8 item 4 may move them into the Windows 11 top-level menu |
@@ -1553,8 +1558,8 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-67 | A lens follows its folder when it is renamed or moved | M4 | Done; check pending (`TASKS.md` V: W45); decided in D19 |
 | F-68 | Settings window polish: a fading highlight, a one-line icon and name header, scrolling long names, and cards | M3 | Done (built; decided in D26; G7 and G8 confirmed; S11, S12, G1-G6, G9, and G10-G12 awaiting on-screen checks in `TASKS.md` section V) |
 | F-69 | Draw a space or lens on the desktop: a right-drag lasso, then "New space here" or "New lens here…" at the drawn rectangle, fitted to the grid | M3 | Open; decided in D27; its design for Explorer's desktop comes first (`TASKS.md` C13) |
-| F-70 | Privacy mode: per-space or global toggle that blurs icons and masks filenames until hovered | M5 | Open; needs design |
-| F-71 | Inline search/filter bar inside a space or lens to narrow visible items live | M7 | Open; complements F-22 and Y1 |
+| F-70 | Privacy mode: per-space or global toggle that blurs icons and masks filenames until hovered | M5 | Open; needs design (`TASKS.md` C25) |
+| F-71 | Inline search/filter bar inside a space or lens to narrow visible items live | M7 | Open; complements F-22 and Y1 (`TASKS.md` C30) |
 
 
 ## 8. Open questions

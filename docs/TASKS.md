@@ -20,9 +20,13 @@ are collected in section V instead of blocking:
 - section P's "Juniors and interns" list, the best place for a first task,
   ranked most severe first, so take one from the top;
 - section B's icon picker tasks: B49 next;
-- section K (K10-K13, K15), each a pure move with rules that
-  leave nothing to design;
-- O5 and the O6-O9 harness abilities;
+- section I's sleep/wake resilience tasks: I9a (junior) and I9b (senior,
+  after I9a), whose spec is settled in ROADMAP D8 and M2 item 2;
+- O8 (junior), the remaining harness ability in section O;
+- the M5-M7 feature tracks in section C (C24-C30) and section J (J7, then
+  J1-J6): each starts with a senior design task marked **[needs decision]**,
+  followed by junior and senior one-commit implementation tasks ready once
+  decided;
 - anything else not marked **[needs decision]**, "still to design", or in
   section D.
 
@@ -570,7 +574,38 @@ drop side is `win32/drop_target.rs` (`DragKind`, `drag_kind`, `DropPlan`,
     here (replace this bullet).
   - Done when: the findings are recorded.
 
-## C. Features (ROADMAP M3)
+## I. Desktop takeover and resilience (ROADMAP M2, D8)
+
+`I1`-`I8` landed and are archived in `archive/TASKS-done.md`. `I9` extends
+v0.3.2's `Win+D` and `TaskbarCreated` hardening (ROADMAP D8, M2 item 2) to
+resume from sleep.
+
+- [ ] **I9. Sleep/wake z-order and takeover resilience (platform, app).**
+  - [ ] **I9a (junior, platform, pure).** Add a pure resume-event classifier
+    `is_resume_broadcast(wparam: usize) -> bool` in `win32/controller.rs` (or
+    `win32/desktop_watch.rs`) matching `PBT_APMRESUMEAUTOMATIC` and
+    `PBT_APMRESUMESUSPEND`, and ignoring `PBT_APMSUSPEND`,
+    `PBT_APMPOWERSTATUSCHANGE`, and unknown values. Add unit tests for the
+    classifier and for `SettleSchedule` / re-anchor coalescing so repeated
+    resume broadcasts arm cleanly without double-scheduling. Touches no
+    `unsafe` code.
+  - [ ] **I9b (senior, platform, app).** After: I9a. Handle
+    `WM_POWERBROADCAST` in `win32/controller.rs`'s `wndproc` (check whether
+    `Win32_System_Power` is needed in `deskspace-platform/Cargo.toml`; if
+    added, keep `Cargo.lock` current and verify `cargo deny check all`). On
+    a resume broadcast, call `desktop_icons::rehide_if_active()` and a new
+    `desktop_watch::on_power_resume()` that re-anchors top-level spaces,
+    shadows, and the takeover layer directly above
+    `desktop_shell::icon_host()` and arms the settle timer. Add a Simulate
+    button ("System resumed from sleep") in `app/debug/` following the
+    debug-control recipe. Update `CONTEXT.md` and `CHANGELOG.md`
+    ("Unreleased"). **[needs human]** check: with takeover off and on,
+    normal and maximized apps open, put the machine to sleep and wake it;
+    spaces, shadows, and the takeover layer stay visible and interactive
+    above the desktop immediately on wake, Explorer's icons stay hidden when
+    takeover is on, and taskbars remain clickable.
+
+## C. Features (ROADMAP M3, M5-M7)
 
 - [ ] **C6. More item presets (F-48).** Later. Scope decided by the
   maintainer, 2026-10-29: sharing is C10's theme files, so C6 has no file
@@ -787,6 +822,279 @@ design for Explorer's desktop settled before any of the code lands.
   C14. Still to design: C13 rewrites this entry as ready tasks. It ends
   F-69: the ROADMAP section 7 row, `CONTEXT.md`, and the `CHANGELOG.md` line
   for the whole feature land with its last task.
+
+### Peek overlay (ROADMAP M5, F-13)
+
+- [ ] **C24. Peek overlay (config, app, platform).**
+  - [ ] **C24a (senior, design).** **[needs decision]** Settle Peek overlay
+    semantics and record the decision in `ROADMAP.md` section 2:
+    1. Trigger and dismissal: toggle on hotkey press (dismissed by pressing
+       the hotkey again, `Esc`, clicking outside a space, opening an item,
+       or finishing a drag out) vs. hold-to-peek (note `RegisterHotKey` only
+       fires on press).
+    2. Interaction with hidden spaces (whether Peek temporarily shows
+       hidden spaces and re-hides them on dismiss) and with `--on-top` /
+       Debug's "Keep spaces above other windows".
+    3. Whether Peek also has a tray entry, and how
+       `win32/space_window/zorder.rs` isolates Peek from `--on-top` and
+       `Win+D`'s temporary shield so WinEvent hooks never sink Peeked spaces
+       early.
+  - [ ] **C24b (junior, config, app).** After: C24a. Add
+    `peek_hotkey: String` (default empty/unbound; never hardcode
+    Windows-reserved `Win+Space`) to `WindowSettings`
+    (`deskspace-config/src/schema.rs`), add `HotkeyAction::Peek`, its
+    `HOTKEY_BINDINGS` row (`settings/tables.rs`), and two `field::` ids
+    (`settings/ids.rs`) following the global-hotkey recipe, and add a pure
+    `PeekState` state machine in `app/visibility.rs` with unit tests
+    covering enter, toggle, dismiss reasons, and hidden-spaces restoration.
+  - [ ] **C24c (senior, platform, app).** After: C24b. Add
+    `Ui::set_peek(active: bool)` in `win32/runtime/ui_spaces.rs` and
+    `win32/space_window/zorder.rs` to temporarily promote visible non-hosted
+    spaces and their shadows to topmost without mutating `runtime.on_top`
+    and return them directly above `desktop_shell::icon_host()` on dismiss.
+    Wire `App::on_hotkey`, dismissal triggers (`Esc`, `PointerDownOutside`,
+    item open, drag-out completion), `CONTEXT.md`, `README.md`, `ROADMAP.md`
+    section 7, and `CHANGELOG.md`. **[needs human]** check: bind a
+    non-reserved hotkey (e.g. `Ctrl+Alt+P`), maximize an app window, press
+    the hotkey: all spaces and shadows rise cleanly above the app, items
+    can be clicked/launched/dragged out onto the app, and pressing the
+    hotkey again / `Esc` / clicking outside returns spaces behind normal
+    windows with no stuck topmost state.
+
+### Privacy mode (ROADMAP M5, F-70)
+
+- [ ] **C25. Privacy mode (core, config, app, platform).**
+  - [ ] **C25a (senior, design).** **[needs decision]** Settle Privacy mode's
+    spec and record it in `ROADMAP.md` section 2:
+    1. Scope: per-space `Space` flag (space behavior, not `SpaceLook`) plus
+       a global toggle (tray / hotkey / Settings) or both.
+    2. Reveal behavior: hovering anywhere over a space reveals its icons
+       and labels (with a brief leave delay so moving into a context menu
+       does not flicker) vs. per-item hover, and how keyboard focus or
+       rename behaves.
+    3. Masking style: blurred icons via Direct2D `CLSID_D2D1GaussianBlur` on
+       the composition / `ID2D1DeviceContext` path with a CPU pixelate or
+       silhouette fallback on plain `ID2D1HwndRenderTarget`, plus masked
+       filenames (dots or redacted bars) and whether Details columns
+       (Date/Type/Size) and hover info tips are masked too.
+    4. Persistence: saved in config vs. session-only.
+  - [ ] **C25b (junior, core, config).** After: C25a. Add
+    `#[serde(default)]` privacy field(s) to `Space` (and `WindowSettings`
+    if global), `Command::SetSpacePrivacy` (by the `Command` recipe,
+    including `touched_by` and outcome tests), serde default/round-trip
+    tests, and pure label-masking and hover-reveal helpers in
+    `deskspace-app/src/scene/`.
+  - [ ] **C25c (junior, app).** After: C25b. Add privacy flag(s) to
+    `SpaceScene` (by the "a new visual in a space" recipe), wire space menu
+    / tray toggle (menu recipe), Settings control(s) (setting recipe), hover
+    reveal/re-mask timer in `app/pointer/hover.rs`, and info-tip
+    suppression while masked. Unit tests asserting masked vs. hovered
+    `SpaceScene` output.
+  - [ ] **C25d (senior, platform, render).** After: C25c. Draw blurred icons
+    and masked labels/cells in `render/d2d/` with zero per-paint
+    allocations (caching blur resources in `PreparedScene` /
+    `render/d2d/effects.rs`, with the decided fallback on non-device-context
+    targets). Update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
+    `CHANGELOG.md`. **[needs human]** check: enable Privacy mode per space
+    and globally at 100 % and 150 %, light and dark, across Acrylic, Blur,
+    Solid, and Clear and across icon and Details views; icons blur and
+    filenames mask at rest, reveal smoothly on hover without flicker into
+    context menus, re-mask on leave, and leak no unmasked info tips.
+
+### Multi-monitor & display-topology resilience (ROADMAP M6, F-19)
+
+- [ ] **C26. Monitor assignment and display-topology resilience (core,
+  platform, app).**
+  - [ ] **C26a (senior, design).** **[needs decision]** Settle F-19's
+    monitor identity and recovery design and record it in `ROADMAP.md`
+    section 2:
+    1. Stable monitor identification across reconnects and sleep/wake
+       (`QueryDisplayConfig` target/EDID id vs. `MONITORINFOEXW` device name
+       + geometry fallback).
+    2. How `Space` stores monitor affinity (`#[serde(default)]` monitor id +
+       work-area-relative anchor or per-topology saved rects) so unplugging
+       a monitor clamps/parks spaces onto an available monitor without
+       losing their home layout when it reconnects.
+    3. Preventing cumulative rounding drift across mixed-DPI
+       `WM_DISPLAYCHANGE` / `WM_DPICHANGED` / sleep-wake cycles.
+  - [ ] **C26b (junior, core).** After: C26a. Add pure monitor descriptor
+    types (`MonitorId`, `MonitorInfo`), `#[serde(default)]` affinity fields
+    on `Space`, `Command::SetSpaceMonitor` and
+    `Command::ApplyMonitorTopology` (by the `Command` recipe with
+    `touched_by`), and pure topology-reconciliation math in
+    `deskspace-core/src/placement.rs` (clamp to work area, DPI rescale
+    without drift, park on disconnect, restore on reconnect). Unit tests
+    covering monitor add, remove, rearrange, primary swap, and mixed-DPI
+    (100 % / 125 % / 150 %) round-trips.
+  - [ ] **C26c (senior, platform).** After: C26b. Move monitor enumeration
+    out of `win32/debug_info.rs` into a shared `win32/monitors.rs` carrying
+    the chosen stable monitor id. Listen for `WM_DISPLAYCHANGE` (and
+    power-resume follow-up after `I9b`) in `win32/controller.rs`, debounced
+    so multi-monitor wake bursts emit a single
+    `Event::DisplayTopologyChanged`. Resize and re-anchor the takeover
+    desktop layer (`virtual_desktop_rect()`) cleanly on topology changes.
+  - [ ] **C26d (senior, app).** After: C26c. Handle
+    `Event::DisplayTopologyChanged` in `App`: run the reconciliation
+    command, re-apply window rects, DPI scaling (`relayout_all` /
+    `restyle_all`), and shadows without polluting undo or overwriting saved
+    home coordinates, resync the takeover layer when active, add a "Monitor"
+    assignment control in Settings / space menu and a debug simulator
+    action. Update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
+    `CHANGELOG.md`. **[needs human]** check: on a mixed-DPI multi-monitor
+    setup (e.g. 100 % + 150 %), unplug/replug a monitor, change primary
+    monitor, rearrange monitors in Display Settings, and sleep/wake with
+    takeover off and on; spaces stay crisp, never drift or scatter, return
+    to their home monitor on reconnect, and the takeover layer covers the
+    exact virtual screen.
+
+### Snapshots (ROADMAP M6, F-20)
+
+Prerequisite for Pages (`C28`) and bulk-operation safety (`C29`).
+
+- [ ] **C27. Layout and store snapshots (core, config, app).**
+  - [ ] **C27a (senior, design).** **[needs decision]** Define the snapshot
+    format (full layout plus a manifest of managed-store entries, aligned
+    with N3's pack header if N3 lands first), automatic snapshot retention
+    before bulk operations, and restore conflict rules so restoring a
+    snapshot never deletes or overwrites user files (D3, "never break
+    users"). Record in `ROADMAP.md` section 2.
+  - [ ] **C27b (junior, core, config).** After: C27a. Implement snapshot
+    serialization, manifest diffing/validation, and untrusted-file
+    clamping/size limits in `deskspace-config` (following N-section pack
+    safety rules), with round-trip and hostile-file tests.
+  - [ ] **C27c (senior, app).** After: C27b. Wire export, import, restore,
+    and automatic pre-bulk-op snapshot creation in `App` (atomic file
+    operations, safe handling of missing/moved store items), tray/Settings
+    entries, `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
+    `CHANGELOG.md`. **[needs human]** check: export a snapshot,
+    move/delete/create spaces, restore the snapshot, and verify layout and
+    store manifest return cleanly with no lost or overwritten files.
+
+### Pages / multi-page desktop layouts (ROADMAP M6, F-12)
+
+- [ ] **C28. Multi-page desktop layouts (core, config, app, platform).**
+  - [ ] **C28a (senior, design).** **[needs decision]** After: C26a, C27a.
+    Settle the Pages model and record it in `ROADMAP.md` section 2 (and note
+    interaction with ROADMAP Y11 virtual desktops):
+    1. Per-monitor named pages (e.g. Work, Gaming, Media) vs. whole-desktop
+       pages, how a space binds to one page or pins across all pages, and
+       confirming stored files stay in the single shared store so switching
+       never moves files on disk.
+    2. Switching gestures (horizontal swipe / edge drag / mouse tilt /
+       hotkeys / page-switcher bar) without conflicting with scrolling,
+       Details sideways scroll, or marquee drags.
+    3. Whether page transitions reuse D12's Fly/Fade animations.
+  - [ ] **C28b (junior, core, config).** After: C28a. Add `Page` /
+    `PageId` model on `Desktop` (`#[serde(default)]`, so existing configs
+    load as one default page with zero visible change) and `Command`
+    variants (`CreatePage`, `RenamePage`, `DeletePage`, `SwitchPage`,
+    `MoveSpaceToPage`) following the `Command` recipe with `touched_by` and
+    full unit tests.
+  - [ ] **C28c (junior, app).** After: C28b. Wire tray and space menu page
+    entries (menu recipe), `HOTKEY_BINDINGS` rows for next/previous page
+    (global-hotkey recipe), and Settings page management; unit tests for
+    switching, undo, and deleting the active page.
+  - [ ] **C28d (senior, platform, app).** After: C28c. Build the
+    data-driven page switcher UI (following `win32/zoom_bar.rs` /
+    `render/zoom_bar.rs` patterns), wire the decided horizontal swipe/toggle
+    input, perform instant or animated per-monitor space visibility swaps,
+    and update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
+    `CHANGELOG.md`. **[needs human]** check: create Work and Gaming pages on
+    a multi-monitor setup, switch via switcher, hotkey, and gesture, move a
+    space between pages, restart, and verify instant reversible switching
+    with no file duplication.
+
+### Event-driven auto-consolidate rules (ROADMAP M7, F-21)
+
+- [ ] **C29. Auto-consolidate rules for incoming desktop icons (core, config,
+  app, platform).**
+  - [ ] **C29a (senior, design).** **[needs decision]** Settle F-21's rule
+    engine and safety rules and record them in `ROADMAP.md` section 2:
+    1. Ordered first-match-wins rule schema (conditions: file extensions,
+       filename wildcard pattern via `deskspace_core::wildcard::matches`,
+       creation/age date; actions: move into a target `SpaceId`, create a
+       new space, or leave loose / ignore).
+    2. Alignment with D3 and `C21` (moving into store vs. creating
+       shortcuts, and whether automatic consolidation records an undo entry
+       or displays `SpaceScene::notice`).
+    3. Safety against partial downloads (`.tmp`, `.crdownload`, `.part`),
+       locked/in-use files, and feedback loops (never re-consolidating a
+       file the user just dragged out of a space or returned to the desktop
+       by deleting a space), plus taking an F-20 snapshot before bulk "Run
+       rules now".
+  - [ ] **C29b (junior, core, config).** After: C29a. Add pure
+    `ConsolidateRule`, `RuleCondition` (extension, wildcard glob using
+    `wildcard::matches` — no regex crate), `RuleAction`, and
+    `evaluate_rules(rules, entry, now) -> Option<RuleAction>` in
+    `deskspace-core`, plus `#[serde(default)]` `WindowSettings` storage with
+    list caps, clamping, and hostile-config unit tests.
+  - [ ] **C29c (junior, app).** After: C29b. Add the Settings Rules page
+    (enable toggle, ordered rule list, add/edit/reorder/delete, "Run rules
+    now" button) and pure target-resolution tests (e.g., a rule targeting a
+    deleted space skips safely without error).
+  - [ ] **C29d (senior, platform, app).** After: C29c. Extend
+    `App::sync_watches` (`app/lens.rs`) so `WatchKey::Desktop` runs through
+    the existing `ReadDirectoryChangesW` watcher (`win32/folder_watch/`)
+    whenever rules are enabled, even with takeover off. Track a
+    known-desktop baseline so startup does not sweep existing desktop icons
+    unless "Run rules now" is clicked. Route newly arrived settled files
+    through the existing `app/files/` ingestion path, skipping
+    in-use/temporary files and recently returned paths. Update `CONTEXT.md`,
+    `README.md`, `ROADMAP.md` section 7, and `CHANGELOG.md`. **[needs
+    human]** check: with takeover off and with takeover on, create/save
+    files matching extension, glob, and date rules on the desktop; each
+    lands in its target space within a moment, partial downloads wait until
+    renamed/finished, dragging an item back out or deleting a space is not
+    immediately undone by rules, and "Run rules now" consolidates existing
+    matches safely.
+
+### Inline search/filter bar (ROADMAP M7, F-71)
+
+- [ ] **C30. Inline search/filter bar inside a space or lens (core, app,
+  platform).**
+  - [ ] **C30a (senior, design).** **[needs decision]** Settle F-71's
+    interaction and performance model and record it in `ROADMAP.md` section
+    2:
+    1. Trigger and lifecycle (`Ctrl+F` while a space is current, plus
+       optional space-menu "Filter items…"; `Esc` clears text then closes
+       the bar; `Enter` opens the selected/first match or moves focus into
+       results; session-only, never saved, never creates an undo entry).
+    2. Matching semantics (case-insensitive substring vs.
+       `wildcard::matches` vs. `SearchIndex`) and composition with a lens's
+       persistent Folder-page filters (filters the already-listed items in
+       memory without re-reading disk or mutating `Space.items`, preserving
+       hand-arranged positions in normal spaces).
+    3. 50,000-file budget (index projection beside `Grouping` in
+       `ViewLayout` vs. off-thread filter, plus empty-state placeholder
+       `"No items match \"...\""`).
+    4. Keyboard focus hand-off between typing in the bar (`EDITING` hook
+       mode) and arrowing through filtered items.
+  - [ ] **C30b (junior, core).** After: C30a. Add pure filter matching and
+    display-index projection in `deskspace-core`, integrated with
+    `ViewLayout` and `Grouping` so hit tests, marquee, keyboard navigation,
+    and scrolling see only matching items without mutating `Space.items` or
+    `Item.position`. Unit tests covering normal spaces, lenses, grouped
+    spaces, empty queries, zero matches, and timing on 50,000 items
+    (recorded in commit body per the lens recipe).
+  - [ ] **C30c (junior, app, platform-pure).** After: C30b. Add
+    `SelectionKey::Find` (`Ctrl+F` under `WATCH_PASTE` following the "a new
+    key" recipe, updating `ENGINEERING.md`'s Keys table), session-only
+    `FilterBarState` in `App` reusing `TextEdit`, `SpaceScene::filter_bar`
+    (by the "a new visual in a space" recipe), and scene unit tests
+    (zero-match placeholder, status bar filtered count, clearing restores
+    items and scroll).
+  - [ ] **C30d (senior, platform, render, input).** After: C30c. Paint the
+    inline filter bar in `render/d2d/chrome.rs` (dark/light theme, DPI
+    scaling, clear `×` button, caret, selection highlight, zero per-paint
+    allocations), hit-test click-to-focus/clear in `app/pointer/`, route
+    `EditKey` vs. arrow/Enter/Esc transitions cleanly through
+    `win32/keyboard.rs` without consuming `Ctrl+F` in other apps, and update
+    `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and `CHANGELOG.md`.
+    **[needs human]** check: press `Ctrl+F` on a normal space and a
+    50,000-file lens in icon, List, Details, Tiles, and Content views at
+    100 % and 150 %, light and dark; typing filters live without hitch,
+    `Ctrl+F` in Notepad/Explorer still reaches them, `Esc` clears then
+    closes, and closing restores exact item positions.
 
 ## N. Packs and automation (extensions)
 
@@ -1256,49 +1564,56 @@ with no visible change; T40 opens it to users.
 
 ## J. Tabs in spaces (ROADMAP F-49)
 
-Off by default. When a space's tabs are on, its items are paginated, one page
-shown at a time, with a tab strip on a chosen edge (size set per space). Basic
-settings now (enable, orientation, size); advanced ones later. Each task still
-needs design work; the split is a starting point, not a spec. Do them in
-order, after B11 and B12 (the strip adds scene and paint arguments).
+Off by default. ROADMAP M6 item 6 leaves open whether tabs paginate a single
+space's items across pages, merge multiple spaces into one tabbed container
+group, or both, with a tab strip on a chosen edge (size set per space).
+Basic settings now (enable, orientation, size); advanced ones later. Settle
+`J7` before starting `J1`-`J6`.
 
-- [ ] **J1. Model and command (core).** `Space.tabs: TabSettings`
-  (`#[serde(default)]`, disabled): `enabled: bool`, `size: u8`, and
-  `orientation: TabOrientation { Top (default) | Bottom | Left | Right }`.
+- [ ] **J7. Decide pagination vs. tabbed container groups (senior, design).**
+  **[needs decision]** Decide whether F-49 ships (a) per-space pagination
+  only (`J1`-`J6`), (b) merged tabbed container groups (multiple spaces or
+  lenses sharing one window frame and tab strip, with drag-tab-to-merge and
+  detach), or (c) both. Record the decision in `ROADMAP.md` section 2; if
+  container groups are chosen, specify the group model, commands, and
+  drag/drop semantics and replace or extend `J1`-`J6` before any code lands.
+- [ ] **J1 (junior, core). Model and command.** After: J7. `Space.tabs:
+  TabSettings` (`#[serde(default)]`, disabled): `enabled: bool`, `size: u8`,
+  and `orientation: TabOrientation { Top (default) | Bottom | Left | Right }`.
   `Command::SetSpaceTabs { id, tabs }` (size clamped). Tabs are space chrome,
   so they live in `Space`, not `SpaceLook`. A disabled space lays out exactly
   as today. Tests: serde defaults, clamped size, the command.
-- [ ] **J2. Pagination (core).** `page_count` and `page_items(page)` from the
-  content area and grid. The current page is saved per space
-  (`#[serde(default)]`, page 0) and clamped when pages shrink (decided by
-  the maintainer, 2026-10-29). Pages are a view over the same `items`, so
-  `ItemId`s and drag semantics are unchanged. Tests.
+- [ ] **J2 (junior, core). Pagination.** After: J7, J1. `page_count` and
+  `page_items(page)` from the content area and grid. The current page is saved
+  per space (`#[serde(default)]`, page 0) and clamped when pages shrink
+  (decided by the maintainer, 2026-10-29). Pages are a view over the same
+  `items`, so `ItemId`s and drag semantics are unchanged. Tests.
   - W16 has landed, so pages split the view layout (`view_layout.rs`,
     `ViewLayout`), not the old icon grid. That holds in every view, Details and
     List included.
-  - **[needs decision]** (review, 2026-11-03): how a space splits into pages
-    is a rule of its own, separate from how the strip looks. Recommended:
-    `TabSettings.paginate: Paginate` (`#[serde(default)]`), whose first and
-    only variant is `Fit` (fill a page, then start the next). Each later rule
-    is a variant (J6), so the compiler points at every place to wire up.
-    `page_items` takes the rule; `ViewLayout` stays rule-free.
-- [ ] **J3. Render the strip.** `SpaceScene`/`SpaceStyle` carry the strip
-  (edge, size, page count, current page, labels); the painter draws it and
-  the window hit-tests a click to a page. Only the current page's cells are
-  drawn and hit-tested.
+  - **[needs decision]** (review, 2026-11-03; settle with J7): how a space
+    splits into pages is a rule of its own, separate from how the strip looks.
+    Recommended: `TabSettings.paginate: Paginate` (`#[serde(default)]`), whose
+    first and only variant is `Fit` (fill a page, then start the next). Each
+    later rule is a variant (J6), so the compiler points at every place to
+    wire up. `page_items` takes the rule; `ViewLayout` stays rule-free.
+- [ ] **J3 (senior, platform, app). Render the strip.** After: J2.
+  `SpaceScene`/`SpaceStyle` carry the strip (edge, size, page count, current
+  page, labels); the painter draws it and the window hit-tests a click to a
+  page. Only the current page's cells are drawn and hit-tested.
   - The strip's colours come from the space's `Palette`, as the header and
     status bar do, so themes and colour schemes (section N) restyle it with
     no work here. Add a strip-style field to `Theme` only when a second style
     (dots, numbers) is designed, never ahead of it.
-- [ ] **J4. Per-space Tabs settings section (app).** Enable, orientation, and
-  size, through the per-space settings path.
-- [ ] **J5. Space menu.** Enable/disable tabs, previous/next page, and a page
-  list.
-- [ ] **J6. Pages by group.** After J2 (with `Paginate`) and J5. `Paginate::ByGroup`:
-  one page per group of the space's grouping (`deskspace-core/src/grouping.rs`),
-  labelled with the group's name. A space that is not grouped falls back to
-  `Fit`. Tests: pages follow the groups, and changing the grouping clamps the
-  current page as J2 does.
+- [ ] **J4 (junior, app). Per-space Tabs settings section.** After: J1. Enable,
+  orientation, and size, through the per-space settings path.
+- [ ] **J5 (junior, app). Space menu.** After: J2. Enable/disable tabs,
+  previous/next page, and a page list.
+- [ ] **J6 (junior, core, app). Pages by group.** After: J2 (with `Paginate`)
+  and J5. `Paginate::ByGroup`: one page per group of the space's grouping
+  (`deskspace-core/src/grouping.rs`), labelled with the group's name. A space
+  that is not grouped falls back to `Fit`. Tests: pages follow the groups, and
+  changing the grouping clamps the current page as J2 does.
 
 ## K. Split the large files (readability)
 
