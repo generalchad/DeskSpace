@@ -18,7 +18,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::page_scroll::{PageScroll, ScrollInput};
+use crate::ui::FieldKind;
 use crate::win32::system::{hiword, loword};
+use crate::win32::wheel_to_page::is_dropdown_open;
 
 use super::build::scaled;
 use super::with_state;
@@ -120,11 +122,39 @@ pub(super) unsafe fn on_vscroll(settings: HWND, page: HWND, wparam: WPARAM) {
     unsafe { scroll_page(settings, page, input) }
 }
 
+/// Whether any drop-down on `page` currently has its list open.
+unsafe fn has_open_dropdown(settings: HWND, page: HWND) -> bool {
+    // SAFETY: `combos` holds live combo-box controls copied out under a short
+    // borrow; `IsChild` and `is_dropdown_open` run after the borrow ends.
+    unsafe {
+        let combos: Vec<HWND> = with_state(settings, |state| {
+            state
+                .fields
+                .iter()
+                .filter_map(|(field, controls)| {
+                    matches!(field.kind, FieldKind::Choice { .. })
+                        .then_some(controls.main)
+                        .flatten()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+        combos
+            .into_iter()
+            .any(|combo| IsChild(page, combo).as_bool() && is_dropdown_open(combo))
+    }
+}
+
 /// A wheel notch over `page`, or passed up from one of its controls.
 pub(super) unsafe fn on_wheel(settings: HWND, page: HWND, wparam: WPARAM) {
     let delta = hiword(wparam.0 as isize);
     // SAFETY: the caller passes the live settings window and its page.
-    unsafe { scroll_page(settings, page, ScrollInput::Wheel(delta)) }
+    unsafe {
+        if has_open_dropdown(settings, page) {
+            return;
+        }
+        scroll_page(settings, page, ScrollInput::Wheel(delta));
+    }
 }
 
 /// PageUp, PageDown, Home, or End pressed while a control on a settings page
@@ -177,19 +207,26 @@ pub(crate) fn reveal_focus(settings: HWND) {
     // scroll.
     unsafe {
         let focus = GetFocus();
-        let Some(Some((page, scroll, margin))) = with_state(settings, |state| {
+        let Some(Some((page, scroll, margin, is_choice))) = with_state(settings, |state| {
             if focus == state.last_focus {
                 return None;
             }
             state.last_focus = focus;
+            let is_choice = state.fields.iter().any(|(field, controls)| {
+                controls.main == Some(focus) && matches!(field.kind, FieldKind::Choice { .. })
+            });
             let index = state.form.nav.page_of(state.form.nav.selected)?;
             let page = *state.pages.get(index)?;
             let scroll = *state.scrolls.get(index)?;
-            Some((page, scroll, scaled(REVEAL_MARGIN, state.dpi)))
+            Some((page, scroll, scaled(REVEAL_MARGIN, state.dpi), is_choice))
         }) else {
             return;
         };
-        if focus.is_invalid() || !scroll.overflows() || !IsChild(page, focus).as_bool() {
+        if focus.is_invalid()
+            || !scroll.overflows()
+            || !IsChild(page, focus).as_bool()
+            || (is_choice && is_dropdown_open(focus))
+        {
             return;
         }
         let rect = super::commands::client_rect_of(page, focus);

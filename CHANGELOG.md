@@ -15,6 +15,7 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ### Fixed
 
+- Drop-downs in the Debug and Settings windows no longer close unexpectedly during periodic refreshes, mouse-wheel jitter outside the list, or focus-reveal scrolling, and long Settings and icon-picker drop-down lists now show a vertical scrollbar.
 - Eliminated the brief flicker on top-level spaces when pressing `Win+D` by pre-empting Show Desktop with a brief bottom-of-topmost shield until the desktop finishes rising, watching Explorer's desktop thread for reorder events, and disabling OS DWM transitions on spaces and shadows.
 - Re-anchor spaces, shadows, and the takeover layer and re-hide Explorer's desktop icons immediately on resume from sleep (`WM_POWERBROADCAST`), with a Simulate button in the debug window.
 - Show the "no" drop cursor when Shift-dragging files over a folder lens (`DropDescription` now switches to `DROPIMAGE_INVALID` whenever the resolved effect is `DROPEFFECT_NONE`, and toggles back when Shift is released).

@@ -2,7 +2,7 @@
 
 use deskspace_core::geometry::Rect;
 
-use crate::ui::DebugControlKind;
+use crate::ui::{DebugControl, DebugControlKind};
 
 /// Width of the section list, at 96 DPI.
 const RAIL_WIDTH: i32 = 168;
@@ -162,6 +162,26 @@ pub(super) fn min_client(scale: f32) -> (i32, i32) {
 /// `READOUT_MAX_LINES`.
 fn readout_lines(text: &str) -> usize {
     text.lines().count().clamp(1, READOUT_MAX_LINES)
+}
+
+/// Whether replacing `before` with `after` changes that control's row height.
+pub(super) fn changes_row_height(before: &DebugControlKind, after: &DebugControlKind) -> bool {
+    match (before, after) {
+        (DebugControlKind::Readout { text: a }, DebugControlKind::Readout { text: b }) => {
+            readout_lines(a) != readout_lines(b)
+        }
+        _ => std::mem::discriminant(before) != std::mem::discriminant(after),
+    }
+}
+
+/// Whether updating a section's controls from `before` to `after` requires
+/// re-laying out its page.
+pub(super) fn section_needs_layout(before: &[DebugControl], after: &[DebugControl]) -> bool {
+    before.len() != after.len()
+        || before
+            .iter()
+            .zip(after)
+            .any(|(x, y)| changes_row_height(&x.kind, &y.kind))
 }
 
 /// The height of one control's row at `scale`.
@@ -469,5 +489,99 @@ mod tests {
             row_height(&readout(READOUT_MAX_LINES), 1.0)
         );
         assert_eq!(readout_lines(""), 1);
+    }
+
+    #[test]
+    fn row_height_only_changes_when_a_readout_crosses_a_line_count_within_cap() {
+        let readout = |lines: usize| DebugControlKind::Readout {
+            text: vec!["line"; lines].join("\n"),
+        };
+        assert!(!changes_row_height(
+            &DebugControlKind::Readout {
+                text: "Uptime: 0m 01s".into(),
+            },
+            &DebugControlKind::Readout {
+                text: "Uptime: 0m 02s".into(),
+            },
+        ));
+        assert!(changes_row_height(&readout(2), &readout(3)));
+        assert!(!changes_row_height(
+            &readout(READOUT_MAX_LINES),
+            &readout(READOUT_MAX_LINES + 4),
+        ));
+        assert!(!changes_row_height(
+            &DebugControlKind::Choice {
+                options: vec!["A".into(), "B".into()],
+                selected: 0,
+                enabled: true,
+            },
+            &DebugControlKind::Choice {
+                options: vec!["A".into(), "B".into()],
+                selected: 1,
+                enabled: false,
+            },
+        ));
+        assert!(!changes_row_height(
+            &DebugControlKind::Toggle { on: false },
+            &DebugControlKind::Toggle { on: true },
+        ));
+        assert!(!changes_row_height(
+            &DebugControlKind::Button { enabled: true },
+            &DebugControlKind::Button { enabled: false },
+        ));
+    }
+
+    #[test]
+    fn section_needs_layout_ignores_value_changes_and_catches_readout_growth() {
+        let control = |id, kind| DebugControl {
+            id,
+            label: "Control".into(),
+            kind,
+            group: None,
+        };
+        let before = vec![
+            control(
+                1,
+                DebugControlKind::Choice {
+                    options: vec!["A".into(), "B".into()],
+                    selected: 0,
+                    enabled: true,
+                },
+            ),
+            control(
+                2,
+                DebugControlKind::Readout {
+                    text: "line 1".into(),
+                },
+            ),
+        ];
+        let same_height = vec![
+            control(
+                1,
+                DebugControlKind::Choice {
+                    options: vec!["A".into(), "B".into()],
+                    selected: 1,
+                    enabled: false,
+                },
+            ),
+            control(
+                2,
+                DebugControlKind::Readout {
+                    text: "line 2".into(),
+                },
+            ),
+        ];
+        assert!(!section_needs_layout(&before, &same_height));
+
+        let taller = vec![
+            same_height[0].clone(),
+            control(
+                2,
+                DebugControlKind::Readout {
+                    text: "line 1\nline 2".into(),
+                },
+            ),
+        ];
+        assert!(section_needs_layout(&before, &taller));
     }
 }

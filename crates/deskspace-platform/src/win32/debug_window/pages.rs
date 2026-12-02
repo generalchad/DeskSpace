@@ -8,10 +8,11 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Controls::SetScrollInfo;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, GetScrollInfo, GetWindowTextLengthW, GetWindowTextW, LB_GETCURSEL, SB_BOTTOM,
-    SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP, SB_THUMBPOSITION, SB_THUMBTRACK, SB_TOP,
-    SB_VERT, SCROLLBAR_COMMAND, SCROLLINFO, SIF_ALL, SIF_PAGE, SIF_POS, SIF_RANGE, SW_HIDE,
-    SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetWindowPos, ShowWindow,
+    GetClientRect, GetScrollInfo, GetWindowTextLengthW, GetWindowTextW, IsWindowVisible,
+    LB_GETCURSEL, SB_BOTTOM, SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP, SB_THUMBPOSITION,
+    SB_THUMBTRACK, SB_TOP, SB_VERT, SCROLLBAR_COMMAND, SCROLLINFO, SIF_ALL, SIF_PAGE, SIF_POS,
+    SIF_RANGE, SW_HIDE, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetWindowPos,
+    ShowWindow,
 };
 
 use super::console;
@@ -75,7 +76,7 @@ pub(super) unsafe fn layout_page(hwnd: HWND) {
         }) else {
             return;
         };
-        let Some((rows, controls, groups)) = with_state(hwnd, |state| {
+        let Some((rows, controls, groups, stored_page_rect)) = with_state(hwnd, |state| {
             let rows: Vec<(DebugControlKind, Option<String>)> = state
                 .panel
                 .sections
@@ -89,13 +90,14 @@ pub(super) unsafe fn layout_page(hwnd: HWND) {
                 })
                 .unwrap_or_default();
             let built = state.sections.get(current);
-            let controls: Vec<(Option<HWND>, Option<HWND>)> = built
-                .map(|section| section.controls.iter().map(|c| (c.label, c.main)).collect())
+            let controls = built
+                .map(|section| section.controls.clone())
                 .unwrap_or_default();
             let groups: Vec<Option<HWND>> = built
                 .map(|section| section.group_titles.clone())
                 .unwrap_or_default();
-            (rows, controls, groups)
+            let page_rect = built.and_then(|section| section.page_rect);
+            (rows, controls, groups, page_rect)
         }) else {
             return;
         };
@@ -123,14 +125,17 @@ pub(super) unsafe fn layout_page(hwnd: HWND) {
         let _ = GetClientRect(pane, &mut client);
         let width = client.right;
         for (index, page) in pages.iter().enumerate() {
-            if index != current {
+            if index != current && IsWindowVisible(*page).as_bool() {
                 let _ = ShowWindow(*page, SW_HIDE);
             }
         }
         let Some(page) = pages.get(current).copied() else {
             return;
         };
-        place(page, Rect::new(0, -scroll, width, content.max(viewport)));
+        let page_rect = Rect::new(0, -scroll, width, content.max(viewport));
+        if stored_page_rect != Some(page_rect) {
+            place(page, page_rect);
+        }
         let mut frames = Vec::with_capacity(groups.len());
         for (span, title) in layout.groups.iter().zip(groups) {
             let title_width = title.map(|title| caption_width(title, font)).unwrap_or(0);
@@ -154,17 +159,42 @@ pub(super) unsafe fn layout_page(hwnd: HWND) {
             .zip(controls)
             .zip(layout.tops)
             .zip(layout.insets);
-        for ((((kind, _), (label, main)), top), inset) in placed {
-            let caption = main.map(|main| caption_width(main, font)).unwrap_or(0);
+        let mut new_rects = Vec::with_capacity(rows.len());
+        for ((((kind, _), handles), top), inset) in placed {
+            let caption = if matches!(kind, DebugControlKind::Button { .. }) {
+                handles
+                    .main
+                    .map(|main| caption_width(main, font))
+                    .unwrap_or(0)
+            } else {
+                0
+            };
             let (label_rect, main_rect) = control_rects(kind, top, inset, width, caption, scale);
-            if let (Some(label), Some(rect)) = (label, label_rect) {
+            if let (Some(label), Some(rect)) = (handles.label, label_rect)
+                && handles.label_rect != Some(rect)
+            {
                 place(label, rect);
             }
-            if let Some(main) = main {
+            if let Some(main) = handles.main
+                && handles.main_rect != Some(main_rect)
+            {
                 place(main, main_rect);
             }
+            new_rects.push((label_rect, Some(main_rect)));
         }
-        let _ = ShowWindow(page, SW_SHOW);
+        with_state(hwnd, |state| {
+            if let Some(section) = state.sections.get_mut(current) {
+                section.page_rect = Some(page_rect);
+                for (handles, (label_rect, main_rect)) in section.controls.iter_mut().zip(new_rects)
+                {
+                    handles.label_rect = label_rect;
+                    handles.main_rect = main_rect;
+                }
+            }
+        });
+        if !IsWindowVisible(page).as_bool() {
+            let _ = ShowWindow(page, SW_SHOW);
+        }
     }
 }
 
@@ -248,11 +278,44 @@ pub(super) unsafe fn on_vscroll(hwnd: HWND, wparam: WPARAM) {
     }
 }
 
+/// Whether any drop-down on the current section page currently has its list open.
+unsafe fn has_open_dropdown(hwnd: HWND) -> bool {
+    // SAFETY: `combos` holds live combo-box controls copied out under a short
+    // borrow; `is_dropdown_open` is called after the borrow ends.
+    unsafe {
+        let combos: Vec<HWND> = with_state(hwnd, |state| {
+            let (Some(section), Some(built)) = (
+                state.panel.sections.get(state.current),
+                state.sections.get(state.current),
+            ) else {
+                return Vec::new();
+            };
+            section
+                .controls
+                .iter()
+                .zip(&built.controls)
+                .filter_map(|(control, handles)| {
+                    matches!(control.kind, DebugControlKind::Choice { .. })
+                        .then_some(handles.main)
+                        .flatten()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+        combos
+            .into_iter()
+            .any(|combo| crate::win32::wheel_to_page::is_dropdown_open(combo))
+    }
+}
+
 pub(super) unsafe fn on_wheel(hwnd: HWND, wparam: WPARAM) {
     let delta = hiword(wparam.0 as isize);
     let step = s(WHEEL_STEP, scale_for(window_dpi(hwnd)));
     // SAFETY: `hwnd` is the live debug window.
     unsafe {
+        if has_open_dropdown(hwnd) {
+            return;
+        }
         if let Some(scroll) = with_state(hwnd, |state| state.scroll) {
             scroll_to(hwnd, scroll - delta * step / WHEEL_DELTA);
         }

@@ -36,11 +36,19 @@ pub(crate) fn pass_wheel_to_page(control: HWND, kind: WheelControl) {
     }
 }
 
+/// Whether `combo` currently has its drop-down list open.
+///
+/// # Safety
+/// `combo` must be a live combo-box control on this thread.
+pub(crate) unsafe fn is_dropdown_open(combo: HWND) -> bool {
+    // SAFETY: CB_GETDROPPEDSTATE goes only to a live combo box.
+    unsafe { SendMessageW(combo, CB_GETDROPPEDSTATE, None, None) }.0 != 0
+}
+
 /// Whether `control`, subclassed as `kind`, is a drop-down whose list is open.
 unsafe fn is_open(control: HWND, kind: usize) -> bool {
-    // SAFETY: CB_GETDROPPEDSTATE goes only to a combo box.
-    kind == WheelControl::DropDown as usize
-        && unsafe { SendMessageW(control, CB_GETDROPPEDSTATE, None, None) }.0 != 0
+    // SAFETY: `control` is a live combo box whenever `kind == DropDown`.
+    kind == WheelControl::DropDown as usize && unsafe { is_dropdown_open(control) }
 }
 
 unsafe extern "system" fn subclass(

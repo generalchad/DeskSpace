@@ -82,7 +82,7 @@ impl Builder {
                 ControlSpec {
                     class: WC_COMBOBOXW,
                     text: "",
-                    style: CBS_DROPDOWNLIST as u32 | row.tab,
+                    style: CBS_DROPDOWNLIST as u32 | WS_VSCROLL.0 | row.tab,
                     ex_style: WINDOW_EX_STYLE(0),
                     bounds: (
                         row.control_x,

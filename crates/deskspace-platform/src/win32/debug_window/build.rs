@@ -13,9 +13,9 @@ use windows::Win32::UI::Controls::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    BM_SETCHECK, BS_AUTOCHECKBOX, BS_PUSHBUTTON, CB_ADDSTRING, CB_RESETCONTENT, CB_SETCURSEL,
-    CBS_DROPDOWNLIST, CreateWindowExW, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY, HMENU,
-    LB_ADDSTRING, LB_RESETCONTENT, LB_SETCURSEL, LBS_NOINTEGRALHEIGHT, LBS_NOTIFY, SB_VERT,
+    BM_SETCHECK, BS_AUTOCHECKBOX, BS_PUSHBUTTON, CB_ADDSTRING, CB_GETCURSEL, CB_RESETCONTENT,
+    CB_SETCURSEL, CBS_DROPDOWNLIST, CreateWindowExW, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY,
+    HMENU, LB_ADDSTRING, LB_RESETCONTENT, LB_SETCURSEL, LBS_NOINTEGRALHEIGHT, LBS_NOTIFY, SB_VERT,
     SendMessageW, SetWindowTextW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_SETFONT, WS_CHILD,
     WS_CLIPCHILDREN, WS_EX_CLIENTEDGE, WS_EX_CONTROLPARENT, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
@@ -148,6 +148,7 @@ pub(super) unsafe fn build_sections(
             }
             sections.push(SectionControls {
                 page,
+                page_rect: None,
                 controls,
                 group_titles,
                 group_frames: Vec::new(),
@@ -266,7 +267,12 @@ unsafe fn build_control(
         if let Some(main) = main {
             set_value(main, None, &debug.kind);
         }
-        ControlHandles { label, main }
+        ControlHandles {
+            label,
+            main,
+            label_rect: None,
+            main_rect: None,
+        }
     }
 }
 
@@ -291,7 +297,13 @@ pub(super) unsafe fn set_value(main: HWND, old: Option<&DebugControlKind>, new: 
                 selected,
                 enabled,
             } => {
-                let _ = EnableWindow(main, *enabled);
+                let same_enabled = matches!(
+                    old,
+                    Some(DebugControlKind::Choice { enabled: before, .. }) if before == enabled
+                );
+                if !same_enabled {
+                    let _ = EnableWindow(main, *enabled);
+                }
                 let same_options = matches!(
                     old,
                     Some(DebugControlKind::Choice { options: before, .. }) if before == options
@@ -308,7 +320,16 @@ pub(super) unsafe fn set_value(main: HWND, old: Option<&DebugControlKind>, new: 
                         );
                     }
                 }
-                SendMessageW(main, CB_SETCURSEL, Some(WPARAM(*selected)), None);
+                let same_selected = same_options
+                    && matches!(
+                        old,
+                        Some(DebugControlKind::Choice { selected: before, .. }) if before == selected
+                    );
+                if !same_selected
+                    && SendMessageW(main, CB_GETCURSEL, None, None).0 != *selected as isize
+                {
+                    SendMessageW(main, CB_SETCURSEL, Some(WPARAM(*selected)), None);
+                }
             }
             DebugControlKind::Readout { text } => {
                 // A multi-line edit breaks lines only at CR LF.

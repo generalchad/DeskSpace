@@ -173,7 +173,9 @@ unsafe fn update_pages(updates: Vec<Update>, apply: Option<HWND>, form: &Setting
                     }
                 }
                 Update::Choice(control, index) => {
-                    SendMessageW(control, CB_SETCURSEL, Some(WPARAM(index)), None);
+                    if SendMessageW(control, CB_GETCURSEL, None, None).0 != index as isize {
+                        SendMessageW(control, CB_SETCURSEL, Some(WPARAM(index)), None);
+                    }
                 }
                 Update::Options(control, options, index) => {
                     SendMessageW(control, CB_RESETCONTENT, None, None);

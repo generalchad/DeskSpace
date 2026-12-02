@@ -22,7 +22,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CBS_DROPDOWNLIST, DefWindowProcW, EN_CHANGE, ES_AUTOHSCROLL, GetClassNameW, GetClientRect,
     SendMessageW, SetWindowTextW, WINDOW_EX_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN,
     WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_ERASEBKGND, WM_NCCREATE,
-    WM_NCDESTROY, WM_NOTIFY, WS_EX_CLIENTEDGE, WS_TABSTOP,
+    WM_NCDESTROY, WM_NOTIFY, WS_EX_CLIENTEDGE, WS_TABSTOP, WS_VSCROLL,
 };
 use windows::core::{PCWSTR, w};
 
@@ -260,7 +260,7 @@ unsafe fn build(window: HWND, state: &mut PickerState<'_>, client: (i32, i32), s
                 ControlSpec {
                     class: w!("ComboBox"),
                     text: "",
-                    style: CBS_DROPDOWNLIST as u32 | tab,
+                    style: CBS_DROPDOWNLIST as u32 | WS_VSCROLL.0 | tab,
                     ex_style: WINDOW_EX_STYLE(0),
                     bounds: (margin, sets_top, width, s(240)),
                     id: ID_SETS,

@@ -47,7 +47,7 @@ use crate::win32::{runtime, settings_window, window_state};
 
 use build::{build_sections, color_table, create_frame_parts, set_value};
 use console::ConsoleControls;
-use layout::{min_client, s};
+use layout::{min_client, s, section_needs_layout};
 use pages::{layout_page, on_section_changed, on_vscroll, on_wheel, place, relayout};
 
 const CLASS_NAME: PCWSTR = w!("DeskSpaceDebug");
@@ -61,11 +61,14 @@ const CONTROL_BASE: usize = 1000;
 const INITIAL_WIDTH: i32 = 980;
 const INITIAL_HEIGHT: i32 = 760;
 
-/// The windows made for one control.
-struct ControlHandles {
+/// The windows made for one control, and their last placed rects.
+#[derive(Clone, Copy)]
+pub(super) struct ControlHandles {
     /// The label left of the control; a button has none.
-    label: Option<HWND>,
-    main: Option<HWND>,
+    pub(super) label: Option<HWND>,
+    pub(super) main: Option<HWND>,
+    pub(super) label_rect: Option<Rect>,
+    pub(super) main_rect: Option<Rect>,
 }
 
 /// One section's page, its controls in `DebugSection::controls` order, and
@@ -77,6 +80,7 @@ struct ControlHandles {
 /// 2026-10-18). Its title is a label over the box's top edge.
 struct SectionControls {
     page: HWND,
+    page_rect: Option<Rect>,
     controls: Vec<ControlHandles>,
     group_titles: Vec<Option<HWND>>,
     /// Each group's box, in page pixels, as last laid out.
@@ -211,14 +215,21 @@ pub(crate) fn update(hwnd: HWND, panel: &DebugPanel) {
             rebuild(hwnd, panel);
             return;
         }
-        let Some(old) = with_state(hwnd, |state| {
-            std::mem::replace(&mut state.panel, panel.clone())
+        let Some((old, current)) = with_state(hwnd, |state| {
+            (
+                std::mem::replace(&mut state.panel, panel.clone()),
+                state.current,
+            )
         }) else {
             return;
         };
         if old == *panel {
             return;
         }
+        let needs_layout = match (old.sections.get(current), panel.sections.get(current)) {
+            (Some(before), Some(after)) => section_needs_layout(&before.controls, &after.controls),
+            _ => true,
+        };
         if old.console_level != panel.console_level
             && let Some(controls) = with_state(hwnd, |state| state.console_controls)
         {
@@ -249,8 +260,11 @@ pub(crate) fn update(hwnd: HWND, panel: &DebugPanel) {
         for (main, before, after) in writes {
             set_value(main, Some(&before), &after);
         }
-        // A readout's height follows its line count.
-        layout_page(hwnd);
+        // Only re-lay out when the visible section's row heights changed:
+        // calling SetWindowPos on an open combo box collapses its list.
+        if needs_layout {
+            layout_page(hwnd);
+        }
     }
 }
 

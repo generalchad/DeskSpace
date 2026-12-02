@@ -113,7 +113,15 @@ pub(super) unsafe fn on_field_command(window: HWND, id: usize, code: u32, contro
         let Some(value) = value else {
             return;
         };
-        if let FieldValue::Color(color) = value {
+        if let FieldValue::Choice(chosen) = value {
+            with_state(window, |state| {
+                if let Some((field, _)) = state.fields.get_mut(index)
+                    && let FieldKind::Choice { selected, .. } = &mut field.kind
+                {
+                    *selected = chosen;
+                }
+            });
+        } else if let FieldValue::Color(color) = value {
             let updates = with_state(window, |state| {
                 let mut updates = Vec::new();
                 if let Some((field, controls)) = state.fields.get_mut(index) {
