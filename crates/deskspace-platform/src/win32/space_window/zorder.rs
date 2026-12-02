@@ -1038,10 +1038,22 @@ mod tests {
             let _ = SetWindowPos(layer, Some(shadow), 0, 0, 0, 0, flags);
             let _ = SetWindowPos(desktop, Some(layer), 0, 0, 0, 0, flags);
 
+            let ours = [taskbar, app, desktop, space, shadow, layer];
+            let scoped = |z: &[TopWindow]| -> Vec<TopWindow> {
+                z.iter()
+                    .copied()
+                    .filter(|w| ours.contains(&w.hwnd))
+                    .collect()
+            };
+
             let shield_stack = [space, shadow];
             let full_stack = [space, shadow, layer];
             let z0 = enumerate_top_windows(&[space]);
-            assert!(should_shield_for_show_desktop(&z0, &full_stack, desktop));
+            assert!(should_shield_for_show_desktop(
+                &scoped(&z0),
+                &full_stack,
+                desktop
+            ));
             let anchor = lowest_topmost_outside(&z0, &shield_stack);
             assert!(anchor.is_some());
 
@@ -1064,7 +1076,7 @@ mod tests {
             assert!(pos2(space) < pos2(desktop));
             assert!(pos2(shadow) < pos2(desktop));
             assert_eq!(
-                decide_shield(&z2, &full_stack, desktop, false),
+                decide_shield(&scoped(&z2), &full_stack, desktop, false),
                 ShieldAction::ReleaseOntoRaisedDesktop
             );
 
@@ -1090,7 +1102,7 @@ mod tests {
             assert!(is_topmost(space));
             let z5 = enumerate_top_windows(&[space]);
             assert_eq!(
-                decide_shield(&z5, &full_stack, desktop, true),
+                decide_shield(&scoped(&z5), &full_stack, desktop, true),
                 ShieldAction::ExpireAndReseat
             );
             demote_windows(&shield_stack);
