@@ -22,9 +22,9 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{
     DWM_SYSTEMBACKDROP_TYPE, DWM_WINDOW_CORNER_PREFERENCE, DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW,
     DWMWA_BORDER_COLOR, DWMWA_COLOR_DEFAULT, DWMWA_COLOR_NONE, DWMWA_EXCLUDED_FROM_PEEK,
-    DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
-    DWMWCP_DONOTROUND, DWMWCP_ROUND, DWMWCP_ROUNDSMALL, DWMWINDOWATTRIBUTE,
-    DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
+    DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_USE_IMMERSIVE_DARK_MODE,
+    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND, DWMWCP_ROUNDSMALL,
+    DWMWINDOWATTRIBUTE, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
 };
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::UI::Controls::MARGINS;
@@ -150,6 +150,7 @@ pub(crate) fn apply_style(hwnd: HWND, style: SpaceStyle, material: Material, bor
     set::<DWM_SYSTEMBACKDROP_TYPE>(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_NONE);
     set(hwnd, DWMWA_BORDER_COLOR, border_color(style, border));
     exclude_from_peek(hwnd);
+    disable_transitions(hwnd);
     match material {
         Material::Accent => set_accent(hwnd, accent_state(style.backdrop)),
         Material::Composition => set(hwnd, DWMWA_USE_HOSTBACKDROPBRUSH, BOOL::from(true)),
@@ -162,6 +163,14 @@ pub(crate) fn apply_style(hwnd: HWND, style: SpaceStyle, material: Material, bor
 /// https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute
 pub(crate) fn exclude_from_peek(hwnd: HWND) {
     set(hwnd, DWMWA_EXCLUDED_FROM_PEEK, BOOL::from(true));
+}
+
+/// Suppresses OS minimize/restore/show DWM transitions on `hwnd`: DeskSpace
+/// runs its own animations and must not let system transition effects animate
+/// over spaces or shadows.
+/// https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute
+pub(crate) fn disable_transitions(hwnd: HWND) {
+    set(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, BOOL::from(true));
 }
 
 /// Gives an activated pop-up (the color picker) rounded corners, a `dark` or

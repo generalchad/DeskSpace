@@ -16,8 +16,8 @@ use windows::Win32::UI::Shell::NIN_SELECT;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, PostQuitMessage, RegisterWindowMessageW,
     SPI_SETCLIENTAREAANIMATION, WM_CLIPBOARDUPDATE, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY,
-    WM_DWMCOLORIZATIONCOLORCHANGED, WM_ENDSESSION, WM_HOTKEY, WM_QUERYENDSESSION, WM_SETTINGCHANGE,
-    WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
+    WM_DWMCOLORIZATIONCOLORCHANGED, WM_ENDSESSION, WM_HOTKEY, WM_INPUT, WM_QUERYENDSESSION,
+    WM_SETTINGCHANGE, WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{PCWSTR, w};
 
@@ -204,6 +204,10 @@ unsafe extern "system" fn wndproc(
                 desktop_watch::on_reanchor_message();
                 LRESULT(0)
             }
+            WM_INPUT => {
+                desktop_watch::on_raw_input(lparam);
+                DefWindowProcW(window, message, wparam, lparam)
+            }
             WM_SETTINGCHANGE => {
                 if is_color_set_change(lparam) {
                     runtime::dispatch(Event::SystemThemeChanged);
@@ -243,7 +247,7 @@ unsafe extern "system" fn wndproc(
                 // Explorer restarted and recreated its desktop listview; hide
                 // it again if takeover is on, and re-anchor over the new host.
                 desktop_icons::rehide_if_active();
-                desktop_watch::schedule_reanchor();
+                desktop_watch::on_taskbar_created();
                 LRESULT(0)
             }
             _ => DefWindowProcW(window, message, wparam, lparam),

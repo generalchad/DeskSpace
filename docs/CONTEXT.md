@@ -745,11 +745,17 @@ one arm in `App::on_event`, whose match is exhaustive.
   `desktop_shell::icon_host` when takeover is off).
   When both pinned to `HWND_BOTTOM`, an outside z-order change could leave a
   space under the full-screen layer, or leave both buried under the desktop
-  window raised by `Win+D`. `desktop_watch` watches foreground, minimize, and
-  desktop-switch events with `SetWinEventHook` to re-anchor the pinned stack
-  directly above the desktop shell window, `dwm::exclude_from_peek` sets
-  `DWMWA_EXCLUDED_FROM_PEEK` on spaces, shadows, and animation overlays, and
-  `shell_selection::on_desktop_click` preserves a raised desktop foreground. The
+  window raised by `Win+D`. `desktop_watch` watches foreground, minimize,
+  desktop-switch, and Explorer desktop-thread reorder/show events with
+  `SetWinEventHook` to re-anchor the pinned stack directly above the desktop
+  shell window, and pre-empts `Win+D` via raw keyboard input with a brief
+  bottom-of-topmost shield (`shield_for_show_desktop`, never applied to the
+  desktop layer or `--on-top` spaces) so the rising desktop window cannot
+  cover spaces for a frame. `dwm::exclude_from_peek` sets
+  `DWMWA_EXCLUDED_FROM_PEEK` on spaces, shadows, and animation overlays,
+  `dwm::disable_transitions` sets `DWMWA_TRANSITIONS_FORCEDISABLED` on spaces
+  and shadows, and `shell_selection::on_desktop_click` preserves a raised
+  desktop foreground. The
   app draws the loose items on it (`scene::desktop_layer_scene`, from
   `DesktopLayer`) while `App::layer_active` holds: takeover is on
   (`take_over_desktop` or `--takeover`), or `--takeover-layer` is set; only

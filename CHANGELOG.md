@@ -7,6 +7,10 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Eliminated the brief flicker on top-level spaces when pressing `Win+D` by pre-empting Show Desktop with a brief bottom-of-topmost shield until the desktop finishes rising, watching Explorer's desktop thread for reorder events, and disabling OS DWM transitions on spaces and shadows.
+
 ## [0.3.2] - 2026-12-01
 
 ### Known issues
