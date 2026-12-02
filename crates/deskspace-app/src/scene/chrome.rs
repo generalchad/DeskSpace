@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use deskspace_core::space::DEFAULT_TITLE_HEIGHT;
 use deskspace_core::view_layout::{ScrollAxis, ViewLayout};
-use deskspace_core::{Point, Rect, Space};
+use deskspace_core::{Point, Rect, Space, UnavailableReason};
 use deskspace_platform::{Icon, TitleIcon};
 
 use super::subfolder_path;
@@ -93,29 +93,30 @@ pub fn back_button_at(space: &Space, browsed: bool, point: Point) -> bool {
 }
 
 /// What a lens's title bar asks the icon cache for: the folder it shows
-/// (`sub` below its own) and whether that folder is available, so the icon
-/// and the flag describe the same folder, as Explorer's does. Pure, so the
-/// scene test needs no shell.
+/// (`sub` below its own) and why that folder is unavailable (if it is), so
+/// the icon and the message describe the same folder. Pure, so the scene test
+/// needs no shell.
 pub(super) fn title_icon_request(
     space: &Space,
     sub: &Path,
-    unavailable: bool,
-) -> Option<(PathBuf, bool)> {
+    unavailable: Option<UnavailableReason>,
+) -> Option<(PathBuf, Option<UnavailableReason>)> {
     space
         .folder_view()
-        .map(|folder| (subfolder_path(&folder.path, sub), !unavailable))
+        .map(|folder| (subfolder_path(&folder.path, sub), unavailable))
 }
 
 /// The tip a lens's title bar shows on hover: the folder it displays,
-/// with `Folder not available` first when its folder is gone. `None` for a
-/// normal space, whose title shows nothing, as before.
-pub(crate) fn title_tip(space: &Space, shown: &Path, unavailable: bool) -> Option<String> {
-    space.is_lens().then(|| {
-        if unavailable {
-            format!("Folder not available\n{}", shown.display())
-        } else {
-            shown.display().to_string()
-        }
+/// prefixed with the unavailable reason when its folder is gone. `None` for
+/// a normal space, whose title shows nothing, as before.
+pub(crate) fn title_tip(
+    space: &Space,
+    shown: &Path,
+    unavailable: Option<UnavailableReason>,
+) -> Option<String> {
+    space.is_lens().then(|| match unavailable {
+        Some(reason) => format!("{}\n{}", reason.message(), shown.display()),
+        None => shown.display().to_string(),
     })
 }
 
@@ -215,19 +216,35 @@ mod tests {
         let lens = desktop.space(lens).unwrap();
         let shown = Path::new(r"C:\Users\me\Downloads\Photos");
         assert_eq!(
-            title_tip(lens, shown, false).as_deref(),
+            title_tip(lens, shown, None).as_deref(),
             Some(r"C:\Users\me\Downloads\Photos"),
             "an available lens names the folder it displays"
         );
         assert_eq!(
-            title_tip(lens, shown, true).as_deref(),
+            title_tip(lens, shown, Some(UnavailableReason::Missing)).as_deref(),
+            Some(concat!(
+                "Folder not found\n",
+                r"C:\Users\me\Downloads\Photos"
+            )),
+            "a missing lens says so first"
+        );
+        assert_eq!(
+            title_tip(lens, shown, Some(UnavailableReason::Network)).as_deref(),
+            Some(concat!(
+                "Network location not available\n",
+                r"C:\Users\me\Downloads\Photos"
+            )),
+            "a disconnected network lens says so first"
+        );
+        assert_eq!(
+            title_tip(lens, shown, Some(UnavailableReason::Other)).as_deref(),
             Some(concat!(
                 "Folder not available\n",
                 r"C:\Users\me\Downloads\Photos"
             )),
-            "an unavailable lens says so first"
+            "another unavailable lens says so first"
         );
-        assert_eq!(title_tip(&space(), shown, false), None, "a normal space");
+        assert_eq!(title_tip(&space(), shown, None), None, "a normal space");
     }
 
     #[test]

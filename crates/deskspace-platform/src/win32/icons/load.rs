@@ -13,8 +13,10 @@ use windows::Win32::UI::Controls::{IImageList, ILD_TRANSPARENT};
 use windows::Win32::UI::Shell::{
     IShellItem, IShellItemImageFactory, SHCreateItemFromParsingName, SHFILEINFOW,
     SHGFI_ADDOVERLAYS, SHGFI_ICON, SHGFI_LARGEICON, SHGFI_LINKOVERLAY, SHGFI_OVERLAYINDEX,
-    SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW, SHGetImageList, SHIL_EXTRALARGE, SHIL_JUMBO,
-    SHIL_LARGE, SHIL_SMALL, SIIGBF_ICONONLY,
+    SHGFI_USEFILEATTRIBUTES, SHGSI_ICON, SHGSI_LARGEICON, SHGSI_SYSICONINDEX, SHGetFileInfoW,
+    SHGetImageList, SHGetStockIconInfo, SHIL_EXTRALARGE, SHIL_JUMBO, SHIL_LARGE, SHIL_SMALL,
+    SHSTOCKICONID, SHSTOCKICONINFO, SIID_DRIVENETDISABLED, SIID_FOLDER, SIID_WARNING,
+    SIIGBF_ICONONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
 use windows::core::{Interface, PCWSTR};
@@ -38,15 +40,74 @@ pub(super) fn load_icon(path: &Path, size: i32, overlay_size: u8) -> Option<Icon
     }
 }
 
-/// A lens title's folder icon: the folder's own shell icon when it can be
-/// listed, else the generic one. Sized by `resample`, so the title bar gets a
-/// crisp icon at any DPI.
-pub(super) fn load_folder_icon(path: &Path, size: u32, available: bool) -> Option<Icon> {
-    let base = available
-        .then(|| load_base_icon(path, size))
-        .flatten()
-        .or_else(load_generic_folder_icon)?;
+/// A lens title's folder icon when the folder can be listed: its own shell
+/// icon, else the generic folder icon. Sized by `resample`, so the title bar
+/// gets a crisp icon at any DPI.
+pub(super) fn load_folder_icon(path: &Path, size: u32) -> Option<Icon> {
+    let base = load_base_icon(path, size).or_else(load_generic_folder_icon)?;
     Some(resample(&base, size))
+}
+
+/// How large the warning badge is relative to the folder icon for a missing
+/// lens folder, matching standard shell corner overlays.
+const MISSING_BADGE_PERCENT: u8 = 50;
+
+/// Windows' shell stock icon for `id`, fetched from the system image list
+/// nearest `size` so it stays sharp at any DPI, falling back to `SHGSI_ICON`.
+/// https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shgetstockiconinfo
+fn load_stock_icon(id: SHSTOCKICONID, size: u32) -> Option<Icon> {
+    let mut info = SHSTOCKICONINFO {
+        cbSize: std::mem::size_of::<SHSTOCKICONINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `info` is sized for `SHGetStockIconInfo`; when `SHGSI_SYSICONINDEX`
+    // succeeds, `iSysImageIndex` names an entry in the shell image list, and
+    // any returned `HICON` is destroyed right after decoding.
+    let raw = unsafe {
+        if SHGetStockIconInfo(id, SHGSI_SYSICONINDEX, &mut info).is_ok()
+            && info.iSysImageIndex >= 0
+            && let Some(list) = system_image_list(size)
+            && let Ok(hicon) = list.GetIcon(info.iSysImageIndex, ILD_TRANSPARENT.0)
+        {
+            let icon = decode_icon(hicon);
+            let _ = DestroyIcon(hicon);
+            icon
+        } else {
+            info = SHSTOCKICONINFO {
+                cbSize: std::mem::size_of::<SHSTOCKICONINFO>() as u32,
+                ..Default::default()
+            };
+            SHGetStockIconInfo(id, SHGSI_ICON | SHGSI_LARGEICON, &mut info).ok()?;
+            if info.hIcon.is_invalid() {
+                return None;
+            }
+            let icon = decode_icon(info.hIcon);
+            let _ = DestroyIcon(info.hIcon);
+            icon
+        }
+    }?;
+    Some(resample(&raw, size))
+}
+
+/// The folder stock icon (`SIID_FOLDER`) with a small warning badge
+/// (`SIID_WARNING`) at its bottom right, for a missing lens folder.
+pub(super) fn load_missing_folder_icon(size: u32) -> Option<Icon> {
+    let folder = load_stock_icon(SIID_FOLDER, size)
+        .or_else(|| load_generic_folder_icon().map(|icon| resample(&icon, size)))?;
+    match load_stock_icon(SIID_WARNING, size) {
+        Some(warning) => {
+            let badge = scale_badge_to_bottom_right(&warning, size, MISSING_BADGE_PERCENT);
+            Some(composite_overlay(&folder, &badge))
+        }
+        None => Some(folder),
+    }
+}
+
+/// Windows' disconnected network drive stock icon (`SIID_DRIVENETDISABLED`),
+/// for a lens on an unreachable UNC share or disconnected mapped drive.
+pub(super) fn load_network_folder_icon(size: u32) -> Option<Icon> {
+    load_stock_icon(SIID_DRIVENETDISABLED, size)
+        .or_else(|| load_generic_folder_icon().map(|icon| resample(&icon, size)))
 }
 
 /// The shell's generic folder icon, read from the file attributes rather than
@@ -218,6 +279,24 @@ fn scale_overlay_to_corner(icon: &Icon, size: u32, overlay_size: u8) -> Icon {
         for x in 0..width.min(size) {
             let from = ((y * width + x) * 4) as usize;
             let to = (((top + y) * size + x) * 4) as usize;
+            canvas[to..to + 4].copy_from_slice(&scaled.pixels()[from..from + 4]);
+        }
+    }
+    Icon::new(size, size, canvas.into_boxed_slice())
+}
+
+/// `icon` scaled to `badge_percent` of `size` and placed in the bottom-right
+/// corner of a `size`-square transparent canvas, for reason badges.
+fn scale_badge_to_bottom_right(icon: &Icon, size: u32, badge_percent: u8) -> Icon {
+    let scaled = resample(icon, (size * badge_percent as u32 / 100).max(1));
+    let (width, height) = (scaled.width(), scaled.height());
+    let mut canvas = vec![0u8; (size * size * 4) as usize];
+    let left = size.saturating_sub(width);
+    let top = size.saturating_sub(height);
+    for y in 0..height.min(size) {
+        for x in 0..width.min(size) {
+            let from = ((y * width + x) * 4) as usize;
+            let to = (((top + y) * size + left + x) * 4) as usize;
             canvas[to..to + 4].copy_from_slice(&scaled.pixels()[from..from + 4]);
         }
     }
@@ -408,5 +487,58 @@ mod tests {
         assert_eq!(solid, 4);
         assert!(alpha(0, 7) > 0 && alpha(1, 6) > 0);
         assert_eq!((alpha(0, 0), alpha(7, 0), alpha(7, 7)), (0, 0, 0));
+    }
+
+    #[test]
+    fn the_badge_is_scaled_into_the_bottom_right_corner() {
+        let mut pixels = vec![0u8; 8 * 8 * 4];
+        for y in 0..8 {
+            for x in 0..8 {
+                pixels[(y * 8 + x) * 4 + 3] = 255;
+            }
+        }
+        let badge = Icon::new(8, 8, pixels.into_boxed_slice());
+        let placed = scale_badge_to_bottom_right(&badge, 8, 50);
+        assert_eq!((placed.width(), placed.height()), (8, 8));
+        let alpha = |x: usize, y: usize| placed.pixels()[(y * 8 + x) * 4 + 3];
+        let solid = (0..8)
+            .flat_map(|y| (0..8).map(move |x| (x, y)))
+            .filter(|&(x, y)| alpha(x, y) > 0)
+            .count();
+        assert_eq!(solid, 16);
+        assert!(alpha(4, 4) > 0 && alpha(7, 7) > 0);
+        assert_eq!((alpha(0, 0), alpha(3, 7), alpha(7, 3)), (0, 0, 0));
+    }
+
+    #[test]
+    fn stock_unavailable_folder_icons_load_at_requested_size() {
+        // SAFETY: WIC decoding used by `decode_icon` requires COM on this thread.
+        let _ = unsafe {
+            windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
+            )
+        };
+        let missing = load_missing_folder_icon(32).expect("missing-folder stock icon");
+        let network = load_network_folder_icon(32).expect("network-disabled stock icon");
+        assert_eq!((missing.width(), missing.height()), (32, 32));
+        assert_eq!((network.width(), network.height()), (32, 32));
+        assert!(
+            missing
+                .pixels()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|px| px[3] > 0)
+        );
+        assert!(
+            network
+                .pixels()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|px| px[3] > 0)
+        );
+        assert_ne!(missing.pixels(), network.pixels());
     }
 }

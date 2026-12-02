@@ -24,7 +24,7 @@ pub(super) fn status_bar(space: &Space, view: &ViewState) -> Option<StatusBar> {
         return None;
     }
     let rect = Rect::new(0, space.rect().height - height, space.rect().width, height);
-    let segments = if view.folder_unavailable {
+    let segments = if view.folder_unavailable.is_some() {
         Vec::new()
     } else {
         let selected: Vec<&Item> = view

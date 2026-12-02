@@ -1,9 +1,11 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use deskspace_config::{Config, ConfigStore, IconDownloads, IconSetSpec, default_set};
 use deskspace_core::geometry::Point;
-use deskspace_core::{Column, Command, Desktop, ItemId, SortKey, Space, SpaceId, ViewMode};
+use deskspace_core::{
+    Column, Command, Desktop, ItemId, SortKey, Space, SpaceId, UnavailableReason, ViewMode,
+};
 use deskspace_platform::{
     ClipboardAction, Event, EventHandler, FactBatch, IconCache, IconUser, Play, SelectionKey,
     TrayEvent, Ui, WatchKey, Way, ZoomAction, cursor_pos, desktop_display_since, profile_directory,
@@ -574,9 +576,9 @@ pub struct App {
     autosave: Autosave,
     /// Per-space view state that is not persisted: scroll and icon factor.
     view_cache: ViewCache,
-    /// Lens folders the watch worker could not read (their spaces
-    /// draw a placeholder). Session-only.
-    unavailable_lenses: HashSet<SpaceId>,
+    /// Lens folders the watch worker could not read, with why (their spaces
+    /// draw a placeholder and a reason-specific icon). Session-only.
+    unavailable_lenses: HashMap<SpaceId, UnavailableReason>,
     /// The subfolder each browsed lens shows. Session-only.
     browsed: HashMap<SpaceId, lens::Browsed>,
     /// The folder each lens's last list came from, and whether it held
@@ -634,7 +636,7 @@ impl App {
             edit: EditState::default(),
             autosave: Autosave::default(),
             view_cache: ViewCache::default(),
-            unavailable_lenses: HashSet::new(),
+            unavailable_lenses: HashMap::new(),
             browsed: HashMap::new(),
             listed: HashMap::new(),
             notices: HashMap::new(),

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use deskspace_config::{IconDownloads, ThemeFile};
 use deskspace_core::geometry::{Point, Rect};
-use deskspace_core::{Command, ItemKind, Space, SpaceId, SpaceLook};
+use deskspace_core::{Command, ItemKind, Space, SpaceId, SpaceLook, UnavailableReason};
 use deskspace_platform::{
     FieldValue, IconUser, PreviewItem, SettingsEvent, SpacePreview, Ui, windows_build,
 };
@@ -20,6 +20,10 @@ use super::{App, Preview, Surface, Timer};
 const PREVIEW_DELAY_MS: u32 = 15;
 /// How long the space selected in the settings window stays highlighted.
 const HIGHLIGHT_MS: u32 = 1200;
+
+/// The pixel size of an unavailable lens's stock icon in Settings' scopes pane
+/// and page header, so it stays crisp at 100 % and 150 %.
+const SETTINGS_LENS_ICON_SIZE: i32 = 32;
 
 /// The pixel size of the icons rendered for the Items page preview. The
 /// preview draws them at 40 px at 100 % scaling, so 64 px stays sharp up to
@@ -63,6 +67,27 @@ impl SettingsUi {
     }
 }
 
+/// Loads stock icons for every unavailable lens whose reason has a distinct
+/// icon (`Missing` or `Network`) at `SETTINGS_LENS_ICON_SIZE`.
+fn settings_lens_icons(
+    unavailable: &std::collections::HashMap<SpaceId, UnavailableReason>,
+    mut load: impl FnMut(UnavailableReason, i32) -> Option<deskspace_platform::Icon>,
+) -> std::collections::BTreeMap<SpaceId, deskspace_platform::Icon> {
+    unavailable
+        .iter()
+        .filter(|(_, reason)| {
+            matches!(
+                reason,
+                UnavailableReason::Missing | UnavailableReason::Network
+            )
+        })
+        .filter_map(|(&id, reason)| {
+            let icon = load(*reason, SETTINGS_LENS_ICON_SIZE)?;
+            Some((id, icon))
+        })
+        .collect()
+}
+
 impl App {
     /// Deletes the space shown in the settings window, from the header's
     /// "Delete space" button. Deletion is immediate and Cancel does not bring
@@ -92,8 +117,13 @@ impl App {
             .iter()
             .filter_map(|space| Some((space.id, self.space_icons.space_glyph(space)?)))
             .collect();
-        self.settings_ui.session.as_mut()?.glyphs = glyphs;
-        let scope = self.settings_ui.session.as_ref()?.scope.space();
+        let lens_icons = settings_lens_icons(&self.unavailable_lenses, |reason, size| {
+            self.icons.unavailable_folder_icon(reason, size)
+        });
+        let session = self.settings_ui.session.as_mut()?;
+        session.glyphs = glyphs;
+        session.lens_icons = lens_icons;
+        let scope = session.scope.space();
         let preview = self.space_preview(scope);
         self.settings_ui.session.as_ref().map(|session| {
             settings::build_form(
@@ -151,7 +181,7 @@ impl App {
             fill,
             title_fill,
             text,
-            available: !self.unavailable_lenses.contains(&id),
+            unavailable: self.unavailable_lenses.get(&id).copied(),
             items,
         }
     }
@@ -799,5 +829,79 @@ mod tests {
             PREVIEW_ICON_LIMIT,
             "only the first page asks for its own icon"
         );
+    }
+
+    #[test]
+    fn settings_form_carries_unavailable_lens_stock_icons() {
+        let mut app = app();
+        let missing = crate::fixtures::create_lens(
+            &mut app.config.desktop,
+            "Missing",
+            deskspace_core::Rect::new(0, 0, 240, 120),
+            "C:/Temp/missing",
+        );
+        let network = crate::fixtures::create_lens(
+            &mut app.config.desktop,
+            "Share",
+            deskspace_core::Rect::new(300, 0, 240, 120),
+            r"\\server\share",
+        );
+        let other = crate::fixtures::create_lens(
+            &mut app.config.desktop,
+            "Other",
+            deskspace_core::Rect::new(600, 0, 240, 120),
+            "C:/Temp/other",
+        );
+        app.unavailable_lenses
+            .insert(missing, UnavailableReason::Missing);
+        app.unavailable_lenses
+            .insert(network, UnavailableReason::Network);
+        app.unavailable_lenses
+            .insert(other, UnavailableReason::Other);
+
+        let mut requested = Vec::new();
+        let lens_icons = settings_lens_icons(&app.unavailable_lenses, |reason, size| {
+            requested.push((reason, size));
+            let alpha = match reason {
+                UnavailableReason::Missing => 255,
+                UnavailableReason::Network => 128,
+                UnavailableReason::Other => 0,
+            };
+            Some(deskspace_platform::Icon::new(
+                1,
+                1,
+                vec![0, 0, 0, alpha].into_boxed_slice(),
+            ))
+        });
+        assert!(requested.contains(&(UnavailableReason::Missing, SETTINGS_LENS_ICON_SIZE)));
+        assert!(requested.contains(&(UnavailableReason::Network, SETTINGS_LENS_ICON_SIZE)));
+        assert_eq!(requested.len(), 2, "Other does not request a stock icon");
+
+        let mut session = Session::new(&app.config);
+        session.lens_icons = lens_icons;
+        session.select_scope(Scope::Space(network), settings::ScopeKind::Lens);
+
+        let preview = app.space_preview(Some(network));
+        let form = settings::build_form(
+            &app.config,
+            &session,
+            app.system.dark(),
+            app.system.animations(),
+            app.store.path(),
+            preview,
+        );
+        assert!(matches!(
+            form.nav.scopes[2].icon,
+            Some(deskspace_platform::ScopeIcon::Image(_))
+        ));
+        assert!(matches!(
+            form.nav.scopes[3].icon,
+            Some(deskspace_platform::ScopeIcon::Image(_))
+        ));
+        assert_eq!(form.nav.scopes[4].icon, None, "Other keeps kind symbol");
+        assert!(matches!(
+            form.nav.header.as_ref().and_then(|h| h.icon.as_ref()),
+            Some(deskspace_platform::HeaderIcon::Image(_))
+        ));
     }
 }

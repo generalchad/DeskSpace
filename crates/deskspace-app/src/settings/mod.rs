@@ -53,9 +53,9 @@ use deskspace_core::{
     ViewMode,
 };
 use deskspace_platform::{
-    ColumnAlign, Field, FieldValue, HeaderIcon, SettingsBanner, SettingsButton, SettingsForm,
-    SettingsHeader, SettingsNav, SettingsNavEntry, SettingsNavGroup, SettingsPage, SettingsScope,
-    SliderMark, SpacePreview,
+    ColumnAlign, Field, FieldValue, HeaderIcon, ScopeIcon, SettingsBanner, SettingsButton,
+    SettingsForm, SettingsHeader, SettingsNav, SettingsNavEntry, SettingsNavGroup, SettingsPage,
+    SettingsScope, SliderMark, SpacePreview,
 };
 
 use look_pages::LookView;
@@ -260,7 +260,7 @@ pub fn build_form(
 ) -> SettingsForm {
     let space = scope_space(config, session);
     let kind = session.scope.kind(config);
-    let lens_available = preview.available;
+    let lens_unavailable = preview.unavailable;
     let shared = &config.theme;
     // A space shows what it is drawn with: its own look while customized,
     // else the shared values, greyed until it is.
@@ -290,7 +290,7 @@ pub fn build_form(
             Page::Animations => animations_page(&config.window.animations, system_animations),
             Page::Hotkeys => hotkeys_page(session),
             Page::About => about_page(config, config_path),
-            Page::Folder => folder_page(space, lens_available, session),
+            Page::Folder => folder_page(space, lens_unavailable, session),
             Page::View => view_page(space),
             Page::Items => items_page(preview.clone()),
         })
@@ -326,12 +326,19 @@ pub fn build_form(
         shared_scope(APP_SCOPE, ScopeKind::App),
         shared_scope(ALL_SPACES_SCOPE, ScopeKind::AllSpaces),
     ];
-    scopes.extend(config.desktop.spaces().iter().map(|space| SettingsScope {
-        label: space.title().to_owned(),
-        glyph: Some(ScopeKind::of(space).glyph()),
-        icon: session.glyphs.get(&space.id).cloned(),
-        indent: true,
-        marked: space.custom(),
+    scopes.extend(config.desktop.spaces().iter().map(|space| {
+        SettingsScope {
+            label: space.title().to_owned(),
+            glyph: Some(ScopeKind::of(space).glyph()),
+            icon: session
+                .lens_icons
+                .get(&space.id)
+                .cloned()
+                .map(ScopeIcon::Image)
+                .or_else(|| session.glyphs.get(&space.id).cloned().map(ScopeIcon::Glyph)),
+            indent: true,
+            marked: space.custom(),
+        }
     }));
     let header = match space {
         None => SettingsHeader {
@@ -347,10 +354,18 @@ pub fn build_form(
         Some(space) => SettingsHeader {
             icon: Some(
                 session
-                    .glyphs
+                    .lens_icons
                     .get(&space.id)
                     .cloned()
-                    .map_or(HeaderIcon::Placeholder, HeaderIcon::Glyph),
+                    .map(HeaderIcon::Image)
+                    .or_else(|| {
+                        session
+                            .glyphs
+                            .get(&space.id)
+                            .cloned()
+                            .map(HeaderIcon::Glyph)
+                    })
+                    .unwrap_or(HeaderIcon::Placeholder),
             ),
             renamable: true,
             title: space.title().to_owned(),
@@ -452,7 +467,7 @@ mod tests {
     use super::tables::HOTKEY_HINT;
     use super::*;
     use crate::fixtures::{apply, create_lens, create_space};
-    use deskspace_core::Rect;
+    use deskspace_core::{Rect, UnavailableReason};
     use deskspace_platform::FieldKind;
 
     fn setup() -> (Config, Session) {
@@ -1175,27 +1190,33 @@ mod tests {
         let mut session = Session::new(&config);
         session.select_scope(Scope::Space(lens), ScopeKind::Lens);
 
-        let preview = SpacePreview {
-            available: false,
-            ..SpacePreview::default()
-        };
-        let unavailable = build_form(&config, &session, true, true, Path::new("x"), preview);
-        let FieldKind::Text {
-            value: path,
-            read_only,
-        } = &unavailable.field(field::LENS_PATH).unwrap().kind
-        else {
-            panic!("expected read-only text for LENS_PATH");
-        };
-        assert!(*read_only);
-        assert!(path.contains("lens-test"));
-        assert_eq!(
-            unavailable
-                .field(field::LENS_UNAVAILABLE_NOTE)
-                .unwrap()
-                .label,
-            "Folder not available"
-        );
+        for (reason, expected) in [
+            (UnavailableReason::Missing, "Folder not found"),
+            (UnavailableReason::Network, "Network location not available"),
+            (UnavailableReason::Other, "Folder not available"),
+        ] {
+            let preview = SpacePreview {
+                unavailable: Some(reason),
+                ..SpacePreview::default()
+            };
+            let unavailable = build_form(&config, &session, true, true, Path::new("x"), preview);
+            let FieldKind::Text {
+                value: path,
+                read_only,
+            } = &unavailable.field(field::LENS_PATH).unwrap().kind
+            else {
+                panic!("expected read-only text for LENS_PATH");
+            };
+            assert!(*read_only);
+            assert!(path.contains("lens-test"));
+            assert_eq!(
+                unavailable
+                    .field(field::LENS_UNAVAILABLE_NOTE)
+                    .unwrap()
+                    .label,
+                expected
+            );
+        }
 
         let available = form(&config, &session);
         let FieldKind::Text {
@@ -1355,7 +1376,11 @@ mod tests {
             "All spaces has no slot"
         );
         assert_eq!(shown.scopes[1].icon, None);
-        assert_eq!(shown.scopes[2].icon, Some(glyph.clone()), "Work");
+        assert_eq!(
+            shown.scopes[2].icon,
+            Some(ScopeIcon::Glyph(glyph.clone())),
+            "Work"
+        );
         assert_eq!(shown.scopes[3].icon, None, "Games has no icon");
 
         session.select_scope(Scope::Space(work), ScopeKind::Space);
@@ -1369,6 +1394,39 @@ mod tests {
         assert_eq!(
             nav(&form_games).header.as_ref().unwrap().icon,
             Some(HeaderIcon::Placeholder)
+        );
+    }
+
+    #[test]
+    fn an_unavailable_lens_shows_its_stock_icon_in_scopes_and_header() {
+        let mut config = Config::new();
+        let lens = create_lens(
+            &mut config.desktop,
+            "Missing",
+            Rect::new(0, 0, 200, 200),
+            "C:/Temp/missing",
+        );
+        let picture = deskspace_platform::Icon::new(1, 1, vec![0, 0, 0, 255].into_boxed_slice());
+        let glyph = deskspace_core::Glyph {
+            key: "fluent:folder".into(),
+            body: "<path/>".into(),
+            width: 24,
+            height: 24,
+        };
+        let mut session = Session::new(&config);
+        session.glyphs.insert(lens, glyph);
+        session.lens_icons.insert(lens, picture.clone());
+        session.select_scope(Scope::Space(lens), ScopeKind::Lens);
+
+        let built = form(&config, &session);
+        let shown = nav(&built);
+        assert_eq!(
+            shown.scopes[2].icon,
+            Some(ScopeIcon::Image(picture.clone()))
+        );
+        assert_eq!(
+            shown.header.as_ref().unwrap().icon,
+            Some(HeaderIcon::Image(picture))
         );
     }
 

@@ -4,12 +4,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
+use deskspace_core::UnavailableReason;
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, WPARAM};
 use windows::Win32::System::IO::{GetQueuedCompletionStatus, OVERLAPPED};
 use windows::Win32::System::Threading::INFINITE;
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
-use super::folder::{CanceledRead, Folder, OpenFailure, is_timeout};
+use super::folder::{CanceledRead, Folder, OpenFailure, is_timeout, reason_for_platform_error};
 use super::timing::{Bursts, millis};
 use super::{
     ADD_KEY, CHECK_MS, DRAIN_MS, LensUpdate, PendingWatch, REMOVE_KEY, RETRY_MS, STOP_KEY,
@@ -116,6 +117,7 @@ impl Worker {
             builder,
             open: None,
             retry_at: None,
+            last_unavailable: None,
         };
         let now = millis(self.start);
         let read_key = self.next_read_key;
@@ -140,7 +142,7 @@ impl Worker {
                     path = %folder.path.display(),
                     "could not open the folder; retrying"
                 );
-                FolderListing::Unavailable
+                FolderListing::Unavailable(reason_for_platform_error(&error))
             }
         };
         let listed = matches!(listing, FolderListing::Listed(_));
@@ -220,7 +222,7 @@ impl Worker {
         let Some(&slot) = self.by_read.get(&read_key) else {
             return;
         };
-        let failed = {
+        let failure_reason = {
             let Some(folder) = self.folders.get_mut(&slot) else {
                 return;
             };
@@ -235,23 +237,23 @@ impl Worker {
                 .map_err(PlatformError::from)
                 .and_then(|()| open.read_changes())
             {
-                Ok(()) => false,
+                Ok(()) => None,
                 Err(error) => {
                     tracing::debug!(
                         %error,
                         path = %folder.path.display(),
                         "folder watch stopped for this folder"
                     );
-                    true
+                    Some(reason_for_platform_error(&error))
                 }
             }
         };
-        if failed {
+        if let Some(reason) = failure_reason {
             let listing = self
                 .folders
                 .get(&slot)
-                .map(|folder| folder.prefer_moved(FolderListing::Unavailable))
-                .unwrap_or(FolderListing::Unavailable);
+                .map(|folder| folder.prefer_moved(FolderListing::Unavailable(reason)))
+                .unwrap_or(FolderListing::Unavailable(reason));
             self.close_open(slot);
             if let Some(folder) = self.folders.get_mut(&slot) {
                 folder.retry_at = Some(now_ms + RETRY_MS);
@@ -304,17 +306,40 @@ impl Worker {
                 };
                 match result {
                     Ok(()) => opened = Some(read_key),
-                    // A refused folder stays unavailable to the app, so a
-                    // retry that is still refused posts nothing.
-                    Err(failure) => {
-                        let folder = self.folders.get_mut(&slot);
-                        if let Some(folder) = folder {
+                    Err(OpenFailure::Refused(_)) => {
+                        let changed = self
+                            .folders
+                            .get(&slot)
+                            .is_some_and(|f| f.last_unavailable != Some(UnavailableReason::Other));
+                        if let Some(folder) = self.folders.get_mut(&slot) {
                             tracing::debug!(
-                                ?failure,
+                                path = %folder.path.display(),
+                                "folder is still refused"
+                            );
+                            folder.retry_at = Some(now_ms + RETRY_MS);
+                        }
+                        if changed {
+                            self.publish(slot, FolderListing::Refused);
+                        }
+                        continue;
+                    }
+                    Err(OpenFailure::Failed(error)) => {
+                        let reason = reason_for_platform_error(&error);
+                        let changed = self
+                            .folders
+                            .get(&slot)
+                            .is_some_and(|f| f.last_unavailable != Some(reason));
+                        if let Some(folder) = self.folders.get_mut(&slot) {
+                            tracing::debug!(
+                                %error,
+                                ?reason,
                                 path = %folder.path.display(),
                                 "folder is still unavailable"
                             );
                             folder.retry_at = Some(now_ms + RETRY_MS);
+                        }
+                        if changed {
+                            self.publish(slot, FolderListing::Unavailable(reason));
                         }
                         continue;
                     }
@@ -338,14 +363,26 @@ impl Worker {
                         folder.retry_at = Some(now_ms + RETRY_MS);
                         Some(listing)
                     }
-                    FolderListing::Unavailable | FolderListing::Refused => {
+                    FolderListing::Unavailable(reason) => {
                         folder.retry_at = Some(now_ms + RETRY_MS);
-                        None
+                        (folder.last_unavailable != Some(reason))
+                            .then_some(FolderListing::Unavailable(reason))
+                    }
+                    FolderListing::Refused => {
+                        folder.retry_at = Some(now_ms + RETRY_MS);
+                        (folder.last_unavailable != Some(UnavailableReason::Other))
+                            .then_some(FolderListing::Refused)
                     }
                 }
             };
             match recovered {
-                Some(listing) => self.publish(slot, listing),
+                Some(listing @ (FolderListing::Listed(_) | FolderListing::Moved { .. })) => {
+                    self.publish(slot, listing);
+                }
+                Some(listing) => {
+                    self.close_open(slot);
+                    self.publish(slot, listing);
+                }
                 None => self.close_open(slot),
             }
         }
@@ -408,6 +445,11 @@ impl Worker {
     fn publish(&mut self, slot: usize, listing: FolderListing) {
         let Some(folder) = self.folders.get_mut(&slot) else {
             return;
+        };
+        folder.last_unavailable = match &listing {
+            FolderListing::Listed(_) | FolderListing::Moved { .. } => None,
+            FolderListing::Unavailable(reason) => Some(*reason),
+            FolderListing::Refused => Some(UnavailableReason::Other),
         };
         if !matches!(listing, FolderListing::Listed(_))
             && let Some(builder) = folder.builder.as_mut()

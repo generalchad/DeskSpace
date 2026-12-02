@@ -31,9 +31,9 @@ pub use startup::{millis as startup_millis, start as start_startup_clock};
 pub use ui::{
     CursorShape, CustomShortcut, DebugControl, DebugControlKind, DebugPanel, DebugSection, Field,
     FieldKind, FieldValue, HeaderIcon, IconChoice, IconPickerRequest, LogLevel, LogLine, MenuEntry,
-    PickerSet, PreviewItem, SettingsBanner, SettingsButton, SettingsForm, SettingsHeader,
-    SettingsNav, SettingsNavEntry, SettingsNavGroup, SettingsPage, SettingsScope, ShortcutTarget,
-    SliderMark, SpacePreview,
+    PickerSet, PreviewItem, ScopeIcon, SettingsBanner, SettingsButton, SettingsForm,
+    SettingsHeader, SettingsNav, SettingsNavEntry, SettingsNavGroup, SettingsPage, SettingsScope,
+    ShortcutTarget, SliderMark, SpacePreview,
 };
 pub use win32::Placement;
 pub use win32::autostart::set_start_with_windows;

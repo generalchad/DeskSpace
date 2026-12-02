@@ -719,6 +719,7 @@ pub(super) unsafe fn on_draw_header_icon(window: HWND, item: &DRAWITEMSTRUCT) {
                     colors.text,
                     || Some(glyph.clone()),
                 )),
+                HeaderIcon::Image(icon) => Some(Some(icon.clone())),
                 HeaderIcon::Placeholder => None,
             };
             Some((colors, state.body_brush, state.glyph_font, state.dpi, shown))

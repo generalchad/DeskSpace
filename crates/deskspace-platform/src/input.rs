@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use deskspace_core::{LensList, SpaceId};
+use deskspace_core::{LensList, SpaceId, UnavailableReason};
 
 use crate::ui::{FieldValue, LogLevel};
 
@@ -82,7 +82,7 @@ pub enum FolderListing {
     /// no list (the Desktop's) posts an empty one.
     Listed(LensList),
     /// The folder is missing or cannot be read; the worker keeps retrying.
-    Unavailable,
+    Unavailable(UnavailableReason),
     /// The folder was renamed or moved to `to` on the same volume, outside
     /// the Recycle Bin and the store. The worker keeps watching the old path
     /// until the app points the watch at `to`.

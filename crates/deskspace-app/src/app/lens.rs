@@ -6,7 +6,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use deskspace_core::{
-    Command, Item, ItemId, ItemKind, LensBuilder, LensList, Space, SpaceId, lens_title,
+    Command, Item, ItemId, ItemKind, LensBuilder, LensList, Space, SpaceId, UnavailableReason,
+    lens_title,
 };
 use deskspace_platform::{FolderListing, Ui, WatchKey, desktop_directory, is_inside};
 
@@ -75,7 +76,7 @@ impl App {
     /// rather than quietly going up a level.
     fn home_for_missing_subfolder(&self, id: SpaceId, listing: &FolderListing) -> Option<PathBuf> {
         match listing {
-            FolderListing::Unavailable => {
+            FolderListing::Unavailable(_) => {
                 self.browsed_entry(id).map(|browsed| browsed.root.clone())
             }
             _ => None,
@@ -321,12 +322,18 @@ impl App {
                 self.listed
                     .insert(id, (folder.to_path_buf(), list.listed_any));
             }
-            FolderListing::Unavailable | FolderListing::Refused | FolderListing::Moved { .. } => {
+            FolderListing::Unavailable(_)
+            | FolderListing::Refused
+            | FolderListing::Moved { .. } => {
                 self.listed.remove(&id);
             }
         }
+        let was_unavailable = self.unavailable_lenses.get(&id).copied();
         let items = self.take_listing(id, listing);
         self.sync_lens(ui, id, items);
+        if self.unavailable_lenses.get(&id).copied() != was_unavailable {
+            self.refresh_settings(ui);
+        }
     }
 
     /// Whether `list` was built under the rules lens `id` has now.
@@ -459,17 +466,27 @@ impl App {
                 list.items
             }
             // A move the lens follows never reaches here (`on_lens_listing`).
-            FolderListing::Unavailable | FolderListing::Moved { .. } => {
-                self.unavailable_lenses.insert(id);
+            FolderListing::Unavailable(reason) => {
+                self.unavailable_lenses.insert(id, reason);
                 tracing::debug!(
                     space = %id,
+                    ?reason,
                     unavailable = self.unavailable_lenses.len(),
                     "lens folder is unavailable"
                 );
                 Vec::new()
             }
+            FolderListing::Moved { .. } => {
+                self.unavailable_lenses.insert(id, UnavailableReason::Other);
+                tracing::debug!(
+                    space = %id,
+                    unavailable = self.unavailable_lenses.len(),
+                    "lens folder moved without following"
+                );
+                Vec::new()
+            }
             FolderListing::Refused => {
-                self.unavailable_lenses.insert(id);
+                self.unavailable_lenses.insert(id, UnavailableReason::Other);
                 // The worker warns with the folder and where it leads.
                 tracing::debug!(space = %id, "lens folder is DeskSpace's storage; not watching it");
                 Vec::new()
@@ -509,7 +526,7 @@ impl App {
 fn items_of(listing: FolderListing) -> Vec<Vec<Item>> {
     match listing {
         FolderListing::Listed(list) => vec![list.items],
-        FolderListing::Unavailable | FolderListing::Refused | FolderListing::Moved { .. } => {
+        FolderListing::Unavailable(_) | FolderListing::Refused | FolderListing::Moved { .. } => {
             Vec::new()
         }
     }
@@ -824,7 +841,8 @@ mod tests {
             Rect::new(0, 0, 240, 120),
             r"C:\Users\me\Work",
         );
-        app.unavailable_lenses.insert(lens);
+        app.unavailable_lenses
+            .insert(lens, UnavailableReason::Missing);
         let to = Path::new(r"C:\Archive\Projects");
         assert!(matches!(
             app.follow_moved_folder(lens, to),
@@ -833,7 +851,7 @@ mod tests {
         let space = app.config.desktop.space(lens).unwrap();
         assert_eq!(space.folder_view().unwrap().path, to);
         assert_eq!(space.title(), "Projects", "the title follows the folder");
-        assert!(!app.unavailable_lenses.contains(&lens));
+        assert!(!app.unavailable_lenses.contains_key(&lens));
         assert_eq!(
             app.notices.get(&lens).map(String::as_str),
             Some("Folder moved:\nC:\\Archive\\Projects")
@@ -953,7 +971,10 @@ mod tests {
             r"C:\Users\me\Downloads",
         );
         assert_eq!(
-            app.home_for_missing_subfolder(lens, &FolderListing::Unavailable),
+            app.home_for_missing_subfolder(
+                lens,
+                &FolderListing::Unavailable(UnavailableReason::Missing)
+            ),
             None,
             "a lens on its own folder has none to leave"
         );
@@ -965,7 +986,10 @@ mod tests {
             },
         );
         assert_eq!(
-            app.home_for_missing_subfolder(lens, &FolderListing::Unavailable),
+            app.home_for_missing_subfolder(
+                lens,
+                &FolderListing::Unavailable(UnavailableReason::Missing)
+            ),
             Some(root),
             "a vanished subfolder goes back to the lens's own folder"
         );
@@ -1036,13 +1060,24 @@ mod tests {
             "C:/Users/me/Downloads",
         );
         assert!(app.take_listing(lens, FolderListing::Refused).is_empty());
-        assert!(app.unavailable_lenses.contains(&lens));
+        assert_eq!(
+            app.unavailable_lenses.get(&lens).copied(),
+            Some(UnavailableReason::Other)
+        );
+        assert!(
+            app.take_listing(lens, FolderListing::Unavailable(UnavailableReason::Network))
+                .is_empty()
+        );
+        assert_eq!(
+            app.unavailable_lenses.get(&lens).copied(),
+            Some(UnavailableReason::Network)
+        );
         assert!(
             app.take_listing(lens, FolderListing::Listed(LensList::default()))
                 .is_empty()
         );
         assert!(
-            !app.unavailable_lenses.contains(&lens),
+            !app.unavailable_lenses.contains_key(&lens),
             "a later listing makes it available again"
         );
     }

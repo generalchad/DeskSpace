@@ -95,6 +95,9 @@ pub struct Session {
     /// Each space's icon, as its title bar shows it, filled in before every
     /// form is built; a space whose icon or set is not ready has none.
     pub glyphs: BTreeMap<SpaceId, Glyph>,
+    /// Pre-rendered pictures for unavailable lenses (missing folder or
+    /// disconnected network location), shown in the scopes pane and header.
+    pub lens_icons: BTreeMap<SpaceId, deskspace_platform::Icon>,
     pub dirty: bool,
     /// The scope being edited.
     pub scope: Scope,
@@ -138,6 +141,7 @@ impl Session {
             themes: Vec::new(),
             fonts: Vec::new(),
             glyphs: BTreeMap::new(),
+            lens_icons: BTreeMap::new(),
             dirty: false,
             scope: Scope::AllSpaces,
             scope_kind: ScopeKind::AllSpaces,

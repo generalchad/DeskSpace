@@ -5,6 +5,7 @@ use super::build::scaled;
 use super::commands::{colorref, window_text};
 use super::nav::NavRow;
 use super::*;
+use crate::ScopeIcon;
 use crate::win32::system::draw_text;
 use deskspace_core::geometry::Rect;
 use windows::Win32::Graphics::Gdi::{
@@ -146,14 +147,16 @@ pub(super) unsafe fn on_draw_scope(window: HWND, item: &DRAWITEMSTRUCT) {
             };
         // A space's own icon takes the place of its kind's symbol.
         let side = scaled(SCOPE_ICON_SIDE, dpi);
-        let icon = row.icon.as_ref().and_then(|glyph| {
-            with_state(window, |state| {
+        let icon = match row.icon.as_ref() {
+            Some(ScopeIcon::Glyph(glyph)) => with_state(window, |state| {
                 state
                     .glyphs
                     .icon(&glyph.key, side, text, || Some(glyph.clone()))
             })
-            .flatten()
-        });
+            .flatten(),
+            Some(ScopeIcon::Image(icon)) => Some(icon.clone()),
+            None => None,
+        };
         let glyph = row
             .glyph
             .filter(|_| icon.is_none() && !glyph_font.is_invalid())

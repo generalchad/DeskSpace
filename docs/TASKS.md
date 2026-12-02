@@ -641,48 +641,6 @@ drop side is `win32/drop_target.rs` (`DragKind`, `drag_kind`, `DropPlan`,
     by Status. A lens outside OneDrive and a normal space offer no Status
     column. Showing the column downloads nothing.
 
-- [ ] **C20. A folder picture for why a lens's folder is unavailable
-  (core, platform, app).** Asked by the maintainer, 2026-11-15.
-  - Why: a lens whose folder is gone and one whose network share is down
-    both show the generic folder and "Folder not available", so the user
-    cannot tell a deleted folder from a dropped connection.
-  - Decided (maintainer, 2026-11-15):
-    - Two cases: a missing folder, and a disconnected network location (a
-      UNC share or a mapped drive). Anything else (refused as the store,
-      access denied) keeps today's picture and wording.
-    - Pictures: the shell's stock icons, so they match Explorer and stay
-      sharp at any DPI. A disconnected location shows Windows' disconnected
-      network drive icon (`SIID_DRIVENETDISABLED`); a missing folder shows
-      the folder icon (`SIID_FOLDER`) with the warning icon
-      (`SIID_WARNING`) small at its bottom right.
-    - Where: the lens's title-bar icon, and its row in Settings' scopes
-      pane and its page header (where S11 shows a space's icon).
-    - Wording: "Folder not found" and "Network location not available" in
-      place of "Folder not available" for those two cases, in the lens's
-      body, its title tooltip, and its Folder page note (`scene.rs` and
-      `settings/pages.rs` hold today's text).
-  - Data first: the lens's `folder_unavailable: bool` (`scene.rs`'s view
-    state) becomes the reason, an enum with Missing, Network, and Other.
-    The watch worker (`win32/folder_watch/folder.rs`) already holds the error in
-    `OpenFailure::Failed`; map it in one pure function with a test per code:
-    `ERROR_FILE_NOT_FOUND` and `ERROR_PATH_NOT_FOUND` to Missing; the
-    network errors (`ERROR_BAD_NETPATH`, `ERROR_BAD_NET_NAME`,
-    `ERROR_NETNAME_DELETED`, `ERROR_UNEXP_NET_ERR`,
-    `ERROR_NETWORK_UNREACHABLE`, `ERROR_HOST_UNREACHABLE`,
-    `ERROR_NOT_CONNECTED`, and what a disconnected mapped drive returns,
-    read on screen) to Network; everything else to Other.
-  - The stock icons load through the icon cache like the folder's own icon
-    (`icons.folder_icon`), never on the paint path. A reason that changes
-    on a retry updates the picture.
-  - Tests: the error mapping, the scene's wording per reason, and the
-    title-icon request per reason.
-  - **[needs human]** check: at 100 % and 150 %, light and dark: a lens on
-    a folder deleted in Explorer, one on a share whose server is off, and
-    one on a disconnected mapped drive each show their picture in the title
-    bar, the scopes pane, and the page header, and their wording in the
-    body, the tooltip, and the Folder page; bringing the folder or share back
-    restores the folder's own icon.
-
 - [ ] **C21. Spaces hold shortcuts; lenses hold files (model change).**
   **[needs decision]** for the parts listed as open. Decided by the
   maintainer, 2026-11-15, during Z5a's W3d check; amends ROADMAP D3, whose
@@ -2373,6 +2331,7 @@ that has it.
 | Win+D and Peek protection (D8) | With Takeover on and with Takeover off, while normal app windows (side-by-side and maximized) are open: press Win+D (first and second press) and click the taskbar's Show Desktop corner, hover the corner / press Win+, (Aero Peek), click/drag/open an item inside a space while Show Desktop is active, press Win+M, and restart Explorer (`taskkill /f /im explorer.exe` then `explorer.exe`). Verify spaces show zero flicker across both Win+D presses, spaces, shadows, and the Takeover layer stay visible and interactive on the desktop throughout, do not turn into glass outlines during Peek, keep taskbars clickable, let restored or newly opened app windows cover them normally after the second Win+D, and leave Remote Desktop / fullscreen apps unaffected. |
 | Centered update and prompt dialogs | With Settings closed, trigger "Check for updates…" from the tray icon: the result dialog spawns centered on the active monitor (not at the top-left corner). Then open Settings > About and trigger "Check for updates…": the dialog opens centered over Settings. |
 | I9 (D8) | With Takeover off and on, and normal and maximized app windows open, put the machine to sleep and wake it (and also press Debug → Simulate → "System resumed from sleep"): top-level spaces, shadows, and the takeover layer stay visible and interactive above the desktop immediately on wake, Explorer's icons stay hidden with takeover on, and taskbars remain clickable. |
+| C20 | At 100 % and 150 %, light and dark: a lens on a folder deleted in Explorer, one on a share whose server is off, and one on a disconnected mapped drive each show their stock icon in the title bar, the scopes pane, and the page header, and their wording (`"Folder not found"` / `"Network location not available"`) in the body, the tooltip, and the Folder page; bringing the folder or share back restores the folder's own icon. |
 
 ## Found while working
 

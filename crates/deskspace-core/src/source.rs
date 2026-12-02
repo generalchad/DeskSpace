@@ -32,6 +32,29 @@ impl SpaceSource {
     }
 }
 
+/// Why a lens's folder could not be opened or listed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum UnavailableReason {
+    /// The folder does not exist (deleted or moved off-volume).
+    Missing,
+    /// The folder's network share or mapped drive cannot be reached.
+    Network,
+    /// Any other failure (refused as the store, access denied, or unknown).
+    Other,
+}
+
+impl UnavailableReason {
+    /// The short heading shown in a lens's body, its title tooltip, and
+    /// its Folder settings page note.
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::Missing => "Folder not found",
+            Self::Network => "Network location not available",
+            Self::Other => "Folder not available",
+        }
+    }
+}
+
 /// How a lens derives its `Space.title` from its folder (ROADMAP D17). The
 /// default is `Custom`, so a lens saved before this setting keeps its title.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -348,5 +371,15 @@ mod tests {
         .unwrap();
         assert_eq!(view.path, PathBuf::from("C:/Temp"));
         assert!(!view.show_hidden);
+    }
+
+    #[test]
+    fn unavailable_reason_messages_describe_each_case() {
+        assert_eq!(UnavailableReason::Missing.message(), "Folder not found");
+        assert_eq!(
+            UnavailableReason::Network.message(),
+            "Network location not available"
+        );
+        assert_eq!(UnavailableReason::Other.message(), "Folder not available");
     }
 }

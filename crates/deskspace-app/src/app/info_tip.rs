@@ -29,7 +29,7 @@ impl App {
             && let Some(space) = self.config.desktop.space(id)
             && let Some(shown) = self.lens_folder(id)
             && let Some(text) =
-                crate::scene::title_tip(space, &shown, self.unavailable_lenses.contains(&id))
+                crate::scene::title_tip(space, &shown, self.unavailable_lenses.get(&id).copied())
         {
             ui.show_text_tip(&text, space.rect().origin());
             return;

@@ -10,7 +10,7 @@ use deskspace_core::theme::LABEL_SIZE_RANGE;
 use deskspace_core::view_layout::{ViewLayout, ViewMetrics};
 use deskspace_core::{
     Backdrop, Color, DesktopLayer, GridSpec, Item, ItemId, LabelShadow, Palette, Point, Rect,
-    Space, SpaceView, Theme, ViewMode,
+    Space, SpaceView, Theme, UnavailableReason, ViewMode,
 };
 use deskspace_platform::{
     DropInto, GroupHeaderVisual, Icon, IconCache, ItemLayout, ItemMetrics, ItemState, ItemVisual,
@@ -91,9 +91,10 @@ pub struct ViewState {
     pub highlight_fades: bool,
     /// The item with keyboard focus, drawn with a focus rectangle.
     pub focused: Option<ItemId>,
-    /// A lens whose folder cannot be listed (missing, or refused because it
-    /// is DeskSpace's storage): the scene says so in place of items.
-    pub folder_unavailable: bool,
+    /// A lens whose folder cannot be listed (missing, unreachable network
+    /// location, or refused because it is DeskSpace's storage): the scene says
+    /// so in place of items and picks the matching title icon.
+    pub folder_unavailable: Option<UnavailableReason>,
     /// A lens whose filters leave none of its folder's entries: the scene
     /// says so, so the lens never looks broken.
     pub filtered_out: bool,
@@ -266,22 +267,25 @@ pub fn space_scene_with_details(
         back_button: back,
         title_icon: {
             let rect = title_icon_rect_of(space, browsed);
-            match glyph {
-                Some(image) => Some(TitleIcon {
-                    rect,
-                    image: Some(image),
-                    button: false,
-                    hovered: false,
-                }),
-                None => title_icon_request(space, &view.subfolder, view.folder_unavailable)
-                    .and_then(|(path, available)| icons.folder_icon(&path, rect.width, available))
-                    .map(|image| TitleIcon {
-                        rect,
-                        image: Some(image),
-                        button: false,
-                        hovered: false,
-                    }),
-            }
+            let mut folder_image = || {
+                title_icon_request(space, &view.subfolder, view.folder_unavailable).and_then(
+                    |(path, unavailable)| icons.folder_icon(&path, rect.width, unavailable),
+                )
+            };
+            let image = if matches!(
+                view.folder_unavailable,
+                Some(UnavailableReason::Missing | UnavailableReason::Network)
+            ) {
+                folder_image().or(glyph)
+            } else {
+                glyph.or_else(folder_image)
+            };
+            image.map(|image| TitleIcon {
+                rect,
+                image: Some(image),
+                button: false,
+                hovered: false,
+            })
         },
         title_height: space.title_height,
         tint,
@@ -309,9 +313,9 @@ pub fn space_scene_with_details(
             DropInto::Space
         },
         placeholder: space.folder_view().and_then(|folder| {
-            if view.folder_unavailable {
+            if let Some(reason) = view.folder_unavailable {
                 let shown = subfolder_path(&folder.path, &view.subfolder);
-                Some(format!("Folder not available\n{}", shown.display()))
+                Some(format!("{}\n{}", reason.message(), shown.display()))
             } else {
                 view.filtered_out
                     .then(|| FILTERED_OUT_PLACEHOLDER.to_owned())
@@ -1303,7 +1307,7 @@ pub(crate) mod tests {
             desktop.space(lens).unwrap(),
             surface_look(&theme, &theme.palette(true)),
             ViewState {
-                folder_unavailable: true,
+                folder_unavailable: Some(UnavailableReason::Other),
                 ..ViewState::default()
             },
             &mut IconCache::new(),
@@ -1399,20 +1403,28 @@ pub(crate) mod tests {
         let lens = desktop.space(lens).unwrap();
         let own = Path::new("");
         assert_eq!(
-            title_icon_request(lens, own, false),
-            Some((PathBuf::from(folder), true))
+            title_icon_request(lens, own, None),
+            Some((PathBuf::from(folder), None))
         );
         assert_eq!(
-            title_icon_request(lens, own, true),
-            Some((PathBuf::from(folder), false)),
-            "an unavailable folder gets the generic icon"
+            title_icon_request(lens, own, Some(UnavailableReason::Missing)),
+            Some((PathBuf::from(folder), Some(UnavailableReason::Missing))),
+            "a missing folder requests the missing-folder reason icon"
         );
         assert_eq!(
-            title_icon_request(lens, Path::new("Photos"), true),
-            Some((Path::new(folder).join("Photos"), false)),
+            title_icon_request(lens, Path::new("Photos"), Some(UnavailableReason::Network)),
+            Some((
+                Path::new(folder).join("Photos"),
+                Some(UnavailableReason::Network)
+            )),
             "a browsed lens shows the folder it is in"
         );
-        assert_eq!(title_icon_request(&space(), own, false), None);
+        assert_eq!(
+            title_icon_request(lens, own, Some(UnavailableReason::Other)),
+            Some((PathBuf::from(folder), Some(UnavailableReason::Other))),
+            "other unavailability requests the generic folder reason"
+        );
+        assert_eq!(title_icon_request(&space(), own, None), None);
 
         let theme = Theme::default();
         let scene = space_scene(
@@ -1495,11 +1507,31 @@ pub(crate) mod tests {
             "C:/Users/me/Downloads",
         );
         let lens = desktop.space(lens).unwrap();
-        let text = placeholder(lens, true).expect("an unavailable lens says so");
-        assert!(text.starts_with("Folder not available\n"));
-        assert!(text.contains("Downloads"));
-        assert_eq!(placeholder(lens, false), None, "an available lens");
-        assert_eq!(placeholder(&space(), true), None, "a normal space");
+        let missing =
+            placeholder(lens, Some(UnavailableReason::Missing)).expect("a missing lens says so");
+        assert!(missing.starts_with("Folder not found\n"));
+        assert!(missing.contains("Downloads"));
+        let network = placeholder(lens, Some(UnavailableReason::Network))
+            .expect("a disconnected network lens says so");
+        assert!(network.starts_with("Network location not available\n"));
+        assert!(network.contains("Downloads"));
+        let other =
+            placeholder(lens, Some(UnavailableReason::Other)).expect("an unavailable lens says so");
+        assert!(other.starts_with("Folder not available\n"));
+        assert!(other.contains("Downloads"));
+        assert_eq!(placeholder(lens, None), None, "an available lens");
+        assert_eq!(
+            placeholder(&space(), Some(UnavailableReason::Missing)),
+            None,
+            "a normal space"
+        );
+        assert_eq!(
+            title_icon_request(lens, Path::new("Sub"), Some(UnavailableReason::Network)),
+            Some((
+                PathBuf::from(r"C:\Users\me\Downloads\Sub"),
+                Some(UnavailableReason::Network)
+            ))
+        );
     }
 
     #[test]
@@ -1580,14 +1612,14 @@ pub(crate) mod tests {
             space_scene(lens, look, view, &mut IconCache::new()).placeholder
         };
         assert_eq!(
-            placeholder(true, false).as_deref(),
+            placeholder(true, None).as_deref(),
             Some(FILTERED_OUT_PLACEHOLDER)
         );
-        assert_eq!(placeholder(false, false), None);
+        assert_eq!(placeholder(false, None), None);
         assert!(
-            placeholder(true, true)
+            placeholder(true, Some(UnavailableReason::Missing))
                 .unwrap()
-                .starts_with("Folder not available"),
+                .starts_with("Folder not found"),
             "a missing folder says so first"
         );
     }
@@ -1622,13 +1654,13 @@ pub(crate) mod tests {
             };
             space_scene(lens, look, view, &mut IconCache::new())
         };
-        let root = browsed("", true);
+        let root = browsed("", Some(UnavailableReason::Other));
         assert_eq!(root.title, "Lens");
         assert!(
             !root.title_keeps_end,
             "the lens's own folder cuts as before"
         );
-        let sub = browsed("Photos", true);
+        let sub = browsed("Photos", Some(UnavailableReason::Other));
         assert_eq!(sub.title, "Lens \u{203A} Photos");
         assert!(sub.title_keeps_end, "a deep title keeps the folder shown");
         assert_eq!(

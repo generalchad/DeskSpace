@@ -2,6 +2,7 @@
 //! becomes the form's pages.
 
 use deskspace_config::ICON_SETS;
+use deskspace_core::UnavailableReason;
 use deskspace_core::source::FolderView;
 
 use super::ids::field;
@@ -480,7 +481,7 @@ pub(crate) fn format_patterns(patterns: &[String]) -> String {
 /// keeps its shape; only a lens lists it.
 pub(super) fn folder_page(
     space: Option<&Space>,
-    available: bool,
+    unavailable: Option<UnavailableReason>,
     session: &Session,
 ) -> SettingsPage {
     let view = space.and_then(Space::folder_view);
@@ -494,11 +495,10 @@ pub(super) fn folder_page(
             .unwrap_or_default()
     };
     let path = view.map_or_else(String::new, |view| view.path.display().to_string());
-    let unavailable_note = if view.is_some() && !available {
-        "Folder not available"
-    } else {
-        ""
-    };
+    let unavailable_note = view
+        .and(unavailable)
+        .map(UnavailableReason::message)
+        .unwrap_or("");
     let title = view.map_or(LensTitle::Custom, |view| view.title);
     let custom_text = space.map_or("", |space| space.title());
     SettingsPage {

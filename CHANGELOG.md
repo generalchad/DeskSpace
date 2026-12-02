@@ -7,6 +7,10 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Unavailable lenses now distinguish missing folders and disconnected network locations from other failures with stock Explorer icons (`SIID_FOLDER` + `SIID_WARNING`, `SIID_DRIVENETDISABLED`) in the title bar, Settings scopes pane, and page header, and with `"Folder not found"` / `"Network location not available"` messages in the lens body, tooltip, and Folder settings page.
+
 ### Fixed
 
 - Eliminated the brief flicker on top-level spaces when pressing `Win+D` by pre-empting Show Desktop with a brief bottom-of-topmost shield until the desktop finishes rising, watching Explorer's desktop thread for reorder events, and disabling OS DWM transitions on spaces and shadows.

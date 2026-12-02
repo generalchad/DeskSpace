@@ -104,9 +104,7 @@ fn run_worker(worker: &Worker, target: isize) {
             Request::Icon(key) => {
                 let icon = match key.2 {
                     IconKind::Item { overlay_size } => load_icon(&key.0, key.1, overlay_size),
-                    IconKind::Folder { available } => {
-                        load_folder_icon(&key.0, key.1.clamp(1, 1024) as u32, available)
-                    }
+                    IconKind::Folder => load_folder_icon(&key.0, key.1.clamp(1, 1024) as u32),
                 };
                 let mut state = worker.lock();
                 state.loaded.push((key, icon));

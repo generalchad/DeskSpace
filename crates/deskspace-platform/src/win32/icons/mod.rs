@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use deskspace_core::{ItemId, ItemKind, SpaceId};
+use deskspace_core::{ItemId, ItemKind, SpaceId, UnavailableReason};
 
 use crate::fact_jobs::FactBatch;
 use crate::render::Icon;
@@ -16,7 +16,10 @@ use crate::win32::runtime;
 mod load;
 mod worker;
 
-use load::{load_generic_file_icon, load_generic_folder_icon, load_icon};
+use load::{
+    load_generic_file_icon, load_generic_folder_icon, load_icon, load_missing_folder_icon,
+    load_network_folder_icon,
+};
 pub(crate) use load::{resample, shell_item_icon};
 use worker::{Worker, start_worker};
 
@@ -31,28 +34,27 @@ pub enum IconUser {
 }
 
 /// What a cached icon was rendered for, so two uses of one path never share
-/// the wrong pixels: an item with the shell's overlays, or a lens title's
-/// folder icon (whose availability decides the fallback).
+/// the wrong pixels: an item with the shell's overlays, or an available lens
+/// title's folder icon.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum IconKind {
     Item {
         overlay_size: u8,
     },
-    /// A folder's icon for a lens title bar, with whether the folder could be
-    /// listed.
-    Folder {
-        available: bool,
-    },
+    /// A folder's own shell icon for a lens title bar.
+    Folder,
 }
 
 /// One icon: a path, the pixel size it was rendered at, and what it is for.
 pub(super) type Key = (PathBuf, i32, IconKind);
 
-/// The icon drawn until an item's own has loaded.
+/// Built-in fallback or reason icons keyed only by kind and pixel size.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 enum GenericIcon {
     Folder,
     File,
+    MissingFolder,
+    NetworkFolder,
 }
 
 impl GenericIcon {
@@ -60,6 +62,14 @@ impl GenericIcon {
         match kind {
             ItemKind::Folder | ItemKind::Drive => Self::Folder,
             ItemKind::File | ItemKind::Shortcut | ItemKind::Other => Self::File,
+        }
+    }
+
+    fn for_unavailable(reason: UnavailableReason) -> Self {
+        match reason {
+            UnavailableReason::Missing => Self::MissingFolder,
+            UnavailableReason::Network => Self::NetworkFolder,
+            UnavailableReason::Other => Self::Folder,
         }
     }
 }
@@ -257,11 +267,20 @@ impl IconCache {
     }
 
     /// The icon for a lens's folder, drawn `size` pixels square in a title bar.
-    /// An available folder uses its own shell icon once the load worker has it;
-    /// until then, and for an unavailable one, this draws the shell's generic
-    /// folder icon, so building a scene never waits on a slow folder.
-    pub fn folder_icon(&mut self, path: &Path, size: i32, available: bool) -> Option<Icon> {
-        let key = (path.to_path_buf(), size, IconKind::Folder { available });
+    /// An available folder (`unavailable: None`) uses its own shell icon once
+    /// the load worker has it, and the generic folder icon until then. An
+    /// unavailable lens draws a shell stock picture describing `reason` without
+    /// touching the disk or network.
+    pub fn folder_icon(
+        &mut self,
+        path: &Path,
+        size: i32,
+        unavailable: Option<UnavailableReason>,
+    ) -> Option<Icon> {
+        if let Some(reason) = unavailable {
+            return self.unavailable_folder_icon(reason, size);
+        }
+        let key = (path.to_path_buf(), size, IconKind::Folder);
         self.scene_items += 1;
         let (icon, wanted) = match self.use_entry(&key) {
             Some(entry) => (entry.icon.clone(), entry.stale),
@@ -271,6 +290,17 @@ impl IconCache {
             self.wanted.push(key);
         }
         icon.or_else(|| self.generic_icon(GenericIcon::Folder, size))
+    }
+
+    /// The stock picture for an unavailable lens (`Missing` folder+warning,
+    /// `Network` disconnected drive, `Other` generic folder), cached at `size`
+    /// without queueing the worker.
+    pub fn unavailable_folder_icon(
+        &mut self,
+        reason: UnavailableReason,
+        size: i32,
+    ) -> Option<Icon> {
+        self.generic_icon(GenericIcon::for_unavailable(reason), size)
     }
 
     /// Marks every size of the icon for `path` out of date, so the next scene
@@ -375,11 +405,13 @@ impl IconCache {
         if let Some(cached) = self.generic.get(&(generic, size)) {
             return cached.clone();
         }
-        let base = match generic {
-            GenericIcon::Folder => load_generic_folder_icon(),
-            GenericIcon::File => load_generic_file_icon(),
+        let clamped = size.clamp(1, 1024) as u32;
+        let icon = match generic {
+            GenericIcon::Folder => load_generic_folder_icon().map(|base| resample(&base, clamped)),
+            GenericIcon::File => load_generic_file_icon().map(|base| resample(&base, clamped)),
+            GenericIcon::MissingFolder => load_missing_folder_icon(clamped),
+            GenericIcon::NetworkFolder => load_network_folder_icon(clamped),
         };
-        let icon = base.map(|base| resample(&base, size.clamp(1, 1024) as u32));
         self.generic.insert((generic, size), icon.clone());
         icon
     }
@@ -464,10 +496,7 @@ mod tests {
         let larger = (PathBuf::from("a"), 48, key("a").2);
         cache.insert(key("a"), icon());
         cache.insert(larger.clone(), icon());
-        cache.insert(
-            (PathBuf::from("a"), 32, IconKind::Folder { available: true }),
-            icon(),
-        );
+        cache.insert((PathBuf::from("a"), 32, IconKind::Folder), icon());
         cache.insert(key("b"), icon());
         cache.invalidate(Path::new("a"));
         assert_eq!(cache.len(), 3);
@@ -757,41 +786,59 @@ mod tests {
     #[test]
     fn a_folder_title_icon_is_generic_until_the_worker_loads_it() {
         let missing = Path::new("C:/nowhere/DeskSpace title icon test");
-        let folder_key = |available| (missing.to_path_buf(), 16, IconKind::Folder { available });
+        let folder_key = (missing.to_path_buf(), 16, IconKind::Folder);
+        let missing_icon = icon();
+        let network_icon = icon();
         let mut cache = cache_with_queue();
         cache
             .generic
             .insert((GenericIcon::Folder, 16), Some(icon()));
+        cache
+            .generic
+            .insert((GenericIcon::MissingFolder, 16), Some(missing_icon.clone()));
+        cache
+            .generic
+            .insert((GenericIcon::NetworkFolder, 16), Some(network_icon.clone()));
 
         // Outside a scene nothing is asked for, and the generic icon is drawn.
-        assert!(cache.folder_icon(missing, 16, true).is_some());
+        assert!(cache.folder_icon(missing, 16, None).is_some());
         assert_eq!(load_all(&cache, Some(icon())), 0);
 
         // In a scene, the generic icon is drawn now and the real one is queued.
         cache.begin_scene(SPACE);
-        assert!(cache.folder_icon(missing, 16, true).is_some());
+        assert!(cache.folder_icon(missing, 16, None).is_some());
         cache.end_scene();
         assert!(
-            cache.touch(&folder_key(true)).is_none(),
+            cache.touch(&folder_key).is_none(),
             "nothing loads on this thread"
         );
         assert_eq!(load_all(&cache, Some(icon())), 1);
         assert_eq!(cache.take_loaded(), [SPACE]);
-        assert!(cache.touch(&folder_key(true)).is_some());
+        assert!(cache.touch(&folder_key).is_some());
 
         // Once loaded, the folder is not asked for again.
         cache.begin_scene(SPACE);
-        cache.folder_icon(missing, 16, true);
+        cache.folder_icon(missing, 16, None);
         cache.end_scene();
         assert_eq!(load_all(&cache, Some(icon())), 0);
 
-        // An unavailable folder keeps its own entry, so the two never share.
+        // Unavailable lenses draw reason-specific stock icons without queueing.
         cache.begin_scene(SPACE);
-        assert!(cache.folder_icon(missing, 16, false).is_some());
+        assert_eq!(
+            cache.folder_icon(missing, 16, Some(UnavailableReason::Missing)),
+            Some(missing_icon)
+        );
+        assert_eq!(
+            cache.folder_icon(missing, 16, Some(UnavailableReason::Network)),
+            Some(network_icon)
+        );
+        assert!(
+            cache
+                .folder_icon(missing, 16, Some(UnavailableReason::Other))
+                .is_some()
+        );
         cache.end_scene();
-        assert_eq!(load_all(&cache, Some(icon())), 1);
-        cache.take_loaded();
-        assert!(cache.touch(&folder_key(false)).is_some());
-        assert_eq!(cache.len(), 2);
+        assert_eq!(load_all(&cache, Some(icon())), 0);
+        assert_eq!(cache.len(), 1);
     }
 }

@@ -239,11 +239,20 @@ pub struct SettingsScope {
     /// nothing and leaves the label where it is.
     pub glyph: Option<char>,
     /// The space's own icon, drawn in `glyph`'s place when it has one.
-    pub icon: Option<Glyph>,
+    pub icon: Option<ScopeIcon>,
     /// Indents the row under the one above it.
     pub indent: bool,
     /// Draws a marker dot, for a space with a look of its own.
     pub marked: bool,
+}
+
+/// What a scope row's custom icon slot shows in the scopes pane.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScopeIcon {
+    /// A space's vector glyph, rasterized in the row's text color.
+    Glyph(Glyph),
+    /// A pre-rendered picture, such as an unavailable lens's stock icon.
+    Image(crate::render::Icon),
 }
 
 /// The line above the page: the scope's title, which the window follows with
@@ -271,6 +280,8 @@ pub struct SettingsHeader {
 pub enum HeaderIcon {
     /// The space's icon.
     Glyph(Glyph),
+    /// A pre-rendered picture, such as an unavailable lens's stock icon.
+    Image(crate::render::Icon),
     /// A space without an icon: an outlined "+", which a double-click opens
     /// the picker from, as it does on an icon.
     Placeholder,
@@ -386,9 +397,9 @@ pub struct SpacePreview {
     pub title_fill: Color,
     /// Title and label text.
     pub text: Color,
-    /// Whether the space's folder is available. Only a lens builds a page
-    /// from it; other scopes and normal spaces leave it true.
-    pub available: bool,
+    /// Why the space's folder is unavailable, if it is. Only a lens builds a
+    /// Folder page note from it; other scopes and normal spaces leave it `None`.
+    pub unavailable: Option<deskspace_core::UnavailableReason>,
     pub items: Vec<PreviewItem>,
 }
 
@@ -406,7 +417,7 @@ impl Default for SpacePreview {
             fill: Color::rgb(0x20, 0x20, 0x20),
             title_fill: Color::rgb(0x18, 0x18, 0x18),
             text: Color::rgb(0xFF, 0xFF, 0xFF),
-            available: true,
+            unavailable: None,
             items: Vec::new(),
         }
     }

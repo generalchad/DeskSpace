@@ -126,8 +126,8 @@ impl App {
                 .then_some(self.selection.focused)
                 .flatten(),
             folder_unavailable: match surface {
-                Surface::Space(id) => self.unavailable_lenses.contains(&id),
-                Surface::Desktop => false,
+                Surface::Space(id) => self.unavailable_lenses.get(&id).copied(),
+                Surface::Desktop => None,
             },
             filtered_out: match surface {
                 Surface::Space(id) => self.filtered_out(id),

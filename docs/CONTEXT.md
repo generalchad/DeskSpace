@@ -271,8 +271,12 @@ is caught too, and the UI thread resolves no lens path to decide it. A
 folder the user has just picked or is writing into is also checked on the
 spot (`ItemStore::allows_lens`; see its callers), against the store's final
 path resolved once at startup.
-An unavailable lens (`App::unavailable_lenses`) draws "Folder not available"
-and its path in place of items (`SpaceScene::placeholder`).
+An unavailable lens (`App::unavailable_lenses`) stores an
+`UnavailableReason` and draws its reason message — `"Folder not found"`
+(`UnavailableReason::Missing`), `"Network location not available"`
+(`UnavailableReason::Network`), or `"Folder not available"`
+(`UnavailableReason::Other`) — alongside its path in place of items
+(`SpaceScene::placeholder`).
 A lens whose folder was renamed or moved where it may follow (D19) is
 re-pointed with `SetLensFolder`, one "Change folder" undo entry, and shows
 "Folder moved:" and the new path along the bottom of its content area
@@ -300,12 +304,16 @@ long, is cut from its start so the folder shown stays in view
 DirectWrite clusters once per title, so a cut never splits a character,
 and recuts by arithmetic as the width changes.
 A lens's title bar shows its folder's own shell icon once the icon worker has
-loaded it, and the generic folder icon until then (and while the folder is
-unavailable), so a slow folder never stalls a scene; a normal space's title
-bar shows none.
+loaded it, and the generic folder icon until then; while unavailable,
+`IconCache::folder_icon` provides the shell's missing-folder overlay
+(`SIID_FOLDER` + `SIID_WARNING`) for `UnavailableReason::Missing`, the
+disconnected network drive icon (`SIID_DRIVENETDISABLED`) for
+`UnavailableReason::Network`, and the generic folder icon otherwise, so a
+slow or unreachable folder never stalls a scene; a normal space's title bar
+shows none.
 Hovering a lens's title bar tips the folder it displays (`scene::title_tip`),
-prefixed with "Folder not available" while its folder is gone; a normal
-space's title bar tips nothing (W27).
+prefixed with `UnavailableReason::message` while its folder is unavailable;
+a normal space's title bar tips nothing (W27).
 Deleting a lens always asks and only unlists it: its folder and files stay,
 it is no longer watched, and `stored_paths` and `release_item` never touch its
 files.
@@ -991,8 +999,10 @@ in `ui.rs`. What spans them:
   Items page are always enabled. The Items page's preview asks the icon
   worker for its first page of icons and draws generic ones for the rest, so
   opening it on a big lens never loads every icon on the UI thread.
-  A lens's Folder page has its folder (or "Folder not available"), Open
+  A lens's Folder page has its folder (or `UnavailableReason::message`), Open
   folder and Change folder…, its Title (what it shows and a custom title,
+  and unavailable lenses also carry their cached stock icon into Settings'
+  scopes pane and header via `ScopeIcon::Image` and `HeaderIcon::Image`),
   which preview through `SetLensTitle`), Show hidden files, which previews
   through `SetLensView`, "Resize to fit when contents change", which waits for
   the folder's next change so Cancel has no size to put back, and its Filter: "Show only" and "Hide", each a

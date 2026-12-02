@@ -5,8 +5,13 @@ use std::os::windows::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use deskspace_core::{LensBuilder, LensList};
-use windows::Win32::Foundation::{CloseHandle, ERROR_IO_PENDING, HANDLE, MAX_PATH, WAIT_TIMEOUT};
+use deskspace_core::{LensBuilder, LensList, UnavailableReason};
+use windows::Win32::Foundation::{
+    CloseHandle, ERROR_BAD_DEVICE, ERROR_BAD_NET_NAME, ERROR_BAD_NET_RESP, ERROR_BAD_NETPATH,
+    ERROR_DEV_NOT_EXIST, ERROR_FILE_NOT_FOUND, ERROR_HOST_UNREACHABLE, ERROR_IO_PENDING,
+    ERROR_NETNAME_DELETED, ERROR_NETWORK_UNREACHABLE, ERROR_NO_NET_OR_BAD_PATH,
+    ERROR_NOT_CONNECTED, ERROR_PATH_NOT_FOUND, ERROR_UNEXP_NET_ERR, HANDLE, MAX_PATH, WAIT_TIMEOUT,
+};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OVERLAPPED, FILE_LIST_DIRECTORY,
     FILE_NAME_NORMALIZED, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
@@ -51,6 +56,9 @@ pub(super) struct Folder {
     pub(super) open: Option<OpenFolder>,
     /// When to try the folder again, in milliseconds since the worker started.
     pub(super) retry_at: Option<u64>,
+    /// The last unavailable reason reported for this watch, so a retry that
+    /// switches between reasons (say Missing to Network) updates the app.
+    pub(super) last_unavailable: Option<UnavailableReason>,
 }
 
 impl Folder {
@@ -124,7 +132,7 @@ impl Folder {
                 .filter(|to| follows_to(watch_path, to, &self.store) && to.is_dir());
             return Some(match to {
                 Some(to) => FolderListing::Moved { to },
-                None => FolderListing::Unavailable,
+                None => FolderListing::Unavailable(reason_for_path(watch_path)),
             });
         }
         let into_store = |path: &Path| {
@@ -139,7 +147,9 @@ impl Folder {
     /// moment before the path check sees that the lens's own folder moved.
     pub(super) fn prefer_moved(&self, listing: FolderListing) -> FolderListing {
         match listing {
-            FolderListing::Unavailable => self.moved().unwrap_or(FolderListing::Unavailable),
+            FolderListing::Unavailable(reason) => {
+                self.moved().unwrap_or(FolderListing::Unavailable(reason))
+            }
             other => other,
         }
     }
@@ -164,7 +174,7 @@ impl Folder {
             }
             Err(error) => {
                 tracing::debug!(%error, path = %self.path.display(), "could not list the folder");
-                FolderListing::Unavailable
+                FolderListing::Unavailable(reason_for_platform_error(&error))
             }
         }
     }
@@ -327,6 +337,62 @@ fn final_path(handle: HANDLE) -> Result<PathBuf, PlatformError> {
     Err(PlatformError::InvalidFormat("a final path"))
 }
 
+/// Maps a Win32 error code from opening or listing a lens's folder into why
+/// the folder is unavailable.
+pub(super) fn classify_win32_error(code: u32) -> UnavailableReason {
+    if code == ERROR_FILE_NOT_FOUND.0 || code == ERROR_PATH_NOT_FOUND.0 {
+        UnavailableReason::Missing
+    } else if code == ERROR_BAD_NETPATH.0
+        || code == ERROR_BAD_NET_NAME.0
+        || code == ERROR_NETNAME_DELETED.0
+        || code == ERROR_UNEXP_NET_ERR.0
+        || code == ERROR_NETWORK_UNREACHABLE.0
+        || code == ERROR_HOST_UNREACHABLE.0
+        || code == ERROR_NOT_CONNECTED.0
+        || code == ERROR_DEV_NOT_EXIST.0
+        || code == ERROR_BAD_DEVICE.0
+        || code == ERROR_NO_NET_OR_BAD_PATH.0
+        || code == ERROR_BAD_NET_RESP.0
+    {
+        UnavailableReason::Network
+    } else {
+        UnavailableReason::Other
+    }
+}
+
+/// Extracts the Win32 error code from an `HRESULT_FROM_WIN32` (`0x8007xxxx`).
+pub(super) fn win32_code_from_hresult(code: HRESULT) -> Option<u32> {
+    let raw = code.0 as u32;
+    ((raw >> 16) == 0x8007).then_some(raw & 0xFFFF)
+}
+
+/// Maps a `PlatformError` from opening or reading a lens's folder to an
+/// `UnavailableReason`.
+pub(super) fn reason_for_platform_error(error: &PlatformError) -> UnavailableReason {
+    match error {
+        PlatformError::Win32(err) => win32_code_from_hresult(err.code())
+            .map(classify_win32_error)
+            .unwrap_or(UnavailableReason::Other),
+        PlatformError::Io(io) => io
+            .raw_os_error()
+            .and_then(|code| u32::try_from(code).ok())
+            .map(classify_win32_error)
+            .unwrap_or(UnavailableReason::Other),
+        _ => UnavailableReason::Other,
+    }
+}
+
+fn reason_for_path(path: &Path) -> UnavailableReason {
+    match std::fs::metadata(path) {
+        Ok(_) => UnavailableReason::Other,
+        Err(io) => io
+            .raw_os_error()
+            .and_then(|code| u32::try_from(code).ok())
+            .map(classify_win32_error)
+            .unwrap_or(UnavailableReason::Other),
+    }
+}
+
 /// Whether a failed wait timed out rather than broke.
 pub(super) fn is_timeout(error: &windows::core::Error) -> bool {
     error.code() == HRESULT::from_win32(WAIT_TIMEOUT.0)
@@ -367,6 +433,7 @@ mod tests {
             builder: None,
             open: None,
             retry_at: None,
+            last_unavailable: None,
         };
         let moved = folder(&link).moved();
         let plain = folder(&scratch).moved();
@@ -374,7 +441,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&scratch);
         assert_eq!(moved, Some(FolderListing::Refused));
         assert_eq!(plain, None, "a folder outside the store is still fine");
-        assert_eq!(gone, Some(FolderListing::Unavailable));
+        assert_eq!(
+            gone,
+            Some(FolderListing::Unavailable(UnavailableReason::Missing))
+        );
     }
 
     /// A browsed lens's shown subfolder is checked for the store on its own,
@@ -390,8 +460,52 @@ mod tests {
             builder: None,
             open: None,
             retry_at: None,
+            last_unavailable: None,
         };
         assert_eq!(folder.moved(), Some(FolderListing::Refused));
         let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    #[test]
+    fn win32_error_codes_classify_into_missing_network_and_other() {
+        use windows::Win32::Foundation::ERROR_ACCESS_DENIED;
+
+        for code in [ERROR_FILE_NOT_FOUND.0, ERROR_PATH_NOT_FOUND.0] {
+            assert_eq!(
+                classify_win32_error(code),
+                UnavailableReason::Missing,
+                "code {code}"
+            );
+        }
+        for code in [
+            ERROR_BAD_NETPATH.0,
+            ERROR_BAD_NET_NAME.0,
+            ERROR_NETNAME_DELETED.0,
+            ERROR_UNEXP_NET_ERR.0,
+            ERROR_NETWORK_UNREACHABLE.0,
+            ERROR_HOST_UNREACHABLE.0,
+            ERROR_NOT_CONNECTED.0,
+            ERROR_DEV_NOT_EXIST.0,
+            ERROR_BAD_DEVICE.0,
+            ERROR_NO_NET_OR_BAD_PATH.0,
+            ERROR_BAD_NET_RESP.0,
+        ] {
+            assert_eq!(
+                classify_win32_error(code),
+                UnavailableReason::Network,
+                "code {code}"
+            );
+        }
+        assert_eq!(
+            classify_win32_error(ERROR_ACCESS_DENIED.0),
+            UnavailableReason::Other
+        );
+        assert_eq!(classify_win32_error(0), UnavailableReason::Other);
+
+        assert_eq!(
+            win32_code_from_hresult(HRESULT::from_win32(ERROR_BAD_NETPATH.0)),
+            Some(ERROR_BAD_NETPATH.0)
+        );
+        assert_eq!(win32_code_from_hresult(HRESULT(0)), None);
     }
 }

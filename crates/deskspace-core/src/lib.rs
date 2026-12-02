@@ -37,7 +37,7 @@ pub use item::{Item, ItemFacts, ItemKind, SortKey};
 pub use layout::GridSpec;
 pub use lens_build::{ItemIdBlock, LensBuilder, LensList, LensRules};
 pub use sort::SortRule;
-pub use source::{FolderEntry, FolderView, LensTitle, SpaceSource, lens_title};
+pub use source::{FolderEntry, FolderView, LensTitle, SpaceSource, UnavailableReason, lens_title};
 pub use space::{ResizeEdges, Space, SpaceLook};
 pub use theme::{Backdrop, BorderSource, Color, LabelShadow, Palette, Preset, Theme, ThemeMode};
 pub mod grouping;
