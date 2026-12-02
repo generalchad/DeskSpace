@@ -349,15 +349,19 @@ impl Space {
         }
     }
 
-    /// What decides which entries this lens lists and in what order, or `None`
-    /// for a normal space.
-    pub fn lens_rules(&self) -> Option<crate::lens_build::LensRules> {
+    /// What decides which entries this lens lists and in what order at `now`
+    /// (seconds since the Unix epoch), or `None` for a normal space. The
+    /// rules change with `now` only when a "Modified" window is set, and then
+    /// once every `MODIFIED_WINDOW_STEP_SECS`.
+    pub fn lens_rules(&self, now: u64) -> Option<crate::lens_build::LensRules> {
         let view = self.folder_view()?;
         Some(crate::lens_build::LensRules {
             show_hidden: view.show_hidden,
             include: view.include.clone(),
             exclude: view.exclude.clone(),
             sort: self.view.sort,
+            limit: std::num::NonZeroU32::new(view.limit),
+            modified_after: view.modified_after(now),
         })
     }
 

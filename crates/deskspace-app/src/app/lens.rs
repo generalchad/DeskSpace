@@ -6,16 +6,21 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use deskspace_core::{
-    Command, Item, ItemId, ItemKind, LensBuilder, LensList, Space, SpaceId, UnavailableReason,
-    lens_title,
+    Command, Item, ItemId, ItemKind, LensBuilder, LensList, MODIFIED_WINDOW_STEP_SECS, Space,
+    SpaceId, UnavailableReason, lens_title,
 };
 use deskspace_platform::{FolderListing, Ui, WatchKey, desktop_directory, is_inside};
 
+use super::update::now_unix;
 use super::{App, Surface, Timer};
 use crate::scene::subfolder_path;
 
 /// How long a space's notice bar shows.
 const NOTICE_MS: u32 = 3_000;
+
+/// How long after a "Modified" window's step begins the lenses are built
+/// again, so the clock has surely passed it when the timer fires.
+const WINDOW_TIMER_SLACK_MS: u64 = 1_000;
 
 /// The first line of the notice a lens shows after following its folder;
 /// the new path follows on the second.
@@ -207,12 +212,18 @@ impl App {
                 ui.unwatch_folder(key);
             }
         }
+        let now = now_unix();
+        self.arm_window_timer(ui, now);
         // The worker refuses a folder that resolves to the store, off this
         // thread: resolving a path can block on an unreachable share.
         for (key, path) in wanted {
             if ui.is_watching_folder(key, &path) {
                 if let WatchKey::Space(id) = key
-                    && let Some(rules) = self.config.desktop.space(id).and_then(Space::lens_rules)
+                    && let Some(rules) = self
+                        .config
+                        .desktop
+                        .space(id)
+                        .and_then(|space| space.lens_rules(now))
                 {
                     ui.set_lens_rules(key, rules);
                 }
@@ -242,7 +253,29 @@ impl App {
     fn new_lens_builder(&mut self, id: SpaceId) -> Option<LensBuilder> {
         let ids = self.config.desktop.reserve_item_ids();
         let space = self.config.desktop.space(id)?;
-        Some(LensBuilder::new(space.lens_rules()?, ids, space.items()))
+        Some(LensBuilder::new(
+            space.lens_rules(now_unix())?,
+            ids,
+            space.items(),
+        ))
+    }
+
+    /// Keeps the "Modified" windows moving while any lens has one: the timer
+    /// fires just after the next step begins, and its `sync_watches` sends
+    /// each lens's moved cutoff, so an entry ages out though its folder never
+    /// changes. A time change or a wake from sleep shows up at the next
+    /// `sync_watches`, which every model change runs.
+    fn arm_window_timer(&self, ui: &mut Ui, now: u64) {
+        let any_window = self.config.desktop.spaces().iter().any(|space| {
+            space
+                .folder_view()
+                .is_some_and(|view| view.modified_within_days > 0)
+        });
+        if any_window {
+            Self::set_timer(ui, Timer::LensWindow, window_timer_ms(now));
+        } else {
+            Self::clear_timer(ui, Timer::LensWindow);
+        }
     }
 
     /// The watches the model wants. Pure: the caller passes the Desktop folder
@@ -341,7 +374,7 @@ impl App {
         self.config
             .desktop
             .space(id)
-            .and_then(Space::lens_rules)
+            .and_then(|space| space.lens_rules(now_unix()))
             .is_some_and(|rules| rules == list.rules)
     }
 
@@ -440,9 +473,9 @@ impl App {
         let Some(space) = self.config.desktop.space(id) else {
             return false;
         };
-        let filtered = space
-            .folder_view()
-            .is_some_and(|view| !view.include.is_empty() || !view.exclude.is_empty());
+        let filtered = space.folder_view().is_some_and(|view| {
+            !view.include.is_empty() || !view.exclude.is_empty() || view.modified_within_days > 0
+        });
         filtered
             && space.items().is_empty()
             && self
@@ -578,6 +611,13 @@ fn browse_into(root: &Path, shown: &Path, entry: &Item) -> Option<PathBuf> {
     is_inside(&folder, root).then_some(folder)
 }
 
+/// Milliseconds from `now` (seconds since the Unix epoch) until just after
+/// the next "Modified" window step begins.
+fn window_timer_ms(now: u64) -> u32 {
+    let left = MODIFIED_WINDOW_STEP_SECS - now % MODIFIED_WINDOW_STEP_SECS;
+    u32::try_from(left * 1_000 + WINDOW_TIMER_SLACK_MS).unwrap_or(u32::MAX)
+}
+
 #[cfg(test)]
 mod tests {
     use std::ffi::OsStr;
@@ -666,7 +706,7 @@ mod tests {
             .config
             .desktop
             .space(lens)
-            .and_then(Space::lens_rules)
+            .and_then(|space| space.lens_rules(now_unix()))
             .unwrap();
         let list = LensList {
             rules,
@@ -771,6 +811,52 @@ mod tests {
             !app.lens_shows(lens, &root),
             "a listing of the lens's own folder is stale now"
         );
+    }
+
+    #[test]
+    fn the_window_timer_fires_just_after_the_next_step() {
+        let step = MODIFIED_WINDOW_STEP_SECS;
+        let slack = u32::try_from(WINDOW_TIMER_SLACK_MS).unwrap();
+        let step_ms = u32::try_from(step * 1_000).unwrap();
+        assert_eq!(window_timer_ms(10 * step), step_ms + slack);
+        assert_eq!(window_timer_ms(11 * step - 1), 1_000 + slack);
+    }
+
+    #[test]
+    fn a_modified_window_that_leaves_no_entry_says_so() {
+        let mut app = app();
+        let folder = PathBuf::from(r"C:\Users\me\Downloads");
+        let lens = fixtures::create_lens(
+            &mut app.config.desktop,
+            "Lens",
+            Rect::new(0, 0, 240, 120),
+            r"C:\Users\me\Downloads",
+        );
+        let mut view = app
+            .config
+            .desktop
+            .space(lens)
+            .unwrap()
+            .folder_view()
+            .unwrap()
+            .clone();
+        view.modified_within_days = 7;
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetLensView { id: lens, view },
+        );
+        let undated = FolderEntry {
+            path: folder.join("notes.txt"),
+            label: String::new(),
+            kind: ItemKind::File,
+            size: Some(1),
+            modified: None,
+            created: None,
+            hidden: false,
+        };
+        fixtures::sync_lens(&mut app.config.desktop, lens, vec![undated]);
+        app.listed.insert(lens, (folder, true));
+        assert!(app.filtered_out(lens));
     }
 
     #[test]

@@ -93,6 +93,14 @@ pub struct FolderView {
     /// "Hide": `*`/`?` patterns whose matches are never listed, files and
     /// folders alike. Capped by `clamped`.
     pub exclude: Vec<String>,
+    /// "Show at most": the most entries listed, counted after the filters in
+    /// the lens's sort order, so "the 20 newest" is a sort by Date modified
+    /// with a limit of 20. `0` lists every entry. Capped by `clamped`.
+    pub limit: u32,
+    /// "Modified": list only entries modified in the last this many days,
+    /// files and folders alike; an entry with no modified time is left out.
+    /// `0` lists entries of any age. Capped by `clamped`.
+    pub modified_within_days: u32,
 }
 
 /// The most patterns each filter list keeps.
@@ -100,6 +108,15 @@ pub const MAX_PATTERNS: usize = 32;
 /// The longest pattern kept, in characters: a Windows path's classic limit,
 /// so any real name fits.
 pub const MAX_PATTERN_LEN: usize = 260;
+/// The largest "Show at most" kept: far past what a lens shows usefully.
+pub const MAX_LENS_LIMIT: u32 = 100_000;
+/// The longest "Modified" window kept, in days: about a century.
+pub const MAX_MODIFIED_WITHIN_DAYS: u32 = 36_500;
+/// How often a "Modified" window moves on, in seconds. The cutoff is
+/// rounded down to this step, so the rules stay equal between steps and
+/// the app only has the lists built again once a step passes.
+pub const MODIFIED_WINDOW_STEP_SECS: u64 = 60 * 60;
+const SECS_PER_DAY: u64 = 24 * 60 * 60;
 
 impl Default for FolderView {
     fn default() -> Self {
@@ -110,6 +127,8 @@ impl Default for FolderView {
             resize_to_fit: false,
             include: Vec::new(),
             exclude: Vec::new(),
+            limit: 0,
+            modified_within_days: 0,
         }
     }
 }
@@ -118,11 +137,27 @@ impl FolderView {
     /// The view with its filter lists made safe to match: each pattern
     /// trimmed and cut to `MAX_PATTERN_LEN` characters, empty and repeated
     /// ones dropped, and at most `MAX_PATTERNS` kept. A hand-edited config
-    /// reaches these lists, so the cost of matching is bounded here.
+    /// reaches these lists, so the cost of matching is bounded here. The
+    /// limit and the "Modified" window are capped too.
     pub fn clamped(mut self) -> Self {
         self.include = clamp_patterns(self.include);
         self.exclude = clamp_patterns(self.exclude);
+        self.limit = self.limit.min(MAX_LENS_LIMIT);
+        self.modified_within_days = self.modified_within_days.min(MAX_MODIFIED_WITHIN_DAYS);
         self
+    }
+
+    /// The oldest modified time, in seconds since the Unix epoch, that the
+    /// "Modified" window keeps at `now`, or `None` when the window is off.
+    /// `now` is rounded down to `MODIFIED_WINDOW_STEP_SECS` first, so an entry
+    /// can stay up to one step past its window.
+    pub fn modified_after(&self, now: u64) -> Option<u64> {
+        if self.modified_within_days == 0 {
+            return None;
+        }
+        let step_start = now - now % MODIFIED_WINDOW_STEP_SECS;
+        let window = u64::from(self.modified_within_days) * SECS_PER_DAY;
+        Some(step_start.saturating_sub(window))
     }
 }
 
@@ -371,6 +406,44 @@ mod tests {
         .unwrap();
         assert_eq!(view.path, PathBuf::from("C:/Temp"));
         assert!(!view.show_hidden);
+    }
+
+    #[test]
+    fn a_lens_saved_before_smart_lenses_lists_everything() {
+        let view: FolderView = toml::from_str("path = 'C:/Temp'\n").unwrap();
+        assert_eq!(view.limit, 0);
+        assert_eq!(view.modified_within_days, 0);
+        assert_eq!(view.modified_after(1_000_000), None);
+    }
+
+    #[test]
+    fn a_hostile_limit_and_window_load_capped() {
+        let view: FolderView = toml::from_str(
+            "path = 'C:/Temp'\nlimit = 4294967295\nmodified_within_days = 4294967295\n",
+        )
+        .unwrap();
+        let view = view.clamped();
+        assert_eq!(view.limit, MAX_LENS_LIMIT);
+        assert_eq!(view.modified_within_days, MAX_MODIFIED_WITHIN_DAYS);
+        assert_eq!(view.modified_after(5), Some(0), "never before the epoch");
+    }
+
+    #[test]
+    fn the_modified_window_moves_on_once_a_step() {
+        let view = FolderView {
+            modified_within_days: 7,
+            ..FolderView::default()
+        };
+        let step = MODIFIED_WINDOW_STEP_SECS;
+        let week = 7 * SECS_PER_DAY;
+        let now = 500_000 * step;
+        assert_eq!(view.modified_after(now), Some(now - week));
+        assert_eq!(
+            view.modified_after(now + step - 1),
+            Some(now - week),
+            "equal within a step, so the rules do not change"
+        );
+        assert_eq!(view.modified_after(now + step), Some(now + step - week));
     }
 
     #[test]

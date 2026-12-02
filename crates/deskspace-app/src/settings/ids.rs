@@ -121,6 +121,9 @@ pub mod field {
     pub const LENS_FILTER_HEADING: u32 = 141;
     pub const LENS_SHOW_ONLY: u32 = 142;
     pub const LENS_HIDE: u32 = 143;
+    pub const LENS_LIMIT: u32 = 242;
+    pub const LENS_MODIFIED: u32 = 243;
+    pub const LENS_LIMIT_NOTE: u32 = 244;
 
     pub const NEW_SPACES_VIEW_HEADING: u32 = 144;
     pub const NEW_SPACE_VIEW_MODE: u32 = 145;

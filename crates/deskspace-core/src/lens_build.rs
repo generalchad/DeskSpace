@@ -6,6 +6,7 @@
 //! without a worker.
 
 use std::collections::{HashMap, HashSet};
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 
 use crate::id::ItemId;
@@ -46,12 +47,23 @@ pub struct LensRules {
     pub include: Vec<String>,
     pub exclude: Vec<String>,
     pub sort: SortRule,
+    /// The most entries listed, after the filters and the sort.
+    pub limit: Option<NonZeroU32>,
+    /// The oldest modified time listed, in seconds since the Unix epoch
+    /// (`FolderView::modified_after`). An entry with no modified time is left
+    /// out while it is set.
+    pub modified_after: Option<u64>,
 }
 
 impl LensRules {
     /// Whether an entry is listed under these rules.
     fn shows(&self, entry: &FolderEntry) -> bool {
         if entry.hidden && !self.show_hidden {
+            return false;
+        }
+        if let Some(cutoff) = self.modified_after
+            && !entry.modified.is_some_and(|modified| modified >= cutoff)
+        {
             return false;
         }
         let name = entry.path.file_name().unwrap_or_default().to_string_lossy();
@@ -193,6 +205,9 @@ impl LensBuilder {
             })
             .collect();
         self.rules.sort.sort_items(&mut items);
+        if let Some(limit) = self.rules.limit {
+            items.truncate(usize::try_from(limit.get()).unwrap_or(usize::MAX));
+        }
         LensList {
             items,
             rules: self.rules.clone(),
@@ -391,6 +406,74 @@ mod tests {
         let mut builder = LensBuilder::new(rules, ids(), &[]);
         let list = builder.listed(vec![sized("small.txt", 10), sized("big.txt", 300)]);
         assert_eq!(labels(&list), ["big", "small"]);
+    }
+
+    fn modified(name: &str, at: Option<u64>) -> FolderEntry {
+        FolderEntry {
+            modified: at,
+            ..entry(name)
+        }
+    }
+
+    #[test]
+    fn a_limit_keeps_the_first_entries_in_the_rules_order() {
+        let rules = LensRules {
+            sort: SortRule {
+                key: SortKey::Modified,
+                descending: true,
+                folders_first: false,
+            },
+            limit: NonZeroU32::new(2),
+            ..LensRules::default()
+        };
+        let mut builder = LensBuilder::new(rules, ids(), &[]);
+        let list = builder.listed(vec![
+            modified("old.txt", Some(10)),
+            modified("newest.txt", Some(30)),
+            modified("new.txt", Some(20)),
+        ]);
+        assert_eq!(labels(&list), ["newest", "new"], "the two newest");
+
+        let all = builder.set_rules(LensRules::default()).unwrap();
+        assert_eq!(all.items.len(), 3, "a limit hides, it forgets nothing");
+    }
+
+    #[test]
+    fn the_modified_window_lists_recent_files_and_folders_alike() {
+        let folder = FolderEntry {
+            kind: ItemKind::Folder,
+            size: None,
+            ..modified("old folder", Some(5))
+        };
+        let rules = LensRules {
+            modified_after: Some(20),
+            ..LensRules::default()
+        };
+        let mut builder = LensBuilder::new(rules, ids(), &[]);
+        let list = builder.listed(vec![
+            modified("old.txt", Some(19)),
+            modified("edge.txt", Some(20)),
+            modified("new.txt", Some(25)),
+            modified("undated.txt", None),
+            folder,
+        ]);
+        assert_eq!(labels(&list), ["edge", "new"]);
+        assert!(list.listed_any, "the window, not the folder, emptied it");
+    }
+
+    #[test]
+    fn the_window_filters_before_the_limit_counts() {
+        let rules = LensRules {
+            modified_after: Some(20),
+            limit: NonZeroU32::new(1),
+            ..LensRules::default()
+        };
+        let mut builder = LensBuilder::new(rules, ids(), &[]);
+        let list = builder.listed(vec![
+            modified("a old.txt", Some(1)),
+            modified("b new.txt", Some(30)),
+        ]);
+        assert_eq!(labels(&list), ["b new"]);
     }
 
     #[test]

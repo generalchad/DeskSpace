@@ -239,9 +239,13 @@ layout. `FolderEntry` is what the platform reads from the folder.
 A lens's items are a live cache, built off the UI thread, because filtering and
 sorting a big folder takes far longer than a frame. The watch worker lists the
 folder and gives the entries to the lens's `LensBuilder` (`lens_build.rs`, pure),
-which filters hidden entries and the view's "Show only" and "Hide" patterns
-(`wildcard::matches`), sorts by the space's `SortRule`, and reconciles by path so
-an `ItemId` survives a refresh. Ids come from a block the watch reserved
+which filters hidden entries, the view's "Show only" and "Hide" patterns
+(`wildcard::matches`), and its "Modified" window, sorts by the space's
+`SortRule`, keeps the first "Show at most" entries (D30), and reconciles by path so
+an `ItemId` survives a refresh. The window's cutoff is part of the
+`LensRules`, rounded down to the hour, so the rules change once an hour while
+a lens has a window; `App::sync_watches` then sends the moved cutoff, and a
+timer runs it just after each hour turns. Ids come from a block the watch reserved
 (`Desktop::reserve_item_ids`), and an item the model re-points tells the worker
 (`App::note_renamed_lens_item`). The worker posts the finished `LensList`, and the
 app swaps it in with `Command::SyncLens`, which places the items; the list
@@ -1006,7 +1010,9 @@ in `ui.rs`. What spans them:
   which preview through `SetLensTitle`), Show hidden files, which previews
   through `SetLensView`, "Resize to fit when contents change", which waits for
   the folder's next change so Cancel has no size to put back, and its Filter: "Show only" and "Hide", each a
-  `;`-separated list (`settings::pages::parse_patterns`). A filter edit
+  `;`-separated list (`settings::pages::parse_patterns`), then "Modified" and
+  "Show at most", dropdowns whose saved value shows as its own choice when it
+  is not a preset (`settings::tables::values_with`). A filter edit
   is a `SetLensView` whose new rules the worker applies to its last listing,
   without reading the folder (`FieldEffect::Lens`); the field shows the text as typed
   (`Session::filter_texts`), so the form never rewrites it mid-edit. A

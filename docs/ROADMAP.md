@@ -1048,6 +1048,20 @@ A native, lightweight, offline Windows desktop organizer that:
   - *A new lens* opens at the New spaces page's size. Fit to contents sizes a
     lens once, and it then keeps that size.
   - A normal space is unchanged.
+- **D30. Smart lenses (2026-12-02, maintainer).** Decides F-72, from idea
+  Y2. A lens can be a query: "Show at most" N entries and "Modified" in the
+  last N days, two dropdowns in the Folder page's Filter, both off by
+  default.
+  - *Both apply to files and folders alike*, unlike "Show only", which keeps
+    folders browsable (D18): a smart lens is about recency. An entry with no
+    modified time is left out while a window is set.
+  - *Order:* the filters and the window first, then the sort, then the
+    limit, so "the 20 newest" is a sort by Date modified with the newest
+    first and a limit of 20.
+  - *Aging:* the window's cutoff moves once an hour, so an entry leaves a
+    lens within an hour of aging out even when its folder never changes.
+    The worker builds the list again from its last listing, without reading
+    the folder.
 
 ## 3. Guiding principles
 
@@ -1562,6 +1576,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-69 | Draw a space or lens on the desktop: a right-drag lasso, then "New space here" or "New lens here…" at the drawn rectangle, fitted to the grid | M3 | Open; decided in D27; its design for Explorer's desktop comes first (`TASKS.md` C13) |
 | F-70 | Privacy mode: per-space or global toggle that blurs icons and masks filenames until hovered | M5 | Open; needs design (`TASKS.md` C25) |
 | F-71 | Inline search/filter bar inside a space or lens to narrow visible items live | M7 | Open; complements F-22 and Y1 (`TASKS.md` C30) |
+| F-72 | Smart lenses: show at most N entries, and only those modified in the last N days | M4 | Built; decided in D30; check pending (`TASKS.md` V: Smart lenses) |
 
 
 ## 8. Open questions
@@ -1596,11 +1611,6 @@ commit.
   pop-up like the zoom pop-up's. Large. Recommended for M7 (keyboard): it is
   the biggest step toward "a full workflow without a mouse". Complements
   per-space inline filtering (F-71).
-- **Y2. Smart lenses.** **[needs decision]** A lens that is a query: "the 20
-  newest files in Downloads", "changed this week". Fit: two
-  `#[serde(default)]` fields on `FolderView`, a limit and a modified-within,
-  applied by `LensBuilder` after its filter and sort. Small. Recommended
-  first: it reuses the most and asks the least design.
 - **Y3. What's new in a lens.** **[needs decision]** Items that arrived since
   you last looked carry a small dot that fades once seen, and a folded lens's
   title says "3 new". Fit: the listing already reconciles by path (B37), so

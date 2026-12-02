@@ -398,7 +398,7 @@ fn is_quiet_moment(idle: Duration, presenting: bool) -> bool {
     idle >= INSTALL_AFTER_IDLE && !presenting
 }
 
-fn now_unix() -> u64 {
+pub(super) fn now_unix() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_secs())

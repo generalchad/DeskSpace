@@ -190,7 +190,7 @@ mod tests {
             || (LensRules::default(), Vec::new()),
             |space| {
                 (
-                    space.lens_rules().unwrap_or_default(),
+                    space.lens_rules(0).unwrap_or_default(),
                     space.items().to_vec(),
                 )
             },
@@ -1221,23 +1221,30 @@ mod tests {
         // whole pattern is tried.
         let hide = |pattern: fn(usize) -> String| (0..32).map(pattern).collect::<Vec<_>>();
         let cases = [
-            ("no filters", Vec::new()),
+            ("no filters", Vec::new(), 0, 0),
+            ("a 7-day window and a limit of 20", Vec::new(), 7, 20),
             (
                 "32 patterns, end differs",
                 hide(|n| format!("*report*draft{n}?.tmp")),
+                0,
+                0,
             ),
             (
                 "32 patterns, end matches",
                 hide(|n| format!("*quarterly*report*{n}x*.pdf")),
+                0,
+                0,
             ),
         ];
-        for (label, exclude) in cases {
+        for (label, exclude, days, limit) in cases {
             let mut desktop = Desktop::new();
             let id = lens(&mut desktop, "C:/folder");
             let mut view = desktop.space(id).unwrap().folder_view().unwrap().clone();
             view.exclude = exclude;
+            view.modified_within_days = days;
+            view.limit = limit;
             desktop.apply(Command::SetLensView { id, view }, bounds());
-            let rules = desktop.space(id).unwrap().lens_rules().unwrap();
+            let rules = desktop.space(id).unwrap().lens_rules(0).unwrap();
             let mut builder = LensBuilder::new(rules, desktop.reserve_item_ids(), &[]);
             for pass in ["first listing", "refresh"] {
                 let entries = entries();

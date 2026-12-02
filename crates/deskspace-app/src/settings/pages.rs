@@ -8,7 +8,8 @@ use deskspace_core::source::FolderView;
 use super::ids::field;
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, EDGES, EXTENSIONS_OPTIONS, HOTKEY_BINDINGS, HOTKEY_HINT,
-    ICON_DOWNLOAD_OPTIONS, LENS_TITLES, MODES, NEW_SPACE_ICON_OPTIONS, STARTUP_ORDERS,
+    ICON_DOWNLOAD_OPTIONS, LENS_LIMITS, LENS_TITLES, LENS_WINDOWS, MODES, NEW_SPACE_ICON_OPTIONS,
+    STARTUP_ORDERS, limit_label, values_with, window_label,
 };
 use super::view_fields::{LENSES_PAGE_IDS, NEW_SPACES_PAGE_IDS, VIEW_PAGE_IDS, view_fields};
 use super::*;
@@ -21,6 +22,28 @@ const RIGHT_AWAY: &str = "Takes effect right away.";
 const RESIZE_TO_FIT: &str = "Resize to fit when contents change";
 const RESIZE_TO_FIT_NOTE: &str = "For the icon views. Off, a lens keeps its size and \
      scrolls. A lens you resize keeps its size until you choose Fit to contents.";
+/// How "Show at most" picks: the first items in the lens's order.
+const LENS_LIMIT_NOTE: &str = "A limit keeps the first items in the lens's order. For the \
+     newest, sort by Date modified with the newest first.";
+
+/// A lens's dropdown over numbers: `presets` plus the saved `current`, each
+/// labelled by `label`.
+fn lens_number_choice(
+    id: u32,
+    text: &str,
+    presets: &[u32],
+    current: u32,
+    label: fn(u32) -> String,
+) -> Field {
+    let values = values_with(presets, current);
+    let labels: Vec<String> = values.iter().map(|value| label(*value)).collect();
+    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let selected = values
+        .iter()
+        .position(|value| *value == current)
+        .unwrap_or(0);
+    Field::choice(id, text, &labels, selected)
+}
 
 pub(super) fn general_page(config: &Config) -> SettingsPage {
     SettingsPage {
@@ -542,6 +565,21 @@ pub(super) fn folder_page(
                 "Hide",
                 filter_text(field::LENS_HIDE, |view| &view.exclude),
             ),
+            lens_number_choice(
+                field::LENS_MODIFIED,
+                "Modified",
+                &LENS_WINDOWS,
+                view.map_or(0, |view| view.modified_within_days),
+                window_label,
+            ),
+            lens_number_choice(
+                field::LENS_LIMIT,
+                "Show at most",
+                &LENS_LIMITS,
+                view.map_or(0, |view| view.limit),
+                limit_label,
+            ),
+            Field::note(field::LENS_LIMIT_NOTE, LENS_LIMIT_NOTE),
         ],
     }
 }

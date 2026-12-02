@@ -57,7 +57,7 @@ pub fn create_lens(desktop: &mut Desktop, title: &str, rect: Rect, path: &str) -
 pub fn sync_lens(desktop: &mut Desktop, id: SpaceId, entries: Vec<FolderEntry>) {
     let ids = desktop.reserve_item_ids();
     let space = desktop.space(id).expect("the lens exists");
-    let rules = space.lens_rules().expect("a lens has rules");
+    let rules = space.lens_rules(0).expect("a lens has rules");
     let items = LensBuilder::new(rules, ids, space.items())
         .listed(entries)
         .items;

@@ -9,6 +9,7 @@ use super::tables::{
     HOTKEY_BINDINGS, ICON_DOWNLOAD_OPTIONS, LABEL_LINES_OPTIONS, LABEL_SHADOW_OPTIONS, LENS_TITLES,
     MODES, NEW_SPACE_ICON_OPTIONS, PRESETS, STARTUP_ORDERS, is_hotkey_field,
 };
+use super::tables::{LENS_LIMITS, LENS_WINDOWS, values_with};
 use super::tables::{group_from_choice, group_with_order};
 use super::*;
 use super::{FieldEffect, scope_space};
@@ -475,6 +476,19 @@ fn lens_edit(
                 view.exclude = patterns;
             }
             session.filter_texts.insert((space.id, id), text.clone());
+            (
+                Command::SetLensView { id: space.id, view },
+                FieldEffect::Lens,
+            )
+        }
+        (field::LENS_LIMIT | field::LENS_MODIFIED, FieldValue::Choice(index)) => {
+            let mut view = space.folder_view()?.clone();
+            if id == field::LENS_LIMIT {
+                view.limit = *values_with(&LENS_LIMITS, view.limit).get(*index)?;
+            } else {
+                view.modified_within_days =
+                    *values_with(&LENS_WINDOWS, view.modified_within_days).get(*index)?;
+            }
             (
                 Command::SetLensView { id: space.id, view },
                 FieldEffect::Lens,
@@ -1394,6 +1408,34 @@ mod tests {
             panic!("expected SetLensView, got {command:?}");
         };
         assert_eq!(view.exclude, ["*.tmp"]);
+    }
+
+    #[test]
+    fn the_smart_lens_choices_become_set_lens_view() {
+        let (config, lens) = config_with_lens("Downloads");
+        let mut session = Session::new(&config);
+        session.select_scope(Scope::Space(lens), ScopeKind::Lens);
+        let mut choose = |id, index| {
+            let (_, command, effect) = space_edit(
+                &config,
+                &mut session,
+                id,
+                FieldValue::Choice(index),
+                true,
+                Path::new(""),
+            )
+            .expect("the choice has a command");
+            assert_eq!(effect, FieldEffect::Lens);
+            let Command::SetLensView { view, .. } = command else {
+                panic!("expected SetLensView, got {command:?}");
+            };
+            view
+        };
+        assert_eq!(choose(field::LENS_LIMIT, 2).limit, LENS_LIMITS[2]);
+        assert_eq!(
+            choose(field::LENS_MODIFIED, 2).modified_within_days,
+            LENS_WINDOWS[2]
+        );
     }
 
     #[test]

@@ -111,10 +111,12 @@ enum Timer {
     IconConsent = 14,
     /// Clearing the spaces' notice bars (`app/lens.rs`).
     Notice = 15,
+    /// Moving the lenses' "Modified" windows on (`app/lens.rs`).
+    LensWindow = 16,
 }
 
 impl Timer {
-    const ALL: [Self; 15] = [
+    const ALL: [Self; 16] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -130,6 +132,7 @@ impl Timer {
         Self::ExplorerRename,
         Self::IconConsent,
         Self::Notice,
+        Self::LensWindow,
     ];
 
     fn from_id(id: usize) -> Option<Self> {
@@ -836,6 +839,7 @@ impl App {
             Timer::ExplorerRename => self.poll_explorer_rename(ui),
             Timer::IconConsent => self.ask_icon_consent(ui),
             Timer::Notice => self.clear_notices(ui),
+            Timer::LensWindow => self.sync_watches(ui),
         }
     }
 

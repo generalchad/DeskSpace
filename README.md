@@ -43,7 +43,7 @@ Organize shortcuts, files, and folders into clean containers anywhere on your de
 
 ### Lenses and Explorer views
 
-Create a **lens** from any folder to mirror its live contents directly on your desktop without moving a single file. Browse subfolders in place, filter files with include/exclude patterns, and switch views at any time while keeping your sort order and status bar.
+Create a **lens** from any folder to mirror its live contents directly on your desktop without moving a single file. Browse subfolders in place, filter files with include/exclude patterns, make a smart lens that shows only the newest items or those changed recently, and switch views at any time while keeping your sort order and status bar.
 
 - Supports Explorer's eight views: **Extra large**, **Large**, **Medium**, and **Small icons**, **List**, **Details** (with resizable, reorderable columns), **Tiles**, and **Content**.
 - Sort by Name, Date modified, Type, Size, or Date created; group items under collapsible headers; or tighten rows with Compact view.

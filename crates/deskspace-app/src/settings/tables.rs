@@ -43,6 +43,39 @@ pub(super) const LENS_TITLES: [(LensTitle, &str); 4] = [
     (LensTitle::Custom, "Custom"),
 ];
 
+/// A lens's "Show at most" choices, in dropdown order; `0` lists every entry.
+pub(super) const LENS_LIMITS: [u32; 6] = [0, 10, 20, 50, 100, 500];
+/// A lens's "Modified" choices in days, in dropdown order; `0` is any age.
+pub(super) const LENS_WINDOWS: [u32; 5] = [0, 1, 7, 30, 365];
+
+/// A dropdown's values: `presets`, with `current` put in order when it is
+/// not one of them, so a hand-edited value shows as itself.
+pub(super) fn values_with(presets: &[u32], current: u32) -> Vec<u32> {
+    let mut values = presets.to_vec();
+    if let Err(at) = values.binary_search(&current) {
+        values.insert(at, current);
+    }
+    values
+}
+
+/// The "Show at most" label for `limit`.
+pub(super) fn limit_label(limit: u32) -> String {
+    match limit {
+        0 => "All items".into(),
+        1 => "1 item".into(),
+        n => format!("{n} items"),
+    }
+}
+
+/// The "Modified" label for a window of `days`.
+pub(super) fn window_label(days: u32) -> String {
+    match days {
+        0 => "Any time".into(),
+        1 => "In the last day".into(),
+        n => format!("In the last {n} days"),
+    }
+}
+
 /// Where the border's color comes from, in dropdown order.
 pub(super) const BORDER_SOURCES: [(BorderSource, &str); 3] = [
     (
@@ -460,6 +493,25 @@ pub fn windows_animation_settings_uri(build: Option<u32>) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_saved_number_outside_the_presets_shows_as_itself_in_order() {
+        assert_eq!(values_with(&LENS_LIMITS, 20), LENS_LIMITS);
+        assert_eq!(values_with(&LENS_LIMITS, 37), [0, 10, 20, 37, 50, 100, 500]);
+        assert_eq!(values_with(&LENS_WINDOWS, 9_000).last(), Some(&9_000));
+        assert_eq!(limit_label(37), "37 items");
+        assert_eq!(limit_label(0), "All items");
+        assert_eq!(window_label(1), "In the last day");
+        assert_eq!(window_label(14), "In the last 14 days");
+    }
+
+    #[test]
+    fn the_smart_lens_presets_are_sorted_and_start_with_off() {
+        for presets in [&LENS_LIMITS[..], &LENS_WINDOWS[..]] {
+            assert_eq!(presets[0], 0);
+            assert!(presets.windows(2).all(|pair| pair[0] < pair[1]));
+        }
+    }
 
     #[test]
     fn a_page_choice_round_trips_through_every_key() {
