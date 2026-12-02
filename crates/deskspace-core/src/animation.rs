@@ -40,6 +40,8 @@ pub enum Effect {
     Scroll,
     /// Pours the body into a spout on the title bar, then flies into the tray.
     MagicLamp,
+    /// Opens a dark disk at the space's center and spirals the space into it.
+    BlackHole,
 }
 
 /// An option an effect can use, beyond the duration every effect has.
@@ -196,6 +198,7 @@ pub const EFFECTS: &[EffectSpec] = &[
     ),
     effect(Effect::Scroll, "scroll", &[Direction], PACE_NORMAL),
     effect(Effect::MagicLamp, "magic_lamp", &[], PACE_NORMAL),
+    effect(Effect::BlackHole, "black_hole", &[], PACE_NORMAL),
 ];
 
 const fn effect(
@@ -566,16 +569,16 @@ mod tests {
 
     /// Every effect. The match makes a new `Effect` a compile error here, so
     /// it cannot miss its `EFFECTS` row.
-    fn every_effect() -> [Effect; 12] {
+    fn every_effect() -> [Effect; 13] {
         use Effect::*;
         let effects = [
             None, Roll, Fade, Pixelate, Gradient, Dissolve, Fly, Crt, Burn, Bounce, Scroll,
-            MagicLamp,
+            MagicLamp, BlackHole,
         ];
         for effect in effects {
             match effect {
                 None | Roll | Fade | Pixelate | Gradient | Dissolve => {}
-                Fly | Crt | Burn | Bounce | Scroll | MagicLamp => {}
+                Fly | Crt | Burn | Bounce | Scroll | MagicLamp | BlackHole => {}
             }
         }
         effects
@@ -704,7 +707,7 @@ mod tests {
             "same_as_startup"
         );
         assert_eq!(
-            EffectChoice::from("black_hole".to_string()),
+            EffectChoice::from("teleport".to_string()),
             EffectChoice::Unknown
         );
         assert_eq!(

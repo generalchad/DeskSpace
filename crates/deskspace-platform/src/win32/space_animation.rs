@@ -30,7 +30,8 @@ use crate::win32::frame_clock;
 use crate::win32::overlay::Overlay;
 use crate::win32::runtime;
 use crate::win32::space_window::{
-    Backing, current_rect, show, show_backing, sync_shadow, with_state,
+    Backing, current_rect, set_visual_transform, show, show_backing, sync_shadow, uses_composition,
+    with_state,
 };
 use crate::win32::system::transparency_enabled;
 use crate::win32::system::work_area_at;
@@ -506,9 +507,18 @@ fn next_seed(now: Duration) -> u32 {
     count ^ nanos ^ ((now.as_nanos() >> 32) as u32)
 }
 
+fn resolve_effect(effect: Effect, composed: bool) -> Effect {
+    if effect == Effect::BlackHole && !composed {
+        Effect::Fade
+    } else {
+        effect
+    }
+}
+
 unsafe fn start(window: HWND, mut play: Play, geometry: Geometry, purpose: Purpose<PreparedScene>) {
     let now = now();
     play.seed = next_seed(now);
+    play.effect = resolve_effect(play.effect, uses_composition(window));
     let is_fold = matches!(purpose, Purpose::Fold { .. });
     let mut playing = Playing::new(play, geometry, purpose, now);
     let step = playing.step(now);
@@ -588,22 +598,20 @@ unsafe fn follow_overlay(window: HWND, rect: Rect) {
     unsafe { with_animation(window, |animation| animation.overlay = overlay) };
 }
 
-/// Re-captures any snapshot held by `window`'s active overlay after a live scene change.
+/// Re-captures any snapshot held by `window`'s active overlay.
 pub(crate) fn refresh_overlay(window: HWND) {
-    // SAFETY: `overlay` is taken out before `refresh_snapshot` borrows state.
-    let mut overlay =
-        unsafe { with_animation(window, |animation| animation.overlay.take()) }.flatten();
-    if let Some(ref mut overlay) = overlay {
-        overlay.refresh_snapshot(window);
-    }
-    // SAFETY: restoring the overlay if none replaced it while refreshing.
+    // SAFETY: taken out before `refresh_snapshot` borrows window state.
+    let Some(mut overlay) = unsafe { with_animation(window, |a| a.overlay.take()) }.flatten()
+    else {
+        return;
+    };
+    overlay.refresh_snapshot(window);
+    // SAFETY: put back unless a new transition replaced it while refreshing.
     unsafe {
-        with_animation(window, |animation| {
-            if animation.overlay.is_none() {
-                animation.overlay = overlay;
-            }
-        });
-    }
+        with_animation(window, |a| {
+            let _ = a.overlay.get_or_insert(overlay);
+        })
+    };
 }
 
 /// Advances `window`'s animation to now, and ends it once done.
@@ -662,6 +670,7 @@ unsafe fn finish(window: HWND) {
     } = playing.end();
     // SAFETY: the caller's contract.
     unsafe {
+        set_visual_transform(window, None);
         if let Some(scene) = scene {
             show_scene(window, scene);
         }
@@ -755,6 +764,7 @@ unsafe fn apply(window: HWND, frame: TransitionFrame, flat_material: bool, hide:
             return;
         }
         move_to(window, frame.rect);
+        set_visual_transform(window, frame.transform);
         show_backing(
             window,
             Backing {
@@ -947,5 +957,12 @@ mod tests {
     #[test]
     fn next_seed_varies_on_the_same_frame() {
         assert_ne!(next_seed(ms(10)), next_seed(ms(10)));
+    }
+
+    #[test]
+    fn black_hole_falls_back_to_fade_without_composition() {
+        assert_eq!(resolve_effect(Effect::BlackHole, true), Effect::BlackHole);
+        assert_eq!(resolve_effect(Effect::BlackHole, false), Effect::Fade);
+        assert_eq!(resolve_effect(Effect::Fade, false), Effect::Fade);
     }
 }

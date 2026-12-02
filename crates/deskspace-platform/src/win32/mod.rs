@@ -3,6 +3,7 @@ mod app_catalog;
 mod app_icon;
 mod app_picker;
 pub(crate) mod autostart;
+mod black_hole_overlay;
 mod clipboard;
 mod color_picker;
 mod composition;

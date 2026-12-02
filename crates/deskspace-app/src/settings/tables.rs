@@ -333,7 +333,7 @@ pub(super) fn is_hotkey_field(id: u32) -> bool {
 }
 
 /// The labels of `deskspace_core::animation::EFFECTS`, in its order.
-pub(super) const EFFECT_LABELS: [(AnimationEffect, &str); 12] = [
+pub(super) const EFFECT_LABELS: [(AnimationEffect, &str); 13] = [
     (AnimationEffect::None, "None"),
     (AnimationEffect::Roll, "Roll"),
     (AnimationEffect::Fade, "Fade"),
@@ -346,6 +346,7 @@ pub(super) const EFFECT_LABELS: [(AnimationEffect, &str); 12] = [
     (AnimationEffect::Bounce, "Bounce"),
     (AnimationEffect::Scroll, "Scroll"),
     (AnimationEffect::MagicLamp, "Magic lamp"),
+    (AnimationEffect::BlackHole, "Black hole"),
 ];
 pub const EDGES: [(Edge, &str); 5] = [
     (Edge::Auto, "Automatic"),

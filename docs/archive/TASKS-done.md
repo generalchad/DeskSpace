@@ -7155,3 +7155,4 @@ takes an id listed here or used anywhere above
 - **P54.** Show "no" while Shift-dragging files over a lens (fix; drop target).
 - **O8.** Drop a file or a shortcut (scripts).
 - **T21.** Magic lamp (core, app, platform).
+- **T14.** Black hole (platform).

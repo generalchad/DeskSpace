@@ -10,6 +10,7 @@ use windows::Win32::Graphics::Gdi::ValidateRect;
 use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
 
 use crate::render::d2d::{Snapshot, render_snapshot};
+use crate::render::transition::VisualTransform;
 use crate::win32::dpi::window_dpi;
 use crate::win32::space_animation::Animation;
 
@@ -116,4 +117,26 @@ pub(crate) fn capture_snapshot(window: HWND, rect: Rect) -> Option<Snapshot> {
         });
     }
     snapshot
+}
+
+/// Whether `window` renders through `Windows.UI.Composition` (required by
+/// effects that rotate or scale the whole visual with its blur).
+pub(crate) fn uses_composition(window: HWND) -> bool {
+    // SAFETY: `window` is live; reading `visuals.is_some()` sends no messages.
+    unsafe { with_state(window, |state| state.visuals.is_some()) }.unwrap_or(false)
+}
+
+/// Applies or resets a composition visual transform on `window`. No-op on
+/// windows backed by the GDI/accent path.
+pub(crate) fn set_visual_transform(window: HWND, transform: Option<VisualTransform>) {
+    // SAFETY: `window` is live; setting composition transform sends no messages.
+    unsafe {
+        with_state(window, |state| {
+            if let Some(visuals) = &state.visuals
+                && let Err(error) = visuals.set_transform(window, transform)
+            {
+                tracing::warn!(%error, "space composition transform failed");
+            }
+        });
+    }
 }

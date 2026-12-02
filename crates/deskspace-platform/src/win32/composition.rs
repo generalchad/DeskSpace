@@ -35,11 +35,12 @@ use windows::Win32::System::WinRT::{
 };
 use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
 use windows::core::{HSTRING, Interface};
-use windows_numerics::Vector2;
+use windows_numerics::{Vector2, Vector3};
 
 use deskspace_core::theme::Backdrop;
 
 use crate::error::PlatformError;
+use crate::render::transition::VisualTransform;
 use crate::render::{Painter, SpaceStyle, d2d};
 use crate::win32::alpha_mask;
 use crate::win32::runtime;
@@ -326,6 +327,32 @@ impl SpaceVisuals {
         );
         self.root.SetSize(size)?;
         self.corners.SetSize(size)?;
+        Ok(())
+    }
+
+    /// Sets a center-anchored rotation and uniform scale on the root visual,
+    /// resetting back to identity when `transform` is `None`.
+    pub(crate) fn set_transform(
+        &self,
+        window: HWND,
+        transform: Option<VisualTransform>,
+    ) -> Result<(), PlatformError> {
+        let mut client = RECT::default();
+        // SAFETY: `window` is the live window this tree belongs to.
+        unsafe { GetClientRect(window, &mut client)? };
+        let cx = (client.right - client.left) as f32 * 0.5;
+        let cy = (client.bottom - client.top) as f32 * 0.5;
+        self.root.SetCenterPoint(Vector3::new(cx, cy, 0.0))?;
+        match transform {
+            Some(t) => {
+                self.root.SetRotationAngle(t.rotation)?;
+                self.root.SetScale(Vector3::new(t.scale, t.scale, 1.0))?;
+            }
+            None => {
+                self.root.SetRotationAngle(0.0)?;
+                self.root.SetScale(Vector3::new(1.0, 1.0, 1.0))?;
+            }
+        }
         Ok(())
     }
 }

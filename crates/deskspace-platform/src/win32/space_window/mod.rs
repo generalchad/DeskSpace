@@ -56,8 +56,8 @@ use mouse::{
     apply_cursor, on_button_down, on_button_up, on_mouse_leave, on_mouse_move, on_mouse_wheel,
     to_desktop,
 };
-pub(crate) use paint::capture_snapshot;
 use paint::paint;
+pub(crate) use paint::{capture_snapshot, set_visual_transform, uses_composition};
 use zorder::on_window_pos_changing;
 pub(crate) use zorder::{
     reanchor_desktop_stack, release_show_desktop_shield, set_on_top, shield_for_show_desktop, sink,

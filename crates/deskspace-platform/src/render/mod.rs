@@ -1,4 +1,5 @@
 pub mod ash;
+pub(crate) mod black_hole;
 pub mod burn;
 pub mod burn_smoke;
 pub(crate) mod color_picker;

@@ -186,6 +186,15 @@ impl Mask {
     }
 }
 
+/// Center-anchored rotation and uniform scale applied by Windows.UI.Composition.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct VisualTransform {
+    /// Clockwise rotation around the visual center, in radians.
+    pub(crate) rotation: f32,
+    /// Uniform XY scale around the visual center.
+    pub(crate) scale: f32,
+}
+
 /// How a window looks at one moment of a transition.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TransitionFrame {
@@ -208,6 +217,8 @@ pub struct TransitionFrame {
     /// The work area cuts this frame's window short of the space (Fly,
     /// Bounce), so it changes size however fast the space moves.
     pub clipped: bool,
+    /// Visual-tree rotation and scale around the space's center, if any.
+    pub(crate) transform: Option<VisualTransform>,
 }
 
 impl TransitionFrame {
@@ -215,7 +226,10 @@ impl TransitionFrame {
     /// window, so nothing behind them shows through: what moves is only the
     /// window's rect (Roll, Fly, Bounce, CRT).
     pub fn covers_window(&self) -> bool {
-        self.opacity >= 1.0 && self.content.covers() && self.mask.hides_nothing()
+        self.opacity >= 1.0
+            && self.content.covers()
+            && self.mask.hides_nothing()
+            && self.transform.is_none()
     }
 
     /// How strongly the space casts its shadow, 0 to 1 (ROADMAP D15). A
@@ -413,6 +427,7 @@ fn frame(play: &Play, geometry: &Geometry, shown: f32, time: f32) -> TransitionF
         mask: Mask::None,
         content: Content::Whole,
         clipped: false,
+        transform: None,
     };
     let gone = 1.0 - shown;
     match play.effect {
@@ -483,6 +498,17 @@ fn frame(play: &Play, geometry: &Geometry, shown: f32, time: f32) -> TransitionF
             opacity: if shown > 0.0 { 1.0 } else { 0.0 },
             ..whole
         },
+        Effect::BlackHole => {
+            let spiral = crate::render::black_hole::spiral(gone);
+            TransitionFrame {
+                opacity: spiral.opacity,
+                transform: (gone > 0.0).then_some(VisualTransform {
+                    rotation: spiral.rotation,
+                    scale: spiral.scale,
+                }),
+                ..whole
+            }
+        }
     }
 }
 
@@ -763,6 +789,7 @@ mod tests {
                     | Effect::Gradient
                     | Effect::Dissolve
                     | Effect::Burn
+                    | Effect::BlackHole
             );
             assert_eq!(!midway.covers_window(), pixels, "{effect:?}");
             assert!(

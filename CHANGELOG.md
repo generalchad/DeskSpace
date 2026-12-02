@@ -11,6 +11,7 @@ Notable changes to DeskSpace, newest first. The format follows
 
 - Unavailable lenses now distinguish missing folders and disconnected network locations from other failures with stock Explorer icons (`SIID_FOLDER` + `SIID_WARNING`, `SIID_DRIVENETDISABLED`) in the title bar, Settings scopes pane, and page header, and with `"Folder not found"` / `"Network location not available"` messages in the lens body, tooltip, and Folder settings page.
 - Added the **Magic lamp** animation effect to Startup/Exit, Delete, and Fold: the space body pours cleanly into a smoothstep spout at its title bar, settling into the title on Fold or shrinking and arcing into DeskSpace's tray icon (with primary-taskbar and bottom-edge fallbacks) on Delete and Startup/Exit.
+- Added the **Black hole** animation effect to Startup/Exit and Delete: opens a dark event-horizon disk with a swirling accretion rim over the space center while rotating and shrinking the composition visual (falling back to Fade on Windows 10 and the accent path).
 
 ### Fixed
 

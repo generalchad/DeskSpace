@@ -9,6 +9,7 @@ use deskspace_core::geometry::Rect;
 use windows::Win32::Foundation::HWND;
 
 use crate::render::{Mask, Play, TransitionFrame};
+use crate::win32::black_hole_overlay::BlackHoleOverlay;
 use crate::win32::flame_overlay::FlameOverlay;
 use crate::win32::lamp_overlay::LampOverlay;
 
@@ -19,6 +20,8 @@ enum OverlayKind {
     Flames,
     /// Magic lamp's poured slices (and flying title), drawn while the window is hidden.
     Lamp,
+    /// Black hole's centered event-horizon disk above the spiraling space.
+    BlackHole,
 }
 
 /// The overlay `effect` draws on, if any. A new effect is a compile error
@@ -27,6 +30,7 @@ fn kind_for(effect: Effect) -> Option<OverlayKind> {
     match effect {
         Effect::Burn => Some(OverlayKind::Flames),
         Effect::MagicLamp => Some(OverlayKind::Lamp),
+        Effect::BlackHole => Some(OverlayKind::BlackHole),
         Effect::None
         | Effect::Roll
         | Effect::Fade
@@ -45,6 +49,7 @@ fn kind_for(effect: Effect) -> Option<OverlayKind> {
 pub(crate) enum Overlay {
     Flames(Box<FlameOverlay>),
     Lamp(LampOverlay),
+    BlackHole(BlackHoleOverlay),
 }
 
 impl Overlay {
@@ -63,6 +68,7 @@ impl Overlay {
                 .map(Box::new)
                 .map(Self::Flames),
             OverlayKind::Lamp => LampOverlay::create(owner, rect, is_fold).map(Self::Lamp),
+            OverlayKind::BlackHole => BlackHoleOverlay::create(owner, rect).map(Self::BlackHole),
         }
     }
 
@@ -89,6 +95,7 @@ impl Overlay {
                 }
             }
             Self::Lamp(lamp) => lamp.draw(1.0 - frame.shown),
+            Self::BlackHole(hole) => hole.draw(1.0 - frame.shown, time),
         }
     }
 
@@ -98,6 +105,7 @@ impl Overlay {
         match self {
             Self::Flames(flames) => flames.follow(rect),
             Self::Lamp(lamp) => lamp.follow(rect),
+            Self::BlackHole(hole) => hole.follow(rect),
         }
     }
 }
@@ -108,11 +116,12 @@ mod tests {
     use deskspace_core::animation::EFFECTS;
 
     #[test]
-    fn only_burn_and_magic_lamp_draw_on_an_overlay() {
+    fn only_overlay_effects_report_an_overlay_kind() {
         for spec in EFFECTS {
             let expected = match spec.effect {
                 Effect::Burn => Some(OverlayKind::Flames),
                 Effect::MagicLamp => Some(OverlayKind::Lamp),
+                Effect::BlackHole => Some(OverlayKind::BlackHole),
                 _ => None,
             };
             assert_eq!(kind_for(spec.effect), expected, "{:?}", spec.effect);

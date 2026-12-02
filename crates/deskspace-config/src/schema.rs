@@ -600,7 +600,7 @@ mod tests {
             stagger_ms = 0
 
             [window.animations.hide_show]
-            effect = "black_hole"
+            effect = "teleport"
             duration_ms = 5
 
             [window.animations.new_space]
