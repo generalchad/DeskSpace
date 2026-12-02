@@ -11,8 +11,8 @@ use windows::Win32::UI::Controls::{
     TDN_CREATED, TaskDialogIndirect,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowRect, IDCANCEL, IsWindowVisible, KillTimer, MB_SETFOREGROUND, MESSAGEBOX_STYLE,
-    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
+    GetWindowRect, IDCANCEL, IsIconic, IsWindowVisible, KillTimer, MB_SETFOREGROUND,
+    MESSAGEBOX_STYLE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
 };
 use windows::core::HRESULT;
 
@@ -422,11 +422,21 @@ impl Ui {
     ) -> Option<usize> {
         let visible_owner = with_runtime(|runtime| runtime.settings)
             .flatten()
-            .filter(|&hwnd| {
-                // SAFETY: plain visibility query on our own live settings window.
-                unsafe { IsWindowVisible(hwnd) }.as_bool()
-            });
-        let owner = visible_owner.or_else(|| with_runtime(|runtime| runtime.controller));
+            .and_then(|hwnd| visible_owner_rect(hwnd).map(|rect| (hwnd, rect)));
+        let center_target = match visible_owner {
+            Some((_, owner_rect)) => CenterTarget {
+                target: owner_rect,
+                work: work_area_at(owner_rect.center()),
+            },
+            None => {
+                let work = work_area_at(cursor_pos());
+                CenterTarget { target: work, work }
+            }
+        };
+        let foreground = visible_owner
+            .map(|(hwnd, _)| hwnd)
+            .or_else(|| with_runtime(|runtime| runtime.controller));
+        let owner = visible_owner.map(|(hwnd, _)| hwnd);
         let title = wide(title);
         let text = wide(text);
         let labels: Vec<Vec<u16>> = buttons.iter().map(|label| wide(label)).collect();
@@ -438,32 +448,29 @@ impl Ui {
                 pszButtonText: PCWSTR(label.as_ptr()),
             })
             .collect();
-        let has_visible_owner = visible_owner.is_some();
         let config = TASKDIALOGCONFIG {
             cbSize: std::mem::size_of::<TASKDIALOGCONFIG>() as u32,
             hwndParent: owner.unwrap_or_default(),
-            dwFlags: choose_flags(has_visible_owner),
+            dwFlags: choose_flags(visible_owner.is_some()),
             pszWindowTitle: PCWSTR(title.as_ptr()),
             pszMainInstruction: PCWSTR(title.as_ptr()),
             pszContent: PCWSTR(text.as_ptr()),
             cButtons: entries.len() as u32,
             pButtons: entries.as_ptr(),
             nDefaultButton: CHOOSE_BUTTON_BASE + default as i32,
-            pfCallback: if has_visible_owner {
-                None
-            } else {
-                Some(center_task_dialog)
-            },
+            pfCallback: Some(center_task_dialog),
+            lpCallbackData: &center_target as *const CenterTarget as isize,
             ..Default::default()
         };
         let mut pressed = -1i32;
-        // SAFETY: the wide strings and `entries` outlive the modal call; a
-        // failure (for example comctl32 v6 missing) returns an error.
+        // SAFETY: the wide strings, `entries`, and `center_target` outlive the
+        // synchronous modal call; a failure (for example comctl32 v6 missing)
+        // returns an error.
         let result = unsafe {
-            if let Some(owner) = owner {
+            if let Some(foreground) = foreground {
                 // The settings window or controller is a background window, so
                 // the dialog would otherwise open behind the active app.
-                let _ = SetForegroundWindow(owner);
+                let _ = SetForegroundWindow(foreground);
             }
             TaskDialogIndirect(&config, Some(&mut pressed), None, None)
         };
@@ -567,6 +574,41 @@ unsafe extern "system" fn close_at_limit(_: HWND, _: u32, id: usize, _: u32) {
     post_close();
 }
 
+#[derive(Clone, Copy)]
+struct CenterTarget {
+    target: Rect,
+    work: Rect,
+}
+
+fn usable_owner_rect(visible: bool, iconic: bool, rect: Rect) -> Option<Rect> {
+    (visible && !iconic && !rect.is_empty()).then_some(rect)
+}
+
+fn visible_owner_rect(hwnd: HWND) -> Option<Rect> {
+    let mut rect = RECT::default();
+    // SAFETY: `hwnd` is our own live settings window; plain queries only.
+    let (visible, iconic, has_rect) = unsafe {
+        (
+            IsWindowVisible(hwnd).as_bool(),
+            IsIconic(hwnd).as_bool(),
+            GetWindowRect(hwnd, &mut rect).is_ok(),
+        )
+    };
+    if !has_rect {
+        return None;
+    }
+    usable_owner_rect(
+        visible,
+        iconic,
+        Rect::new(
+            rect.left,
+            rect.top,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+        ),
+    )
+}
+
 fn choose_flags(has_visible_owner: bool) -> TASKDIALOG_FLAGS {
     let mut flags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT;
     if has_visible_owner {
@@ -575,11 +617,12 @@ fn choose_flags(has_visible_owner: bool) -> TASKDIALOG_FLAGS {
     flags
 }
 
-fn centered_origin(work: Rect, width: i32, height: i32) -> Point {
-    Point::new(
-        work.x + (work.width - width).max(0) / 2,
-        work.y + (work.height - height).max(0) / 2,
-    )
+fn centered_in_bounds(target: Rect, work: Rect, width: i32, height: i32) -> Point {
+    let x = target.x + (target.width - width) / 2;
+    let y = target.y + (target.height - height) / 2;
+    let max_x = work.x + (work.width - width).max(0);
+    let max_y = work.y + (work.height - height).max(0);
+    Point::new(x.clamp(work.x, max_x), y.clamp(work.y, max_y))
 }
 
 unsafe extern "system" fn center_task_dialog(
@@ -587,20 +630,21 @@ unsafe extern "system" fn center_task_dialog(
     msg: TASKDIALOG_NOTIFICATIONS,
     _wparam: WPARAM,
     _lparam: LPARAM,
-    _data: isize,
+    data: isize,
 ) -> HRESULT {
-    if msg == TDN_CREATED {
+    if msg == TDN_CREATED && data != 0 {
+        // SAFETY: `Ui::choose` passes `&center_target` on its stack, which
+        // outlives the synchronous `TaskDialogIndirect` call.
+        let bounds = unsafe { *(data as *const CenterTarget) };
         let mut rect = RECT::default();
         // SAFETY: `hwnd` is the live task dialog created by Windows just
         // before this callback; `GetWindowRect` and `SetWindowPos` only query
         // and move the dialog inside its monitor's work area.
         unsafe {
             if GetWindowRect(hwnd, &mut rect).is_ok() {
-                let origin = centered_origin(
-                    work_area_at(cursor_pos()),
-                    rect.right - rect.left,
-                    rect.bottom - rect.top,
-                );
+                let width = rect.right - rect.left;
+                let height = rect.bottom - rect.top;
+                let origin = centered_in_bounds(bounds.target, bounds.work, width, height);
                 let _ = SetWindowPos(
                     hwnd,
                     None,
@@ -610,6 +654,24 @@ unsafe extern "system" fn center_task_dialog(
                     0,
                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
                 );
+                let mut after = RECT::default();
+                if GetWindowRect(hwnd, &mut after).is_ok() {
+                    let after_w = after.right - after.left;
+                    let after_h = after.bottom - after.top;
+                    if (after_w, after_h) != (width, height) {
+                        let origin2 =
+                            centered_in_bounds(bounds.target, bounds.work, after_w, after_h);
+                        let _ = SetWindowPos(
+                            hwnd,
+                            None,
+                            origin2.x,
+                            origin2.y,
+                            0,
+                            0,
+                            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                        );
+                    }
+                }
             }
         }
     }
@@ -647,21 +709,44 @@ mod tests {
     }
 
     #[test]
-    fn centered_origin_centers_in_work_area_and_clamps_oversized_dialogs() {
+    fn centered_in_bounds_centers_over_target_and_clamps_to_work_area() {
+        let primary = Rect::new(0, 0, 1920, 1040);
         assert_eq!(
-            centered_origin(Rect::new(0, 0, 1920, 1040), 400, 200),
+            centered_in_bounds(primary, primary, 400, 200),
             Point::new(760, 420)
         );
         // Secondary monitor with negative origin.
+        let secondary = Rect::new(-1920, 40, 1920, 1000);
         assert_eq!(
-            centered_origin(Rect::new(-1920, 40, 1920, 1000), 400, 200),
+            centered_in_bounds(secondary, secondary, 400, 200),
             Point::new(-1160, 440)
         );
         // Oversized dialog clamps to the work area's top-left rather than going past it.
+        let small = Rect::new(100, 50, 300, 200);
         assert_eq!(
-            centered_origin(Rect::new(100, 50, 300, 200), 500, 400),
+            centered_in_bounds(small, small, 500, 400),
             Point::new(100, 50)
         );
+        // Visible Settings owner rect: center over owner, clamped inside its work area.
+        let owner = Rect::new(200, 120, 800, 600);
+        assert_eq!(
+            centered_in_bounds(owner, primary, 400, 200),
+            Point::new(400, 320)
+        );
+        let off_left = Rect::new(-180, 120, 300, 400);
+        assert_eq!(
+            centered_in_bounds(off_left, primary, 400, 200),
+            Point::new(0, 220)
+        );
+    }
+
+    #[test]
+    fn usable_owner_rect_rejects_hidden_minimized_and_empty_windows() {
+        let rect = Rect::new(200, 120, 800, 600);
+        assert_eq!(usable_owner_rect(true, false, rect), Some(rect));
+        assert_eq!(usable_owner_rect(false, false, rect), None);
+        assert_eq!(usable_owner_rect(true, true, rect), None);
+        assert_eq!(usable_owner_rect(true, false, Rect::new(0, 0, 0, 0)), None);
     }
 
     #[test]
