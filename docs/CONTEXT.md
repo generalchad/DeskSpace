@@ -659,7 +659,7 @@ Everything with `unsafe` is under `win32/`:
 
 | Area | Modules |
 |------|---------|
-| Runtime and controller | `runtime`, `controller`, `tray`, `console`, `hotkey`, `outside_click` |
+| Runtime and controller | `runtime`, `controller`, `tray`, `console`, `hotkey`, `outside_click`, `desktop_watch` |
 | Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
 | Input | `keyboard` (the low-level hook), `key_modes` (what the hook is on for), `hook_thread` (the thread both hooks run on), `drop_target` |
 | Shell | `desktop_items`, `icons`, `glyphs`, `shell_items`, `shell_view`, `shell_selection`, `display_settings`, `clipboard`, `file_op`, `drag_image`, `folder_watch`, `shortcuts` |
@@ -739,18 +739,24 @@ one arm in `App::on_event`, whose match is exhaustive.
   `set_desktop_layer_rect` / `set_desktop_layer_scene`, `destroy_desktop_layer`) reuses this
   window with a `chrome: false` style. It spans the
   virtual desktop (`system::virtual_desktop_rect`) and is a `WS_CHILD` of the
-  host when one is in use, else top-level and kept at the bottom, behind the
-  spaces. Only the layer pins to `HWND_BOTTOM`; on every z-order change a
-  top-level space goes directly above it (`space_window::insert_after`).
-  When both pinned to the bottom, an outside z-order change could leave a
-  space under the full-screen layer, which then took its clicks and refused
-  its drops. The app draws the loose items on it
-  (`scene::desktop_layer_scene`, from `DesktopLayer`) while
-  `App::layer_active` holds: takeover is on (`take_over_desktop` or
-  `--takeover`), or `--takeover-layer` is set; only with `--takeover-layer`
-  alone does Explorer keep drawing its own icons underneath (a development
-  view). The layer is created visible and, by design (ROADMAP D9), not hidden
-  by `Ui::set_spaces_visible`; hiding both is M5's hide-all (F-11).
+  host when one is in use, else top-level and anchored directly above the
+  desktop shell window (`desktop_shell::icon_host`), behind the spaces. Top-level
+  spaces and their shadows sit directly above the layer (or directly above
+  `desktop_shell::icon_host` when takeover is off).
+  When both pinned to `HWND_BOTTOM`, an outside z-order change could leave a
+  space under the full-screen layer, or leave both buried under the desktop
+  window raised by `Win+D`. `desktop_watch` watches foreground, minimize, and
+  desktop-switch events with `SetWinEventHook` to re-anchor the pinned stack
+  directly above the desktop shell window, `dwm::exclude_from_peek` sets
+  `DWMWA_EXCLUDED_FROM_PEEK` on spaces, shadows, and animation overlays, and
+  `shell_selection::on_desktop_click` preserves a raised desktop foreground. The
+  app draws the loose items on it (`scene::desktop_layer_scene`, from
+  `DesktopLayer`) while `App::layer_active` holds: takeover is on
+  (`take_over_desktop` or `--takeover`), or `--takeover-layer` is set; only
+  with `--takeover-layer` alone does Explorer keep drawing its own icons
+  underneath (a development view). The layer is created visible and, by design
+  (ROADMAP D9), not hidden by `Ui::set_spaces_visible`; hiding both is M5's
+  hide-all (F-11).
   - Item interaction is shared, not duplicated (ROADMAP D7): hit-testing,
     selection, hover, rubber-band, drag, drop, info tips, and the scene build
     take a `Surface` (`Space(id)` or `Desktop`), and the `surface_*`

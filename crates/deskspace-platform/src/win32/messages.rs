@@ -69,13 +69,17 @@ pub(crate) const OPEN_SETTINGS: u32 = WM_APP + 18;
 /// `IconCache::take_item_facts` to collect.
 pub(crate) const ITEM_FACTS_READ: u32 = WM_APP + 19;
 
+/// Coalesced request to re-anchor pinned spaces and the desktop layer above
+/// the desktop shell window (`desktop_watch`).
+pub(crate) const REANCHOR_DESKTOP: u32 = WM_APP + 20;
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// Every message above. A new one must be added here too, so the checks
     /// below cover it.
-    const ALL: [u32; 19] = [
+    const ALL: [u32; 20] = [
         TRAY_CALLBACK,
         OUTSIDE_PROBE,
         EDIT_KEY,
@@ -95,6 +99,7 @@ mod tests {
         NEW_SPACE,
         OPEN_SETTINGS,
         ITEM_FACTS_READ,
+        REANCHOR_DESKTOP,
     ];
 
     #[test]

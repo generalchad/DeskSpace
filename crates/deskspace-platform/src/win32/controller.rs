@@ -26,7 +26,9 @@ use crate::input::{Event, TrayEvent};
 use crate::win32::system::{hiword, loword, wide};
 use crate::win32::tray;
 use crate::win32::window_class::{self, WindowClass};
-use crate::win32::{desktop_icons, keyboard, messages, outside_click, runtime, shell_items};
+use crate::win32::{
+    desktop_icons, desktop_watch, keyboard, messages, outside_click, runtime, shell_items,
+};
 
 pub(crate) const CLASS_NAME: PCWSTR = w!("DeskSpaceController");
 /// NIN_KEYSELECT is NIN_SELECT | NINF_KEY; defined here because it is a
@@ -168,6 +170,7 @@ fn on_destroy(window: HWND) {
     // SAFETY: `window` is the controller, still live during WM_DESTROY.
     unsafe {
         let _ = RemoveClipboardFormatListener(window);
+        desktop_watch::stop();
         outside_click::stop();
         keyboard::stop();
         runtime::dispatch_close_once();
@@ -195,6 +198,10 @@ unsafe extern "system" fn wndproc(
         match message {
             messages::OUTSIDE_PROBE => {
                 on_outside_probe(wparam, lparam);
+                LRESULT(0)
+            }
+            messages::REANCHOR_DESKTOP => {
+                desktop_watch::on_reanchor_message();
                 LRESULT(0)
             }
             WM_SETTINGCHANGE => {
@@ -234,8 +241,9 @@ unsafe extern "system" fn wndproc(
             _ if message != 0 && message == TASKBAR_CREATED.load(Ordering::SeqCst) => {
                 tray::add(window, &runtime::tray_tooltip());
                 // Explorer restarted and recreated its desktop listview; hide
-                // it again if takeover is on.
+                // it again if takeover is on, and re-anchor over the new host.
                 desktop_icons::rehide_if_active();
+                desktop_watch::schedule_reanchor();
                 LRESULT(0)
             }
             _ => DefWindowProcW(window, message, wparam, lparam),
@@ -278,6 +286,7 @@ mod tests {
         assert_eq!(event(messages::TYPE_KEY, 0xD800, 0), None);
         assert_eq!(event(messages::SELECTION_KEY, usize::MAX, 0), None);
         assert_eq!(event(messages::OUTSIDE_PROBE, 0, 0), None);
+        assert_eq!(event(messages::REANCHOR_DESKTOP, 0, 0), None);
         assert_eq!(event(WM_CLOSE, 0, 0), None);
     }
 

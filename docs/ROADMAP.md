@@ -223,6 +223,19 @@ A native, lightweight, offline Windows desktop organizer that:
       see the 2026-10-11 progress entry. A space also ignores
       `WM_SYSCOMMAND`/`SC_MINIMIZE`, so survival does not depend on that
       exclusion and Show Desktop cannot tear down the accent blur.
+    - *Amended 2026-12-01:* Show Desktop (`Win+D` and the taskbar corner
+      button) also raises the desktop shell window (`WorkerW` or `Progman`
+      hosting `SHELLDLL_DefView`) to the top of the non-topmost z-order band,
+      burying windows pinned to `HWND_BOTTOM` (both top-level spaces and the
+      top-level takeover desktop layer, which leaves only a blank wallpaper in
+      Takeover mode). Aero Peek (`Win+,` and taskbar corner hover) also turns
+      non-excluded windows into glass outlines. Top-level spaces, their
+      shadows, and the top-level desktop layer therefore anchor directly above
+      `desktop_shell::icon_host()` rather than `HWND_BOTTOM`, watch
+      foreground/minimize/desktop-switch transitions with `SetWinEventHook`
+      (`desktop_watch`) to stay glued above the raised desktop (and restore
+      any window minimized directly via `WM_SIZE`/`SIZE_MINIMIZED`), and set
+      `DWMWA_EXCLUDED_FROM_PEEK` on spaces, shadows, and animation overlays.
   - *Hiding Explorer's icons:* hide every `SysListView32` under a
     `SHELLDLL_DefView` in the desktop shell's window subtree (the view may be
     nested, not just a direct child) and restore it on a clean

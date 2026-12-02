@@ -52,9 +52,9 @@ use crate::win32::shell_items::{self, DragResult, ItemMenuChoice};
 use crate::win32::system::wide;
 use crate::win32::{
     clipboard, composition, console, controller, dark_mode, debug_window, desktop_icons,
-    desktop_shell, drop_target, file_op, folder_watch, menu, messages, outside_click,
-    settings_window, shadow_window, shell_selection, shell_view, space_animation, space_window,
-    tray, watchdog, zoom_bar,
+    desktop_shell, desktop_watch, drop_target, file_op, folder_watch, menu, messages,
+    outside_click, settings_window, shadow_window, shell_selection, shell_view, space_animation,
+    space_window, tray, watchdog, zoom_bar,
 };
 
 pub trait EventHandler {
@@ -248,6 +248,22 @@ pub(crate) fn is_surface_window(window: HWND) -> bool {
 /// The desktop layer's window, while it exists.
 pub(crate) fn desktop_layer_window() -> Option<HWND> {
     with_runtime(|runtime| runtime.layer).flatten()
+}
+
+/// Whether spaces are hosted as children of a desktop shell window.
+pub(crate) fn has_host() -> bool {
+    with_runtime(|runtime| runtime.host.is_some()).unwrap_or(false)
+}
+
+/// Snapshot of the desktop layer and every space window (including dying
+/// ones still animating away) for z-order re-anchoring.
+pub(crate) fn pinned_surface_windows() -> (Option<HWND>, Vec<HWND>) {
+    with_runtime(|runtime| {
+        let mut spaces: Vec<HWND> = runtime.spaces.values().copied().collect();
+        spaces.extend(&runtime.dying);
+        (runtime.layer, spaces)
+    })
+    .unwrap_or((None, Vec::new()))
 }
 
 /// The key, folder, and listing for the folder watch on `slot`, if it is
@@ -472,9 +488,13 @@ pub fn run(options: RunOptions, handler: Box<dyn EventHandler>) -> Result<(), Pl
     );
     tray::add(controller, &options.tray_tooltip);
     console::install(controller);
+    if host.is_none() {
+        desktop_watch::start(controller);
+    }
 
     dispatch(Event::Started);
     let result = message_loop();
+    desktop_watch::stop();
     console::message_loop_finished();
 
     // SAFETY: IsWindow guards against destroying an already-destroyed HWND. If

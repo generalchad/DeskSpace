@@ -21,9 +21,10 @@ use deskspace_core::theme::Backdrop;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{
     DWM_SYSTEMBACKDROP_TYPE, DWM_WINDOW_CORNER_PREFERENCE, DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW,
-    DWMWA_BORDER_COLOR, DWMWA_COLOR_DEFAULT, DWMWA_COLOR_NONE, DWMWA_SYSTEMBACKDROP_TYPE,
-    DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND,
-    DWMWCP_ROUNDSMALL, DWMWINDOWATTRIBUTE, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
+    DWMWA_BORDER_COLOR, DWMWA_COLOR_DEFAULT, DWMWA_COLOR_NONE, DWMWA_EXCLUDED_FROM_PEEK,
+    DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
+    DWMWCP_DONOTROUND, DWMWCP_ROUND, DWMWCP_ROUNDSMALL, DWMWINDOWATTRIBUTE,
+    DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
 };
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::UI::Controls::MARGINS;
@@ -148,10 +149,19 @@ pub(crate) fn apply_style(hwnd: HWND, style: SpaceStyle, material: Material, bor
     // Make sure no system backdrop competes with the accent material.
     set::<DWM_SYSTEMBACKDROP_TYPE>(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_NONE);
     set(hwnd, DWMWA_BORDER_COLOR, border_color(style, border));
+    exclude_from_peek(hwnd);
     match material {
         Material::Accent => set_accent(hwnd, accent_state(style.backdrop)),
         Material::Composition => set(hwnd, DWMWA_USE_HOSTBACKDROPBRUSH, BOOL::from(true)),
     }
+}
+
+/// Keeps `hwnd` visible during Aero Peek (`Win+,` or hovering the taskbar's
+/// Show Desktop sliver), so desktop spaces, shadows, and overlays behave as
+/// part of the desktop rather than turning into glass outlines.
+/// https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute
+pub(crate) fn exclude_from_peek(hwnd: HWND) {
+    set(hwnd, DWMWA_EXCLUDED_FROM_PEEK, BOOL::from(true));
 }
 
 /// Gives an activated pop-up (the color picker) rounded corners, a `dark` or

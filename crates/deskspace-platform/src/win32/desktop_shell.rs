@@ -2,7 +2,8 @@ use std::sync::atomic::{AtomicIsize, Ordering};
 
 use windows::Win32::Foundation::{FALSE, HWND, LPARAM, TRUE, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, FindWindowExW, FindWindowW, GetClassNameW, SMTO_NORMAL, SendMessageTimeoutW,
+    EnumWindows, FindWindowExW, FindWindowW, GetClassNameW, GetShellWindow, SMTO_NORMAL,
+    SendMessageTimeoutW,
 };
 use windows::core::{BOOL, PCWSTR, w};
 
@@ -46,6 +47,52 @@ pub(crate) fn is_desktop_window(window: HWND) -> bool {
     let length = unsafe { GetClassNameW(window, &mut class) } as usize;
     let class = String::from_utf16_lossy(&class[..length]);
     class == "Progman" || class == "WorkerW"
+}
+
+/// The top-level desktop shell window (`Progman` or `WorkerW`) that currently
+/// hosts `SHELLDLL_DefView`. Show Desktop (`Win+D`) raises this window to the
+/// top of the non-topmost z-order band; top-level spaces and the desktop layer
+/// anchor directly above it so they stay on the desktop across `Win+D`.
+///
+/// Uses read-only window queries only (never sends `0x052C` or any message
+/// to Explorer).
+pub(crate) fn icon_host() -> Option<HWND> {
+    // SAFETY: plain read-only window lookups; no messages are sent.
+    unsafe {
+        let shell = GetShellWindow();
+        let shell = if !shell.is_invalid() {
+            Some(shell)
+        } else {
+            FindWindowW(w!("Progman"), PCWSTR::null())
+                .ok()
+                .filter(|hwnd| !hwnd.is_invalid())
+        };
+        if let Some(shell) = shell
+            && has_def_view(shell)
+        {
+            return Some(shell);
+        }
+        let mut current = None;
+        while let Ok(worker) = FindWindowExW(None, current, w!("WorkerW"), PCWSTR::null()) {
+            if worker.is_invalid() {
+                break;
+            }
+            if has_def_view(worker) {
+                return Some(worker);
+            }
+            current = Some(worker);
+        }
+        shell
+    }
+}
+
+fn has_def_view(parent: HWND) -> bool {
+    // SAFETY: `parent` is a live window handle; `FindWindowExW` only reads
+    // its direct children.
+    unsafe {
+        FindWindowExW(Some(parent), None, w!("SHELLDLL_DefView"), PCWSTR::null())
+            .is_ok_and(|view| !view.is_invalid())
+    }
 }
 
 fn progman() -> Option<HWND> {

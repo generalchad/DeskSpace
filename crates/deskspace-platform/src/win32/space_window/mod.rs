@@ -26,7 +26,7 @@ use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_DBLCLKS, CreateWindowExW, DefWindowProcW, DestroyWindow, GetParent, GetWindowRect, HTCLIENT,
     HWND_BOTTOM, HWND_TOPMOST, IsWindowVisible, KillTimer, LWA_ALPHA, MA_NOACTIVATE, SC_MINIMIZE,
-    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    SIZE_MINIMIZED, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
     SetLayeredWindowAttributes, SetTimer, SetWindowPos, ShowWindow, WINDOW_EX_STYLE,
     WM_CAPTURECHANGED, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEHWHEEL, WM_MOUSEMOVE,
@@ -58,7 +58,7 @@ use mouse::{
 };
 use paint::paint;
 use zorder::on_window_pos_changing;
-pub(crate) use zorder::{set_on_top, sink, window_above};
+pub(crate) use zorder::{reanchor_desktop_stack, set_on_top, sink, window_above};
 
 const CLASS_NAME: PCWSTR = w!("DeskSpaceSpace");
 
@@ -311,6 +311,9 @@ pub(crate) unsafe fn show(hwnd: HWND) {
     unsafe {
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         let _ = SetTimer(Some(hwnd), REPAINT_TIMER_ID, REPAINT_DELAY_MS, None);
+        if !is_hosted(hwnd) {
+            zorder::reanchor_desktop_stack();
+        }
     }
 }
 
@@ -616,6 +619,14 @@ unsafe extern "system" fn wndproc(
                 LRESULT(0)
             }
             WM_SIZE => {
+                if wparam.0 == SIZE_MINIMIZED as usize
+                    && !is_hosted(window)
+                    && IsWindowVisible(window).as_bool()
+                {
+                    tracing::debug!("restoring minimized space window");
+                    let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+                    return LRESULT(0);
+                }
                 fit_visuals(window);
                 update_region(window);
                 let _ = InvalidateRect(Some(window), None, false);

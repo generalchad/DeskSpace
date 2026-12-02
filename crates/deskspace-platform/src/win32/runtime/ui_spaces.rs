@@ -222,7 +222,14 @@ impl Ui {
         // them.
         space_window::sink(hwnd);
         with_runtime(|runtime| runtime.layer = Some(hwnd));
+        space_window::reanchor_desktop_stack();
         Ok(())
+    }
+
+    /// Re-anchors pinned top-level spaces and the desktop layer directly above
+    /// the desktop shell window when needed.
+    pub fn reanchor_desktop(&mut self) {
+        space_window::reanchor_desktop_stack();
     }
 
     /// Sends the desktop layer back to the bottom, under any taskbar that

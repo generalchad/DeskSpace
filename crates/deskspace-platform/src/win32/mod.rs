@@ -15,6 +15,7 @@ pub(crate) mod desktop_entry;
 pub(crate) mod desktop_icons;
 pub(crate) mod desktop_items;
 mod desktop_shell;
+mod desktop_watch;
 mod dialog;
 pub(crate) mod display_settings;
 pub(crate) mod dpi;

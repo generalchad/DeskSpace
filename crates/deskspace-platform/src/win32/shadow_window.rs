@@ -105,6 +105,7 @@ impl ShadowWindow {
                 None,
             )
             .ok()?;
+            crate::win32::dwm::exclude_from_peek(hwnd);
             let memory = CreateCompatibleDC(None);
             if memory.is_invalid() {
                 let _ = DestroyWindow(hwnd);

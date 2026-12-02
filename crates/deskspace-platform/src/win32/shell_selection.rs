@@ -8,9 +8,11 @@
 //! only changes a selection within the view that was clicked.
 
 use windows::Win32::UI::Shell::SVSI_DESELECTOTHERS;
-use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, SetForegroundWindow};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GA_ROOT, GetAncestor, GetForegroundWindow, GetShellWindow, SetForegroundWindow,
+};
 
-use crate::win32::shell_view;
+use crate::win32::{desktop_shell, shell_view};
 
 /// Mirrors a click on the desktop: focus it, then clear its icon selection.
 pub(crate) fn on_desktop_click() {
@@ -22,9 +24,24 @@ pub(crate) fn on_desktop_click() {
 /// giving it the foreground deactivates the window in front, exactly as
 /// clicking the desktop does. Spaces are never activated, so nothing else
 /// would do this.
+///
+/// When the desktop shell (`Progman` or `WorkerW`) already has the
+/// foreground (for example after `Win+D` raised `WorkerW`), calling
+/// `SetForegroundWindow(GetShellWindow())` is skipped so it cannot switch
+/// focus from a raised `WorkerW` or dismiss Show Desktop.
 fn focus_desktop() {
-    // SAFETY: both calls take plain window handles returned by the shell.
+    // SAFETY: plain foreground/ancestor queries and `SetForegroundWindow` on
+    // the shell's desktop window.
     unsafe {
+        let foreground = GetForegroundWindow();
+        if !foreground.is_invalid() {
+            let root = GetAncestor(foreground, GA_ROOT);
+            if desktop_shell::is_desktop_window(foreground)
+                || (!root.is_invalid() && desktop_shell::is_desktop_window(root))
+            {
+                return;
+            }
+        }
         let desktop = GetShellWindow();
         if !desktop.is_invalid() && !SetForegroundWindow(desktop).as_bool() {
             tracing::debug!("could not focus the desktop on a space click");

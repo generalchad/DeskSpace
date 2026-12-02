@@ -24,8 +24,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use windows::Win32::Foundation::{HWND, LPARAM, TRUE, WPARAM};
 use windows::Win32::UI::Controls::{LVM_CANCELEDITLABEL, LVM_GETEDITCONTROL};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, EnumWindows, GetClassNameW, GetParent, SMTO_ABORTIFHUNG, SW_HIDE, SW_SHOW,
-    SendMessageTimeoutW, ShowWindow, WM_GETTEXT,
+    EnumChildWindows, EnumWindows, GWL_STYLE, GetClassNameW, GetParent, GetWindowLongW,
+    SMTO_ABORTIFHUNG, SW_HIDE, SW_SHOW, SendMessageTimeoutW, ShowWindow, WM_GETTEXT, WS_VISIBLE,
 };
 use windows::core::BOOL;
 
@@ -70,9 +70,13 @@ pub fn rehide_if_active() {
 fn set_listviews_visible(visible: bool) {
     let command = if visible { SW_SHOW } else { SW_HIDE };
     // SAFETY: ShowWindow hides or shows Explorer's own listview, which
-    // belongs to Explorer, not to this process.
+    // belongs to Explorer, not to this process. Checking `WS_VISIBLE` first
+    // keeps `rehide_if_active` read-only when already hidden.
     for_each_listview(|list| unsafe {
-        let _ = ShowWindow(list, command);
+        let is_visible = (GetWindowLongW(list, GWL_STYLE) as u32 & WS_VISIBLE.0) != 0;
+        if is_visible != visible {
+            let _ = ShowWindow(list, command);
+        }
     });
 }
 

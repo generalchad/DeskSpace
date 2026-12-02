@@ -281,6 +281,7 @@ impl App {
 
     pub(in crate::app) fn health_tick(&mut self, ui: &mut Ui) {
         self.check_taskbars(ui);
+        ui.reanchor_desktop();
         if !cfg!(test) {
             rehide_desktop_icons();
         }
