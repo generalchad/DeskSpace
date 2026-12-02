@@ -10,6 +10,7 @@ Notable changes to DeskSpace, newest first. The format follows
 ### Fixed
 
 - Spaces, their shadows, animation overlays, and the Takeover desktop layer now stay anchored above the desktop across `Win+D` (Show Desktop), taskbar Show Desktop clicks, and Aero Peek (`Win+,` / corner hover), instead of falling behind the raised desktop window or turning into glass outlines.
+- Update and prompt dialogs now open centered on screen when Settings is closed, instead of at the top-left corner.
 
 ## [0.3.1] - 2026-12-01
 

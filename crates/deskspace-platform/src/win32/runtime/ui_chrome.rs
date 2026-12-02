@@ -4,15 +4,24 @@
 
 use std::time::Duration;
 
-use windows::Win32::UI::WindowsAndMessaging::{
-    IDCANCEL, KillTimer, MB_SETFOREGROUND, MESSAGEBOX_STYLE,
+use windows::Win32::Foundation::{RECT, S_OK};
+use windows::Win32::UI::Controls::{
+    TASKDIALOG_BUTTON, TASKDIALOG_FLAGS, TASKDIALOG_NOTIFICATIONS, TASKDIALOGCONFIG,
+    TDF_ALLOW_DIALOG_CANCELLATION, TDF_POSITION_RELATIVE_TO_WINDOW, TDF_SIZE_TO_CONTENT,
+    TDN_CREATED, TaskDialogIndirect,
 };
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetWindowRect, IDCANCEL, IsWindowVisible, KillTimer, MB_SETFOREGROUND, MESSAGEBOX_STYLE,
+    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
+};
+use windows::core::HRESULT;
 
 use super::*;
 use crate::input::ShellItem;
 use crate::render::ZoomBar;
 use crate::ui::{CustomShortcut, IconChoice, IconPickerRequest, LogLine};
 use crate::win32::debug_info::WindowRow;
+use crate::win32::system::{cursor_pos, work_area_at};
 
 /// Tells the user something went wrong when there is no `Ui` to ask, such as
 /// after the message loop has ended. Blocks until the box is dismissed.
@@ -394,11 +403,13 @@ impl Ui {
         buttons: &[&str],
         default: usize,
     ) -> Option<usize> {
-        use windows::Win32::UI::Controls::{
-            TASKDIALOG_BUTTON, TASKDIALOGCONFIG, TDF_ALLOW_DIALOG_CANCELLATION,
-            TDF_POSITION_RELATIVE_TO_WINDOW, TDF_SIZE_TO_CONTENT, TaskDialogIndirect,
-        };
-        let owner = with_runtime(|runtime| runtime.settings.unwrap_or(runtime.controller));
+        let visible_owner = with_runtime(|runtime| runtime.settings)
+            .flatten()
+            .filter(|&hwnd| {
+                // SAFETY: plain visibility query on our own live settings window.
+                unsafe { IsWindowVisible(hwnd) }.as_bool()
+            });
+        let owner = visible_owner.or_else(|| with_runtime(|runtime| runtime.controller));
         let title = wide(title);
         let text = wide(text);
         let labels: Vec<Vec<u16>> = buttons.iter().map(|label| wide(label)).collect();
@@ -410,18 +421,22 @@ impl Ui {
                 pszButtonText: PCWSTR(label.as_ptr()),
             })
             .collect();
+        let has_visible_owner = visible_owner.is_some();
         let config = TASKDIALOGCONFIG {
             cbSize: std::mem::size_of::<TASKDIALOGCONFIG>() as u32,
             hwndParent: owner.unwrap_or_default(),
-            dwFlags: TDF_ALLOW_DIALOG_CANCELLATION
-                | TDF_POSITION_RELATIVE_TO_WINDOW
-                | TDF_SIZE_TO_CONTENT,
+            dwFlags: choose_flags(has_visible_owner),
             pszWindowTitle: PCWSTR(title.as_ptr()),
             pszMainInstruction: PCWSTR(title.as_ptr()),
             pszContent: PCWSTR(text.as_ptr()),
             cButtons: entries.len() as u32,
             pButtons: entries.as_ptr(),
             nDefaultButton: CHOOSE_BUTTON_BASE + default as i32,
+            pfCallback: if has_visible_owner {
+                None
+            } else {
+                Some(center_task_dialog)
+            },
             ..Default::default()
         };
         let mut pressed = -1i32;
@@ -535,6 +550,55 @@ unsafe extern "system" fn close_at_limit(_: HWND, _: u32, id: usize, _: u32) {
     post_close();
 }
 
+fn choose_flags(has_visible_owner: bool) -> TASKDIALOG_FLAGS {
+    let mut flags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT;
+    if has_visible_owner {
+        flags |= TDF_POSITION_RELATIVE_TO_WINDOW;
+    }
+    flags
+}
+
+fn centered_origin(work: Rect, width: i32, height: i32) -> Point {
+    Point::new(
+        work.x + (work.width - width).max(0) / 2,
+        work.y + (work.height - height).max(0) / 2,
+    )
+}
+
+unsafe extern "system" fn center_task_dialog(
+    hwnd: HWND,
+    msg: TASKDIALOG_NOTIFICATIONS,
+    _wparam: WPARAM,
+    _lparam: LPARAM,
+    _data: isize,
+) -> HRESULT {
+    if msg == TDN_CREATED {
+        let mut rect = RECT::default();
+        // SAFETY: `hwnd` is the live task dialog created by Windows just
+        // before this callback; `GetWindowRect` and `SetWindowPos` only query
+        // and move the dialog inside its monitor's work area.
+        unsafe {
+            if GetWindowRect(hwnd, &mut rect).is_ok() {
+                let origin = centered_origin(
+                    work_area_at(cursor_pos()),
+                    rect.right - rect.left,
+                    rect.bottom - rect.top,
+                );
+                let _ = SetWindowPos(
+                    hwnd,
+                    None,
+                    origin.x,
+                    origin.y,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                );
+            }
+        }
+    }
+    S_OK
+}
+
 /// First custom button id passed to `TaskDialogIndirect`, above Windows'
 /// standard dialog ids (`IDOK`, `IDCANCEL`, ...), so Esc (`IDCANCEL` = 2)
 /// can never collide with a caller's button.
@@ -551,6 +615,37 @@ fn choose_result(pressed: i32, button_count: usize) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn choose_flags_positions_relative_to_window_only_for_a_visible_owner() {
+        let with_owner = choose_flags(true);
+        assert!(with_owner.contains(TDF_POSITION_RELATIVE_TO_WINDOW));
+        assert!(with_owner.contains(TDF_ALLOW_DIALOG_CANCELLATION));
+        assert!(with_owner.contains(TDF_SIZE_TO_CONTENT));
+
+        let without_owner = choose_flags(false);
+        assert!(!without_owner.contains(TDF_POSITION_RELATIVE_TO_WINDOW));
+        assert!(without_owner.contains(TDF_ALLOW_DIALOG_CANCELLATION));
+        assert!(without_owner.contains(TDF_SIZE_TO_CONTENT));
+    }
+
+    #[test]
+    fn centered_origin_centers_in_work_area_and_clamps_oversized_dialogs() {
+        assert_eq!(
+            centered_origin(Rect::new(0, 0, 1920, 1040), 400, 200),
+            Point::new(760, 420)
+        );
+        // Secondary monitor with negative origin.
+        assert_eq!(
+            centered_origin(Rect::new(-1920, 40, 1920, 1000), 400, 200),
+            Point::new(-1160, 440)
+        );
+        // Oversized dialog clamps to the work area's top-left rather than going past it.
+        assert_eq!(
+            centered_origin(Rect::new(100, 50, 300, 200), 500, 400),
+            Point::new(100, 50)
+        );
+    }
 
     #[test]
     fn choose_result_maps_cancel_and_out_of_range_to_none() {
