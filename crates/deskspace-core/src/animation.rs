@@ -38,6 +38,8 @@ pub enum Effect {
     Bounce,
     /// Curls the body into a shaded cylinder along an edge, like a scroll.
     Scroll,
+    /// Pours the body into a spout on the title bar, then flies into the tray.
+    MagicLamp,
 }
 
 /// An option an effect can use, beyond the duration every effect has.
@@ -193,6 +195,7 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     ),
     effect(Effect::Scroll, "scroll", &[Direction], PACE_NORMAL),
+    effect(Effect::MagicLamp, "magic_lamp", &[], PACE_NORMAL),
 ];
 
 const fn effect(
@@ -317,7 +320,12 @@ pub const KINDS: &[KindSpec] = &[
     KindSpec {
         kind: Kind::Fold,
         key: "fold",
-        offers: Offers::Only(&[Effect::None, Effect::Roll, Effect::Scroll]),
+        offers: Offers::Only(&[
+            Effect::None,
+            Effect::Roll,
+            Effect::Scroll,
+            Effect::MagicLamp,
+        ]),
         options: &[],
         follows: None,
         startup: false,
@@ -558,15 +566,16 @@ mod tests {
 
     /// Every effect. The match makes a new `Effect` a compile error here, so
     /// it cannot miss its `EFFECTS` row.
-    fn every_effect() -> [Effect; 11] {
+    fn every_effect() -> [Effect; 12] {
         use Effect::*;
         let effects = [
             None, Roll, Fade, Pixelate, Gradient, Dissolve, Fly, Crt, Burn, Bounce, Scroll,
+            MagicLamp,
         ];
         for effect in effects {
             match effect {
                 None | Roll | Fade | Pixelate | Gradient | Dissolve => {}
-                Fly | Crt | Burn | Bounce | Scroll => {}
+                Fly | Crt | Burn | Bounce | Scroll | MagicLamp => {}
             }
         }
         effects

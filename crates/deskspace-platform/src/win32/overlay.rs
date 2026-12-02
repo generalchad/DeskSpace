@@ -10,12 +10,15 @@ use windows::Win32::Foundation::HWND;
 
 use crate::render::{Mask, Play, TransitionFrame};
 use crate::win32::flame_overlay::FlameOverlay;
+use crate::win32::lamp_overlay::LampOverlay;
 
 /// Which overlay an effect draws on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OverlayKind {
     /// Burn's flames, rising past the space's frame.
     Flames,
+    /// Magic lamp's poured slices (and flying title), drawn while the window is hidden.
+    Lamp,
 }
 
 /// The overlay `effect` draws on, if any. A new effect is a compile error
@@ -23,6 +26,7 @@ enum OverlayKind {
 fn kind_for(effect: Effect) -> Option<OverlayKind> {
     match effect {
         Effect::Burn => Some(OverlayKind::Flames),
+        Effect::MagicLamp => Some(OverlayKind::Lamp),
         Effect::None
         | Effect::Roll
         | Effect::Fade
@@ -39,18 +43,40 @@ fn kind_for(effect: Effect) -> Option<OverlayKind> {
 /// An overlay window, made when its effect starts and dropped, window and
 /// all, when it ends.
 pub(crate) enum Overlay {
-    Flames(FlameOverlay),
+    Flames(Box<FlameOverlay>),
+    Lamp(LampOverlay),
 }
 
 impl Overlay {
     /// The overlay `play`'s effect draws on, for the space window `owner` at
     /// `rect` (screen coordinates) on a display of `dpi`. `None` for an
     /// effect with none, or when Windows refuses the window.
-    pub(crate) fn for_play(owner: HWND, rect: Rect, dpi: u32, play: &Play) -> Option<Self> {
+    pub(crate) fn for_play(
+        owner: HWND,
+        rect: Rect,
+        dpi: u32,
+        play: &Play,
+        is_fold: bool,
+    ) -> Option<Self> {
         match kind_for(play.effect)? {
-            OverlayKind::Flames => {
-                FlameOverlay::create(owner, rect, dpi, play.detail, play.seed).map(Self::Flames)
-            }
+            OverlayKind::Flames => FlameOverlay::create(owner, rect, dpi, play.detail, play.seed)
+                .map(Box::new)
+                .map(Self::Flames),
+            OverlayKind::Lamp => LampOverlay::create(owner, rect, is_fold).map(Self::Lamp),
+        }
+    }
+
+    /// Whether this overlay paints the whole space itself and needs the
+    /// space's own window hidden while running.
+    pub(crate) fn hides_window(&self) -> bool {
+        matches!(self, Self::Lamp(_))
+    }
+
+    /// Re-captures any start snapshot held by this overlay after a live scene
+    /// change.
+    pub(crate) fn refresh_snapshot(&mut self, owner: HWND) {
+        if let Self::Lamp(lamp) = self {
+            lamp.refresh_snapshot(owner);
         }
     }
 
@@ -62,6 +88,7 @@ impl Overlay {
                     flames.draw(gone, time);
                 }
             }
+            Self::Lamp(lamp) => lamp.draw(1.0 - frame.shown),
         }
     }
 
@@ -70,6 +97,7 @@ impl Overlay {
     pub(crate) fn follow(&mut self, rect: Rect) -> bool {
         match self {
             Self::Flames(flames) => flames.follow(rect),
+            Self::Lamp(lamp) => lamp.follow(rect),
         }
     }
 }
@@ -80,9 +108,13 @@ mod tests {
     use deskspace_core::animation::EFFECTS;
 
     #[test]
-    fn only_burn_draws_on_an_overlay() {
+    fn only_burn_and_magic_lamp_draw_on_an_overlay() {
         for spec in EFFECTS {
-            let expected = (spec.effect == Effect::Burn).then_some(OverlayKind::Flames);
+            let expected = match spec.effect {
+                Effect::Burn => Some(OverlayKind::Flames),
+                Effect::MagicLamp => Some(OverlayKind::Lamp),
+                _ => None,
+            };
             assert_eq!(kind_for(spec.effect), expected, "{:?}", spec.effect);
         }
     }

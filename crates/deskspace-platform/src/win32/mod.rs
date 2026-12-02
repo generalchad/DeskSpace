@@ -38,6 +38,7 @@ mod info_tip;
 pub(crate) mod instance;
 mod key_modes;
 mod keyboard;
+mod lamp_overlay;
 mod layered_overlay;
 mod menu;
 mod messages;

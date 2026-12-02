@@ -9,6 +9,7 @@ mod effect_sheet;
 pub mod flames;
 pub(crate) mod glyph;
 pub(crate) mod highlight;
+pub(crate) mod lamp;
 pub(crate) mod math;
 pub mod noise;
 pub mod scene;

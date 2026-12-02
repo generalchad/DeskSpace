@@ -3,14 +3,18 @@
 
 use std::sync::atomic::{AtomicIsize, Ordering};
 
-use windows::Win32::Foundation::HWND;
+use deskspace_core::geometry::Rect;
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION,
-    NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NOTIFYICON_VERSION_4, NOTIFYICONDATAW, NOTIFYICONIDENTIFIER, Shell_NotifyIconGetRect,
+    Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyIcon, GetSystemMetrics, HICON, IDI_APPLICATION, LoadIconW, SM_CXSMICON,
+    DestroyIcon, FindWindowExW, FindWindowW, GetSystemMetrics, GetWindowRect, HICON,
+    IDI_APPLICATION, LoadIconW, SM_CXSMICON,
 };
+use windows::core::w;
 
 use crate::win32::{app_icon, messages};
 
@@ -101,4 +105,43 @@ pub(crate) fn remove(window: HWND) {
             let _ = DestroyIcon(HICON(handle as *mut core::ffi::c_void));
         }
     }
+}
+
+/// Screen rectangle of DeskSpace's notification-area icon, when visible.
+pub(crate) fn icon_rect(window: HWND) -> Option<Rect> {
+    if window.is_invalid() {
+        return None;
+    }
+    let id = NOTIFYICONIDENTIFIER {
+        cbSize: std::mem::size_of::<NOTIFYICONIDENTIFIER>() as u32,
+        hWnd: window,
+        uID: TRAY_ID,
+        ..Default::default()
+    };
+    // SAFETY: `id` identifies our controller's tray icon with `cbSize` set.
+    let rect = unsafe { Shell_NotifyIconGetRect(&id) }.ok()?;
+    non_empty_rect(rect)
+}
+
+/// Screen rectangle of the primary taskbar's notification area (`TrayNotifyWnd`).
+pub(crate) fn primary_notification_rect() -> Option<Rect> {
+    // SAFETY: `FindWindowW`/`FindWindowExW`/`GetWindowRect` only read shell
+    // taskbar window geometry into a local `RECT`.
+    unsafe {
+        let tray = FindWindowW(w!("Shell_TrayWnd"), None).ok()?;
+        let notify = FindWindowExW(Some(tray), None, w!("TrayNotifyWnd"), None).ok()?;
+        let mut rect = RECT::default();
+        GetWindowRect(notify, &mut rect).ok()?;
+        non_empty_rect(rect)
+    }
+}
+
+fn non_empty_rect(rect: RECT) -> Option<Rect> {
+    let r = Rect::new(
+        rect.left,
+        rect.top,
+        rect.right - rect.left,
+        rect.bottom - rect.top,
+    );
+    (!r.is_empty()).then_some(r)
 }

@@ -56,6 +56,7 @@ use mouse::{
     apply_cursor, on_button_down, on_button_up, on_mouse_leave, on_mouse_move, on_mouse_wheel,
     to_desktop,
 };
+pub(crate) use paint::capture_snapshot;
 use paint::paint;
 use zorder::on_window_pos_changing;
 pub(crate) use zorder::{
@@ -409,6 +410,7 @@ pub(crate) fn set_scene(hwnd: HWND, scene: SpaceScene) {
             state.highlight.follow(previous, prepared.scene(), hwnd);
             state.scene = Some(prepared);
         });
+        space_animation::refresh_overlay(hwnd);
         let _ = InvalidateRect(Some(hwnd), None, false);
     }
 }

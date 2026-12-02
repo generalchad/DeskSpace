@@ -509,9 +509,11 @@ fn next_seed(now: Duration) -> u32 {
 unsafe fn start(window: HWND, mut play: Play, geometry: Geometry, purpose: Purpose<PreparedScene>) {
     let now = now();
     play.seed = next_seed(now);
+    let is_fold = matches!(purpose, Purpose::Fold { .. });
     let mut playing = Playing::new(play, geometry, purpose, now);
     let step = playing.step(now);
-    let overlay = Overlay::for_play(window, geometry.rect, geometry.dpi, &play);
+    let overlay = Overlay::for_play(window, geometry.rect, geometry.dpi, &play, is_fold);
+    let overlay_hides = overlay.as_ref().is_some_and(Overlay::hides_window);
     let flat_material = transparency_enabled() == Some(false);
     // Every caller ends a running animation first. One left over is dropped
     // here, outside the borrow and before the new subscription, which its
@@ -533,7 +535,7 @@ unsafe fn start(window: HWND, mut play: Play, geometry: Geometry, purpose: Purpo
     unsafe {
         with_state(window, |state| state.animation = Some(animation));
         if !step.waiting {
-            apply(window, step.frame, flat_material);
+            apply(window, step.frame, flat_material, overlay_hides);
             draw_overlay(window, step.frame, now);
         }
     }
@@ -565,21 +567,43 @@ unsafe fn follow_overlay(window: HWND, rect: Rect) {
         with_animation(window, |animation| {
             let play = animation.playing.transition.play();
             let dpi = animation.playing.transition.geometry().dpi;
-            animation.overlay.take().map(|overlay| (overlay, play, dpi))
+            let is_fold = matches!(animation.playing.purpose, Purpose::Fold { .. });
+            animation
+                .overlay
+                .take()
+                .map(|overlay| (overlay, play, dpi, is_fold))
         })
     }
     .flatten();
-    let Some((mut overlay, play, dpi)) = taken else {
+    let Some((mut overlay, play, dpi, is_fold)) = taken else {
         return;
     };
     let overlay = if overlay.follow(rect) {
         Some(overlay)
     } else {
         drop(overlay);
-        Overlay::for_play(window, rect, dpi, &play)
+        Overlay::for_play(window, rect, dpi, &play, is_fold)
     };
     // SAFETY: as above.
     unsafe { with_animation(window, |animation| animation.overlay = overlay) };
+}
+
+/// Re-captures any snapshot held by `window`'s active overlay after a live scene change.
+pub(crate) fn refresh_overlay(window: HWND) {
+    // SAFETY: `overlay` is taken out before `refresh_snapshot` borrows state.
+    let mut overlay =
+        unsafe { with_animation(window, |animation| animation.overlay.take()) }.flatten();
+    if let Some(ref mut overlay) = overlay {
+        overlay.refresh_snapshot(window);
+    }
+    // SAFETY: restoring the overlay if none replaced it while refreshing.
+    unsafe {
+        with_animation(window, |animation| {
+            if animation.overlay.is_none() {
+                animation.overlay = overlay;
+            }
+        });
+    }
 }
 
 /// Advances `window`'s animation to now, and ends it once done.
@@ -591,11 +615,15 @@ pub(crate) unsafe fn on_frame(window: HWND) {
     // SAFETY: the caller's contract; the borrow does not re-enter.
     let step = unsafe {
         with_animation(window, |animation| {
-            (animation.playing.step(now), animation.flat_material)
+            let hides = animation
+                .overlay
+                .as_ref()
+                .is_some_and(Overlay::hides_window);
+            (animation.playing.step(now), animation.flat_material, hides)
         })
     };
     // A frame posted before the animation ended finds nothing to do.
-    let Some((step, flat_material)) = step else {
+    let Some((step, flat_material, hide)) = step else {
         return;
     };
     // SAFETY: the caller's contract.
@@ -603,7 +631,7 @@ pub(crate) unsafe fn on_frame(window: HWND) {
         if step.done {
             finish(window);
         } else if !step.waiting {
-            apply(window, step.frame, flat_material);
+            apply(window, step.frame, flat_material, hide);
             draw_overlay(window, step.frame, now);
         }
     }
@@ -717,12 +745,13 @@ pub(crate) fn is_leaving(window: HWND) -> bool {
 /// Puts `window` where `frame` says, hidden while the frame's rect is empty,
 /// and repaints it through the frame. While the frame leaves the window
 /// see-through, a `flat_material` steps aside.
-unsafe fn apply(window: HWND, frame: TransitionFrame, flat_material: bool) {
+unsafe fn apply(window: HWND, frame: TransitionFrame, flat_material: bool, hide: bool) {
     // SAFETY: a live window owned by this thread; SetWindowPos sends only
     // WM_WINDOWPOSCHANGING and WM_SIZE, which do not reach the app.
     unsafe {
-        if frame.rect.is_empty() {
+        if frame.rect.is_empty() || hide {
             let _ = ShowWindow(window, SW_HIDE);
+            sync_shadow(window);
             return;
         }
         move_to(window, frame.rect);

@@ -478,6 +478,11 @@ fn frame(play: &Play, geometry: &Geometry, shown: f32, time: f32) -> TransitionF
         }
         Effect::Crt => crt(geometry.rect, shown, whole),
         Effect::Scroll => scroll_frame(play, geometry, shown, whole),
+        // Magic lamp hides the window and draws its start snapshot on a layered overlay.
+        Effect::MagicLamp => TransitionFrame {
+            opacity: if shown > 0.0 { 1.0 } else { 0.0 },
+            ..whole
+        },
     }
 }
 

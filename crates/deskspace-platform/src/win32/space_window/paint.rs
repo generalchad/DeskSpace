@@ -4,10 +4,12 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+use deskspace_core::geometry::Rect;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::ValidateRect;
 use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
 
+use crate::render::d2d::{Snapshot, render_snapshot};
 use crate::win32::dpi::window_dpi;
 use crate::win32::space_animation::Animation;
 
@@ -88,4 +90,30 @@ pub(super) unsafe fn paint(window: HWND) {
             }
         });
     }
+}
+
+/// Captures a one-shot offscreen snapshot of `window`'s scene at `rect`'s size
+/// for overlays (Magic lamp), leaving the window's own painter untouched.
+pub(crate) fn capture_snapshot(window: HWND, rect: Rect) -> Option<Snapshot> {
+    // SAFETY: `window` is live; the borrow releases before D2D runs.
+    let checked = unsafe {
+        with_state(window, |state| {
+            let mut frame = state.frame.paint(window_dpi(window));
+            frame.highlight = state.highlight.level();
+            (state.scene.take(), frame)
+        })
+    }?;
+    let (scene, frame) = checked;
+    let snapshot = scene
+        .as_ref()
+        .and_then(|prepared| render_snapshot(prepared, frame, rect.width, rect.height));
+    // SAFETY: restoring the checked-out scene unless a newer one arrived.
+    unsafe {
+        with_state(window, |state| {
+            if state.scene.is_none() {
+                state.scene = scene;
+            }
+        });
+    }
+    snapshot
 }

@@ -1240,61 +1240,6 @@ same way:
    section V ("Each Startup effect") rather than adding a new row, unless
    the task asks for its own check.
 
-- [ ] **T21. Magic lamp (core, app, platform).** D12's Magic lamp (amended 2026-10-29, maintainer) is the spec.
-  The space pours into a spout on its own title; in Fold the spout
-  settles back into the title, and on Delete and Startup's Out the title
-  then flies into the tray icon. **[needs human]**:
-  - Row: `effect(Effect::MagicLamp, "magic_lamp", &[])`. Fold offers it
-    too (D12's Fold list).
-  - The end, decided by the app and passed in as data: `LampEnd { Title,
-    Fly(Rect) }`. Fold is `Title`; Delete and Startup are `Fly` to the
-    tray target. The target is DeskSpace's tray icon
-    (`Shell_NotifyIconGetRect`) when it is visible on the space's
-    monitor; else the notification area on the primary monitor; else the
-    middle of the bottom edge of the space's monitor work area. Pick it
-    in a pure function over the rects, so each fallback is tested.
-  - Pure mesh in `render/lamp.rs`: `lamp_slices(progress, rect, title,
-    end, out: &mut [Slice; LAMP_SLICES])`, `LAMP_SLICES` = 48 horizontal
-    slices of the space below its title. Pouring: the slices narrow
-    toward a spout at the title's center, the narrowing growing toward
-    the title, with the sides following a smoothstep curve, so the
-    outline bends like a lamp's smoke; then they slide along that outline
-    into the title, each shrinking to nothing as it arrives. With
-    `Title`, pouring takes the whole progress and the title stays. With
-    `Fly`, pouring takes the first part (start at 0.7 and tune on
-    screen), then the title shrinks and flies along a gentle arc into the
-    target. `Slice { src_y: (f32, f32), dst: Rect }`; the title is one
-    more slice.
-  - Window: an `Overlay::Lamp` variant (`win32/overlay.rs`, and
-    `kind_for` gives it to `Effect::MagicLamp`), on `win32/lamp_overlay.rs`:
-    a click-through, layered, never-activated window over the space's
-    monitor work area, on T41b's `LayeredOverlay` (amended 2026-11-05, so
-    the lamp does not copy `win32/flame_overlay.rs`; take T21 after T41b, or
-    stop and ask). While Magic
-    lamp plays, the space's own
-    window is hidden and the overlay draws each slice from the start
-    snapshot, then `UpdateLayeredWindow`. At the end of an in the window
-    shows again and the overlay goes; at the end of an out the overlay
-    goes (and the window is destroyed for a Delete, or shows folded for
-    Fold). There is no blur while it plays. When the target is on another
-    monitor (the primary's notification area), the overlay covers the
-    bounding rect of both monitors' work areas, so the flight is seen
-    the whole way.
-  - Tests: at progress 0 the slices tile the space's rect exactly; with
-    `Title`, at 1 every body slice is empty at the spout and the title is
-    unchanged; with `Fly`, at 1 everything is empty at the target; widths
-    only shrink as progress grows; slices never overlap; the target
-    picker's three fallbacks.
-  - **[needs human]** check: Magic lamp on Fold, Startup (show, hide, and
-    exit), and Delete, on every backdrop at 100 % and 150 %, with the
-    tray icon visible, in the overflow, and on another monitor: the body
-    pours smoothly into a spout on the title; on Fold the spout settles
-    into the title bar; on Delete and hide the title flies into the tray
-    icon (or its fallback), and on show it comes back out; reversing
-    mid-way turns it around; no rectangle of blur or tint and no overlay
-    window is left after it ends, after a delete, or after quitting
-    mid-way.
-
 - [ ] **T22. Own-blur spike (platform).** **[needs human]**: does a blur
   DeskSpace draws itself look and run well enough to replace Windows'? A
   throwaway example, never shipped, as T1's is; the answer may amend D12's
@@ -2299,6 +2244,7 @@ that has it.
 | C20 | At 100 % and 150 %, light and dark: a lens on a folder deleted in Explorer, one on a share whose server is off, and one on a disconnected mapped drive each show their stock icon in the title bar, the scopes pane, and the page header, and their wording (`"Folder not found"` / `"Network location not available"`) in the body, the tooltip, and the Folder page; bringing the folder or share back restores the folder's own icon. |
 | P54 | Shift-drag a file from Explorer onto a lens: "no" shows, whether Shift is pressed before the drag starts or during it, and nothing moves; releasing Shift over the lens shows the move cursor again; a Shift-drag onto a normal space still keeps the file in place. |
 | O8 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start DeskSpace with `Start-DeskSpace`, create a fixture file with `New-DeskSpaceFixture`, and run `Invoke-DeskSpaceDrop -Path <file> -At <space>`: the file moves into the space and `deskspace.toml` lists it; with `-Shift`, the original stays where it was. |
+| T21 (D12) | Magic lamp on Fold, Startup (show, hide, and exit), and Delete, on every backdrop at 100 % and 150 %, with the tray icon visible, in the overflow, and on another monitor: the body pours smoothly into a spout on the title; on Fold the spout settles into the title bar; on Delete and hide the title flies into the tray icon (or its fallback), and on show it comes back out; reversing mid-way turns it around; no rectangle of blur or tint and no overlay window is left after it ends, after a delete, or after quitting mid-way. |
 
 ## Found while working
 

@@ -24,6 +24,7 @@ mod label_widths;
 #[cfg(test)]
 pub(crate) mod png;
 mod prepared;
+mod snapshot;
 mod text_formats;
 mod title;
 mod zoom_bar;
@@ -35,6 +36,7 @@ pub(crate) use drag_image::render_items;
 pub(crate) use glyph::rasterize;
 pub(crate) use label_widths::measure_label_widths;
 pub use prepared::PreparedScene;
+pub(crate) use snapshot::{Snapshot, render_snapshot};
 pub(crate) use zoom_bar::ZoomBarPainter;
 
 use std::cell::RefCell;

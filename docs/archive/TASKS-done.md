@@ -7154,3 +7154,4 @@ takes an id listed here or used anywhere above
 - **C20.** A folder picture for why a lens's folder is unavailable (core, platform, app).
 - **P54.** Show "no" while Shift-dragging files over a lens (fix; drop target).
 - **O8.** Drop a file or a shortcut (scripts).
+- **T21.** Magic lamp (core, app, platform).

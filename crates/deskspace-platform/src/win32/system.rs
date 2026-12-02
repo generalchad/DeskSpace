@@ -30,7 +30,19 @@ use windows::core::{BOOL, PCWSTR, w};
 /// The work area (screen minus taskbar and docked bars) of the monitor
 /// nearest `point`.
 pub fn work_area_at(point: Point) -> Rect {
-    let fallback = Rect::new(0, 0, 1920, 1040);
+    monitor_info_at(point)
+        .map(|info| rect_from(info.rcWork))
+        .unwrap_or_else(|| Rect::new(0, 0, 1920, 1040))
+}
+
+/// Full screen bounds of the monitor nearest `point`.
+pub(crate) fn monitor_rect_at(point: Point) -> Rect {
+    monitor_info_at(point)
+        .map(|info| rect_from(info.rcMonitor))
+        .unwrap_or_else(|| Rect::new(0, 0, 1920, 1080))
+}
+
+fn monitor_info_at(point: Point) -> Option<MONITORINFO> {
     let mut info = MONITORINFO {
         cbSize: std::mem::size_of::<MONITORINFO>() as u32,
         ..Default::default()
@@ -46,15 +58,15 @@ pub fn work_area_at(point: Point) -> Rect {
         );
         GetMonitorInfoW(monitor, &mut info).as_bool()
     };
-    if !found {
-        return fallback;
-    }
-    let work = info.rcWork;
+    found.then_some(info)
+}
+
+fn rect_from(rect: RECT) -> Rect {
     Rect::new(
-        work.left,
-        work.top,
-        work.right - work.left,
-        work.bottom - work.top,
+        rect.left,
+        rect.top,
+        rect.right - rect.left,
+        rect.bottom - rect.top,
     )
 }
 
