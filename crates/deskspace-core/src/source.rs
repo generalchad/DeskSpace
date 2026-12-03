@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::id::ItemId;
-use crate::item::{Item, ItemFacts, ItemKind};
+use crate::item::{CloudStatus, Item, ItemFacts, ItemKind};
 use crate::lenient::known_or_default;
 
 /// What fills a space. `Items` is a normal space whose items DeskSpace owns;
@@ -235,6 +235,7 @@ pub struct FolderEntry {
     /// Creation time in seconds since the Unix epoch.
     pub created: Option<u64>,
     pub hidden: bool,
+    pub cloud_status: CloudStatus,
 }
 
 impl FolderEntry {
@@ -245,6 +246,7 @@ impl FolderEntry {
             size: self.size,
             modified: self.modified,
             created: self.created,
+            cloud_status: self.cloud_status,
             ..ItemFacts::default()
         };
         let item = Item::new(id, self.path, facts).with_kind(self.kind);
@@ -287,6 +289,7 @@ mod tests {
             modified: Some(7),
             created: Some(5),
             hidden: false,
+            cloud_status: CloudStatus::OnlineOnly,
         };
         let item = entry.into_item(ItemId(3));
         assert_eq!(item.id, ItemId(3));
@@ -295,6 +298,7 @@ mod tests {
         assert_eq!(item.size, Some(42));
         assert_eq!(item.modified, Some(7));
         assert_eq!(item.created, Some(5));
+        assert_eq!(item.cloud_status, CloudStatus::OnlineOnly);
     }
 
     #[test]
@@ -307,6 +311,7 @@ mod tests {
             modified: None,
             created: None,
             hidden: false,
+            cloud_status: CloudStatus::None,
         };
         assert_eq!(entry.into_item(ItemId(1)).label, "report");
     }

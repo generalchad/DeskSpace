@@ -93,6 +93,7 @@ pub(super) fn grouping_stamp(
         stamp.optional(item.size);
         stamp.optional(item.modified);
         stamp.optional(item.created);
+        stamp.word(item.cloud_status as u64);
     }
     stamp.0
 }
@@ -149,7 +150,7 @@ impl ViewCache {
 
 #[cfg(test)]
 mod tests {
-    use deskspace_core::{ItemFacts, ItemId, SpaceView};
+    use deskspace_core::{CloudStatus, ItemFacts, ItemId, SpaceView};
     use deskspace_platform::local_today;
 
     use super::*;
@@ -185,16 +186,18 @@ mod tests {
 
     #[test]
     fn the_stamp_notices_everything_a_grouping_reads() {
-        let item = |label: &str, size| {
+        let item = |label: &str, size, cloud_status| {
             Item::new(
                 ItemId(1),
                 format!("C:/a/{label}.txt"),
                 ItemFacts {
                     size,
+                    cloud_status,
                     ..ItemFacts::default()
                 },
             )
         };
+        let apple = |size| item("apple", size, CloudStatus::None);
         let group = GroupBy {
             key: deskspace_core::SortKey::Name,
             descending: false,
@@ -207,18 +210,26 @@ mod tests {
             midnight: 1_000,
         };
         let none = HashSet::new();
-        let base = grouping_stamp(&[item("apple", None)], group, today, &none);
-        assert_eq!(
-            base,
-            grouping_stamp(&[item("apple", None)], group, today, &none)
-        );
+        let base = grouping_stamp(&[apple(None)], group, today, &none);
+        assert_eq!(base, grouping_stamp(&[apple(None)], group, today, &none));
         let folded: HashSet<String> = ["A - H".to_owned()].into();
         for changed in [
-            grouping_stamp(&[item("zpple", None)], group, today, &none),
-            grouping_stamp(&[item("apple", Some(0))], group, today, &none),
+            grouping_stamp(
+                &[item("zpple", None, CloudStatus::None)],
+                group,
+                today,
+                &none,
+            ),
+            grouping_stamp(&[apple(Some(0))], group, today, &none),
+            grouping_stamp(
+                &[item("apple", None, CloudStatus::OnlineOnly)],
+                group,
+                today,
+                &none,
+            ),
             grouping_stamp(&[], group, today, &none),
             grouping_stamp(
-                &[item("apple", None)],
+                &[apple(None)],
                 GroupBy {
                     descending: true,
                     ..group
@@ -227,7 +238,7 @@ mod tests {
                 &none,
             ),
             grouping_stamp(
-                &[item("apple", None)],
+                &[apple(None)],
                 group,
                 LocalDay {
                     midnight: 2_000,
@@ -235,7 +246,7 @@ mod tests {
                 },
                 &none,
             ),
-            grouping_stamp(&[item("apple", None)], group, today, &folded),
+            grouping_stamp(&[apple(None)], group, today, &folded),
         ] {
             assert_ne!(base, changed);
         }
@@ -284,13 +295,15 @@ mod tests {
 
         // The columns span 700. In 500 the most they scroll is 200, so the
         // stored 300 is clamped there.
-        let narrow = crate::scene::details_columns(&view, 500, 0, cache.scroll_x_of(id), 24, 1.0);
+        let narrow =
+            crate::scene::details_columns(&view, 500, 0, cache.scroll_x_of(id), 24, 1.0, false);
         assert_eq!(narrow.last().unwrap().rect.right(), 500);
         assert_eq!(cache.scroll_x_of(id), 300, "the stored value keeps");
 
         // Back in 200 the limit is 500, so the stored 300 shows again, and
         // the offset never grows past what was stored.
-        let wide = crate::scene::details_columns(&view, 200, 0, cache.scroll_x_of(id), 24, 1.0);
+        let wide =
+            crate::scene::details_columns(&view, 200, 0, cache.scroll_x_of(id), 24, 1.0, false);
         assert_eq!(wide.last().unwrap().rect.right(), 400);
     }
 }

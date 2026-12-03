@@ -7156,3 +7156,4 @@ takes an id listed here or used anywhere above
 - **O8.** Drop a file or a shortcut (scripts).
 - **T21.** Magic lamp (core, app, platform).
 - **T14.** Black hole (platform).
+- **C18.** OneDrive's Status column in a lens (core, platform, app).

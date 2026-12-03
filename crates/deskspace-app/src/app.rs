@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use deskspace_config::{Config, ConfigStore, IconDownloads, IconSetSpec, default_set};
@@ -242,10 +242,13 @@ enum MenuId {
     GroupDescending = 89,
     /// The Details header menu's "Size all columns to fit" (D25).
     SizeColumnsToFit = 90,
+    SortByStatus = 91,
+    ColumnStatus = 92,
+    GroupByStatus = 93,
 }
 
 impl MenuId {
-    const ALL: [Self; 71] = [
+    const ALL: [Self; 74] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -317,6 +320,9 @@ impl MenuId {
         Self::GroupAscending,
         Self::GroupDescending,
         Self::SizeColumnsToFit,
+        Self::SortByStatus,
+        Self::ColumnStatus,
+        Self::GroupByStatus,
     ];
 
     fn from_id(id: u32) -> Option<Self> {
@@ -373,26 +379,29 @@ const ICON_SIZE_PRESETS: [(MenuId, &str, u8); 4] = [
 
 /// The Sort by submenu's key choices: menu id and the key it picks, in
 /// `SORT_KEYS` order. Drives both the submenu and how a choice is handled.
-const SORT_MENU_IDS: [(MenuId, SortKey); 5] = [
+const SORT_MENU_IDS: [(MenuId, SortKey); 6] = [
     (MenuId::SortByName, SortKey::Name),
     (MenuId::SortByModified, SortKey::Modified),
     (MenuId::SortByKind, SortKey::Kind),
     (MenuId::SortBySize, SortKey::Size),
     (MenuId::SortByCreated, SortKey::Created),
+    (MenuId::SortByStatus, SortKey::Status),
 ];
 
 /// The Group by submenu's keys, in `SORT_KEYS`'s order.
-const GROUP_MENU_IDS: [(MenuId, SortKey); 5] = [
+const GROUP_MENU_IDS: [(MenuId, SortKey); 6] = [
     (MenuId::GroupByName, SortKey::Name),
     (MenuId::GroupByModified, SortKey::Modified),
     (MenuId::GroupByKind, SortKey::Kind),
     (MenuId::GroupBySize, SortKey::Size),
     (MenuId::GroupByCreated, SortKey::Created),
+    (MenuId::GroupByStatus, SortKey::Status),
 ];
 
 /// The Details header menu's entries, in the order it lists them.
-const COLUMN_MENU_IDS: [(MenuId, Column); 5] = [
+const COLUMN_MENU_IDS: [(MenuId, Column); 6] = [
     (MenuId::ColumnName, Column::Name),
+    (MenuId::ColumnStatus, Column::Status),
     (MenuId::ColumnModified, Column::Modified),
     (MenuId::ColumnKind, Column::Kind),
     (MenuId::ColumnSize, Column::Size),
@@ -587,6 +596,11 @@ pub struct App {
     /// The folder each lens's last list came from, and whether it held
     /// anything before the lens's filters. Session-only.
     listed: HashMap<SpaceId, (PathBuf, bool)>,
+    /// Lenses whose folder currently lies under a OneDrive root. Session-only.
+    onedrive_lenses: HashSet<SpaceId>,
+    /// Newly created lenses waiting for their first listing to reveal whether
+    /// they live under OneDrive so `Column::Status` can be added once.
+    pending_new_lenses: HashSet<SpaceId>,
     /// The message each space shows on its notice bar until `Timer::Notice`
     /// clears it. Session-only.
     notices: HashMap<SpaceId, String>,
@@ -642,6 +656,8 @@ impl App {
             unavailable_lenses: HashMap::new(),
             browsed: HashMap::new(),
             listed: HashMap::new(),
+            onedrive_lenses: HashSet::new(),
+            pending_new_lenses: HashSet::new(),
             notices: HashMap::new(),
             visible: !hidden,
             hotkeys: Hotkeys::default(),

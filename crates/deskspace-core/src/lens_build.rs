@@ -94,6 +94,8 @@ pub struct LensList {
     /// Whether the folder held anything before the rules were applied, so a
     /// lens that shows nothing can say its filters are why.
     pub listed_any: bool,
+    /// Whether the listed folder lies under a OneDrive root.
+    pub in_onedrive: bool,
 }
 
 /// What the builder knows about a path that keeps its id.
@@ -113,6 +115,7 @@ pub struct LensBuilder {
     known: HashMap<PathBuf, Known>,
     /// The last listing, until the folder goes away.
     entries: Option<Vec<FolderEntry>>,
+    in_onedrive: bool,
 }
 
 impl LensBuilder {
@@ -123,11 +126,17 @@ impl LensBuilder {
             ids,
             known: HashMap::with_capacity(items.len()),
             entries: None,
+            in_onedrive: false,
         };
         for item in items {
             builder.note_item(item.path.clone(), item.id, item.modified);
         }
         builder
+    }
+
+    /// Records whether the watched folder lies under a OneDrive root.
+    pub fn set_in_onedrive(&mut self, in_onedrive: bool) {
+        self.in_onedrive = in_onedrive;
     }
 
     /// The rules the next list is built under.
@@ -213,6 +222,7 @@ impl LensBuilder {
             rules: self.rules.clone(),
             rewritten: Vec::new(),
             listed_any: !entries.is_empty(),
+            in_onedrive: self.in_onedrive,
         }
     }
 }
@@ -238,6 +248,7 @@ mod tests {
             modified: Some(2),
             created: Some(1),
             hidden: false,
+            cloud_status: crate::item::CloudStatus::None,
         }
     }
 

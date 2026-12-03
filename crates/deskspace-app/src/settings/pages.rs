@@ -195,6 +195,7 @@ pub(super) fn new_spaces_page(config: &Config) -> SettingsPage {
             &window.new_space_view,
             &NEW_SPACES_PAGE_IDS,
             false,
+            false,
         ))
         .collect(),
     }
@@ -203,9 +204,14 @@ pub(super) fn new_spaces_page(config: &Config) -> SettingsPage {
 /// A space's View page: its view mode, status bar, extension choice,
 /// sort rule, and Fit to contents. Built for every scope so the form keeps its shape,
 /// but only a space lists it.
-pub(super) fn view_page(space: Option<&Space>) -> SettingsPage {
+pub(super) fn view_page(space: Option<&Space>, include_status: bool) -> SettingsPage {
     let view = space.map_or_else(SpaceView::default, |space| space.view().clone());
-    let mut fields = view_fields(&view, &VIEW_PAGE_IDS, space.is_some_and(Space::is_lens));
+    let mut fields = view_fields(
+        &view,
+        &VIEW_PAGE_IDS,
+        space.is_some_and(Space::is_lens),
+        include_status,
+    );
     // The extension choice sits after the status bar, as in the View menu.
     let after_status = fields
         .iter()
@@ -256,7 +262,7 @@ pub(super) fn view_page(space: Option<&Space>) -> SettingsPage {
 /// The New lenses page: the defaults a new lens starts with.
 pub(super) fn new_lenses_page(config: &Config) -> SettingsPage {
     let defaults = &config.window.new_lens;
-    let mut fields = view_fields(&defaults.view, &LENSES_PAGE_IDS, true);
+    let mut fields = view_fields(&defaults.view, &LENSES_PAGE_IDS, true, false);
     fields.extend([
         Field::heading(field::LENSES_TITLE_HEADING, "Folder"),
         Field::toggle(

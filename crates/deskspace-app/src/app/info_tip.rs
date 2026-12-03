@@ -34,6 +34,18 @@ impl App {
             ui.show_text_tip(&text, space.rect().origin());
             return;
         }
+        if let Some((id, item, anchor)) = self.pointer.status_cell_hover
+            && let Some(space) = self.config.desktop.space(id)
+            && let Some(text) = self
+                .config
+                .desktop
+                .item(item)
+                .and_then(|entry| entry.cloud_status.label())
+        {
+            let origin = space.rect().origin();
+            ui.show_text_tip(text, Point::new(origin.x + anchor.x, origin.y + anchor.y));
+            return;
+        }
         let Some((surface, item)) = self.pointer.hovered() else {
             return;
         };

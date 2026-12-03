@@ -33,7 +33,7 @@ pub use geometry::{Point, Rect, Size};
 pub use icon::{IconRef, SpaceIcon};
 pub use icon_set::{Glyph, IconSet};
 pub use id::{ItemId, SpaceId};
-pub use item::{Item, ItemFacts, ItemKind, SortKey};
+pub use item::{CloudStatus, Item, ItemFacts, ItemKind, SortKey};
 pub use layout::GridSpec;
 pub use lens_build::{ItemIdBlock, LensBuilder, LensList, LensRules};
 pub use sort::SortRule;

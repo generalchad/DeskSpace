@@ -132,8 +132,8 @@ system.
 
 `core` does no IO, so whoever creates an `Item` passes in the `ItemFacts` it
 read with `deskspace_platform::item_facts` (to `Item::new` or
-`Command::AddItem`): `kind`, `size`, `modified`, `compressed`, and
-`encrypted`; tests pass `ItemFacts::default()`. A lens's listing brings
+`Command::AddItem`): `kind`, `size`, `modified`, `compressed`, `encrypted`, and
+`cloud_status`; tests pass `ItemFacts::default()`. A lens's listing brings
 them again each time. A normal space's files are read again at each startup
 (`app/facts.rs`): the icon worker reads them once no icon is waiting, a
 file at a time, and hands back one batch per space: the facts of each file
@@ -202,7 +202,13 @@ sort by the space's `SortRule`; the app formats its column text when it builds
 the scene, so painting never asks the shell or the clock. `SpaceView.columns`
 (W30) says which columns a space shows and in what order, Name always first;
 `DETAILS_COLUMNS` holds what each one is. The list is sanitized on load and
-after every edit, and a hand-edited one can never fail the config load. Dragging
+after every edit, and a hand-edited one can never fail the config load. OneDrive-only
+columns (`Column::Status`, reading steady-state placeholder attributes without opening
+files) are shown and offered in menus, sorting, grouping, and Settings only when the
+folder watch detects that a lens's folder lies under a OneDrive root (`App::onedrive_lenses`);
+a newly created OneDrive lens inserts `Column::Status` right after Name on its first
+listing and amends the creation undo step, while normal spaces and non-OneDrive lenses
+keep any stored spec untouched and hidden. Dragging
 a header divider sets a column's width live (`app/columns.rs`): Name is held at
 its width for the drag, so the divider follows the pointer, and takes the rest
 again on release. Dragging a header moves its column on release, with only an

@@ -10,7 +10,7 @@ use super::tables::{
     MODES, NEW_SPACE_ICON_OPTIONS, PRESETS, STARTUP_ORDERS, is_hotkey_field,
 };
 use super::tables::{LENS_LIMITS, LENS_WINDOWS, values_with};
-use super::tables::{group_from_choice, group_with_order};
+use super::tables::{group_from_choice, group_with_order, sort_keys};
 use super::*;
 use super::{FieldEffect, scope_space};
 use deskspace_core::source::{LensTitle, lens_title};
@@ -260,7 +260,7 @@ pub fn apply_field(
                 FieldEffect::Pending
             }
             (field::NEW_SPACE_SORT_KEY, FieldValue::Choice(index)) => {
-                if let Some((key, _)) = SORT_KEYS.get(index) {
+                if let Some((key, _)) = sort_keys(false).get(index) {
                     config.window.new_space_view.sort.key = *key;
                 }
                 FieldEffect::Pending
@@ -299,7 +299,7 @@ pub fn apply_field(
                 FieldEffect::Pending
             }
             (field::LENSES_SORT_KEY, FieldValue::Choice(index)) => {
-                if let Some((key, _)) = SORT_KEYS.get(index) {
+                if let Some((key, _)) = sort_keys(false).get(index) {
                     config.window.new_lens.view.sort.key = *key;
                 }
                 FieldEffect::Pending
@@ -318,7 +318,7 @@ pub fn apply_field(
             }
             (field::LENSES_GROUP, FieldValue::Choice(index)) => {
                 let group = &mut config.window.new_lens.view.group;
-                if let Some(next) = group_from_choice(index, *group) {
+                if let Some(next) = group_from_choice(index, *group, false) {
                     *group = next;
                 }
                 FieldEffect::Pending
@@ -537,6 +537,7 @@ fn view_edit(
     value: &FieldValue,
 ) -> Option<(SpaceId, Command, FieldEffect)> {
     let space = scope_space(config, session)?;
+    let include_status = session.onedrive_lenses.contains(&space.id);
     let mut view = space.view().clone();
     match (id, value) {
         (field::VIEW_MODE, FieldValue::Choice(index)) => {
@@ -545,7 +546,7 @@ fn view_edit(
         (field::VIEW_STATUS_BAR, FieldValue::Toggle(on)) => view.status_bar = *on,
         (field::VIEW_COMPACT, FieldValue::Toggle(on)) => view.compact = *on,
         (field::VIEW_GROUP, FieldValue::Choice(index)) => {
-            view.group = group_from_choice(*index, view.group)?;
+            view.group = group_from_choice(*index, view.group, include_status)?;
         }
         (field::VIEW_GROUP_ORDER, FieldValue::Choice(index)) => {
             view.group = group_with_order(view.group, *index);
@@ -554,7 +555,7 @@ fn view_edit(
             view.extensions = EXTENSIONS_OPTIONS.get(*index)?.0;
         }
         (field::VIEW_SORT_KEY, FieldValue::Choice(index)) => {
-            view.sort.key = SORT_KEYS.get(*index)?.0;
+            view.sort.key = sort_keys(include_status).get(*index)?.0;
         }
         (field::VIEW_ORDER, FieldValue::Choice(index)) => match index {
             0 => view.sort.descending = false,

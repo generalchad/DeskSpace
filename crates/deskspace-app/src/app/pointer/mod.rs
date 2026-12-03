@@ -79,6 +79,9 @@ pub(super) struct PointerState {
     pub(super) hovered: Option<(Surface, ItemId)>,
     /// The status-bar view button the pointer is over, and its surface.
     pub(super) status_hover: Option<(Surface, usize)>,
+    /// The Details Status cell `(space, item, cell_origin)` the pointer is over
+    /// inside a OneDrive lens, for showing the cloud status tooltip.
+    pub(super) status_cell_hover: Option<(SpaceId, ItemId, Point)>,
     /// The lens whose title bar the pointer is over, when no item or status
     /// button is: it shows the folder on display as a tip after the usual
     /// delay. A normal space's title shows nothing.

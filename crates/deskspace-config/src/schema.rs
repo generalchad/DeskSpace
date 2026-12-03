@@ -941,6 +941,7 @@ show_border = true
             modified: Some(4),
             created: None,
             hidden: false,
+            cloud_status: deskspace_core::CloudStatus::None,
         }
     }
 

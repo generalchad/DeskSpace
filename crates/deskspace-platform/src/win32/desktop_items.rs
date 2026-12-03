@@ -151,6 +151,10 @@ pub(crate) fn file_state(path: &Path) -> FileState {
                 created: metadata.created().ok().and_then(epoch_seconds),
                 compressed: attributes & FILE_ATTRIBUTE_COMPRESSED.0 != 0,
                 encrypted: attributes & FILE_ATTRIBUTE_ENCRYPTED.0 != 0,
+                cloud_status: crate::win32::onedrive::cloud_status_from_raw_attributes(
+                    attributes,
+                    metadata.is_dir(),
+                ),
             })
         }
         Err(error) => failed_read_state(error.raw_os_error(), || {
@@ -612,6 +616,7 @@ mod tests {
             modified: None,
             created: None,
             hidden: false,
+            cloud_status: deskspace_core::CloudStatus::None,
         }
     }
 

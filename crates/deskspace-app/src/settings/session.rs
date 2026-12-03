@@ -1,7 +1,7 @@
 //! The settings session: Cancel snapshots, staged hotkey text, and what
 //! a revert needs to reflow or restyle.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use deskspace_core::source::FolderView;
 use deskspace_core::typography::Typography;
@@ -98,6 +98,9 @@ pub struct Session {
     /// Pre-rendered pictures for unavailable lenses (missing folder or
     /// disconnected network location), shown in the scopes pane and header.
     pub lens_icons: BTreeMap<SpaceId, deskspace_platform::Icon>,
+    /// Lenses whose folder lies under a OneDrive root, synced before each form
+    /// build so `Status` appears in Sort by / Group by only for them.
+    pub onedrive_lenses: HashSet<SpaceId>,
     pub dirty: bool,
     /// The scope being edited.
     pub scope: Scope,
@@ -142,6 +145,7 @@ impl Session {
             fonts: Vec::new(),
             glyphs: BTreeMap::new(),
             lens_icons: BTreeMap::new(),
+            onedrive_lenses: HashSet::new(),
             dirty: false,
             scope: Scope::AllSpaces,
             scope_kind: ScopeKind::AllSpaces,
@@ -214,6 +218,7 @@ impl Session {
         if self.scope == Scope::Space(id) {
             self.select_scope(Scope::AllSpaces, ScopeKind::AllSpaces);
         }
+        self.onedrive_lenses.remove(&id);
         self.saved_spaces.retain(|snapshot| snapshot.id != id);
     }
 }

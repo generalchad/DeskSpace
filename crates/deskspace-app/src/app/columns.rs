@@ -81,8 +81,10 @@ enum HeaderRelease {
 
 /// Decides a release against the view as it is now, so a column that has gone
 /// since the press does nothing.
-fn header_release(press: &HeaderPress, view: &SpaceView) -> HeaderRelease {
-    let Some(index) = view.columns.iter().position(|spec| spec.id == press.column) else {
+fn header_release(press: &HeaderPress, view: &SpaceView, is_onedrive: bool) -> HeaderRelease {
+    let Some(index) =
+        shown_details_columns(view, is_onedrive).position(|(column, _)| column.id == press.column)
+    else {
         return HeaderRelease::Nothing;
     };
     if !press.dragged {
@@ -91,7 +93,11 @@ fn header_release(press: &HeaderPress, view: &SpaceView) -> HeaderRelease {
     let Some(insert_at) = press.drop else {
         return HeaderRelease::Nothing;
     };
-    let moved = view.with_column_moved(press.column, insert_at);
+    let raw_insert_at = shown_details_columns(view, is_onedrive)
+        .nth(insert_at)
+        .and_then(|(column, _)| view.columns.iter().position(|spec| spec.id == column.id))
+        .unwrap_or(view.columns.len());
+    let moved = view.with_column_moved(press.column, raw_insert_at);
     if moved == *view {
         HeaderRelease::Nothing
     } else {
@@ -130,13 +136,14 @@ impl ColumnResize {
         divider: usize,
         origin: i32,
         scale: f32,
+        is_onedrive: bool,
     ) -> Option<Self> {
         let scale = scale.max(0.1);
         let beside_name = divider == 0;
         let target = if beside_name { 1 } else { divider };
         Some(Self {
             id,
-            column: view.columns.get(target)?.id,
+            column: shown_details_columns(view, is_onedrive).nth(target)?.0.id,
             start: columns.get(target)?.rect.width,
             grows_rightward: !beside_name,
             held_name: (!beside_name).then(|| logical(columns[0].rect.width, scale)),
@@ -193,19 +200,26 @@ struct FitColumnGeometry {
 /// `view` with every shown column sized to the wider of its header and its
 /// widest measured cell (D25), converted to 96-DPI widths and clamped to
 /// `COLUMN_WIDTH_RANGE`. `header_widths` and `cell_widths` carry one maximum
-/// text width in physical pixels per shown column, in `view.columns` order.
+/// text width in physical pixels per shown column, in display order; any
+/// hidden OneDrive-only column keeps its stored spec untouched.
 fn fit_columns_view(
     view: &SpaceView,
+    is_onedrive: bool,
     header_widths: &[i32],
     cell_widths: &[i32],
     geometry: FitColumnGeometry,
 ) -> SpaceView {
     let scale = geometry.scale.max(0.1);
+    let shown_ids: Vec<Column> = shown_details_columns(view, is_onedrive)
+        .map(|(column, _)| column.id)
+        .collect();
     let columns = view
         .columns
         .iter()
-        .enumerate()
-        .map(|(index, spec)| {
+        .map(|spec| {
+            let Some(index) = shown_ids.iter().position(|id| *id == spec.id) else {
+                return *spec;
+            };
             let header =
                 header_widths.get(index).copied().unwrap_or(0).max(0) + geometry.header_overhead;
             let cell_max = cell_widths.get(index).copied().unwrap_or(0).max(0);
@@ -243,6 +257,7 @@ impl App {
             self.layout_for(id).padding,
             space_dpi(id.0),
             self.view_cache.scroll_x_of(id),
+            self.is_onedrive_lens(id),
         )
     }
 
@@ -267,6 +282,7 @@ impl App {
             0,
             layout.header_height(),
             space_dpi(id.0),
+            self.is_onedrive_lens(id),
         );
         crate::scene::details_max_scroll(&columns, width, padding)
     }
@@ -328,9 +344,12 @@ impl App {
         if space.resize_edges_at(point, RESIZE_BORDER).any() {
             return false;
         }
-        let Some(column) = space.view().columns.get(index).map(|spec| spec.id) else {
+        let Some((column, _)) =
+            shown_details_columns(space.view(), self.is_onedrive_lens(id)).nth(index)
+        else {
             return false;
         };
+        let column = column.id;
         self.pointer.drag = Drag::HeaderPress(HeaderPress {
             id,
             column,
@@ -380,14 +399,15 @@ impl App {
     /// column already sorted, and a drag moves the column as one undo entry.
     pub(super) fn finish_header_press(&mut self, ui: &mut Ui, press: HeaderPress) {
         let id = press.id;
+        let is_onedrive = self.is_onedrive_lens(id);
         let Some(space) = self.config.desktop.space(id) else {
             return;
         };
         let view = space.view();
         let at = space.rect().origin();
-        match header_release(&press, view) {
+        match header_release(&press, view, is_onedrive) {
             HeaderRelease::Sort(index) => {
-                let rule = crate::scene::details_rule_after(view, index);
+                let rule = crate::scene::details_rule_after(view, index, is_onedrive);
                 self.sort_space(ui, id, rule, at);
             }
             HeaderRelease::Reorder(view) => {
@@ -427,6 +447,7 @@ impl App {
             divider,
             point.x,
             space_dpi(id.0),
+            self.is_onedrive_lens(id),
         ) else {
             return false;
         };
@@ -546,7 +567,8 @@ impl App {
         let scroll = self.view_cache.scroll_of(id);
         let content_size = space.content_rect().size();
 
-        let headers: Vec<&str> = shown_details_columns(&view)
+        let is_onedrive = self.is_onedrive_lens(id);
+        let headers: Vec<&str> = shown_details_columns(&view, is_onedrive)
             .map(|(column, _)| column.label)
             .collect();
         let all_names: Vec<&str> = space
@@ -556,13 +578,16 @@ impl App {
             .collect();
         let name_candidates = longest_by_chars(&all_names, FIT_NAME_CANDIDATES);
 
-        let other_count = view.columns.len().saturating_sub(1);
+        let other_count = headers.len().saturating_sub(1);
         let mut other_cells: Vec<Vec<String>> = vec![Vec::new(); other_count];
         for index in layout.visible_items(scroll, content_size) {
             let Some(item) = space.items().get(index) else {
                 continue;
             };
-            for (slot, text) in other_cells.iter_mut().zip(details_cells(&view, item)) {
+            for (slot, text) in other_cells
+                .iter_mut()
+                .zip(details_cells(&view, item, is_onedrive))
+            {
                 if !text.is_empty() {
                     slot.push(text);
                 }
@@ -582,7 +607,7 @@ impl App {
         let mut offset = headers.len();
         let header_widths = &measured[..offset];
 
-        let mut cell_widths = Vec::with_capacity(view.columns.len());
+        let mut cell_widths = Vec::with_capacity(headers.len());
         let name_max = measured[offset..offset + name_candidates.len()]
             .iter()
             .copied()
@@ -614,7 +639,7 @@ impl App {
             slack: (FIT_SLACK as f32 * scale).round().max(1.0) as i32,
             scale,
         };
-        let next = fit_columns_view(&view, header_widths, &cell_widths, geometry);
+        let next = fit_columns_view(&view, is_onedrive, header_widths, &cell_widths, geometry);
         if next != view {
             self.set_space_view_labelled(ui, id, next, at, "Size all columns to fit");
         }
@@ -624,7 +649,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use deskspace_core::{ColumnSpec, Rect};
-    use deskspace_platform::ColumnAlign;
+    use deskspace_platform::{ColumnAlign, DetailsColumnKind};
 
     use super::*;
 
@@ -640,6 +665,7 @@ mod tests {
                     rect,
                     label: String::new(),
                     align: ColumnAlign::Left,
+                    kind: DetailsColumnKind::Text,
                 }
             })
             .collect()
@@ -653,6 +679,7 @@ mod tests {
             divider,
             500,
             scale,
+            false,
         )
         .unwrap()
     }
@@ -698,11 +725,11 @@ mod tests {
     fn a_click_sorts_by_the_column_at_its_place_now() {
         let view = SpaceView::default();
         assert_eq!(
-            header_release(&press(Column::Kind, false, None), &view),
+            header_release(&press(Column::Kind, false, None), &view, false),
             HeaderRelease::Sort(2)
         );
         assert_eq!(
-            header_release(&press(Column::Name, false, None), &view),
+            header_release(&press(Column::Name, false, None), &view, false),
             HeaderRelease::Sort(0),
             "Name still sorts"
         );
@@ -712,7 +739,7 @@ mod tests {
     fn a_drag_moves_the_column_and_does_not_sort() {
         let view = SpaceView::default();
         assert_eq!(
-            header_release(&press(Column::Size, true, Some(1)), &view),
+            header_release(&press(Column::Size, true, Some(1)), &view, false),
             HeaderRelease::Reorder(view.with_column_moved(Column::Size, 1))
         );
     }
@@ -720,7 +747,11 @@ mod tests {
     #[test]
     fn name_never_moves_and_a_drag_of_it_does_not_sort() {
         assert_eq!(
-            header_release(&press(Column::Name, true, None), &SpaceView::default()),
+            header_release(
+                &press(Column::Name, true, None),
+                &SpaceView::default(),
+                false
+            ),
             HeaderRelease::Nothing
         );
     }
@@ -730,7 +761,7 @@ mod tests {
         let view = SpaceView::default();
         for drop in [2, 3] {
             assert_eq!(
-                header_release(&press(Column::Kind, true, Some(drop)), &view),
+                header_release(&press(Column::Kind, true, Some(drop)), &view, false),
                 HeaderRelease::Nothing,
                 "{drop}"
             );
@@ -744,7 +775,10 @@ mod tests {
             press(Column::Kind, false, None),
             press(Column::Kind, true, Some(1)),
         ] {
-            assert_eq!(header_release(&gesture, &view), HeaderRelease::Nothing);
+            assert_eq!(
+                header_release(&gesture, &view, false),
+                HeaderRelease::Nothing
+            );
         }
     }
 
@@ -839,7 +873,7 @@ mod tests {
             ..SpaceView::default()
         };
         let columns: Vec<DetailsColumnVisual> = columns().into_iter().take(2).collect();
-        let resize = ColumnResize::new(SpaceId(1), &view, &columns, 1, 500, 1.0).unwrap();
+        let resize = ColumnResize::new(SpaceId(1), &view, &columns, 1, 500, 1.0, false).unwrap();
         let moved = resize.view_at(510);
         assert!(moved.status_bar);
         assert_eq!(width_of(&moved, Column::Size), Some(140));
@@ -854,7 +888,16 @@ mod tests {
     #[test]
     fn a_stale_divider_starts_no_drag() {
         assert!(
-            ColumnResize::new(SpaceId(1), &SpaceView::default(), &columns(), 9, 500, 1.0).is_none()
+            ColumnResize::new(
+                SpaceId(1),
+                &SpaceView::default(),
+                &columns(),
+                9,
+                500,
+                1.0,
+                false,
+            )
+            .is_none()
         );
     }
 
@@ -877,6 +920,7 @@ mod tests {
         // Size: empty cells -> header 25 + 28 = 53.
         let fitted = fit_columns_view(
             &view,
+            false,
             &[35, 80, 30, 25],
             &[120, 85, 90, 0],
             fit_geometry(1.0),
@@ -893,6 +937,7 @@ mod tests {
         let view = SpaceView::default();
         let fitted = fit_columns_view(
             &view,
+            false,
             &[10, 10, 10, 10],
             &[0, 10_000, 180, 0],
             fit_geometry(1.5),
@@ -924,7 +969,13 @@ mod tests {
             ]),
             ..SpaceView::default()
         };
-        let fitted = fit_columns_view(&view, &[40, 30, 70], &[100, 50, 110], fit_geometry(1.0));
+        let fitted = fit_columns_view(
+            &view,
+            false,
+            &[40, 30, 70],
+            &[100, 50, 110],
+            fit_geometry(1.0),
+        );
         assert_eq!(fitted.mode, ViewMode::Details);
         assert!(fitted.status_bar);
         assert!(fitted.compact);
@@ -939,5 +990,57 @@ mod tests {
         assert_eq!(width_of(&fitted, Column::Name), Some(156));
         assert_eq!(width_of(&fitted, Column::Size), Some(70));
         assert_eq!(width_of(&fitted, Column::Created), Some(130));
+    }
+
+    #[test]
+    fn a_hidden_status_column_is_skipped_on_click_reorder_resize_and_fit() {
+        let view = SpaceView::default()
+            .with_column_after_name(Column::Status)
+            .with_column_width(Column::Status, 88);
+
+        // Click on visible index 1 (Modified) maps to Modified even though Status is at raw index 1.
+        assert_eq!(
+            header_release(&press(Column::Modified, false, None), &view, false),
+            HeaderRelease::Sort(1)
+        );
+        assert_eq!(
+            header_release(&press(Column::Status, false, None), &view, false),
+            HeaderRelease::Nothing
+        );
+
+        // Dragging Size (visible 3) before Modified (visible 1) keeps Status intact before Modified.
+        let HeaderRelease::Reorder(reordered) =
+            header_release(&press(Column::Size, true, Some(1)), &view, false)
+        else {
+            panic!("expected reorder");
+        };
+        let ids: Vec<_> = reordered.columns.iter().map(|s| s.id).collect();
+        assert_eq!(
+            ids,
+            [
+                Column::Name,
+                Column::Status,
+                Column::Size,
+                Column::Modified,
+                Column::Kind
+            ]
+        );
+
+        // Divider 0 (beside Name) resizes Modified (visible 1) rather than hidden Status.
+        let resize = ColumnResize::new(SpaceId(1), &view, &columns(), 0, 500, 1.0, false).unwrap();
+        let resized = resize.view_at(520);
+        assert_eq!(width_of(&resized, Column::Modified), Some(110));
+        assert_eq!(width_of(&resized, Column::Status), Some(88));
+
+        // Fitting 4 shown columns preserves hidden Status and its stored width.
+        let fitted = fit_columns_view(
+            &view,
+            false,
+            &[40, 80, 30, 25],
+            &[100, 60, 50, 0],
+            fit_geometry(1.0),
+        );
+        assert_eq!(width_of(&fitted, Column::Status), Some(88));
+        assert_eq!(width_of(&fitted, Column::Modified), Some(108));
     }
 }

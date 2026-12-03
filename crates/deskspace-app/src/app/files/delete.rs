@@ -534,6 +534,7 @@ mod tests {
                 modified: None,
                 created: None,
                 hidden: false,
+                cloud_status: Default::default(),
             }],
         );
         let space = desktop.space(lens).unwrap();

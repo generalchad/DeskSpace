@@ -1,14 +1,14 @@
 //! Pure menu entry list builders and choice mappers over plain data.
 
 use deskspace_core::source::FolderView;
-use deskspace_core::{Column, GroupBy, SortRule, Space, SpaceView, Theme};
+use deskspace_core::{Column, GroupBy, SortKey, SortRule, Space, SpaceView, Theme};
 use deskspace_platform::MenuEntry;
 
 use super::super::{
     COLUMN_MENU_IDS, GROUP_MENU_IDS, ICON_SIZE_PRESETS, MenuId, NEW_SHORTCUT_ENTRIES, NewShortcut,
     OPACITY_PRESETS, SORT_MENU_IDS, VIEW_PRESETS,
 };
-use crate::settings::{DETAILS_COLUMNS, GROUP_NONE, SORT_KEYS, VIEW_MODES};
+use crate::settings::{DETAILS_COLUMNS, GROUP_NONE, SORT_KEYS, VIEW_MODES, sort_keys};
 
 /// A menu entry for one of the app's menu ids.
 pub(in crate::app) fn menu_item(id: MenuId, label: impl Into<String>) -> MenuEntry {
@@ -96,9 +96,10 @@ pub(super) fn space_view_menu(space: &Space, shows_extensions: bool) -> MenuEntr
 /// The Details header's menu: a check per column, on for the ones `view` shows,
 /// followed by "Size all columns to fit". Name is always shown, so its entry is
 /// on and grey (D18, D25).
-pub(super) fn details_header_menu(view: &SpaceView) -> Vec<MenuEntry> {
+pub(super) fn details_header_menu(view: &SpaceView, is_onedrive: bool) -> Vec<MenuEntry> {
     let mut entries: Vec<MenuEntry> = COLUMN_MENU_IDS
         .iter()
+        .filter(|(_, column)| is_onedrive || *column != Column::Status)
         .map(|(id, column)| {
             let label = DETAILS_COLUMNS
                 .iter()
@@ -126,15 +127,22 @@ pub(super) fn column_choice(choice: MenuId) -> Option<Column> {
         .map(|(_, column)| *column)
 }
 
-/// The "Sort by" submenu (D17): Explorer's four keys as radio items, the
+/// The "Sort by" submenu (D17): Explorer's keys as radio items, the
 /// direction, then Folders first and Keep sorted. A lens also gets its
-/// hidden-files toggle, which DeskSpace has no other menu for.
-pub(super) fn space_sort_menu(view: &SpaceView, lens: Option<&FolderView>) -> MenuEntry {
+/// hidden-files toggle, which DeskSpace has no other menu for. `Status` is
+/// offered only on OneDrive lenses.
+pub(super) fn space_sort_menu(
+    view: &SpaceView,
+    lens: Option<&FolderView>,
+    is_onedrive: bool,
+) -> MenuEntry {
     let rule = view.sort;
+    let keys = sort_keys(is_onedrive);
     let mut entries: Vec<MenuEntry> = SORT_MENU_IDS
         .iter()
+        .filter(|(_, key)| is_onedrive || *key != SortKey::Status)
         .map(|(id, key)| {
-            let label = SORT_KEYS
+            let label = keys
                 .iter()
                 .find(|(row, _)| row == key)
                 .map_or("", |(_, label)| *label);
@@ -158,17 +166,23 @@ pub(super) fn space_sort_menu(view: &SpaceView, lens: Option<&FolderView>) -> Me
 }
 
 /// The "Group by" submenu, as Explorer's: (None), the keys, then the direction,
-/// which means nothing until a key is chosen.
-pub(super) fn space_group_menu(view: &SpaceView) -> MenuEntry {
+/// which means nothing until a key is chosen. `Status` is offered only on
+/// OneDrive lenses.
+pub(super) fn space_group_menu(view: &SpaceView, is_onedrive: bool) -> MenuEntry {
     let group = view.group;
     let mut entries = vec![menu_item(MenuId::GroupNone, GROUP_NONE).checked(group.is_none())];
-    entries.extend(GROUP_MENU_IDS.iter().map(|(id, key)| {
-        let label = SORT_KEYS
+    entries.extend(
+        GROUP_MENU_IDS
             .iter()
-            .find(|(row, _)| row == key)
-            .map_or("", |(_, label)| *label);
-        menu_item(*id, label).checked(group.is_some_and(|group| group.key == *key))
-    }));
+            .filter(|(_, key)| is_onedrive || *key != SortKey::Status)
+            .map(|(id, key)| {
+                let label = SORT_KEYS
+                    .iter()
+                    .find(|(row, _)| row == key)
+                    .map_or("", |(_, label)| *label);
+                menu_item(*id, label).checked(group.is_some_and(|group| group.key == *key))
+            }),
+    );
     entries.extend([
         MenuEntry::Separator,
         menu_item(MenuId::GroupAscending, "Ascending")
@@ -337,8 +351,12 @@ mod tests {
             .collect()
     }
 
-    fn sort_entries(view: &SpaceView, lens: Option<&FolderView>) -> Vec<MenuEntry> {
-        match space_sort_menu(view, lens) {
+    fn sort_entries(
+        view: &SpaceView,
+        lens: Option<&FolderView>,
+        is_onedrive: bool,
+    ) -> Vec<MenuEntry> {
+        match space_sort_menu(view, lens, is_onedrive) {
             MenuEntry::Submenu { entries, .. } => entries,
             _ => panic!("expected a submenu"),
         }
@@ -454,6 +472,7 @@ mod tests {
                 ..SpaceView::default()
             },
             None,
+            false,
         );
         let labels: Vec<&str> = entries
             .iter()
@@ -462,7 +481,10 @@ mod tests {
                 _ => None,
             })
             .collect();
-        let mut expected: Vec<&str> = SORT_KEYS.iter().map(|(_, label)| *label).collect();
+        let mut expected: Vec<&str> = crate::settings::sort_keys(false)
+            .iter()
+            .map(|(_, label)| *label)
+            .collect();
         expected.extend(["Ascending", "Descending", "Folders first", "Keep sorted"]);
         assert_eq!(labels, expected);
 
@@ -482,7 +504,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            checked(&sort_entries(&SpaceView::default(), None)),
+            checked(&sort_entries(&SpaceView::default(), None, false)),
             [MenuId::SortByName, MenuId::SortAscending]
         );
     }
@@ -493,9 +515,9 @@ mod tests {
             show_hidden: true,
             ..FolderView::default()
         };
-        let checks = item_checks(&sort_entries(&SpaceView::default(), Some(&view)));
+        let checks = item_checks(&sort_entries(&SpaceView::default(), Some(&view), false));
         assert!(checks.contains(&(Some(MenuId::ShowHidden), true)));
-        let normal = item_checks(&sort_entries(&SpaceView::default(), None));
+        let normal = item_checks(&sort_entries(&SpaceView::default(), None, false));
         assert!(
             !normal.iter().any(|(id, _)| *id == Some(MenuId::ShowHidden)),
             "a normal space has no hidden-files choice"
@@ -518,13 +540,13 @@ mod tests {
             keep_sorted: true,
             ..SpaceView::default()
         };
-        let checks = item_checks(&sort_entries(&kept, None));
+        let checks = item_checks(&sort_entries(&kept, None, false));
         assert!(checks.contains(&(Some(MenuId::KeepSorted), true)));
-        let normal = sort_entries(&SpaceView::default(), None);
+        let normal = sort_entries(&SpaceView::default(), None, false);
         assert_eq!(item_enabled(&normal, MenuId::KeepSorted), Some(true));
         assert!(item_checks(&normal).contains(&(Some(MenuId::KeepSorted), false)));
 
-        let lens = sort_entries(&kept, Some(&FolderView::default()));
+        let lens = sort_entries(&kept, Some(&FolderView::default()), false);
         assert_eq!(item_enabled(&lens, MenuId::KeepSorted), Some(false));
         assert!(
             item_checks(&lens).contains(&(Some(MenuId::KeepSorted), true)),
@@ -554,7 +576,7 @@ mod tests {
 
     #[test]
     fn the_group_menu_checks_the_current_grouping() {
-        let entries = |view: &SpaceView| match space_group_menu(view) {
+        let entries = |view: &SpaceView| match space_group_menu(view, false) {
             MenuEntry::Submenu { entries, .. } => entries,
             _ => panic!("expected a submenu"),
         };
@@ -633,7 +655,7 @@ mod tests {
     #[test]
     fn the_header_menu_checks_the_columns_shown_and_greys_name() {
         let view = SpaceView::default();
-        let entries = details_header_menu(&view);
+        let entries = details_header_menu(&view, false);
         assert_eq!(
             item_checks(&entries),
             [
@@ -648,12 +670,12 @@ mod tests {
         assert_eq!(item_enabled(&entries, MenuId::ColumnName), Some(false));
         assert_eq!(item_enabled(&entries, MenuId::ColumnSize), Some(true));
         assert_eq!(item_enabled(&entries, MenuId::SizeColumnsToFit), Some(true));
-        assert_eq!(entries[COLUMN_MENU_IDS.len()], MenuEntry::Separator);
+        assert_eq!(entries[COLUMN_MENU_IDS.len() - 1], MenuEntry::Separator);
 
         let shown = view.with_column_toggled(Column::Created);
         let hidden = shown.with_column_toggled(Column::Size);
         assert_eq!(
-            item_checks(&details_header_menu(&hidden)),
+            item_checks(&details_header_menu(&hidden, false)),
             [
                 (Some(MenuId::ColumnName), true),
                 (Some(MenuId::ColumnModified), true),
@@ -662,6 +684,45 @@ mod tests {
                 (Some(MenuId::ColumnCreated), true),
                 (Some(MenuId::SizeColumnsToFit), false),
             ]
+        );
+
+        let onedrive = details_header_menu(&view.with_column_after_name(Column::Status), true);
+        assert_eq!(
+            item_checks(&onedrive),
+            [
+                (Some(MenuId::ColumnName), true),
+                (Some(MenuId::ColumnStatus), true),
+                (Some(MenuId::ColumnModified), true),
+                (Some(MenuId::ColumnKind), true),
+                (Some(MenuId::ColumnSize), true),
+                (Some(MenuId::ColumnCreated), false),
+                (Some(MenuId::SizeColumnsToFit), false),
+            ]
+        );
+        assert_eq!(onedrive[COLUMN_MENU_IDS.len()], MenuEntry::Separator);
+
+        let sort_od = item_checks(&sort_entries(&SpaceView::default(), None, true));
+        assert!(sort_od.contains(&(Some(MenuId::SortByStatus), false)));
+        let sort_plain = item_checks(&sort_entries(&SpaceView::default(), None, false));
+        assert!(
+            !sort_plain
+                .iter()
+                .any(|(id, _)| *id == Some(MenuId::SortByStatus))
+        );
+
+        let group_od = match space_group_menu(&SpaceView::default(), true) {
+            MenuEntry::Submenu { entries, .. } => item_checks(&entries),
+            _ => panic!("expected a submenu"),
+        };
+        assert!(group_od.contains(&(Some(MenuId::GroupByStatus), false)));
+        let group_plain = match space_group_menu(&SpaceView::default(), false) {
+            MenuEntry::Submenu { entries, .. } => item_checks(&entries),
+            _ => panic!("expected a submenu"),
+        };
+        assert!(
+            !group_plain
+                .iter()
+                .any(|(id, _)| *id == Some(MenuId::GroupByStatus))
         );
     }
 

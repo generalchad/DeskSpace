@@ -249,6 +249,8 @@ impl App {
         self.run(ui, effects);
         if applied {
             self.unavailable_lenses.remove(&id);
+            self.onedrive_lenses.remove(&id);
+            self.pending_new_lenses.remove(&id);
             if same_folder && browsed {
                 // The items are the subfolder's, so Change folder… to the
                 // lens's own folder returns home as browsing up does.
@@ -384,7 +386,7 @@ impl App {
         let Some(space) = self.config.desktop.space(id) else {
             return;
         };
-        let entries = details_header_menu(space.view());
+        let entries = details_header_menu(space.view(), self.is_onedrive_lens(id));
         let Some(choice) = ui.popup_menu(&entries, at).and_then(MenuId::from_id) else {
             return;
         };
@@ -437,8 +439,13 @@ impl App {
             space,
             self.shows_extensions(Surface::Space(space.id)),
         ));
-        entries.push(space_sort_menu(space.view(), space.folder_view()));
-        entries.push(space_group_menu(space.view()));
+        let is_onedrive = self.is_onedrive_lens(id);
+        entries.push(space_sort_menu(
+            space.view(),
+            space.folder_view(),
+            is_onedrive,
+        ));
+        entries.push(space_group_menu(space.view(), is_onedrive));
         entries.push(MenuEntry::Separator);
         // The ellipsis promises a dialog, which only non-empty spaces show.
         let delete = if delete_needs_confirmation(space) {

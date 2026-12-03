@@ -118,6 +118,7 @@ impl Worker {
             open: None,
             retry_at: None,
             last_unavailable: None,
+            in_onedrive: false,
         };
         let now = millis(self.start);
         let read_key = self.next_read_key;

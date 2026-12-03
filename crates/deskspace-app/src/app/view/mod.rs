@@ -107,6 +107,7 @@ impl App {
             show_extensions: self.shows_extensions(surface),
             show_compressed_color: self.surface_match_explorer(surface)
                 && self.system.shell().show_compressed_color,
+            is_onedrive: matches!(surface, Surface::Space(id) if self.is_onedrive_lens(id)),
             cut: self.selection.cut.iter().copied().collect(),
             marquee: self.pointer.marquee_on(surface).and_then(|rect| {
                 let origin = self.surface_window_rect(surface)?.origin();
@@ -290,7 +291,8 @@ impl App {
             metrics: self.metrics_for(id),
             scale: space_dpi(id.0),
         };
-        let mut details = |item: &Item| view_cells(space.view(), item);
+        let is_onedrive = self.is_onedrive_lens(id);
+        let mut details = |item: &Item| view_cells(space.view(), item, is_onedrive);
         let row_cells = (matches!(
             space.view().mode,
             ViewMode::Details | ViewMode::Tiles | ViewMode::Content

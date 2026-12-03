@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use deskspace_core::{
-    Command, Item, ItemId, ItemKind, LensBuilder, LensList, MODIFIED_WINDOW_STEP_SECS, Space,
-    SpaceId, UnavailableReason, lens_title,
+    Column, Command, Item, ItemId, ItemKind, LensBuilder, LensList, MODIFIED_WINDOW_STEP_SECS,
+    Space, SpaceId, UnavailableReason, lens_title,
 };
 use deskspace_platform::{FolderListing, Ui, WatchKey, desktop_directory, is_inside};
 
@@ -148,6 +148,44 @@ impl App {
         true
     }
 
+    /// Whether lens `id` shows a folder inside a OneDrive root.
+    pub(in crate::app) fn is_onedrive_lens(&self, id: SpaceId) -> bool {
+        self.onedrive_lenses.contains(&id)
+    }
+
+    /// Updates OneDrive membership from a completed listing for `id` and adds
+    /// the `Status` column once when a newly created lens turns out to live
+    /// under OneDrive. Returns `(membership_changed, view_changed)`.
+    fn apply_onedrive_listing_state(&mut self, id: SpaceId, in_onedrive: bool) -> (bool, bool) {
+        let was_onedrive = self.onedrive_lenses.contains(&id);
+        if in_onedrive {
+            self.onedrive_lenses.insert(id);
+        } else {
+            self.onedrive_lenses.remove(&id);
+        }
+        let mut view_changed = false;
+        if self.pending_new_lenses.remove(&id)
+            && in_onedrive
+            && let Some(space) = self.config.desktop.space(id)
+        {
+            let updated = space.view().with_column_after_name(Column::Status);
+            if &updated != space.view()
+                && self
+                    .config
+                    .desktop
+                    .apply(
+                        Command::SetSpaceView { id, view: updated },
+                        deskspace_core::Rect::default(),
+                    )
+                    .is_applied()
+            {
+                self.undo.amend_after(&self.config.desktop, id);
+                view_changed = true;
+            }
+        }
+        (was_onedrive != in_onedrive, view_changed)
+    }
+
     /// Whether lens `id` shows a subfolder, so there is somewhere to go back
     /// to.
     /// It runs after every event, so it borrows rather than copies the path.
@@ -195,6 +233,10 @@ impl App {
         });
         self.listed
             .retain(|id, _| spaces.space(*id).is_some_and(Space::is_lens));
+        self.onedrive_lenses
+            .retain(|id| spaces.space(*id).is_some_and(Space::is_lens));
+        self.pending_new_lenses
+            .retain(|id| spaces.space(*id).is_some_and(Space::is_lens));
         let desktop = if self.layer_active() {
             match desktop_directory() {
                 Ok(directory) => Some(directory),
@@ -350,10 +392,14 @@ impl App {
             self.sync_watches(ui);
             return;
         }
+        let mut onedrive_changed = false;
+        let mut view_changed = false;
         match &listing {
             FolderListing::Listed(list) => {
                 self.listed
                     .insert(id, (folder.to_path_buf(), list.listed_any));
+                (onedrive_changed, view_changed) =
+                    self.apply_onedrive_listing_state(id, list.in_onedrive);
             }
             FolderListing::Unavailable(_)
             | FolderListing::Refused
@@ -364,7 +410,11 @@ impl App {
         let was_unavailable = self.unavailable_lenses.get(&id).copied();
         let items = self.take_listing(id, listing);
         self.sync_lens(ui, id, items);
-        if self.unavailable_lenses.get(&id).copied() != was_unavailable {
+        if view_changed {
+            self.resnapshot_settings(ui, id);
+            self.schedule_save(ui);
+        }
+        if onedrive_changed || self.unavailable_lenses.get(&id).copied() != was_unavailable {
             self.refresh_settings(ui);
         }
     }
@@ -666,6 +716,7 @@ mod tests {
                 modified: Some(9),
                 created: Some(5),
                 hidden: false,
+                cloud_status: Default::default(),
             }],
         );
         let item = app.config.desktop.space(lens).unwrap().items()[0].id;
@@ -853,6 +904,7 @@ mod tests {
             modified: None,
             created: None,
             hidden: false,
+            cloud_status: Default::default(),
         };
         fixtures::sync_lens(&mut app.config.desktop, lens, vec![undated]);
         app.listed.insert(lens, (folder, true));
@@ -877,6 +929,7 @@ mod tests {
             modified: None,
             created: None,
             hidden: false,
+            cloud_status: Default::default(),
         };
         // An empty folder, with no filter: nothing to say.
         app.listed.insert(lens, (folder.clone(), false));
@@ -1261,6 +1314,12 @@ mod tests {
                 modified: Some(n),
                 created: Some(n),
                 hidden: false,
+                cloud_status: [
+                    deskspace_core::CloudStatus::OnlineOnly,
+                    deskspace_core::CloudStatus::Available,
+                    deskspace_core::CloudStatus::AlwaysAvailable,
+                    deskspace_core::CloudStatus::None,
+                ][n as usize % 4],
             })
             .collect();
         let mut app = app();
@@ -1272,6 +1331,18 @@ mod tests {
         );
         let mut builder = app.new_lens_builder(lens).unwrap();
         let mut list = builder.listed(entries.clone());
+        time("build+sort Status (worker), 50k", &mut || {
+            let mut rules = app
+                .config
+                .desktop
+                .space(lens)
+                .unwrap()
+                .lens_rules(0)
+                .unwrap();
+            rules.sort.key = deskspace_core::SortKey::Status;
+            let mut status_builder = LensBuilder::new(rules, Default::default(), &[]);
+            let _ = status_builder.listed(entries.clone());
+        });
         time("swap, a first list", &mut || {
             let items = std::mem::take(&mut list.items);
             app.dispatch(Command::SyncLens { id: lens, items }, Default::default());
@@ -1334,6 +1405,7 @@ mod tests {
             deskspace_core::SortKey::Size,
             deskspace_core::SortKey::Modified,
             deskspace_core::SortKey::Created,
+            deskspace_core::SortKey::Status,
         ] {
             let mut view = app.config.desktop.space(lens).unwrap().view().clone();
             view.group = Some(deskspace_core::view::GroupBy {
@@ -1355,5 +1427,60 @@ mod tests {
                 app.sync_grouping(lens);
             });
         }
+    }
+
+    #[test]
+    fn a_new_onedrive_lens_gets_status_column_once_without_extra_undo_while_existing_does_not() {
+        let mut app = app();
+        let new_id = app.config.desktop.next_space_id();
+        app.undo.begin("New lens");
+        app.undo.note_space(&app.config.desktop, new_id);
+        let new_lens = fixtures::create_lens(
+            &mut app.config.desktop,
+            "OneDrive",
+            Rect::new(0, 0, 240, 120),
+            "C:/OneDrive/Docs",
+        );
+        assert_eq!(new_lens, new_id);
+        app.undo.finish(&app.config.desktop);
+        app.pending_new_lenses.insert(new_id);
+
+        let (changed, added) = app.apply_onedrive_listing_state(new_id, true);
+        assert!(changed);
+        assert!(added);
+        assert!(app.is_onedrive_lens(new_id));
+        assert_eq!(app.undo.undo_label(), Some("New lens"));
+        let columns: Vec<_> = app
+            .config
+            .desktop
+            .space(new_id)
+            .unwrap()
+            .view()
+            .columns
+            .iter()
+            .map(|c| c.id)
+            .collect();
+        assert_eq!(columns[..2], [Column::Name, Column::Status]);
+
+        let existing = fixtures::create_lens(
+            &mut app.config.desktop,
+            "Existing",
+            Rect::new(260, 0, 240, 120),
+            "C:/OneDrive/More",
+        );
+        let (changed, added) = app.apply_onedrive_listing_state(existing, true);
+        assert!(changed);
+        assert!(!added);
+        assert!(app.is_onedrive_lens(existing));
+        assert!(
+            !app.config
+                .desktop
+                .space(existing)
+                .unwrap()
+                .view()
+                .columns
+                .iter()
+                .any(|c| c.id == Column::Status)
+        );
     }
 }

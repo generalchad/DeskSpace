@@ -22,10 +22,11 @@ pub use input::{
     SelectionKey, SettingsEvent, ShellItem, SpaceEvent, TrayEvent, WatchKey, ZoomAction,
 };
 pub use render::{
-    CheckBoxAnchor, ColumnAlign, Content, DetailsColumnVisual, DetailsView, DropInto, Geometry,
-    GroupHeaderVisual, ITEM_ICON_SIZE, Icon, ItemLayout, ItemMetrics, ItemState, ItemVisual, Mask,
-    Play, ShadowStyle, Side, SpaceScene, SpaceStyle, StatusBar, StatusButtonVisual, TitleIcon,
-    Transition, TransitionFrame, Way, ZoomBar, item_check_box, item_check_box_hit,
+    CheckBoxAnchor, ColumnAlign, Content, DetailsColumnKind, DetailsColumnVisual, DetailsView,
+    DropInto, Geometry, GroupHeaderVisual, ITEM_ICON_SIZE, Icon, ItemLayout, ItemMetrics,
+    ItemState, ItemVisual, Mask, Play, ShadowStyle, Side, SpaceScene, SpaceStyle, StatusBar,
+    StatusButtonVisual, TitleIcon, Transition, TransitionFrame, Way, ZoomBar, item_check_box,
+    item_check_box_hit,
 };
 pub use startup::{millis as startup_millis, start as start_startup_clock};
 pub use ui::{

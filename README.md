@@ -45,7 +45,7 @@ Organize shortcuts, files, and folders into clean containers anywhere on your de
 
 Create a **lens** from any folder to mirror its live contents directly on your desktop without moving a single file. Browse subfolders in place, filter files with include/exclude patterns, make a smart lens that shows only the newest items or those changed recently, and switch views at any time while keeping your sort order and status bar.
 
-- Supports Explorer's eight views: **Extra large**, **Large**, **Medium**, and **Small icons**, **List**, **Details** (with resizable, reorderable columns), **Tiles**, and **Content**.
+- Supports Explorer's eight views: **Extra large**, **Large**, **Medium**, and **Small icons**, **List**, **Details** (with resizable, reorderable columns, plus OneDrive **Status** on OneDrive lenses), **Tiles**, and **Content**.
 - Sort by Name, Date modified, Type, Size, or Date created; group items under collapsible headers; or tighten rows with Compact view.
 
 <p align="center">
@@ -101,6 +101,7 @@ Download the latest release from the [Releases page](https://github.com/generalc
 | Right-click a space | Undo/redo, fold, rename, lock, fit to contents, add shortcuts or files, view/sort/group, create space or lens, or open Settings |
 | Mouse wheel | Scroll items vertically |
 | `Shift` + wheel (or tilt wheel) | Scroll Details columns sideways |
+| Click, drag, or right-click a Details header | Sort by a column, reorder or resize columns, size to fit, or choose shown columns (OneDrive lenses add **Status**) |
 | `Ctrl` + wheel | Scale icons (or step through Explorer views on a fixed-view space) |
 | Drag files onto a space | Move into space (`Shift` leaves in place; `Alt` creates a shortcut; right-drag chooses) |
 | Double-click folder in a lens | Browse subfolder in place (use title-bar Back button or `Backspace` to return) |

@@ -217,6 +217,22 @@ impl UndoStack {
             files: open.files,
         });
     }
+
+    /// Updates the top creation entry's `after` snapshot for `id` when an
+    /// asynchronous follow-up refines the new space before further edits.
+    pub(in crate::app) fn amend_after(&mut self, desktop: &Desktop, id: SpaceId) {
+        let Some(entry) = self.undo.last_mut() else {
+            return;
+        };
+        let Some(change) = entry
+            .spaces
+            .iter_mut()
+            .find(|change| change.id == id && change.before.is_none())
+        else {
+            return;
+        };
+        change.after = space_state(desktop, id);
+    }
 }
 
 fn space_state(desktop: &Desktop, id: SpaceId) -> Option<(usize, Space)> {
@@ -427,5 +443,53 @@ mod tests {
             },
         );
         assert!(!entry.can_undo(&desktop, |p| disk.contains(p)));
+    }
+
+    #[test]
+    fn amend_after_updates_creation_snapshot_without_adding_a_step() {
+        let mut desktop = Desktop::default();
+        let mut stack = UndoStack::default();
+
+        let id = desktop.next_space_id();
+        stack.begin("New lens");
+        stack.note_space(&desktop, id);
+        let lens =
+            crate::fixtures::create_lens(&mut desktop, "OneDrive", sample_rect(10), "C:/OneDrive");
+        assert_eq!(lens, id);
+        stack.finish(&desktop);
+        assert_eq!(stack.undo.len(), 1);
+
+        let updated_view = desktop
+            .space(id)
+            .unwrap()
+            .view()
+            .with_column_after_name(deskspace_core::Column::Status);
+        apply(
+            &mut desktop,
+            Command::SetSpaceView {
+                id,
+                view: updated_view,
+            },
+        );
+        assert!(!stack.undo[0].can_undo(&desktop, |_| true));
+
+        stack.amend_after(&desktop, id);
+        assert_eq!(stack.undo.len(), 1);
+        assert!(stack.undo[0].can_undo(&desktop, |_| true));
+
+        // Does not alter a non-creation top entry.
+        stack.begin("Rename");
+        stack.note_space(&desktop, id);
+        apply(
+            &mut desktop,
+            Command::RenameSpace {
+                id,
+                title: "Renamed".into(),
+            },
+        );
+        stack.finish(&desktop);
+        apply(&mut desktop, Command::ToggleLock { id });
+        stack.amend_after(&desktop, id);
+        assert!(!stack.undo[1].can_undo(&desktop, |_| true));
     }
 }

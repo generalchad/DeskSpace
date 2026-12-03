@@ -1217,6 +1217,7 @@ mod tests {
             modified: None,
             created: None,
             hidden: false,
+            cloud_status: Default::default(),
         };
         let listing = vec![entry("a", 1), entry("b", 2)];
         crate::fixtures::sync_lens(&mut app.config.desktop, lens, listing.clone());

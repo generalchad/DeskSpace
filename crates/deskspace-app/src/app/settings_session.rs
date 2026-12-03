@@ -123,6 +123,7 @@ impl App {
         let session = self.settings_ui.session.as_mut()?;
         session.glyphs = glyphs;
         session.lens_icons = lens_icons;
+        session.onedrive_lenses = self.onedrive_lenses.clone();
         let scope = session.scope.space();
         let preview = self.space_preview(scope);
         self.settings_ui.session.as_ref().map(|session| {

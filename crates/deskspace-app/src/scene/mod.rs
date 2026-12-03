@@ -9,8 +9,8 @@ use deskspace_core::item::ItemKind;
 use deskspace_core::theme::LABEL_SIZE_RANGE;
 use deskspace_core::view_layout::{ViewLayout, ViewMetrics};
 use deskspace_core::{
-    Backdrop, Color, DesktopLayer, GridSpec, Item, ItemId, LabelShadow, Palette, Point, Rect,
-    Space, SpaceView, Theme, UnavailableReason, ViewMode,
+    Backdrop, CloudStatus, Color, DesktopLayer, GridSpec, Item, ItemId, LabelShadow, Palette,
+    Point, Rect, Space, SpaceView, Theme, UnavailableReason, ViewMode,
 };
 use deskspace_platform::{
     DropInto, GroupHeaderVisual, Icon, IconCache, ItemLayout, ItemMetrics, ItemState, ItemVisual,
@@ -29,7 +29,7 @@ pub use chrome::{
 pub use details::DetailsCellText;
 pub(crate) use details::{
     DETAILS_CELL_PAD, details_cells, details_columns, details_header_column_at, details_max_scroll,
-    details_rule_after, details_view, drop_mark_x,
+    details_rule_after, details_view, drop_mark_x, status_cell_at,
 };
 pub(crate) use status::{status_button_at, status_button_rect, status_tip};
 /// Below this tint alpha the backdrop shows through so much that labels need
@@ -81,6 +81,9 @@ pub struct ViewState {
     pub cut: Vec<ItemId>,
     /// Color compressed/encrypted labels, from Explorer's view options.
     pub show_compressed_color: bool,
+    /// Whether this surface is a OneDrive lens, exposing the Status column and
+    /// cloud availability icons.
+    pub is_onedrive: bool,
     /// The rubber-band selection rectangle, in window-local coordinates.
     pub marquee: Option<Rect>,
     /// Draw a highlight outline, marking the space selected in the settings
@@ -243,6 +246,11 @@ pub fn space_scene_with_details(
                 },
                 cut: view.cut.contains(&item.id),
                 label_color: compressed_label(item, view.show_compressed_color),
+                cloud_status: if view.is_onedrive {
+                    item.cloud_status
+                } else {
+                    CloudStatus::None
+                },
                 cells,
             });
         }
@@ -337,6 +345,7 @@ pub fn space_scene_with_details(
             layout.padding,
             scale,
             view.scroll_x,
+            view.is_onedrive,
         )
         .map(|mut details| {
             details.drop_mark = view
@@ -368,6 +377,7 @@ pub fn space_scene_with_details(
             scale,
             view.scroll_x,
             theme.effective_corner_radius() as i32,
+            view.is_onedrive,
         ),
     }
 }
@@ -417,6 +427,7 @@ pub fn desktop_layer_scene(
             checked: view.checked.contains(&item.id),
             cut: view.cut.contains(&item.id),
             label_color: compressed_label(item, view.show_compressed_color),
+            cloud_status: CloudStatus::None,
             cells: Vec::new(),
         })
         .collect();
@@ -510,6 +521,7 @@ pub fn desktop_layer_drag_scene(
                 checked: false,
                 cut: false,
                 label_color: None,
+                cloud_status: CloudStatus::None,
                 cells: Vec::new(),
             })
         })
@@ -530,6 +542,7 @@ pub fn drag_scene(
 ) -> SpaceScene {
     let scroll = view.scroll;
     let show_extensions = view.show_extensions;
+    let is_onedrive = view.is_onedrive;
     let (icon_size, overlay_size) = (look.metrics.icon_size, look.theme.overlay_size);
     let view_layout = ViewLayout::for_space(
         space,
@@ -553,6 +566,11 @@ pub fn drag_scene(
                 checked: false,
                 cut: false,
                 label_color: None,
+                cloud_status: if is_onedrive {
+                    item.cloud_status
+                } else {
+                    CloudStatus::None
+                },
                 cells: Vec::new(),
             })
         })
@@ -610,9 +628,9 @@ pub(crate) fn item_layout(mode: ViewMode) -> ItemLayout {
 /// The text for a view's secondary lines, made by the app when the scene is
 /// built: a Details row's columns after Name, a tile's type and size,
 /// or a content row's labelled details.
-pub(crate) fn view_cells(view: &SpaceView, item: &Item) -> Vec<String> {
+pub(crate) fn view_cells(view: &SpaceView, item: &Item, include_status: bool) -> Vec<String> {
     match view.mode {
-        ViewMode::Details => details_cells(view, item),
+        ViewMode::Details => details_cells(view, item, include_status),
         ViewMode::Tiles => tile_cells(item),
         ViewMode::Content => content_cells(item),
         ViewMode::Icons
@@ -1332,7 +1350,7 @@ pub(crate) mod tests {
         let space = desktop.space(id).unwrap();
         let theme = Theme::default();
         let view = SpaceView::default().with_mode(ViewMode::Tiles);
-        let mut cells = |item: &Item| view_cells(&view, item);
+        let mut cells = |item: &Item| view_cells(&view, item, false);
         let scene = space_scene_with_details(
             space,
             surface_look(&theme, &theme.palette(true)),
@@ -1363,7 +1381,7 @@ pub(crate) mod tests {
         let space = desktop.space(id).unwrap();
         let theme = Theme::default();
         let view = SpaceView::default().with_mode(ViewMode::Content);
-        let mut cells = |item: &Item| view_cells(&view, item);
+        let mut cells = |item: &Item| view_cells(&view, item, false);
         let scene = space_scene_with_details(
             space,
             surface_look(&theme, &theme.palette(true)),

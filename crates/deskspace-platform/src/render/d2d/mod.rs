@@ -802,6 +802,7 @@ mod tests {
                 checked: false,
                 cut: false,
                 label_color: None,
+                cloud_status: deskspace_core::CloudStatus::None,
                 cells: Vec::new(),
             }],
             group_headers: Vec::new(),

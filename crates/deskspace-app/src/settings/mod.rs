@@ -29,7 +29,7 @@ pub use session::{Session, SpaceSnapshot, needs_relayout, needs_restyle};
 pub use tables::{
     AnimationCard, DETAILS_COLUMNS, EDGES, GROUP_NONE, HOTKEY_BINDINGS, HotkeyAction,
     NAME_MIN_WIDTH, SORT_KEYS, STARTUP_ORDERS, STATUS_BUTTONS, VIEW_MODES, shown_details_columns,
-    step_view, view_for_digit, windows_animation_settings_uri,
+    sort_keys, step_view, view_for_digit, windows_animation_settings_uri,
 };
 
 use std::path::Path;
@@ -291,7 +291,10 @@ pub fn build_form(
             Page::Hotkeys => hotkeys_page(session),
             Page::About => about_page(config, config_path),
             Page::Folder => folder_page(space, lens_unavailable, session),
-            Page::View => view_page(space),
+            Page::View => view_page(
+                space,
+                space.is_some_and(|space| session.onedrive_lenses.contains(&space.id)),
+            ),
             Page::Items => items_page(preview.clone()),
         })
         .collect();
@@ -1783,5 +1786,121 @@ mod tests {
                 set.label
             );
         }
+    }
+
+    #[test]
+    fn status_sort_and_group_only_appear_for_onedrive_lenses() {
+        let (mut config, space_id) = config_with_space("Work");
+        let lens_id = create_lens(
+            &mut config.desktop,
+            "OneDrive",
+            Rect::new(280, 0, 240, 120),
+            "C:/OneDrive/Docs",
+        );
+
+        let options = |form: &deskspace_platform::SettingsForm, id: u32| -> Vec<String> {
+            match &form.field(id).unwrap().kind {
+                FieldKind::Choice { options, .. } => options.clone(),
+                other => panic!("expected choice, got {other:?}"),
+            }
+        };
+
+        // Shared defaults (New spaces, New lenses) omit Status.
+        let mut session = Session::new(&config);
+        session.onedrive_lenses.insert(lens_id);
+        let shared = form(&config, &session);
+        assert!(
+            !options(&shared, field::NEW_SPACE_SORT_KEY)
+                .iter()
+                .any(|s| s == "Status")
+        );
+        assert!(
+            !options(&shared, field::LENSES_SORT_KEY)
+                .iter()
+                .any(|s| s == "Status")
+        );
+        assert!(
+            !options(&shared, field::LENSES_GROUP)
+                .iter()
+                .any(|s| s == "Status")
+        );
+
+        // Normal space omits Status.
+        session.select_scope(Scope::Space(space_id), ScopeKind::Space);
+        let normal = form(&config, &session);
+        assert!(
+            !options(&normal, field::VIEW_SORT_KEY)
+                .iter()
+                .any(|s| s == "Status")
+        );
+        assert!(
+            !options(&normal, field::VIEW_GROUP)
+                .iter()
+                .any(|s| s == "Status")
+        );
+
+        // OneDrive lens offers Status in View Sort by & Group by; applying works.
+        session.select_scope(Scope::Space(lens_id), ScopeKind::Lens);
+        let onedrive = form(&config, &session);
+        let sort_opts = options(&onedrive, field::VIEW_SORT_KEY);
+        let group_opts = options(&onedrive, field::VIEW_GROUP);
+        let sort_status_idx = sort_opts.iter().position(|s| s == "Status").unwrap();
+        let group_status_idx = group_opts.iter().position(|s| s == "Status").unwrap();
+
+        let (_, cmd, _) = space_edit(
+            &config,
+            &mut session,
+            field::VIEW_SORT_KEY,
+            FieldValue::Choice(sort_status_idx),
+            false,
+            Path::new("x"),
+        )
+        .unwrap();
+        match cmd {
+            Command::SetSpaceView { view, .. } => {
+                assert_eq!(view.sort.key, SortKey::Status);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        let (_, cmd, _) = space_edit(
+            &config,
+            &mut session,
+            field::VIEW_GROUP,
+            FieldValue::Choice(group_status_idx),
+            false,
+            Path::new("x"),
+        )
+        .unwrap();
+        match cmd {
+            Command::SetSpaceView { view, .. } => {
+                assert_eq!(view.group.map(|g| g.key), Some(SortKey::Status));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+
+        // Removing from onedrive_lenses drops Status from a lens again.
+        session.onedrive_lenses.remove(&lens_id);
+        let plain_lens = form(&config, &session);
+        assert!(
+            !options(&plain_lens, field::VIEW_SORT_KEY)
+                .iter()
+                .any(|s| s == "Status")
+        );
+        assert!(
+            !options(&plain_lens, field::VIEW_GROUP)
+                .iter()
+                .any(|s| s == "Status")
+        );
+        assert!(
+            space_edit(
+                &config,
+                &mut session,
+                field::VIEW_SORT_KEY,
+                FieldValue::Choice(sort_status_idx),
+                false,
+                Path::new("x"),
+            )
+            .is_none()
+        );
     }
 }

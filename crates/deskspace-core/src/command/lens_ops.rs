@@ -179,6 +179,7 @@ mod tests {
             modified: Some(2),
             created: Some(1),
             hidden: false,
+            cloud_status: crate::CloudStatus::None,
         }
     }
 

@@ -8,7 +8,7 @@ use std::iter::Peekable;
 
 use serde::{Deserialize, Serialize};
 
-use crate::item::{Item, ItemKind, SortKey};
+use crate::item::{CloudStatus, Item, ItemKind, SortKey};
 use crate::lenient::known_or_default;
 
 /// How a space orders its items: the key, its direction, and whether folders
@@ -81,6 +81,9 @@ impl SortRule {
                 .unwrap_or(0)
                 .cmp(&b.created.unwrap_or(0))
                 .then_with(by_name),
+            SortKey::Status => cloud_status_rank(a.cloud_status)
+                .cmp(&cloud_status_rank(b.cloud_status))
+                .then_with(by_name),
         };
         if self.descending {
             order.reverse()
@@ -148,6 +151,16 @@ fn kind_rank(kind: ItemKind) -> u8 {
     }
 }
 
+/// Sort order for `SortKey::Status`: none, online-only, available, always available.
+fn cloud_status_rank(status: CloudStatus) -> u8 {
+    match status {
+        CloudStatus::None => 0,
+        CloudStatus::OnlineOnly => 1,
+        CloudStatus::Available => 2,
+        CloudStatus::AlwaysAvailable => 3,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,6 +215,7 @@ mod tests {
             SortKey::Size,
             SortKey::Modified,
             SortKey::Created,
+            SortKey::Status,
         ] {
             for descending in [false, true] {
                 for folders_first in [false, true] {
@@ -362,5 +376,37 @@ mod tests {
         assert_eq!(compare_natural("apple", "Banana"), Ordering::Less);
         assert_eq!(compare_natural("ABC", "abc"), Ordering::Equal);
         assert_eq!(compare_natural("ab", "abc"), Ordering::Less);
+    }
+
+    #[test]
+    fn status_sorts_by_cloud_availability_with_natural_name_tiebreak() {
+        let with_status = |label: &str, status| Item {
+            cloud_status: status,
+            ..item(label, ItemKind::File, 10, 1)
+        };
+        let mut items = vec![
+            with_status("pin", CloudStatus::AlwaysAvailable),
+            with_status("file10", CloudStatus::Available),
+            with_status("cloud", CloudStatus::OnlineOnly),
+            with_status("file2", CloudStatus::Available),
+            with_status("plain", CloudStatus::None),
+        ];
+        rule(SortKey::Status, false, false).sort_items(&mut items);
+        assert_eq!(
+            items
+                .iter()
+                .map(|item| item.label.as_str())
+                .collect::<Vec<_>>(),
+            ["plain", "cloud", "file2", "file10", "pin"]
+        );
+
+        rule(SortKey::Status, true, false).sort_items(&mut items);
+        assert_eq!(
+            items
+                .iter()
+                .map(|item| item.label.as_str())
+                .collect::<Vec<_>>(),
+            ["pin", "file10", "file2", "cloud", "plain"]
+        );
     }
 }

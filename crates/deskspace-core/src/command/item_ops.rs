@@ -189,6 +189,7 @@ impl Desktop {
                     && item.created == facts.created
                     && item.compressed == facts.compressed
                     && item.encrypted == facts.encrypted
+                    && item.cloud_status == facts.cloud_status
                 {
                     continue;
                 }
@@ -197,6 +198,7 @@ impl Desktop {
                 item.created = facts.created;
                 item.compressed = facts.compressed;
                 item.encrypted = facts.encrypted;
+                item.cloud_status = facts.cloud_status;
                 changed = true;
             }
             if !changed {

@@ -584,63 +584,6 @@ drop side is `win32/drop_target.rs` (`DragKind`, `drag_kind`, `DropPlan`,
     It grows with the remaining Explorer item settings (hidden/protected
     files once F-22 exists).
 
-- [ ] **C18. OneDrive's Status column in a lens (core, platform, app).**
-  Asked by the maintainer, 2026-11-15.
-  - Why: Explorer shows a Status column in a OneDrive folder (online-only,
-    available on this device, always available), and a lens on the same
-    folder cannot.
-  - Decided (maintainer, 2026-11-15):
-    - Lenses only, and only a lens whose folder is inside a OneDrive folder.
-      No other space or lens offers the column.
-    - The steady states first, read from file attributes: online-only
-      (`FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`, `FILE_ATTRIBUTE_OFFLINE`, or
-      `FILE_ATTRIBUTE_RECALL_ON_OPEN` on a folder), always available
-      (`FILE_ATTRIBUTE_PINNED`), and otherwise available on this device.
-      Syncing, Sync pending, and errors are a later task, because they need
-      a shell property read per file
-      (`System.StorageProviderUIStatus`).
-    - Drawn as Explorer draws it: an icon per state, with Explorer's wording
-      as the cell's tooltip; a header click sorts by state.
-  - Facts: `ItemFacts` (`deskspace-core/src/item.rs`) gains the cloud state
-    (an enum with a `None` default, so other folders and old configs are
-    unchanged), read in `read_item_facts`
-    (`win32/desktop_items.rs`) from the same `file_attributes()` that gives
-    `compressed` and `encrypted`. Reading attributes never downloads a
-    placeholder; nothing may open the file.
-  - Which lenses: a OneDrive folder is one under a OneDrive account's root.
-    The roots are each `HKCU\Software\Microsoft\OneDrive\Accounts\*` key's
-    `UserFolder` value, plus every value name under that account's
-    `Tenants\*` subkeys, which is where synced SharePoint libraries are
-    listed (decided 2026-12-02, maintainer, after a signed-in machine showed
-    both a personal and a business account with their roots under
-    `Tenants`). Read them off the UI thread when a lens binds or changes its
-    folder, not per paint.
-  - Column: a `Column` variant and a `DETAILS_COLUMNS` row
-    (`settings/tables.rs`), with a sort key. The header's column menu
-    (`app/menus.rs`) lists Status only on a OneDrive lens. A new OneDrive
-    lens shows it after Name, as Explorer does there; an existing lens only
-    offers it in the menu. For whether Sort by ▸ and Group by ▸ list
-    Status, match Explorer on the same folder.
-  - Glyphs: follow the lens recipe's rule (only code points both Segoe Fluent
-    Icons and Segoe MDL2 Assets have, each named beside its constant), with
-    Explorer's colors measured from a screenshot and named as measured.
-  - The lens recipe's rules hold: 50,000 files without a hitch, no IO on the
-    UI thread, and config values untrusted (an unknown state loads as none).
-  - Tests: the attribute-to-state mapping, the column offered only for a
-    OneDrive lens, sorting by state, and a serde round-trip of a config
-    holding the column.
-  - Docs: `README.md` Controls (the Details line), `CONTEXT.md` where it
-    describes Details columns, the ROADMAP feature index, and a
-    `CHANGELOG.md` "Unreleased" line.
-  - **[needs human]**: on a machine signed in to OneDrive, a lens on a
-    OneDrive folder in Details, beside Explorer on the same folder, at 100 %
-    and 150 %, light and dark. Make one file online-only ("Free up space"),
-    one always available ("Always keep on this device"), and leave one
-    available: each row's icon and tooltip match Explorer's, and they follow
-    a change made in Explorer once the lens refreshes. A header click sorts
-    by Status. A lens outside OneDrive and a normal space offer no Status
-    column. Showing the column downloads nothing.
-
 - [ ] **C21. Spaces hold shortcuts; lenses hold files (model change).**
   **[needs decision]** for the parts listed as open. Decided by the
   maintainer, 2026-11-15, during Z5a's W3d check; amends ROADMAP D3, whose
@@ -2243,6 +2186,7 @@ that has it.
 | T14 (D12) | Black hole on Startup and Delete, on every backdrop at 100 % and 150 %: on Windows 11 with Transparency effects on, a dark disk opens at the space center and the space rotates and shrinks into it cleanly; with shadows enabled on Acrylic, Blur, and Solid, no ghost shadow or border lingers at the original rect while the space spirals in or out, and the shadow returns cleanly once settled; reversing mid-way unwinds smoothly and leaves zero leftover rotation, scale, or overlay window; on Windows 10 and with Transparency effects off (accent path), it plays Fade instead. |
 | GUI drop-downs | In the Debug window (`--debug`), open panel drop-downs on Animations, Typography, Windows, and Spaces, wait > 3 s across periodic refreshes, and arrow through options: each list stays open until an option is clicked, Enter is pressed, or Esc cancels. In Settings (light and dark, 100 % and 150 %), click a drop-down near the top or bottom edge of a scrollable page (Animations, Fonts) and press arrow keys or letters, and scroll the wheel slightly outside the open list: the page does not jump out from under the list; Settings > Fonts > Family and the icon picker's set drop-down show a vertical scrollbar when the list overflows. |
 | Smart lenses (D30) | On a throwaway lens over a folder with files and subfolders of mixed ages (set ages with `(Get-Item f).LastWriteTime = (Get-Date).AddDays(-n)`), in light and dark at 100 % and 150 %: Settings > the lens > Folder shows "Modified" and "Show at most" under Filter, with the note. "In the last 7 days" lists only the files and folders changed this week, and the lens says "No items match the filter" when none is; sort by Date modified, newest first, and "Show at most" 10 lists the ten newest. Cancel puts the lens back; OK keeps it after a restart. Touch an old file from Explorer: it appears at once. Set a file's time to 7 days ago minus 10 minutes, leave DeskSpace running: it leaves the lens within the hour after it ages out. Hand-edit `limit = 37` into the scratch config and restart: the dropdown shows "37 items". |
+| C18 (OneDrive Status) | On a machine signed in to OneDrive, create a new lens on a OneDrive folder in Details, beside Explorer on the same folder, at 100 % and 150 %, light and dark: verify **Status** appears automatically right after **Name**, while an existing OneDrive lens only offers it in the Details header menu, Sort by ▸, Group by ▸, and Settings > View (and a lens outside OneDrive, a normal space, New spaces, and New lenses omit it). Make one file online-only ("Free up space"), one always available ("Always keep on this device"), and leave one available: each row's icon and tooltip match Explorer's ("Available when online", "Available on this device", "Always available on this device") and update after a change in Explorer once the lens refreshes; a Status header click sorts by availability; showing the column downloads no placeholders. Visually compare the provisional **72 px** default Status column width and Fluent glyph colors (`#0078D4` / `#4CC2FF` blue cloud, `#107C10` / `#6CCB5F` green badge, white checkmarks) side-by-side against Explorer. |
 
 ## Found while working
 

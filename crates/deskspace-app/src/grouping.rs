@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use deskspace_core::grouping::LocalDay;
-use deskspace_core::{GroupBy, Item, ItemKind, SortKey};
+use deskspace_core::{CloudStatus, GroupBy, Item, ItemKind, SortKey};
 
 const SECONDS_PER_DAY: i64 = 86_400;
 const KB: u64 = 1024;
@@ -69,6 +69,7 @@ pub(crate) fn groups(
             SortKey::Kind => (0, (facts.type_name)(item)),
             SortKey::Modified => date_group(item.modified, &bounds),
             SortKey::Created => date_group(item.created, &bounds),
+            SortKey::Status => status_group(item.cloud_status),
         };
         groups.entry(key).or_default().push(index as u32);
     }
@@ -102,6 +103,16 @@ fn size_group(item: &Item) -> (u32, String) {
         Some(rank) => (rank as u32 + 1, SIZE_GROUPS[rank].1.to_owned()),
         None => (SIZE_GROUPS.len() as u32 + 1, GIGANTIC.to_owned()),
     }
+}
+
+fn status_group(status: CloudStatus) -> (u32, String) {
+    let rank = match status {
+        CloudStatus::None => 0,
+        CloudStatus::OnlineOnly => 1,
+        CloudStatus::Available => 2,
+        CloudStatus::AlwaysAvailable => 3,
+    };
+    (rank, status.label().unwrap_or(UNSPECIFIED).to_owned())
 }
 
 fn date_group(seconds: Option<u64>, bounds: &DateBounds) -> (u32, String) {
@@ -426,6 +437,44 @@ mod tests {
         assert_eq!(
             names(&items, SortKey::Created, true),
             ["Today", "A long time ago"]
+        );
+    }
+
+    #[test]
+    fn status_groups_by_cloud_availability() {
+        let with_status = |id, status| {
+            item(
+                id,
+                "a",
+                ItemFacts {
+                    cloud_status: status,
+                    ..ItemFacts::default()
+                },
+            )
+        };
+        let items = [
+            with_status(1, CloudStatus::AlwaysAvailable),
+            with_status(2, CloudStatus::None),
+            with_status(3, CloudStatus::Available),
+            with_status(4, CloudStatus::OnlineOnly),
+        ];
+        assert_eq!(
+            names(&items, SortKey::Status, false),
+            [
+                "Unspecified",
+                "Available when online",
+                "Available on this device",
+                "Always available on this device",
+            ]
+        );
+        assert_eq!(
+            names(&items, SortKey::Status, true),
+            [
+                "Always available on this device",
+                "Available on this device",
+                "Available when online",
+                "Unspecified",
+            ]
         );
     }
 

@@ -32,6 +32,7 @@ impl App {
         let (origin, size) = self.new_space_spot(at);
         let command = self.new_lens_command(folder, origin, size);
         let id = self.show_new_space(ui, command, origin)?;
+        self.pending_new_lenses.insert(id);
         self.sync_watches(ui);
         Some(id)
     }

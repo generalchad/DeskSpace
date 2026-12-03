@@ -23,6 +23,7 @@ use deskspace_core::source::FolderEntry;
 
 use crate::error::PlatformError;
 use crate::win32::desktop_items::prewarm_type_names;
+use crate::win32::onedrive::cloud_status_from_attributes;
 use crate::win32::system::wide;
 
 /// 100 ns steps in one second.
@@ -33,7 +34,10 @@ const UNIX_EPOCH_TICKS: u64 = 11_644_473_600 * TICKS_PER_SECOND;
 /// Lists `path` as a lens sees it. `.` and `..` are left out; hidden and
 /// system entries are listed with `hidden` set, and `SyncLens` decides whether
 /// to show them.
-pub(crate) fn list_folder(path: &Path) -> Result<Vec<FolderEntry>, PlatformError> {
+pub(crate) fn list_folder(
+    path: &Path,
+    in_onedrive: bool,
+) -> Result<Vec<FolderEntry>, PlatformError> {
     let pattern = wide(&path.join("*").to_string_lossy());
     let mut data = WIN32_FIND_DATAW::default();
     // SAFETY: `pattern` is NUL-terminated, `data` is a live output buffer, and
@@ -64,6 +68,7 @@ pub(crate) fn list_folder(path: &Path) -> Result<Vec<FolderEntry>, PlatformError
                     last_write: data.ftLastWriteTime,
                     creation: data.ftCreationTime,
                 },
+                in_onedrive,
             ));
         }
         // SAFETY: `find.0` is the live handle from `FindFirstFileExW`, and
@@ -105,6 +110,7 @@ fn entry_from(
     attributes: u32,
     size: u64,
     times: Times,
+    in_onedrive: bool,
 ) -> FolderEntry {
     let is_folder = attributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0;
     let path = folder.join(name);
@@ -117,6 +123,7 @@ fn entry_from(
         modified: unix_seconds(times.last_write),
         created: unix_seconds(times.creation),
         hidden: attributes & (FILE_ATTRIBUTE_HIDDEN.0 | FILE_ATTRIBUTE_SYSTEM.0) != 0,
+        cloud_status: cloud_status_from_attributes(attributes, is_folder, in_onedrive),
     }
 }
 
@@ -140,6 +147,8 @@ fn file_name(data: &WIN32_FIND_DATAW) -> OsString {
 
 #[cfg(test)]
 mod tests {
+    use deskspace_core::item::CloudStatus;
+
     use super::*;
 
     fn filetime(seconds: u64) -> FILETIME {
@@ -169,6 +178,7 @@ mod tests {
                 last_write: filetime(1_700_000_000),
                 creation: filetime(1_600_000_000),
             },
+            false,
         );
         assert_eq!(entry.path, Path::new("C:/folder/report.txt"));
         assert_eq!(entry.kind, ItemKind::File);
@@ -176,6 +186,7 @@ mod tests {
         assert_eq!(entry.modified, Some(1_700_000_000));
         assert_eq!(entry.created, Some(1_600_000_000));
         assert!(!entry.hidden);
+        assert_eq!(entry.cloud_status, CloudStatus::None);
         assert_eq!(entry.label, "", "the item falls back to the file stem");
     }
 
@@ -187,6 +198,7 @@ mod tests {
             FILE_ATTRIBUTE_DIRECTORY.0,
             4096,
             times(1_700_000_000),
+            false,
         );
         assert_eq!(entry.kind, ItemKind::Folder);
         assert_eq!(entry.size, None);
@@ -201,6 +213,7 @@ mod tests {
                 attributes,
                 1,
                 times(0),
+                false,
             );
             assert!(entry.hidden, "{attributes:#x} should be hidden");
         }
@@ -212,7 +225,14 @@ mod tests {
             last_write: filetime(1_700_000_000),
             creation: FILETIME::default(),
         };
-        let entry = entry_from(Path::new("C:/folder"), OsStr::new("a.txt"), 0, 1, unset);
+        let entry = entry_from(
+            Path::new("C:/folder"),
+            OsStr::new("a.txt"),
+            0,
+            1,
+            unset,
+            false,
+        );
         assert_eq!(entry.created, None);
         assert_eq!(entry.modified, Some(1_700_000_000));
     }
@@ -237,7 +257,44 @@ mod tests {
             0,
             1,
             times(0),
+            false,
         );
         assert_eq!(entry.kind, ItemKind::Shortcut);
+    }
+
+    #[test]
+    fn a_onedrive_listing_reads_cloud_status_from_attributes() {
+        use windows::Win32::Storage::FileSystem::{
+            FILE_ATTRIBUTE_PINNED, FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS,
+        };
+        let cloud = entry_from(
+            Path::new("C:/OneDrive"),
+            OsStr::new("doc.docx"),
+            FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS.0,
+            10,
+            times(0),
+            true,
+        );
+        assert_eq!(cloud.cloud_status, CloudStatus::OnlineOnly);
+
+        let local = entry_from(
+            Path::new("C:/OneDrive"),
+            OsStr::new("local.docx"),
+            0,
+            10,
+            times(0),
+            true,
+        );
+        assert_eq!(local.cloud_status, CloudStatus::Available);
+
+        let pinned = entry_from(
+            Path::new("C:/OneDrive"),
+            OsStr::new("pin.docx"),
+            FILE_ATTRIBUTE_PINNED.0,
+            10,
+            times(0),
+            true,
+        );
+        assert_eq!(pinned.cloud_status, CloudStatus::AlwaysAvailable);
     }
 }

@@ -2106,6 +2106,7 @@ mod tests {
             created: Some(5),
             compressed: true,
             encrypted: true,
+            cloud_status: crate::CloudStatus::OnlineOnly,
         };
         assert_eq!(
             desktop.apply(

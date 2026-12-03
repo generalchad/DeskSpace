@@ -386,6 +386,7 @@ mod tests {
             modified: None,
             created: None,
             hidden: false,
+            cloud_status: Default::default(),
         };
         fixtures::sync_lens(desktop, lens, vec![entry]);
         let path = Path::new("C:/x/a.txt");
@@ -411,6 +412,7 @@ mod tests {
             modified: None,
             created: None,
             hidden: false,
+            cloud_status: Default::default(),
         };
         fixtures::sync_lens(desktop, lens, vec![entry]);
         let key = path_key(Path::new("C:/x/a.txt"));

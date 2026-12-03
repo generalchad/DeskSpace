@@ -49,6 +49,43 @@ pub enum SortKey {
     Modified,
     /// When the item was created; Explorer's "Date created".
     Created,
+    /// OneDrive cloud availability state in a OneDrive lens.
+    Status,
+}
+
+/// OneDrive cloud availability state of an item, read from file attributes
+/// without opening or hydrating placeholders. Outside OneDrive, items stay
+/// `None`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CloudStatus {
+    #[default]
+    None,
+    /// Placeholder stored in the cloud (`FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`,
+    /// `FILE_ATTRIBUTE_OFFLINE`, or `FILE_ATTRIBUTE_RECALL_ON_OPEN` on a folder).
+    OnlineOnly,
+    /// Locally available in a OneDrive folder (`Available on this device`).
+    Available,
+    /// Pinned for offline use (`FILE_ATTRIBUTE_PINNED`).
+    AlwaysAvailable,
+}
+
+impl CloudStatus {
+    /// Whether no cloud status applies, so serialization leaves it out.
+    pub fn is_none(&self) -> bool {
+        *self == Self::None
+    }
+
+    /// Explorer's Status tooltip wording for this state, or `None` outside
+    /// OneDrive.
+    pub const fn label(self) -> Option<&'static str> {
+        match self {
+            Self::None => None,
+            Self::OnlineOnly => Some("Available when online"),
+            Self::Available => Some("Available on this device"),
+            Self::AlwaysAvailable => Some("Always available on this device"),
+        }
+    }
 }
 
 /// What the file system knows about an item's path, read by the caller (core
@@ -64,6 +101,7 @@ pub struct ItemFacts {
     pub created: Option<u64>,
     pub compressed: bool,
     pub encrypted: bool,
+    pub cloud_status: CloudStatus,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,6 +134,13 @@ pub struct Item {
     /// NTFS encrypted attribute, for Explorer's encrypted label color.
     #[serde(default)]
     pub encrypted: bool,
+    /// OneDrive cloud availability state, from `ItemFacts`.
+    #[serde(
+        default,
+        skip_serializing_if = "CloudStatus::is_none",
+        deserialize_with = "known_or_default"
+    )]
+    pub cloud_status: CloudStatus,
 }
 
 impl Item {
@@ -112,6 +157,7 @@ impl Item {
             created: facts.created,
             compressed: facts.compressed,
             encrypted: facts.encrypted,
+            cloud_status: facts.cloud_status,
         }
     }
 
@@ -182,5 +228,36 @@ mod tests {
         assert_eq!((item.size, item.modified), (Some(42), Some(7)));
         assert_eq!(item.created, Some(5));
         assert!(item.compressed && !item.encrypted);
+    }
+
+    #[test]
+    fn cloud_status_round_trips_and_unknown_loads_as_none() {
+        let plain = Item::new(ItemId(1), "C:/a.txt", ItemFacts::default());
+        let text = toml::to_string(&plain).unwrap();
+        assert!(!text.contains("cloud_status"), "{text}");
+        assert_eq!(toml::from_str::<Item>(&text).unwrap(), plain);
+
+        for status in [
+            CloudStatus::OnlineOnly,
+            CloudStatus::Available,
+            CloudStatus::AlwaysAvailable,
+        ] {
+            let item = Item::new(
+                ItemId(2),
+                "C:/b.txt",
+                ItemFacts {
+                    cloud_status: status,
+                    ..ItemFacts::default()
+                },
+            );
+            let serialized = toml::to_string(&item).unwrap();
+            assert_eq!(toml::from_str::<Item>(&serialized).unwrap(), item);
+        }
+
+        let unknown = "id = 3\npath = 'C:/c.txt'\nlabel = 'c'\ncloud_status = 'future_sync'\n";
+        assert_eq!(
+            toml::from_str::<Item>(unknown).unwrap().cloud_status,
+            CloudStatus::None
+        );
     }
 }

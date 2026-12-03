@@ -28,6 +28,7 @@ impl PointerState {
     /// Forgets the hover, as when it is dismissed outright.
     pub(in crate::app) fn clear_hover(&mut self) {
         self.hovered = None;
+        self.status_cell_hover = None;
     }
 
     /// Forgets the hover when it is on `surface`.
@@ -35,12 +36,24 @@ impl PointerState {
         if self.hovered.is_some_and(|(owner, _)| owner == surface) {
             self.hovered = None;
         }
+        if self
+            .status_cell_hover
+            .is_some_and(|(id, ..)| Surface::Space(id) == surface)
+        {
+            self.status_cell_hover = None;
+        }
     }
 
     /// Forgets the hover when it is `item`.
     pub(in crate::app) fn clear_hover_for_item(&mut self, item: ItemId) {
         if self.hovered.is_some_and(|(_, hovered)| hovered == item) {
             self.hovered = None;
+        }
+        if self
+            .status_cell_hover
+            .is_some_and(|(_, hovered, _)| hovered == item)
+        {
+            self.status_cell_hover = None;
         }
     }
 }
@@ -70,6 +83,23 @@ impl App {
         let hovered = self
             .surface_item_at(surface, point)
             .map(|item| (surface, item));
+        let status_cell_hover = match (surface, hovered) {
+            (Surface::Space(id), Some(_)) if self.is_onedrive_lens(id) => {
+                let scroll = self.view_cache.scroll_of(id);
+                self.config
+                    .desktop
+                    .space(id)
+                    .filter(|space| space.view().mode == deskspace_core::ViewMode::Details)
+                    .and_then(|space| {
+                        let layout = self.view_layout(id)?;
+                        let details = self.details_header(id)?;
+                        let (item, rect) =
+                            crate::scene::status_cell_at(space, &layout, &details, scroll, point)?;
+                        Some((id, item, rect.origin()))
+                    })
+            }
+            _ => None,
+        };
         let status_hover = match (surface, hovered) {
             (Surface::Space(id), None) => self
                 .config
@@ -97,6 +127,7 @@ impl App {
             _ => None,
         };
         if hovered == self.pointer.hovered
+            && status_cell_hover == self.pointer.status_cell_hover
             && status_hover == self.pointer.status_hover
             && title_hover == self.pointer.title_hover
             && icon_hover == self.pointer.title_icon_hover
@@ -104,6 +135,7 @@ impl App {
             return;
         }
         let previous = std::mem::replace(&mut self.pointer.hovered, hovered);
+        self.pointer.status_cell_hover = status_cell_hover;
         let previous_status = std::mem::replace(&mut self.pointer.status_hover, status_hover);
         let previous_title = std::mem::replace(&mut self.pointer.title_hover, title_hover);
         self.pointer.title_icon_hover = icon_hover;
@@ -151,6 +183,13 @@ impl App {
         {
             self.pointer.title_hover = None;
             repaint = true;
+        }
+        if self
+            .pointer
+            .status_cell_hover
+            .is_some_and(|(id, ..)| Surface::Space(id) == surface)
+        {
+            self.pointer.status_cell_hover = None;
         }
         if repaint {
             self.refresh_surface(ui, surface);

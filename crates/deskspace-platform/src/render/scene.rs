@@ -1,3 +1,4 @@
+use deskspace_core::CloudStatus;
 use deskspace_core::geometry::Rect;
 use deskspace_core::theme::{Backdrop, Color, EditColors};
 use deskspace_core::view::ViewMode;
@@ -247,13 +248,24 @@ pub struct GroupHeaderVisual {
     pub folded: bool,
 }
 
-/// One Details column's header rect, label, and value alignment.
+/// How a Details column draws its cells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DetailsColumnKind {
+    /// Formatted text in `ItemVisual::cells`.
+    #[default]
+    Text,
+    /// OneDrive cloud availability glyph from `ItemVisual::cloud_status`.
+    CloudStatus,
+}
+
+/// One Details column's header rect, label, value alignment, and cell kind.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DetailsColumnVisual {
     /// The column's x range, relative to the content area, and the header row.
     pub rect: Rect,
     pub label: String,
     pub align: ColumnAlign,
+    pub kind: DetailsColumnKind,
 }
 
 /// How a Details column's values sit in their cells.
@@ -320,6 +332,8 @@ pub struct ItemVisual {
     /// An override for the label color (Explorer's compressed/encrypted
     /// colors); `None` uses the scene's item text color.
     pub label_color: Option<Color>,
+    /// OneDrive cloud availability state for a Details Status column.
+    pub cloud_status: CloudStatus,
     /// The text for the view's secondary lines: Details column texts after
     /// Name, a tile's type and size, or a content row's right-hand
     /// texts. Empty outside those views.

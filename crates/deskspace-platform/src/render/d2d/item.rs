@@ -4,7 +4,8 @@
 use super::edit::{EDIT_MAX_HEIGHT, EditArea, draw_edit_buffer};
 use super::geometry::{color_f, draw_text, rect_f, to_rect_f};
 use super::*;
-use crate::render::{DetailsView, ItemLayout, ItemMetrics, item_check_box};
+use crate::render::{DetailsColumnKind, DetailsView, ItemLayout, ItemMetrics, item_check_box};
+use deskspace_core::CloudStatus;
 
 /// The selection box fill's alpha, a translucent shade of its color like
 /// Explorer's rubber band.
@@ -50,6 +51,23 @@ const TILE_META_ALPHA: u8 = 150;
 const CONTENT_META_ALPHA: u8 = 170;
 /// The opacity of the separator under a Content row.
 const CONTENT_SEPARATOR_ALPHA: u8 = 40;
+/// Segoe Fluent Icons / Segoe MDL2 Assets code points for OneDrive Status
+/// cells, chosen because both fonts carry them:
+/// - `0xE753` ("Cloud") for online-only placeholders
+/// - `0xE930` ("Completed") for locally available items
+/// - `0xF137` ("StatusCircleInner") + `0xF13E` ("StatusCircleCheckmark")
+///   layered for pinned always-available items.
+const CLOUD_GLYPH: &[u16] = &[0xE753];
+const COMPLETED_GLYPH: &[u16] = &[0xE930];
+const STATUS_CIRCLE_INNER_GLYPH: &[u16] = &[0xF137];
+const STATUS_CIRCLE_CHECKMARK_GLYPH: &[u16] = &[0xF13E];
+/// Fluent OneDrive cloud/status colors (provisional until measured on screen
+/// against Explorer in light and dark mode).
+const STATUS_CLOUD_LIGHT: Color = Color::rgb(0x00, 0x78, 0xD4);
+const STATUS_CLOUD_DARK: Color = Color::rgb(0x4C, 0xC2, 0xFF);
+const STATUS_GREEN_LIGHT: Color = Color::rgb(0x10, 0x7C, 0x10);
+const STATUS_GREEN_DARK: Color = Color::rgb(0x6C, 0xCB, 0x5F);
+const STATUS_CHECKMARK_FILL: Color = Color::rgb(255, 255, 255);
 
 /// Draws the rubber-band selection rectangle over empty space.
 ///
@@ -221,7 +239,7 @@ unsafe fn draw_item_label(
     }
 }
 
-/// Draws the other columns' text under a Details row's name.
+/// Draws the other columns' text or status glyph under a Details row's name.
 ///
 /// # Safety
 /// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
@@ -242,28 +260,95 @@ unsafe fn draw_details_cells(
     let Some(details_view) = &scene.details else {
         return;
     };
+    let pad = details_view.cell_pad as f32;
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
         for (column, text) in details_view.columns.iter().skip(1).zip(cells) {
-            let format = match column.align {
-                ColumnAlign::Left => &formats.details_format,
-                ColumnAlign::Right => &formats.details_right_format,
-            };
-            let pad = details_view.cell_pad as f32;
-            draw_text(
-                target,
-                brush,
-                text,
-                format,
-                rect_f(
-                    column.rect.x as f32 + pad,
-                    cell.top,
-                    column.rect.right() as f32 - pad,
-                    cell.bottom,
-                ),
-                item.label_color.unwrap_or(scene.item_text).fade(alpha),
-                scene.text_shadow.map(|shadow| shadow.fade(alpha)),
+            let cell_rect = rect_f(
+                column.rect.x as f32 + pad,
+                cell.top,
+                column.rect.right() as f32 - pad,
+                cell.bottom,
             );
+            match column.kind {
+                DetailsColumnKind::Text => {
+                    let format = match column.align {
+                        ColumnAlign::Left => &formats.details_format,
+                        ColumnAlign::Right => &formats.details_right_format,
+                    };
+                    draw_text(
+                        target,
+                        brush,
+                        text,
+                        format,
+                        cell_rect,
+                        item.label_color.unwrap_or(scene.item_text).fade(alpha),
+                        scene.text_shadow.map(|shadow| shadow.fade(alpha)),
+                    );
+                }
+                DetailsColumnKind::CloudStatus => {
+                    draw_cloud_status(ctx, scene, item.cloud_status, cell_rect, alpha);
+                }
+            }
+        }
+    }
+}
+
+/// Draws the OneDrive availability glyph for `status` inside `cell_rect`.
+///
+/// # Safety
+/// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
+unsafe fn draw_cloud_status(
+    ctx: DrawContext,
+    scene: &SpaceScene,
+    status: CloudStatus,
+    cell_rect: D2D_RECT_F,
+    alpha: u8,
+) {
+    if status == CloudStatus::None || cell_rect.right <= cell_rect.left {
+        return;
+    }
+    let Some(format) = &ctx.text.glyph_format else {
+        return;
+    };
+    let dark = scene.item_text.luminance() > 0.5;
+    let blue = if dark {
+        STATUS_CLOUD_DARK
+    } else {
+        STATUS_CLOUD_LIGHT
+    };
+    let green = if dark {
+        STATUS_GREEN_DARK
+    } else {
+        STATUS_GREEN_LIGHT
+    };
+    let glyph_rect = rect_f(
+        cell_rect.left,
+        cell_rect.top,
+        (cell_rect.left + scene.metrics.icon_size as f32).min(cell_rect.right),
+        cell_rect.bottom,
+    );
+    // SAFETY: caller is inside BeginDraw/EndDraw; `format` is a live text format.
+    unsafe {
+        let draw_glyph = |glyph: &[u16], color: Color| {
+            ctx.brush.SetColor(&color_f(color.fade(alpha)));
+            ctx.target.DrawText(
+                glyph,
+                format,
+                &glyph_rect,
+                ctx.brush,
+                D2D1_DRAW_TEXT_OPTIONS_CLIP,
+                DWRITE_MEASURING_MODE_NATURAL,
+            );
+        };
+        match status {
+            CloudStatus::None => {}
+            CloudStatus::OnlineOnly => draw_glyph(CLOUD_GLYPH, blue),
+            CloudStatus::Available => draw_glyph(COMPLETED_GLYPH, green),
+            CloudStatus::AlwaysAvailable => {
+                draw_glyph(STATUS_CIRCLE_INNER_GLYPH, green);
+                draw_glyph(STATUS_CIRCLE_CHECKMARK_GLYPH, STATUS_CHECKMARK_FILL);
+            }
         }
     }
 }
@@ -754,6 +839,7 @@ mod tests {
                 rect: deskspace_core::geometry::Rect::new(10 - scroll_x, 0, 300, 24),
                 label: "Name".into(),
                 align: ColumnAlign::Left,
+                kind: DetailsColumnKind::Text,
             }],
             sorted: None,
             drop_mark: None,

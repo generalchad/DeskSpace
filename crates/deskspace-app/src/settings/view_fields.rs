@@ -5,7 +5,7 @@ use deskspace_core::SpaceView;
 use deskspace_platform::Field;
 
 use super::ids::field;
-use super::tables::{SORT_KEYS, VIEW_MODES, VIEW_ORDERS, group_choice, group_labels};
+use super::tables::{VIEW_MODES, VIEW_ORDERS, group_choice, group_labels, sort_keys};
 use super::{index_of, labels};
 
 /// The field ids one page uses for the shared view and sort controls. The
@@ -63,13 +63,19 @@ pub(super) const NEW_SPACES_PAGE_IDS: ViewIds = ViewIds {
 
 /// The view and sort controls shared by the View page, the Lenses defaults
 /// page, and the New spaces page. `lens` greys and ticks Keep sorted, as a
-/// lens always holds its order.
-pub(super) fn view_fields(view: &SpaceView, ids: &ViewIds, lens: bool) -> Vec<Field> {
+/// lens always holds its order; `include_status` adds `Status` on OneDrive lenses.
+pub(super) fn view_fields(
+    view: &SpaceView,
+    ids: &ViewIds,
+    lens: bool,
+    include_status: bool,
+) -> Vec<Field> {
     let modes: Vec<&str> = VIEW_MODES.iter().map(|(_, label, _)| *label).collect();
     let mode = VIEW_MODES
         .iter()
         .position(|(candidate, ..)| *candidate == view.mode)
         .unwrap_or(0);
+    let keys = sort_keys(include_status);
     let mut fields = vec![
         Field::heading(ids.heading, "View"),
         Field::choice(ids.mode, "Show as", &modes, mode),
@@ -78,8 +84,8 @@ pub(super) fn view_fields(view: &SpaceView, ids: &ViewIds, lens: bool) -> Vec<Fi
         Field::choice(
             ids.sort,
             "Sort by",
-            &labels(&SORT_KEYS),
-            index_of(&SORT_KEYS, view.sort.key),
+            &labels(keys),
+            index_of(keys, view.sort.key),
         ),
         Field::choice(
             ids.order,
@@ -96,8 +102,8 @@ pub(super) fn view_fields(view: &SpaceView, ids: &ViewIds, lens: bool) -> Vec<Fi
         fields.push(Field::choice(
             group,
             "Group by",
-            &group_labels(),
-            group_choice(view.group),
+            &group_labels(include_status),
+            group_choice(view.group, include_status),
         ));
         fields.push(
             Field::choice(

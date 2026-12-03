@@ -26,6 +26,7 @@ use crate::error::PlatformError;
 use crate::input::FolderListing;
 use crate::win32::folder_list::list_folder;
 use crate::win32::names::{in_recycle_bin, is_inside, plain_path, same_volume};
+use crate::win32::onedrive::is_onedrive_folder;
 use crate::win32::system::wide;
 
 /// A canceled read's buffer and `OVERLAPPED`. Windows writes the read's result
@@ -59,6 +60,8 @@ pub(super) struct Folder {
     /// The last unavailable reason reported for this watch, so a retry that
     /// switches between reasons (say Missing to Network) updates the app.
     pub(super) last_unavailable: Option<UnavailableReason>,
+    /// Whether this watched folder sits under a OneDrive account root.
+    pub(super) in_onedrive: bool,
 }
 
 impl Folder {
@@ -107,6 +110,15 @@ impl Folder {
         if let Err(error) = open.read_changes() {
             let _ = open.close();
             return Err(OpenFailure::Failed(error));
+        }
+        // Check OneDrive roots on this worker thread when the folder opens,
+        // never per paint or per file.
+        if self.builder.is_some() {
+            let in_onedrive = is_onedrive_folder(&self.path, Some(&resolved));
+            self.in_onedrive = in_onedrive;
+            if let Some(builder) = self.builder.as_mut() {
+                builder.set_in_onedrive(in_onedrive);
+            }
         }
         self.open = Some(open);
         Ok(())
@@ -157,7 +169,7 @@ impl Folder {
     /// The folder's current contents as a finished list, or `Unavailable` with
     /// the reason logged.
     pub(super) fn list(&mut self) -> FolderListing {
-        match list_folder(&self.path) {
+        match list_folder(&self.path, self.in_onedrive) {
             Ok(entries) => {
                 let Some(builder) = self.builder.as_mut() else {
                     return FolderListing::Listed(LensList::default());
@@ -434,6 +446,7 @@ mod tests {
             open: None,
             retry_at: None,
             last_unavailable: None,
+            in_onedrive: false,
         };
         let moved = folder(&link).moved();
         let plain = folder(&scratch).moved();
@@ -461,6 +474,7 @@ mod tests {
             open: None,
             retry_at: None,
             last_unavailable: None,
+            in_onedrive: false,
         };
         assert_eq!(folder.moved(), Some(FolderListing::Refused));
         let _ = std::fs::remove_dir_all(&scratch);

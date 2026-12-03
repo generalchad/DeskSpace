@@ -142,40 +142,59 @@ pub const EXTENSIONS_OPTIONS: [(Extensions, &str); 3] = [
     (Extensions::Hide, "Hide"),
 ];
 
-/// Explorer's Sort by keys, in its order and words (D17). The Sort by menu,
-/// the View page, and the Lenses defaults page read it.
-pub const SORT_KEYS: [(SortKey, &str); 5] = [
+/// Explorer's Sort by keys, in its order and words. `Status` is last so
+/// callers outside a OneDrive lens can slice it off with `sort_keys(false)`.
+pub const SORT_KEYS: [(SortKey, &str); 6] = [
     (SortKey::Name, "Name"),
     (SortKey::Modified, "Date modified"),
     (SortKey::Kind, "Type"),
     (SortKey::Size, "Size"),
     (SortKey::Created, "Date created"),
+    (SortKey::Status, "Status"),
 ];
+
+/// The Sort by / Group by keys offered to a user: all six inside a OneDrive
+/// lens, or the five general keys everywhere else.
+pub fn sort_keys(include_status: bool) -> &'static [(SortKey, &'static str)] {
+    if include_status {
+        &SORT_KEYS
+    } else {
+        &SORT_KEYS[..SORT_KEYS.len() - 1]
+    }
+}
 
 /// The Group by menu's and pages' first choice.
 pub const GROUP_NONE: &str = "(None)";
 
 /// The Group by choices the pages offer: (None), then the keys.
-pub(super) fn group_labels() -> Vec<&'static str> {
+pub(super) fn group_labels(include_status: bool) -> Vec<&'static str> {
     std::iter::once(GROUP_NONE)
-        .chain(SORT_KEYS.iter().map(|(_, label)| *label))
+        .chain(sort_keys(include_status).iter().map(|(_, label)| *label))
         .collect()
 }
 
 /// The page choice showing `group`.
-pub(super) fn group_choice(group: Option<GroupBy>) -> usize {
+pub(super) fn group_choice(group: Option<GroupBy>, include_status: bool) -> usize {
     group
-        .and_then(|group| SORT_KEYS.iter().position(|(key, _)| *key == group.key))
+        .and_then(|group| {
+            sort_keys(include_status)
+                .iter()
+                .position(|(key, _)| *key == group.key)
+        })
         .map_or(0, |index| index + 1)
 }
 
 /// The grouping a page's choice `index` makes from `current`, which gives it
 /// its direction. `None` for a choice past the list.
-pub(super) fn group_from_choice(index: usize, current: Option<GroupBy>) -> Option<Option<GroupBy>> {
+pub(super) fn group_from_choice(
+    index: usize,
+    current: Option<GroupBy>,
+    include_status: bool,
+) -> Option<Option<GroupBy>> {
     if index == 0 {
         return Some(None);
     }
-    let (key, _) = SORT_KEYS.get(index - 1)?;
+    let (key, _) = sort_keys(include_status).get(index - 1)?;
     Some(Some(GroupBy {
         key: *key,
         descending: current.is_some_and(|group| group.descending),
@@ -202,15 +221,25 @@ pub struct DetailsColumn {
     pub key: SortKey,
     pub width: i32,
     pub align: ColumnAlign,
+    pub onedrive_only: bool,
 }
 
-pub const DETAILS_COLUMNS: [DetailsColumn; 5] = [
+pub const DETAILS_COLUMNS: [DetailsColumn; 6] = [
     DetailsColumn {
         id: Column::Name,
         label: "Name",
         key: SortKey::Name,
         width: 0,
         align: ColumnAlign::Left,
+        onedrive_only: false,
+    },
+    DetailsColumn {
+        id: Column::Status,
+        label: "Status",
+        key: SortKey::Status,
+        width: 72,
+        align: ColumnAlign::Left,
+        onedrive_only: true,
     },
     DetailsColumn {
         id: Column::Modified,
@@ -218,6 +247,7 @@ pub const DETAILS_COLUMNS: [DetailsColumn; 5] = [
         key: SortKey::Modified,
         width: 130,
         align: ColumnAlign::Left,
+        onedrive_only: false,
     },
     DetailsColumn {
         id: Column::Kind,
@@ -225,6 +255,7 @@ pub const DETAILS_COLUMNS: [DetailsColumn; 5] = [
         key: SortKey::Kind,
         width: 100,
         align: ColumnAlign::Left,
+        onedrive_only: false,
     },
     DetailsColumn {
         id: Column::Size,
@@ -232,6 +263,7 @@ pub const DETAILS_COLUMNS: [DetailsColumn; 5] = [
         key: SortKey::Size,
         width: 80,
         align: ColumnAlign::Right,
+        onedrive_only: false,
     },
     DetailsColumn {
         id: Column::Created,
@@ -239,16 +271,21 @@ pub const DETAILS_COLUMNS: [DetailsColumn; 5] = [
         key: SortKey::Created,
         width: 130,
         align: ColumnAlign::Left,
+        onedrive_only: false,
     },
 ];
 
 /// The Details columns `view` shows, in its order, each with its width at
-/// 96 DPI. Name is always first.
+/// 96 DPI. Name is always first; OneDrive-only columns appear only when
+/// `include_status` is set.
 pub fn shown_details_columns(
     view: &SpaceView,
+    include_status: bool,
 ) -> impl Iterator<Item = (&'static DetailsColumn, i32)> + '_ {
-    view.columns.iter().filter_map(|spec| {
-        let column = DETAILS_COLUMNS.iter().find(|row| row.id == spec.id)?;
+    view.columns.iter().filter_map(move |spec| {
+        let column = DETAILS_COLUMNS
+            .iter()
+            .find(|row| row.id == spec.id && (!row.onedrive_only || include_status))?;
         Some((column, spec.width.map_or(column.width, i32::from)))
     })
 }
@@ -515,23 +552,57 @@ mod tests {
 
     #[test]
     fn a_page_choice_round_trips_through_every_key() {
-        assert_eq!(group_labels().len(), SORT_KEYS.len() + 1);
-        assert_eq!(group_choice(None), 0);
-        assert_eq!(group_from_choice(0, None), Some(None));
-        for index in 1..=SORT_KEYS.len() {
-            let group = group_from_choice(index, None).unwrap();
-            assert_eq!(group_choice(group), index);
+        for include_status in [false, true] {
+            let keys = sort_keys(include_status);
+            assert_eq!(group_labels(include_status).len(), keys.len() + 1);
+            assert_eq!(group_choice(None, include_status), 0);
+            assert_eq!(group_from_choice(0, None, include_status), Some(None));
+            for index in 1..=keys.len() {
+                let group = group_from_choice(index, None, include_status).unwrap();
+                assert_eq!(group_choice(group, include_status), index);
+            }
+            assert_eq!(
+                group_from_choice(keys.len() + 1, None, include_status),
+                None
+            );
         }
-        assert_eq!(group_from_choice(SORT_KEYS.len() + 1, None), None);
+        assert!(
+            !sort_keys(false)
+                .iter()
+                .any(|(key, _)| *key == SortKey::Status)
+        );
+        assert!(
+            sort_keys(true)
+                .iter()
+                .any(|(key, _)| *key == SortKey::Status)
+        );
     }
 
     #[test]
     fn a_key_keeps_the_direction_and_a_direction_needs_a_key() {
-        let down = group_with_order(group_from_choice(1, None).unwrap(), 1);
+        let down = group_with_order(group_from_choice(1, None, false).unwrap(), 1);
         assert!(down.unwrap().descending);
-        assert!(group_from_choice(2, down).unwrap().unwrap().descending);
+        assert!(
+            group_from_choice(2, down, false)
+                .unwrap()
+                .unwrap()
+                .descending
+        );
         assert_eq!(group_with_order(None, 1), None);
-        assert_eq!(group_from_choice(0, down), Some(None));
+        assert_eq!(group_from_choice(0, down, false), Some(None));
+    }
+
+    #[test]
+    fn shown_details_columns_filters_onedrive_only_columns() {
+        let view = SpaceView::default().with_column_after_name(Column::Status);
+        let general: Vec<_> = shown_details_columns(&view, false)
+            .map(|(col, _)| col.id)
+            .collect();
+        let onedrive: Vec<_> = shown_details_columns(&view, true)
+            .map(|(col, _)| col.id)
+            .collect();
+        assert!(!general.contains(&Column::Status));
+        assert_eq!(onedrive[..2], [Column::Name, Column::Status]);
     }
 
     fn setup() -> (Config, Session) {

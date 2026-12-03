@@ -606,6 +606,7 @@ fn item_matches_ignoring_facts(a: &Item, b: &Item, ignore_position: bool) -> boo
         created: _,
         compressed: _,
         encrypted: _,
+        cloud_status: _,
     } = a;
     let Item {
         id: other_id,
@@ -618,6 +619,7 @@ fn item_matches_ignoring_facts(a: &Item, b: &Item, ignore_position: bool) -> boo
         created: _,
         compressed: _,
         encrypted: _,
+        cloud_status: _,
     } = b;
     id == other_id
         && path == other_path

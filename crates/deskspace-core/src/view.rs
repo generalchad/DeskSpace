@@ -51,6 +51,7 @@ fn lenient_group<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Gr
 #[serde(rename_all = "snake_case")]
 pub enum Column {
     Name,
+    Status,
     Modified,
     Kind,
     Size,
@@ -63,8 +64,9 @@ pub enum Column {
 
 impl Column {
     /// Every column a space can show.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Name,
+        Self::Status,
         Self::Modified,
         Self::Kind,
         Self::Size,
@@ -248,6 +250,21 @@ impl SpaceView {
             }
             None => columns.push(ColumnSpec::new(column)),
         }
+        Self {
+            columns: ColumnSpec::sanitize(columns),
+            ..self.clone()
+        }
+    }
+
+    /// This view with `column` inserted immediately after Name if it is not
+    /// already shown; leaves Name and existing views unchanged.
+    pub fn with_column_after_name(&self, column: Column) -> Self {
+        if column == Column::Name || self.columns.iter().any(|spec| spec.id == column) {
+            return self.clone();
+        }
+        let mut columns = self.columns.clone();
+        let insert_at = usize::from(!columns.is_empty());
+        columns.insert(insert_at, ColumnSpec::new(column));
         Self {
             columns: ColumnSpec::sanitize(columns),
             ..self.clone()
@@ -945,5 +962,35 @@ mod tests {
             !toml::to_string(&default).unwrap().contains("view"),
             "the default view is left out of the file"
         );
+    }
+
+    #[test]
+    fn status_column_can_be_inserted_after_name_and_round_trips() {
+        let with_status = SpaceView::default().with_column_after_name(Column::Status);
+        assert_eq!(
+            ids(&with_status.columns),
+            [
+                Column::Name,
+                Column::Status,
+                Column::Modified,
+                Column::Kind,
+                Column::Size
+            ]
+        );
+        assert_eq!(
+            with_status.with_column_after_name(Column::Status),
+            with_status,
+            "idempotent when already shown"
+        );
+        assert_eq!(
+            SpaceView::default().with_column_after_name(Column::Name),
+            SpaceView::default()
+        );
+        let mut space = Space::new(SpaceId(1), "OneDrive", Rect::new(0, 0, 100, 100));
+        space.view = with_status;
+        let text = toml::to_string(&space).unwrap();
+        assert!(text.contains("status"), "{text}");
+        let back: Space = toml::from_str(&text).unwrap();
+        assert_eq!(*back.view(), space.view);
     }
 }
