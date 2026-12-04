@@ -964,6 +964,108 @@ Prerequisite for Pages (`C28`) and bulk-operation safety (`C29`).
     `Ctrl+F` in Notepad/Explorer still reaches them, `Esc` clears then
     closes, and closing restores exact item positions.
 
+### OneDrive status parity in lenses (ROADMAP M4, F-73)
+
+Follow-ups to C18 from the 2026-12-04 on-screen check, matching Explorer's
+OneDrive status cues across views and for shared items. Bug fix `P56`
+(folders set to "Free up space") is in Section P.
+
+- [ ] **C31. OneDrive status icons in non-Details views (app, platform,
+  render).**
+  - Why: in Explorer, OneDrive status icons are not limited to Details view's
+    Status column — in Medium/Large icon views, for example, Explorer draws
+    the cloud/availability glyph (and Shared glyph when present) inline to
+    the left of the first line of the item label. In DeskSpace today,
+    `draw_cloud_status` (`render/d2d/item.rs`) runs only for
+    `ItemLayout::Details`, so OneDrive lenses in every other view look
+    identical to local folders.
+  - [ ] **C31a (senior, design).** **[needs decision]** Measure Explorer's
+    exact OneDrive status icon presentation across all seven non-Details
+    views (Extra large, Large, Medium, and Small icons, List, Tiles, and
+    Content) on a signed-in OneDrive folder at 100 % and 150 % in light and
+    dark mode, and record the settled spec in `ROADMAP.md` section 2:
+    1. Per-view placement, glyph size, and spacing (in 96-DPI measured
+       constants): e.g. inline before the first label line in icon views (as
+       in Explorer's Medium/Large icon views) vs. inline/metadata placement
+       in Small icons, List, Tiles, and Content.
+    2. Layout and wrapping interaction: how `render/d2d/label_lines.rs` and
+       `CellLayout` (`render/d2d/item.rs`) reserve horizontal space for the
+       leading glyph run (1 glyph for availability alone, 2 when combined
+       with `C32`'s Shared glyph) so wrapped labels, selection highlights, and
+       inline rename (`layout.edit`) never clip or overlap the icons.
+    3. Tooltip behavior outside Details (whether hovering the inline status
+       glyph or item shows the cloud status wording, or keeps Explorer's
+       standard item info tip) and whether non-OneDrive spaces pay zero cost.
+  - [ ] **C31b (senior, platform, app, render).** After: C31a, P56. Render
+    `ItemVisual.cloud_status` (and `C32`'s Shared glyph once present) across
+    the decided non-Details views in `render/d2d/item.rs` and
+    `render/d2d/label_lines.rs` with zero per-paint allocations, reusing the
+    shared Segoe Fluent Icons / Segoe MDL2 Assets glyph path from
+    `draw_cloud_status`. Update `SpaceScene` / `app/pointer/hover.rs` /
+    `app/info_tip.rs` only if `C31a` asks for status tooltips outside
+    Details. Update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
+    `CHANGELOG.md`.
+    - Tests: pure layout/line-count tests in `label_lines.rs` and scene tests
+      verifying status icons appear only on OneDrive lenses (never on local
+      lenses or normal spaces) and leave rename rects valid.
+    - **[needs human]** check: place a OneDrive lens beside Explorer on the
+      same folder across Extra large, Large, Medium, and Small icons, List,
+      Tiles, and Content at 100 % and 150 %, light and dark; verify status
+      icons match Explorer's position, size, colors, label wrapping,
+      selection highlight, and inline rename behavior, while local lenses and
+      normal spaces stay unchanged.
+
+- [ ] **C32. OneDrive Shared status icon in lenses (core, platform, app,
+  render).**
+  - Why: Explorer displays a person glyph beside the cloud/availability icon
+    for shared OneDrive files and folders (in Details' Status column and in
+    non-Details views), so users can tell at a glance which items are shared.
+  - [ ] **C32a (senior, design).** **[needs decision]** Settle how DeskSpace
+    detects, stores, and renders OneDrive sharing status and record it in
+    `ROADMAP.md` section 2:
+    1. Detection off the UI thread: `WIN32_FIND_DATAW.dwFileAttributes` does
+       not carry sharing state; it lives in Windows' shell property system
+       (`System.StorageProviderSharingStatus` /
+       `PKEY_StorageProviderSharingStatus` and/or
+       `System.StorageProviderUIStatus` via `IShellItem2` /
+       `IPropertyStore`). Spike and measure on a signed-in OneDrive folder to
+       confirm: (a) reading the property never hydrates online-only
+       placeholders, (b) whether the same read also resolves `P56` (and
+       later transient sync states), and (c) how to keep the 50,000-file
+       lens budget (e.g. background batch enrichment for visible/listed
+       OneDrive items like `fact_jobs.rs` / `icon_queue.rs` vs. watch-worker
+       reads).
+    2. Data model ("data structures first"): store sharing orthogonally to
+       `CloudStatus` (e.g. `shared: bool` or a small `SharingStatus` enum
+       with `#[serde(default)]` on `ItemFacts`, `FolderEntry`, `Item`, and
+       `ItemVisual`), rather than multiplying `CloudStatus` variants.
+    3. Visuals & behavior: choose a Segoe Fluent Icons + Segoe MDL2 Assets
+       code point matching Explorer's person outline glyph (candidate:
+       `0xE77B` "Contact"), its light/dark colors, Details Status column
+       width/spacing when two glyphs sit side by side, tooltip wording when
+       an item is both cloud-statused and shared (matching Explorer), and
+       whether Sort by / Group by Status keeps grouping by availability alone
+       or distinguishes shared items.
+  - [ ] **C32b (junior, core, app).** After: C32a. Add the decided sharing
+    field (`#[serde(default)]`) to `ItemFacts`, `FolderEntry`, `Item`, and
+    `ItemVisual`, thread it through `LensBuilder` (`lens_build.rs`),
+    `SpaceScene` (`scene/mod.rs`), status tooltips (`app/info_tip.rs`), and
+    `sort.rs` / `grouping.rs` if `C32a` changes them. Unit tests for serde
+    backward compatibility, scene propagation, and tooltip formatting.
+  - [ ] **C32c (senior, platform, render).** After: C32b. Implement the
+    off-UI-thread sharing-status reader in `deskspace-platform` (verifying
+    zero placeholder hydration and recording 50,000-entry timing in the
+    commit body), draw the Shared glyph beside the availability glyph in
+    `render/d2d/item.rs` (Details Status column, and non-Details views if
+    `C31b` has landed), and update `CONTEXT.md`, `README.md`, `ROADMAP.md`
+    section 7, and `CHANGELOG.md`.
+    - **[needs human]** check: in a OneDrive lens holding shared and unshared
+      files and folders (across online-only, available, and always-available
+      states) beside Explorer at 100 % and 150 %, light and dark, verify the
+      Shared person icon appears beside the availability icon on shared items
+      only, tooltips match Explorer, sharing/unsharing updates after refresh,
+      and reading status downloads no placeholders.
+
 ## N. Packs and automation (extensions)
 
 How people extend DeskSpace without forking it (review, 2026-11-03). There are
@@ -1612,6 +1714,48 @@ These are in the order we would take them. Each lands alone.
     DeskSpace runs: every other space keeps responding, the lens shows its
     unavailable state within the retry period, and reconnecting lists it
     again. Exit still ends the process at once while the share is down.
+
+- [ ] **P56. Classify OneDrive "Free up space" folders as online-only (fix;
+  platform).** Found 2026-12-04 (maintainer, C18 on-screen check).
+  - Seen: in a OneDrive subfolder lens (`Share`), a subfolder (`TCGC Worlds`)
+    set to **Free up space** shows Explorer's blue cloud in Explorer (both
+    Details and Medium/Large icons) but shows DeskSpace's green outline
+    checkmark (`CloudStatus::Available`) in DeskSpace's Details Status column.
+  - Likely cause: `cloud_status_from_raw_attributes`
+    (`crates/deskspace-platform/src/win32/onedrive.rs`) checks
+    `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`, `FILE_ATTRIBUTE_OFFLINE`, and
+    `FILE_ATTRIBUTE_RECALL_ON_OPEN` (on folders), then falls back to
+    `CloudStatus::Available` inside OneDrive. On Windows Cloud Files, opening
+    or enumerating a folder hydrates its directory metadata and clears
+    `FILE_ATTRIBUTE_RECALL_ON_OPEN` while leaving `FILE_ATTRIBUTE_UNPINNED`
+    (`0x00100000`) and/or a cloud placeholder state reported via
+    `CfGetPlaceholderStateFromAttributeTag` / `System.StorageProviderState` /
+    `System.StorageProviderUIStatus`.
+  - First, inspect on a signed-in OneDrive machine the exact
+    `WIN32_FIND_DATAW` fields (`dwFileAttributes`, `dwReserved0` reparse tag)
+    and shell status properties for: (1) a never-opened online-only folder,
+    (2) an opened folder set to "Free up space" whose files are all
+    online-only, (3) a folder with mixed online-only and locally available
+    files, (4) a locally available folder, and (5) an "Always keep on this
+    device" pinned folder. Compare each against Explorer's Status icon.
+  - Fix `cloud_status_from_attributes` (`win32/onedrive.rs`) and, if needed,
+    `list_folder` (`win32/folder_list.rs`) and `read_item_facts`
+    (`win32/desktop_items.rs`) without opening or hydrating any placeholder
+    and keeping the 50,000-file budget (record release timing in the commit
+    body if the listing path changes). If matching Explorer's folder state
+    requires reading a shell property store per folder instead of find-data
+    attributes, coordinate with `C32a` so both share one mechanism.
+  - Tests: extend `win32/onedrive.rs` and `win32/folder_list.rs` unit tests
+    with the observed folder attribute/tag combinations (including
+    `FILE_ATTRIBUTE_UNPINNED` on folders and files, plus precedence with
+    `FILE_ATTRIBUTE_PINNED` and recall flags).
+  - Docs: update `CONTEXT.md` if the attribute/property rule changes, and add
+    a `CHANGELOG.md` "Unreleased" line.
+  - **[needs human]** check: in a OneDrive lens beside Explorer at 100 % and
+    150 %, run "Free up space", open a file inside, and run "Always keep on
+    this device" on a subfolder: DeskSpace's Status icon matches Explorer's
+    for every state (including an already-opened "Free up space" folder)
+    without downloading placeholders.
 
 - [ ] **P12. Mask a swallowed Alt combination, if it matters (fix; key hook).**
   Swallowing Alt+Enter, Alt+Left, or Alt+Up leaves the foreground window a lone

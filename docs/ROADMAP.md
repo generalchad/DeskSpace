@@ -1577,7 +1577,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-70 | Privacy mode: per-space or global toggle that blurs icons and masks filenames until hovered | M5 | Open; needs design (`TASKS.md` C25) |
 | F-71 | Inline search/filter bar inside a space or lens to narrow visible items live | M7 | Open; complements F-22 and Y1 (`TASKS.md` C30) |
 | F-72 | Smart lenses: show at most N entries, and only those modified in the last N days | M4 | Built; decided in D30; check pending (`TASKS.md` V: Smart lenses) |
-| F-73 | OneDrive Status column in lenses: availability icon, tooltip, sort, and group from file attributes off the UI thread | M4 | Built; check pending (`TASKS.md` V: C18) |
+| F-73 | OneDrive Status column in lenses: availability icon, tooltip, sort, and group from file attributes off the UI thread | M4 | Built; check pending (`TASKS.md` V: C18); follow-ups `P56`, `C31`, `C32` |
 
 
 ## 8. Open questions
