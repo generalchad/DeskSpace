@@ -7157,3 +7157,4 @@ takes an id listed here or used anywhere above
 - **T21.** Magic lamp (core, app, platform).
 - **T14.** Black hole (platform).
 - **C18.** OneDrive's Status column in a lens (core, platform, app).
+- **P56.** Classify OneDrive "Free up space" folders as online-only (fix; platform).

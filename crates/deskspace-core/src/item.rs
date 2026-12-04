@@ -62,7 +62,9 @@ pub enum CloudStatus {
     #[default]
     None,
     /// Placeholder stored in the cloud (`FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`,
-    /// `FILE_ATTRIBUTE_OFFLINE`, or `FILE_ATTRIBUTE_RECALL_ON_OPEN` on a folder).
+    /// `FILE_ATTRIBUTE_OFFLINE`, or `FILE_ATTRIBUTE_RECALL_ON_OPEN` /
+    /// `FILE_ATTRIBUTE_UNPINNED` / `System.StorageProviderState == 1` on a
+    /// OneDrive folder).
     OnlineOnly,
     /// Locally available in a OneDrive folder (`Available on this device`).
     Available,

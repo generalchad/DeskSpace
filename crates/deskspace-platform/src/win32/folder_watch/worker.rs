@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use deskspace_core::UnavailableReason;
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, WPARAM};
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::System::IO::{GetQueuedCompletionStatus, OVERLAPPED};
 use windows::Win32::System::Threading::INFINITE;
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
@@ -43,6 +44,10 @@ pub(super) struct Worker {
 
 impl Worker {
     pub(super) fn run(mut self) -> Result<(), PlatformError> {
+        // SAFETY: this worker enters its own single-threaded apartment for
+        // `SHGetPropertyStoreFromParsingName` when resolving OneDrive folder
+        // states, matching the icon worker.
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         let outcome = self.watch();
         self.close_all();
         outcome

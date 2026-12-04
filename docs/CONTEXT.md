@@ -203,8 +203,10 @@ the scene, so painting never asks the shell or the clock. `SpaceView.columns`
 (W30) says which columns a space shows and in what order, Name always first;
 `DETAILS_COLUMNS` holds what each one is. The list is sanitized on load and
 after every edit, and a hand-edited one can never fail the config load. OneDrive-only
-columns (`Column::Status`, reading steady-state placeholder attributes without opening
-files) are shown and offered in menus, sorting, grouping, and Settings only when the
+columns (`Column::Status`, reading steady-state placeholder attributes — plus
+`FILE_ATTRIBUTE_UNPINNED` and `System.StorageProviderState` for OneDrive folders
+off the UI thread, capped per listing and never hydrating placeholders) are shown
+and offered in menus, sorting, grouping, and Settings only when the
 folder watch detects that a lens's folder lies under a OneDrive root (`App::onedrive_lenses`);
 a newly created OneDrive lens inserts `Column::Status` right after Name on its first
 listing and amends the creation undo step, while normal spaces and non-OneDrive lenses

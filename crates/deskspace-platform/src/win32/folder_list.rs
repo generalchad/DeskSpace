@@ -23,8 +23,12 @@ use deskspace_core::source::FolderEntry;
 
 use crate::error::PlatformError;
 use crate::win32::desktop_items::prewarm_type_names;
-use crate::win32::onedrive::cloud_status_from_attributes;
+use crate::win32::onedrive::{cloud_status_from_attributes, resolve_folder_cloud_status};
 use crate::win32::system::wide;
+
+/// Caps `System.StorageProviderState` property-store probes per listing so
+/// folders with thousands of subfolders stay bounded.
+const MAX_FOLDER_STATE_PROBES: usize = 128;
 
 /// 100 ns steps in one second.
 const TICKS_PER_SECOND: u64 = 10_000_000;
@@ -55,11 +59,12 @@ pub(crate) fn list_folder(
     let find = FindHandle(found);
 
     let mut entries = Vec::new();
+    let mut remaining_probes = MAX_FOLDER_STATE_PROBES;
     loop {
         let name = file_name(&data);
         if name.as_os_str() != OsStr::new(".") && name.as_os_str() != OsStr::new("..") {
             let size = (u64::from(data.nFileSizeHigh) << 32) | u64::from(data.nFileSizeLow);
-            entries.push(entry_from(
+            let mut entry = entry_from(
                 path,
                 &name,
                 data.dwFileAttributes,
@@ -69,7 +74,17 @@ pub(crate) fn list_folder(
                     creation: data.ftCreationTime,
                 },
                 in_onedrive,
-            ));
+            );
+            if in_onedrive && entry.kind == ItemKind::Folder {
+                entry.cloud_status = resolve_folder_cloud_status(
+                    &entry.path,
+                    data.dwFileAttributes,
+                    true,
+                    in_onedrive,
+                    &mut remaining_probes,
+                );
+            }
+            entries.push(entry);
         }
         // SAFETY: `find.0` is the live handle from `FindFirstFileExW`, and
         // `data` receives the next entry.
@@ -266,6 +281,7 @@ mod tests {
     fn a_onedrive_listing_reads_cloud_status_from_attributes() {
         use windows::Win32::Storage::FileSystem::{
             FILE_ATTRIBUTE_PINNED, FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS,
+            FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_UNPINNED,
         };
         let cloud = entry_from(
             Path::new("C:/OneDrive"),
@@ -296,5 +312,15 @@ mod tests {
             true,
         );
         assert_eq!(pinned.cloud_status, CloudStatus::AlwaysAvailable);
+
+        let unpinned_folder = entry_from(
+            Path::new("C:/OneDrive"),
+            OsStr::new("Subfolder"),
+            FILE_ATTRIBUTE_DIRECTORY.0 | FILE_ATTRIBUTE_REPARSE_POINT.0 | FILE_ATTRIBUTE_UNPINNED.0,
+            0,
+            times(0),
+            true,
+        );
+        assert_eq!(unpinned_folder.cloud_status, CloudStatus::OnlineOnly);
     }
 }

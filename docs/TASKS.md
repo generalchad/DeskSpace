@@ -1715,48 +1715,6 @@ These are in the order we would take them. Each lands alone.
     unavailable state within the retry period, and reconnecting lists it
     again. Exit still ends the process at once while the share is down.
 
-- [ ] **P56. Classify OneDrive "Free up space" folders as online-only (fix;
-  platform).** Found 2026-12-04 (maintainer, C18 on-screen check).
-  - Seen: in a OneDrive subfolder lens (`Share`), a subfolder (`TCGC Worlds`)
-    set to **Free up space** shows Explorer's blue cloud in Explorer (both
-    Details and Medium/Large icons) but shows DeskSpace's green outline
-    checkmark (`CloudStatus::Available`) in DeskSpace's Details Status column.
-  - Likely cause: `cloud_status_from_raw_attributes`
-    (`crates/deskspace-platform/src/win32/onedrive.rs`) checks
-    `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`, `FILE_ATTRIBUTE_OFFLINE`, and
-    `FILE_ATTRIBUTE_RECALL_ON_OPEN` (on folders), then falls back to
-    `CloudStatus::Available` inside OneDrive. On Windows Cloud Files, opening
-    or enumerating a folder hydrates its directory metadata and clears
-    `FILE_ATTRIBUTE_RECALL_ON_OPEN` while leaving `FILE_ATTRIBUTE_UNPINNED`
-    (`0x00100000`) and/or a cloud placeholder state reported via
-    `CfGetPlaceholderStateFromAttributeTag` / `System.StorageProviderState` /
-    `System.StorageProviderUIStatus`.
-  - First, inspect on a signed-in OneDrive machine the exact
-    `WIN32_FIND_DATAW` fields (`dwFileAttributes`, `dwReserved0` reparse tag)
-    and shell status properties for: (1) a never-opened online-only folder,
-    (2) an opened folder set to "Free up space" whose files are all
-    online-only, (3) a folder with mixed online-only and locally available
-    files, (4) a locally available folder, and (5) an "Always keep on this
-    device" pinned folder. Compare each against Explorer's Status icon.
-  - Fix `cloud_status_from_attributes` (`win32/onedrive.rs`) and, if needed,
-    `list_folder` (`win32/folder_list.rs`) and `read_item_facts`
-    (`win32/desktop_items.rs`) without opening or hydrating any placeholder
-    and keeping the 50,000-file budget (record release timing in the commit
-    body if the listing path changes). If matching Explorer's folder state
-    requires reading a shell property store per folder instead of find-data
-    attributes, coordinate with `C32a` so both share one mechanism.
-  - Tests: extend `win32/onedrive.rs` and `win32/folder_list.rs` unit tests
-    with the observed folder attribute/tag combinations (including
-    `FILE_ATTRIBUTE_UNPINNED` on folders and files, plus precedence with
-    `FILE_ATTRIBUTE_PINNED` and recall flags).
-  - Docs: update `CONTEXT.md` if the attribute/property rule changes, and add
-    a `CHANGELOG.md` "Unreleased" line.
-  - **[needs human]** check: in a OneDrive lens beside Explorer at 100 % and
-    150 %, run "Free up space", open a file inside, and run "Always keep on
-    this device" on a subfolder: DeskSpace's Status icon matches Explorer's
-    for every state (including an already-opened "Free up space" folder)
-    without downloading placeholders.
-
 - [ ] **P12. Mask a swallowed Alt combination, if it matters (fix; key hook).**
   Swallowing Alt+Enter, Alt+Left, or Alt+Up leaves the foreground window a lone
   Alt tap (`handle_watched`, `win32/keyboard.rs`). The original note worried
@@ -2331,6 +2289,7 @@ that has it.
 | GUI drop-downs | In the Debug window (`--debug`), open panel drop-downs on Animations, Typography, Windows, and Spaces, wait > 3 s across periodic refreshes, and arrow through options: each list stays open until an option is clicked, Enter is pressed, or Esc cancels. In Settings (light and dark, 100 % and 150 %), click a drop-down near the top or bottom edge of a scrollable page (Animations, Fonts) and press arrow keys or letters, and scroll the wheel slightly outside the open list: the page does not jump out from under the list; Settings > Fonts > Family and the icon picker's set drop-down show a vertical scrollbar when the list overflows. |
 | Smart lenses (D30) | On a throwaway lens over a folder with files and subfolders of mixed ages (set ages with `(Get-Item f).LastWriteTime = (Get-Date).AddDays(-n)`), in light and dark at 100 % and 150 %: Settings > the lens > Folder shows "Modified" and "Show at most" under Filter, with the note. "In the last 7 days" lists only the files and folders changed this week, and the lens says "No items match the filter" when none is; sort by Date modified, newest first, and "Show at most" 10 lists the ten newest. Cancel puts the lens back; OK keeps it after a restart. Touch an old file from Explorer: it appears at once. Set a file's time to 7 days ago minus 10 minutes, leave DeskSpace running: it leaves the lens within the hour after it ages out. Hand-edit `limit = 37` into the scratch config and restart: the dropdown shows "37 items". |
 | C18 (OneDrive Status) | On a machine signed in to OneDrive, create a new lens on a OneDrive folder in Details, beside Explorer on the same folder, at 100 % and 150 %, light and dark: verify **Status** appears automatically right after **Name**, while an existing OneDrive lens only offers it in the Details header menu, Sort by ▸, Group by ▸, and Settings > View (and a lens outside OneDrive, a normal space, New spaces, and New lenses omit it). Make one file online-only ("Free up space"), one always available ("Always keep on this device"), and leave one available: each row's icon and tooltip match Explorer's ("Available when online", "Available on this device", "Always available on this device") and update after a change in Explorer once the lens refreshes; a Status header click sorts by availability; showing the column downloads no placeholders. Visually compare the provisional **72 px** default Status column width and Fluent glyph colors (`#0078D4` / `#4CC2FF` blue cloud, `#107C10` / `#6CCB5F` green badge, white checkmarks) side-by-side against Explorer. |
+| P56 | In a OneDrive lens beside Explorer at 100 % and 150 %, run "Free up space", open a file inside, and run "Always keep on this device" on a subfolder: DeskSpace's Status icon matches Explorer's for every state (including an already-opened "Free up space" folder) without downloading placeholders. |
 
 ## Found while working
 
