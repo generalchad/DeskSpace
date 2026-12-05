@@ -1001,6 +1001,39 @@ on-screen checks in section V).
        an item is both cloud-statused and shared (matching Explorer), and
        whether Sort by / Group by Status keeps grouping by availability alone
        or distinguishes shared items.
+    - **Spike findings (2026-12-04, Windows 11, OneDrive 26.212.1029.0006):**
+      tested on `Share\PS2_BIOS.7z` (visibly showing Explorer's Shared person
+      icon in Explorer beside `TCGC Worlds` without one):
+      - `WIN32_FIND_DATAW` attributes/reparse tags, `CfGetPlaceholderInfo`,
+        NTFS alternate data streams and EAs (`NtQueryEaFile`), and legacy
+        `IShellIconOverlayIdentifier` (`OneDrive1..7`) carry no sharing flag.
+      - `SHGetPropertyStoreFromParsingName`,
+        `IShellItem2::GetPropertyStoreForKeys` (across `GPS_DEFAULT`,
+        `GPS_BESTEFFORT`, `GPS_PREFERQUERYPROPERTIES`,
+        `GPS_EXTRINSICPROPERTIES`, `GPS_VOLATILEPROPERTIES`, and
+        `GPS_OPENSLOWITEM`), `IShellFolder2::GetDetailsEx`,
+        `Shell.Application`, WinRT
+        `StorageFile::Properties::RetrievePropertiesAsync`, and
+        `IStorageProviderHandler::GetPropertyHandlerFromPath` all return
+        empty for `System.StorageProviderSharingStatus`,
+        `System.StorageProviderCustomStates`, and
+        `System.StorageProviderAggregatedCustomStates`, and
+        `System.StorageProviderUIStatus` returns a 275-byte blob containing
+        only `System.StorageProviderState` (while `System.SharingStatus`
+        reports `2` / `Private` uniformly across shared and unshared items).
+      - Calling OneDrive's registered `CustomStateHandler`
+        (`{389510b7-9e58-40d7-98bf-60b911cb0ea9}`, `FileCoAuth.exe` /
+        `FileSyncCustomStatesProvider`) directly via
+        `IStorageProviderItemPropertySource::GetItemProperties` distinguishes
+        OneDrive vs. non-OneDrive paths (`0x80040E03` vs. `0x80040B03`) and
+        returns `0x80040E03` for every OneDrive path from an unpackaged Win32
+        caller (both STA and MTA, Medium integrity).
+      - **Decision needed:** defer `C32` until Windows/OneDrive exposes
+        sharing state to unpackaged Win32 apps via a documented Shell or Cloud
+        Files API, or wire up a passive
+        `System.StorageProviderSharingStatus` /
+        `System.StorageProviderCustomStates` reader that lights up only on
+        providers/builds that populate those properties.
   - [ ] **C32b (junior, core, app).** After: C32a. Add the decided sharing
     field (`#[serde(default)]`) to `ItemFacts`, `FolderEntry`, `Item`, and
     `ItemVisual`, thread it through `LensBuilder` (`lens_build.rs`),
