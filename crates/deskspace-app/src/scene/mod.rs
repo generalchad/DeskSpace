@@ -2105,4 +2105,119 @@ pub(crate) mod tests {
         assert_eq!(space_style(&off, true).shadow, None);
         assert_eq!(layer_style(&theme, true).shadow, None);
     }
+
+    #[test]
+    fn onedrive_lens_carries_cloud_status_in_non_details_views_only_for_onedrive() {
+        use deskspace_core::{CloudStatus, item::ItemFacts, source::FolderEntry};
+        let theme = Theme::default();
+        let palette = theme.palette(true);
+        let look = surface_look(&theme, &palette);
+
+        let mut desktop = Desktop::new();
+        let onedrive_lens = crate::fixtures::create_lens(
+            &mut desktop,
+            "Share",
+            Rect::new(0, 0, 320, 240),
+            "C:/Users/me/OneDrive/Share",
+        );
+        let local_lens = crate::fixtures::create_lens(
+            &mut desktop,
+            "Downloads",
+            Rect::new(0, 0, 320, 240),
+            "C:/Users/me/Downloads",
+        );
+        let normal =
+            crate::fixtures::create_space(&mut desktop, "Normal", Rect::new(0, 0, 320, 240));
+        crate::fixtures::apply(
+            &mut desktop,
+            Command::AddItem {
+                space: normal,
+                path: "C:/Users/me/OneDrive/Share/a.txt".into(),
+                facts: ItemFacts {
+                    cloud_status: CloudStatus::OnlineOnly,
+                    ..ItemFacts::default()
+                },
+            },
+        );
+        for lens in [onedrive_lens, local_lens] {
+            let folder = desktop.space(lens).unwrap().folder_view().unwrap().clone();
+            crate::fixtures::sync_lens(
+                &mut desktop,
+                lens,
+                vec![FolderEntry {
+                    path: folder.path.join("doc.docx"),
+                    label: String::new(),
+                    kind: ItemKind::File,
+                    size: Some(1024),
+                    modified: None,
+                    created: None,
+                    hidden: false,
+                    cloud_status: CloudStatus::OnlineOnly,
+                }],
+            );
+        }
+
+        for mode in [
+            ViewMode::MediumIcons,
+            ViewMode::List,
+            ViewMode::Tiles,
+            ViewMode::Content,
+        ] {
+            let od_view = SpaceView {
+                mode,
+                ..desktop.space(onedrive_lens).unwrap().view().clone()
+            };
+            crate::fixtures::apply(
+                &mut desktop,
+                Command::SetSpaceView {
+                    id: onedrive_lens,
+                    view: od_view,
+                },
+            );
+            let od_scene = space_scene(
+                desktop.space(onedrive_lens).unwrap(),
+                look,
+                ViewState {
+                    is_onedrive: true,
+                    ..ViewState::default()
+                },
+                &mut IconCache::new(),
+            );
+            assert_eq!(
+                od_scene.items[0].cloud_status,
+                CloudStatus::OnlineOnly,
+                "{mode:?}"
+            );
+
+            let local_scene = space_scene(
+                desktop.space(local_lens).unwrap(),
+                look,
+                ViewState {
+                    is_onedrive: false,
+                    ..ViewState::default()
+                },
+                &mut IconCache::new(),
+            );
+            assert_eq!(
+                local_scene.items[0].cloud_status,
+                CloudStatus::None,
+                "{mode:?}"
+            );
+
+            let normal_scene = space_scene(
+                desktop.space(normal).unwrap(),
+                look,
+                ViewState {
+                    is_onedrive: false,
+                    ..ViewState::default()
+                },
+                &mut IconCache::new(),
+            );
+            assert_eq!(
+                normal_scene.items[0].cloud_status,
+                CloudStatus::None,
+                "{mode:?}"
+            );
+        }
+    }
 }

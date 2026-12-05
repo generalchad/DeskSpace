@@ -7158,3 +7158,6 @@ takes an id listed here or used anywhere above
 - **T14.** Black hole (platform).
 - **C18.** OneDrive's Status column in a lens (core, platform, app).
 - **P56.** Classify OneDrive "Free up space" folders as online-only (fix; platform).
+- **C31a.** Measure Explorer's OneDrive status icon presentation across non-Details views (senior, design).
+- **C31b.** Render OneDrive status icons across non-Details views (senior, platform, app, render).
+- **C31.** OneDrive status icons in non-Details views (app, platform, render).

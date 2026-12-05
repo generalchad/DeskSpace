@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use super::item::grid_label_width;
+use super::item::{grid_label_width, inline_status_prefix};
 use super::*;
 use crate::render::ItemLayout;
 
@@ -24,8 +24,9 @@ pub(super) struct LabelLines {
     memo: RefCell<Memo>,
 }
 
-/// A label box: its width in pixels, and the label size percent.
-type LabelBox = (u32, u8);
+/// A label box: its width in pixels, the label size percent, and whether a
+/// leading inline cloud status glyph left-aligns and narrows the text.
+type LabelBox = (u32, u8, bool);
 
 #[derive(Default)]
 struct Memo {
@@ -64,25 +65,46 @@ impl TextFormats {
             return 1;
         }
         let cell_width = item.rect.width as f32;
-        self.grid_label_lines(label, cell_width, scene.label_size, scene.label_lines)
+        let prefix = inline_status_prefix(item.cloud_status, scene.metrics);
+        self.grid_label_lines(
+            label,
+            cell_width,
+            scene.label_size,
+            scene.label_lines,
+            prefix,
+        )
     }
 
     /// How many lines `label` takes in an icon cell `cell_width` pixels wide
-    /// at `size` percent, when the look allows `allowed` lines.
-    fn grid_label_lines(&self, label: &[u16], cell_width: f32, size: u8, allowed: u8) -> u8 {
+    /// at `size` percent, when the look allows `allowed` lines and `prefix`
+    /// pixels are reserved before line 1 for a cloud status glyph.
+    fn grid_label_lines(
+        &self,
+        label: &[u16],
+        cell_width: f32,
+        size: u8,
+        allowed: u8,
+        prefix: f32,
+    ) -> u8 {
         let allowed = allowed.clamp(1, 2);
         if allowed == 1 || label.is_empty() {
             return 1;
         }
-        let width = grid_label_width(cell_width);
-        let shape = (width.max(0.0).round() as u32, size);
+        let base_width = grid_label_width(cell_width);
+        let leading = prefix > 0.0 && base_width > prefix + 1.0;
+        let width = if leading {
+            base_width - prefix
+        } else {
+            base_width
+        };
+        let shape = (width.max(0.0).round() as u32, size, leading);
         if let Some(lines) = self.label_lines.memo.borrow().get(shape, label) {
             return lines;
         }
         // A label that cannot be laid out keeps the tallest highlight, which
         // holds whatever is drawn.
         let lines = self
-            .wrapped_lines(label, width, size)
+            .wrapped_lines(label, width, size, leading)
             .map_or(allowed, |count| count.clamp(1, 2) as u8);
         self.label_lines
             .memo
@@ -93,8 +115,12 @@ impl TextFormats {
 
     /// The lines `label` wraps to in a box `width` pixels wide at `size`
     /// percent, or `None` when DirectWrite cannot lay it out.
-    fn wrapped_lines(&self, label: &[u16], width: f32, size: u8) -> Option<u32> {
-        let format = self.item_label_format_for(size, ItemLayout::Grid);
+    fn wrapped_lines(&self, label: &[u16], width: f32, size: u8, leading: bool) -> Option<u32> {
+        let format = if leading {
+            self.grid_leading_label_format_for(size)
+        } else {
+            self.item_label_format_for(size, ItemLayout::Grid)
+        };
         let mut count = 0u32;
         // SAFETY: `label` and `format` are live for the calls. A null array
         // asks `GetLineMetrics` only for the line count, which it reports
@@ -113,6 +139,8 @@ impl TextFormats {
 
 #[cfg(test)]
 mod tests {
+    use crate::render::ItemMetrics;
+    use deskspace_core::CloudStatus;
     use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 
     use super::*;
@@ -130,8 +158,9 @@ mod tests {
             .expect("graphics")
             .text_at(crate::render::BASE_DPI);
         // Explorer's 75 px desktop step.
-        let lines =
-            |label: &str, allowed| text_formats.grid_label_lines(&text(label), 75.0, 100, allowed);
+        let lines = |label: &str, allowed| {
+            text_formats.grid_label_lines(&text(label), 75.0, 100, allowed, 0.0)
+        };
         assert_eq!(lines("Word", 2), 1);
         assert_eq!(lines("Quarterly budget review", 2), 2);
         assert_eq!(
@@ -145,43 +174,59 @@ mod tests {
         );
         assert_eq!(lines("", 2), 1);
         // A wide cell holds on one line what a narrow one wraps.
-        let wide = text_formats.grid_label_lines(&text("Quarterly budget review"), 400.0, 100, 2);
+        let wide =
+            text_formats.grid_label_lines(&text("Quarterly budget review"), 400.0, 100, 2, 0.0);
         assert_eq!(wide, 1);
         assert_eq!(
             lines("Quarterly budget review", 2),
             2,
             "remembered per width"
         );
+        let prefix = inline_status_prefix(CloudStatus::OnlineOnly, ItemMetrics::for_scale(1.0));
+        assert_eq!(
+            text_formats.grid_label_lines(&text("Plan 2026"), 75.0, 100, 2, 0.0),
+            1
+        );
+        assert_eq!(
+            text_formats.grid_label_lines(&text("Plan 2026"), 75.0, 100, 2, prefix),
+            2,
+            "inline status prefix narrows the label box and wraps sooner"
+        );
     }
 
     #[test]
     fn a_label_is_remembered_for_its_own_box_only() {
         let mut memo = Memo::default();
-        memo.insert((66, 100), &text("Word"), 1);
-        memo.insert((66, 100), &text("A long name that wraps"), 2);
-        assert_eq!(memo.get((66, 100), &text("Word")), Some(1));
+        memo.insert((66, 100, false), &text("Word"), 1);
+        memo.insert((66, 100, false), &text("A long name that wraps"), 2);
+        assert_eq!(memo.get((66, 100, false), &text("Word")), Some(1));
         assert_eq!(
-            memo.get((66, 100), &text("A long name that wraps")),
+            memo.get((66, 100, false), &text("A long name that wraps")),
             Some(2)
         );
-        assert_eq!(memo.get((66, 100), &text("Excel")), None);
-        // A wider box, or a larger label, wraps the same name differently.
-        assert_eq!(memo.get((98, 100), &text("Word")), None);
-        assert_eq!(memo.get((66, 150), &text("Word")), None);
+        assert_eq!(memo.get((66, 100, false), &text("Excel")), None);
+        // A wider box, larger label, or leading status glyph wraps differently.
+        assert_eq!(memo.get((98, 100, false), &text("Word")), None);
+        assert_eq!(memo.get((66, 150, false), &text("Word")), None);
+        assert_eq!(memo.get((66, 100, true), &text("Word")), None);
     }
 
     #[test]
     fn the_memo_counts_each_label_once_and_starts_over_when_full() {
         let mut memo = Memo::default();
-        memo.insert((66, 100), &text("Word"), 1);
-        memo.insert((66, 100), &text("Word"), 1);
+        memo.insert((66, 100, false), &text("Word"), 1);
+        memo.insert((66, 100, false), &text("Word"), 1);
         assert_eq!(memo.count, 1);
         for index in 0..MEMO_LIMIT {
-            memo.insert((66, 100), &text(&format!("item {index}")), 1);
+            memo.insert((66, 100, false), &text(&format!("item {index}")), 1);
         }
         assert!(memo.count <= MEMO_LIMIT, "{}", memo.count);
-        assert_eq!(memo.get((66, 100), &text("Word")), None, "started over");
+        assert_eq!(
+            memo.get((66, 100, false), &text("Word")),
+            None,
+            "started over"
+        );
         let last = format!("item {}", MEMO_LIMIT - 1);
-        assert_eq!(memo.get((66, 100), &text(&last)), Some(1));
+        assert_eq!(memo.get((66, 100, false), &text(&last)), Some(1));
     }
 }

@@ -68,6 +68,21 @@ const STATUS_CLOUD_DARK: Color = Color::rgb(0x4C, 0xC2, 0xFF);
 const STATUS_GREEN_LIGHT: Color = Color::rgb(0x10, 0x7C, 0x10);
 const STATUS_GREEN_DARK: Color = Color::rgb(0x6C, 0xCB, 0x5F);
 const STATUS_CHECKMARK_FILL: Color = Color::rgb(255, 255, 255);
+/// Measured 96-DPI size and trailing gap for inline OneDrive status glyphs
+/// beside item labels in non-Details views.
+const STATUS_GLYPH_SIZE: f32 = 12.0;
+const STATUS_GLYPH_GAP: f32 = 3.0;
+
+/// Horizontal width reserved before line 1 of an item label for an inline
+/// OneDrive status glyph at `metrics.text_dpi`, or `0.0` when `status` is
+/// `None`.
+pub(super) fn inline_status_prefix(status: CloudStatus, metrics: ItemMetrics) -> f32 {
+    if status == CloudStatus::None {
+        return 0.0;
+    }
+    let display = metrics.text_dpi as f32 / crate::render::BASE_DPI as f32;
+    ((STATUS_GLYPH_SIZE + STATUS_GLYPH_GAP) * display).round()
+}
 
 /// Draws the rubber-band selection rectangle over empty space.
 ///
@@ -122,6 +137,7 @@ pub(super) unsafe fn draw_item(
         lines,
         scene.item_layout,
         scene.details.as_ref(),
+        item.cloud_status,
     );
     let highlight = match item.state {
         ItemState::Normal | ItemState::Dragged => None,
@@ -166,6 +182,11 @@ pub(super) unsafe fn draw_item(
         if scene.show_check_boxes && show_box {
             draw_check_box(ctx, layout.check_box, item.checked, scene.check_fill);
         }
+        if edit.is_none()
+            && let Some(status_rect) = layout.status_icon
+        {
+            draw_cloud_status(ctx, scene, item.cloud_status, status_rect, alpha);
+        }
         draw_item_label(ctx, scene, item, label, edit, layout, alpha);
 
         match scene.item_layout {
@@ -208,7 +229,14 @@ unsafe fn draw_item_label(
         return;
     };
     // The format a name is measured in too (`label_widths`).
-    let format = formats.item_label_format_for(scene.label_size, scene.item_layout);
+    let format = if scene.item_layout == ItemLayout::Grid
+        && layout.status_icon.is_some()
+        && edit.is_none()
+    {
+        formats.grid_leading_label_format_for(scene.label_size)
+    } else {
+        formats.item_label_format_for(scene.label_size, scene.item_layout)
+    };
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
         if let (Some(buffer), Some((_, text_edit))) = (edit, &scene.editing_item) {
@@ -322,10 +350,11 @@ unsafe fn draw_cloud_status(
     } else {
         STATUS_GREEN_LIGHT
     };
+    let width = (cell_rect.right - cell_rect.left).min(scene.metrics.icon_size as f32);
     let glyph_rect = rect_f(
         cell_rect.left,
         cell_rect.top,
-        (cell_rect.left + scene.metrics.icon_size as f32).min(cell_rect.right),
+        cell_rect.left + width,
         cell_rect.bottom,
     );
     // SAFETY: caller is inside BeginDraw/EndDraw; `format` is a live text format.
@@ -461,6 +490,8 @@ struct CellLayout {
     /// The icon, centred on whole pixels.
     icon: D2D_RECT_F,
     check_box: CheckBoxRect,
+    /// Inline cloud status glyph rect before line 1 in non-Details views.
+    status_icon: Option<D2D_RECT_F>,
     /// The label's box; `None` when the cell has no room below the icon.
     label: Option<D2D_RECT_F>,
     /// The rename box's: the label's width, and tall enough to grow over
@@ -488,6 +519,7 @@ impl CellLayout {
         label_lines: u8,
         mode: ItemLayout,
         details: Option<&DetailsView>,
+        cloud_status: CloudStatus,
     ) -> Self {
         // A Details row's check box, icon, and name move with Name's column
         // as the columns scroll sideways, as `DetailsView::row_contents`
@@ -523,7 +555,7 @@ impl CellLayout {
         } else {
             cell.right
         };
-        let (label_left, label_top, label_right, lines) = match mode {
+        let (mut label_left, label_top, label_right, lines) = match mode {
             ItemLayout::Details => {
                 let name = details.and_then(|details| details.columns.first());
                 let right = name.map_or(cell.right - inset, |column| {
@@ -562,6 +594,34 @@ impl CellLayout {
             ),
         };
         let label_bottom = (label_top + lines * line_height).min(cell.bottom);
+        let edit_rect = rect_f(
+            label_left,
+            label_top,
+            label_right,
+            label_top + EDIT_MAX_HEIGHT,
+        );
+        let status_icon = if cloud_status != CloudStatus::None
+            && mode != ItemLayout::Details
+            && label_bottom > label_top
+        {
+            let display = metrics.text_dpi as f32 / crate::render::BASE_DPI as f32;
+            let glyph_w = (STATUS_GLYPH_SIZE * display).round();
+            let prefix = inline_status_prefix(cloud_status, metrics);
+            if label_right - label_left > prefix + glyph_w {
+                let rect = rect_f(
+                    label_left,
+                    label_top,
+                    label_left + glyph_w,
+                    (label_top + line_height).min(label_bottom),
+                );
+                label_left += prefix;
+                Some(rect)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         // A grid's highlight hugs the icon and the lines its own label takes,
         // and stops short of the next cell; a row's or a tile's sits evenly
         // inside its cell.
@@ -597,20 +657,13 @@ impl CellLayout {
                 icon_top + icon_size,
             ),
             check_box,
+            status_icon,
             label: (label_bottom > label_top)
                 .then(|| rect_f(label_left, label_top, label_right, label_bottom)),
-            edit: {
-                let rect = rect_f(
-                    label_left,
-                    label_top,
-                    label_right,
-                    label_top + EDIT_MAX_HEIGHT,
-                );
-                if beside_icon {
-                    EditArea::text(rect)
-                } else {
-                    EditArea::label(rect)
-                }
+            edit: if beside_icon {
+                EditArea::text(edit_rect)
+            } else {
+                EditArea::label(edit_rect)
             },
             label_top,
             line_height,
@@ -690,6 +743,7 @@ mod tests {
             2,
             ItemLayout::Grid,
             None,
+            CloudStatus::None,
         )
     }
 
@@ -719,7 +773,16 @@ mod tests {
         ] {
             let metrics = ItemMetrics::for_scale(1.25).on_display(1.25);
             let hit = item_check_box(cell, metrics, mode);
-            let drawn = CellLayout::new(to_rect_f(cell), metrics, 100, 1, mode, None).check_box;
+            let drawn = CellLayout::new(
+                to_rect_f(cell),
+                metrics,
+                100,
+                1,
+                mode,
+                None,
+                CloudStatus::None,
+            )
+            .check_box;
             assert_eq!(
                 (drawn.left, drawn.top, drawn.size),
                 (hit.x as f32, hit.y as f32, hit.width as f32),
@@ -737,7 +800,15 @@ mod tests {
             icon_size: 20,
             ..ItemMetrics::for_scale(1.25).on_display(1.25)
         };
-        let layout = CellLayout::new(cell, metrics, 100, 1, ItemLayout::Details, None);
+        let layout = CellLayout::new(
+            cell,
+            metrics,
+            100,
+            1,
+            ItemLayout::Details,
+            None,
+            CloudStatus::None,
+        );
         assert_eq!(layout.check_box.left - layout.frame.left, 5.0);
         assert_eq!(layout.icon.left - layout.frame.left, 24.0);
     }
@@ -768,7 +839,15 @@ mod tests {
 
     /// A grid cell's layout at `metrics` for a label taking `lines` lines.
     fn grid(cell: D2D_RECT_F, metrics: ItemMetrics, lines: u8) -> CellLayout {
-        CellLayout::new(cell, metrics, 100, lines, ItemLayout::Grid, None)
+        CellLayout::new(
+            cell,
+            metrics,
+            100,
+            lines,
+            ItemLayout::Grid,
+            None,
+            CloudStatus::None,
+        )
     }
 
     #[test]
@@ -819,7 +898,15 @@ mod tests {
             ItemLayout::Tiles,
             ItemLayout::Content,
         ] {
-            let layout = CellLayout::new(cell, ItemMetrics::for_scale(1.0), 100, 1, mode, None);
+            let layout = CellLayout::new(
+                cell,
+                ItemMetrics::for_scale(1.0),
+                100,
+                1,
+                mode,
+                None,
+                CloudStatus::None,
+            );
             assert_eq!(
                 layout.frame,
                 super::geometry::inset(cell, CELL_INSET),
@@ -854,6 +941,7 @@ mod tests {
                 1,
                 ItemLayout::Details,
                 Some(&details(scroll_x)),
+                CloudStatus::None,
             )
         };
         let (still, moved) = (at(0), at(120));
@@ -878,7 +966,15 @@ mod tests {
             ItemLayout::Tiles,
             ItemLayout::Content,
         ] {
-            let layout = CellLayout::new(cell, ItemMetrics::for_scale(1.0), 100, 1, mode, None);
+            let layout = CellLayout::new(
+                cell,
+                ItemMetrics::for_scale(1.0),
+                100,
+                1,
+                mode,
+                None,
+                CloudStatus::None,
+            );
             assert_eq!(layout.edit.extent, EditWidth::Text, "{mode:?}");
         }
         assert_eq!(
@@ -905,6 +1001,7 @@ mod tests {
                 lines,
                 ItemLayout::Grid,
                 None,
+                CloudStatus::None,
             )
             .label
             .unwrap();
@@ -929,8 +1026,15 @@ mod tests {
                     };
                     let height = metrics.grid_cell_height(lines, size);
                     let cell = rect_f(0.0, 0.0, 300.0, height as f32);
-                    let layout =
-                        CellLayout::new(cell, metrics, size, lines, ItemLayout::Grid, None);
+                    let layout = CellLayout::new(
+                        cell,
+                        metrics,
+                        size,
+                        lines,
+                        ItemLayout::Grid,
+                        None,
+                        CloudStatus::None,
+                    );
                     let label = layout.label.expect("room for a label");
                     let whole = label.top + lines as f32 * layout.line_height;
                     let case = format!("scale {scale}, icon {icon_size}, {lines} x {size} %");
@@ -939,5 +1043,52 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn inline_status_icon_reserves_prefix_outside_details_and_keeps_edit_full_width() {
+        let cell = rect_f(0.0, 0.0, 460.0, 140.0);
+        let metrics = ItemMetrics::for_scale(1.0);
+        for mode in [
+            ItemLayout::Grid,
+            ItemLayout::Inline,
+            ItemLayout::Details,
+            ItemLayout::Tiles,
+            ItemLayout::Content,
+        ] {
+            let plain = CellLayout::new(cell, metrics, 100, 1, mode, None, CloudStatus::None);
+            assert_eq!(plain.status_icon, None, "{mode:?} plain");
+
+            let cloud = CellLayout::new(cell, metrics, 100, 1, mode, None, CloudStatus::OnlineOnly);
+            if mode == ItemLayout::Details {
+                assert_eq!(cloud.status_icon, None, "Details uses the Status column");
+                assert_eq!(cloud.label, plain.label);
+            } else {
+                let status = cloud.status_icon.expect("inline status icon");
+                let label = cloud.label.expect("label");
+                let plain_label = plain.label.expect("plain label");
+                assert_eq!(status.left, plain_label.left, "{mode:?}");
+                assert_eq!(
+                    label.left,
+                    plain_label.left + inline_status_prefix(CloudStatus::OnlineOnly, metrics),
+                    "{mode:?}"
+                );
+                assert_eq!(cloud.edit.rect, plain.edit.rect, "{mode:?} rename box");
+            }
+        }
+
+        let metrics_150 = ItemMetrics::for_scale(1.5).on_display(1.5);
+        let scaled = CellLayout::new(
+            cell,
+            metrics_150,
+            100,
+            1,
+            ItemLayout::Grid,
+            None,
+            CloudStatus::Available,
+        )
+        .status_icon
+        .expect("scaled status icon");
+        assert_eq!(scaled.right - scaled.left, 18.0);
     }
 }

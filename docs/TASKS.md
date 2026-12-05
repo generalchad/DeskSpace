@@ -967,53 +967,8 @@ Prerequisite for Pages (`C28`) and bulk-operation safety (`C29`).
 ### OneDrive status parity in lenses (ROADMAP M4, F-73)
 
 Follow-ups to C18 from the 2026-12-04 on-screen check, matching Explorer's
-OneDrive status cues across views and for shared items. Bug fix `P56`
-(folders set to "Free up space") is in Section P.
-
-- [ ] **C31. OneDrive status icons in non-Details views (app, platform,
-  render).**
-  - Why: in Explorer, OneDrive status icons are not limited to Details view's
-    Status column — in Medium/Large icon views, for example, Explorer draws
-    the cloud/availability glyph (and Shared glyph when present) inline to
-    the left of the first line of the item label. In DeskSpace today,
-    `draw_cloud_status` (`render/d2d/item.rs`) runs only for
-    `ItemLayout::Details`, so OneDrive lenses in every other view look
-    identical to local folders.
-  - [ ] **C31a (senior, design).** **[needs decision]** Measure Explorer's
-    exact OneDrive status icon presentation across all seven non-Details
-    views (Extra large, Large, Medium, and Small icons, List, Tiles, and
-    Content) on a signed-in OneDrive folder at 100 % and 150 % in light and
-    dark mode, and record the settled spec in `ROADMAP.md` section 2:
-    1. Per-view placement, glyph size, and spacing (in 96-DPI measured
-       constants): e.g. inline before the first label line in icon views (as
-       in Explorer's Medium/Large icon views) vs. inline/metadata placement
-       in Small icons, List, Tiles, and Content.
-    2. Layout and wrapping interaction: how `render/d2d/label_lines.rs` and
-       `CellLayout` (`render/d2d/item.rs`) reserve horizontal space for the
-       leading glyph run (1 glyph for availability alone, 2 when combined
-       with `C32`'s Shared glyph) so wrapped labels, selection highlights, and
-       inline rename (`layout.edit`) never clip or overlap the icons.
-    3. Tooltip behavior outside Details (whether hovering the inline status
-       glyph or item shows the cloud status wording, or keeps Explorer's
-       standard item info tip) and whether non-OneDrive spaces pay zero cost.
-  - [ ] **C31b (senior, platform, app, render).** After: C31a, P56. Render
-    `ItemVisual.cloud_status` (and `C32`'s Shared glyph once present) across
-    the decided non-Details views in `render/d2d/item.rs` and
-    `render/d2d/label_lines.rs` with zero per-paint allocations, reusing the
-    shared Segoe Fluent Icons / Segoe MDL2 Assets glyph path from
-    `draw_cloud_status`. Update `SpaceScene` / `app/pointer/hover.rs` /
-    `app/info_tip.rs` only if `C31a` asks for status tooltips outside
-    Details. Update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
-    `CHANGELOG.md`.
-    - Tests: pure layout/line-count tests in `label_lines.rs` and scene tests
-      verifying status icons appear only on OneDrive lenses (never on local
-      lenses or normal spaces) and leave rename rects valid.
-    - **[needs human]** check: place a OneDrive lens beside Explorer on the
-      same folder across Extra large, Large, Medium, and Small icons, List,
-      Tiles, and Content at 100 % and 150 %, light and dark; verify status
-      icons match Explorer's position, size, colors, label wrapping,
-      selection highlight, and inline rename behavior, while local lenses and
-      normal spaces stay unchanged.
+OneDrive status cues for shared items (`P56` and `C31` are built and awaiting
+on-screen checks in section V).
 
 - [ ] **C32. OneDrive Shared status icon in lenses (core, platform, app,
   render).**
@@ -2290,6 +2245,7 @@ that has it.
 | Smart lenses (D30) | On a throwaway lens over a folder with files and subfolders of mixed ages (set ages with `(Get-Item f).LastWriteTime = (Get-Date).AddDays(-n)`), in light and dark at 100 % and 150 %: Settings > the lens > Folder shows "Modified" and "Show at most" under Filter, with the note. "In the last 7 days" lists only the files and folders changed this week, and the lens says "No items match the filter" when none is; sort by Date modified, newest first, and "Show at most" 10 lists the ten newest. Cancel puts the lens back; OK keeps it after a restart. Touch an old file from Explorer: it appears at once. Set a file's time to 7 days ago minus 10 minutes, leave DeskSpace running: it leaves the lens within the hour after it ages out. Hand-edit `limit = 37` into the scratch config and restart: the dropdown shows "37 items". |
 | C18 (OneDrive Status) | On a machine signed in to OneDrive, create a new lens on a OneDrive folder in Details, beside Explorer on the same folder, at 100 % and 150 %, light and dark: verify **Status** appears automatically right after **Name**, while an existing OneDrive lens only offers it in the Details header menu, Sort by ▸, Group by ▸, and Settings > View (and a lens outside OneDrive, a normal space, New spaces, and New lenses omit it). Make one file online-only ("Free up space"), one always available ("Always keep on this device"), and leave one available: each row's icon and tooltip match Explorer's ("Available when online", "Available on this device", "Always available on this device") and update after a change in Explorer once the lens refreshes; a Status header click sorts by availability; showing the column downloads no placeholders. Visually compare the provisional **72 px** default Status column width and Fluent glyph colors (`#0078D4` / `#4CC2FF` blue cloud, `#107C10` / `#6CCB5F` green badge, white checkmarks) side-by-side against Explorer. |
 | P56 | In a OneDrive lens beside Explorer at 100 % and 150 %, run "Free up space", open a file inside, and run "Always keep on this device" on a subfolder: DeskSpace's Status icon matches Explorer's for every state (including an already-opened "Free up space" folder) without downloading placeholders. |
+| C31 (D31) | Place a OneDrive lens beside Explorer on the same folder across Extra large, Large, Medium, and Small icons, List, Tiles, and Content at 100 % and 150 %, light and dark: verify status icons appear inline before line 1 of item labels with matching size, colors, left-aligned Grid wrapping, selection highlight, and full-width inline rename, while local lenses and normal spaces stay unchanged. |
 
 ## Found while working
 

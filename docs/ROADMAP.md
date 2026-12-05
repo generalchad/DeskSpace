@@ -1062,6 +1062,24 @@ A native, lightweight, offline Windows desktop organizer that:
     lens within an hour of aging out even when its folder never changes.
     The worker builds the list again from its last listing, without reading
     the folder.
+- **D31. OneDrive status icons outside Details (2026-12-04).** Decides `C31`
+  under F-73. On a OneDrive lens, non-Details views (Extra large / Large /
+  Medium / Small icons, List, Tiles, Content) draw the item's `CloudStatus`
+  glyph inline immediately before line 1 of the item label (`12.0` px glyph +
+  `3.0` px gap at 96 DPI, scaled by `text_dpi`), rather than leaving
+  non-Details views indistinguishable from local folders.
+  - *Icon grid (`ItemLayout::Grid`):* reserving the leading prefix narrows
+    the label box and switches the label to left-aligned wrapping so line 2
+    aligns under line 1 to the right of the glyph; `label_lines` narrows its
+    measurement width by the same prefix so 1- vs 2-line highlights match the
+    drawn text.
+  - *Row/tile views (`Inline`, `Tiles`, `Content`):* only line 1 shifts right
+    (`Tiles` lines 2-3 and `Content` metadata stay aligned). `Details` keeps
+    the `Status` column only.
+  - *Rename & tooltips:* inline rename hides the status glyph and keeps the
+    full unshifted edit rect; non-Details views keep Explorer's standard item
+    info tip. Non-OneDrive lenses and normal spaces keep `CloudStatus::None`
+    with zero layout or measurement change.
 
 ## 3. Guiding principles
 
@@ -1577,7 +1595,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-70 | Privacy mode: per-space or global toggle that blurs icons and masks filenames until hovered | M5 | Open; needs design (`TASKS.md` C25) |
 | F-71 | Inline search/filter bar inside a space or lens to narrow visible items live | M7 | Open; complements F-22 and Y1 (`TASKS.md` C30) |
 | F-72 | Smart lenses: show at most N entries, and only those modified in the last N days | M4 | Built; decided in D30; check pending (`TASKS.md` V: Smart lenses) |
-| F-73 | OneDrive Status column in lenses: availability icon, tooltip, sort, and group from file attributes off the UI thread | M4 | Built; check pending (`TASKS.md` V: C18, P56); follow-ups `C31`, `C32` |
+| F-73 | OneDrive Status column in lenses: availability icon, tooltip, sort, and group from file attributes off the UI thread | M4 | Built; check pending (`TASKS.md` V: C18, P56, C31); follow-up `C32` |
 
 
 ## 8. Open questions

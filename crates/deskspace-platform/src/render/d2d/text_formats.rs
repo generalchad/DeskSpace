@@ -32,6 +32,9 @@ pub(super) struct TextFormats {
     /// Label formats keyed by size percent, so a look's label size does not
     /// create a format on every paint.
     label_formats: HashMap<u8, IDWriteTextFormat>,
+    /// Leading-aligned wrapping label formats for icon cells that draw an
+    /// inline cloud status glyph before the label.
+    grid_leading_label_formats: HashMap<u8, IDWriteTextFormat>,
     /// The same sizes for an inline cell's single left-aligned line.
     inline_label_formats: HashMap<u8, IDWriteTextFormat>,
     /// How many lines each icon label takes in these formats, measured once.
@@ -70,6 +73,7 @@ impl TextFormats {
             // One label format per size step; the painter rounds a configured
             // percent to the nearest step so it never formats during a paint.
             let mut label_formats = HashMap::new();
+            let mut grid_leading_label_formats = HashMap::new();
             let mut inline_label_formats = HashMap::new();
             for percent in (LABEL_SIZE_RANGE.0..=LABEL_SIZE_RANGE.1).step_by(10) {
                 let size = f32::from(percent) / 100.0;
@@ -79,6 +83,13 @@ impl TextFormats {
                 format.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP)?;
                 trim(dwrite, &format)?;
                 label_formats.insert(percent, format);
+
+                let leading = role(Role::ItemLabel, size)?;
+                leading.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)?;
+                leading.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING)?;
+                leading.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP)?;
+                trim(dwrite, &leading)?;
+                grid_leading_label_formats.insert(percent, leading);
 
                 // An inline cell (Small icons) has one left-aligned line
                 // beside its icon, ellipsized when it runs past the cell.
@@ -113,6 +124,7 @@ impl TextFormats {
                 title_format,
                 edit_format,
                 label_formats,
+                grid_leading_label_formats,
                 inline_label_formats,
                 label_lines: LabelLines::default(),
                 details_format,
@@ -135,6 +147,15 @@ impl TextFormats {
             }
         };
         formats
+            .get(&rounded)
+            .expect("every step of the range has a format")
+    }
+
+    /// Leading-aligned wrapping label format for icon cells carrying an
+    /// inline cloud status glyph before line 1.
+    pub(super) fn grid_leading_label_format_for(&self, size: u8) -> &IDWriteTextFormat {
+        let rounded = (size.clamp(LABEL_SIZE_RANGE.0, LABEL_SIZE_RANGE.1) + 5) / 10 * 10;
+        self.grid_leading_label_formats
             .get(&rounded)
             .expect("every step of the range has a format")
     }

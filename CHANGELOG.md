@@ -9,6 +9,7 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ### Added
 
+- OneDrive availability status icons across views in OneDrive lenses: in addition to Details' **Status** column, Extra large / Large / Medium / Small icons, List, Tiles, and Content views now draw the item's cloud availability glyph inline before its label.
 - OneDrive **Status** column in lenses: lenses whose folder lies under a OneDrive root (Personal or Business, including synced SharePoint libraries under `Tenants`) read steady-state file attributes without opening placeholders, offer **Status** in the Details header menu, **Sort by**, **Group by**, and Settings > View, draw cloud availability icons with Explorer-matching tooltips, and automatically show **Status** right after **Name** on new OneDrive lenses.
 - Smart lenses: a lens's Folder settings can show only items modified in the last day, week, 30 days, or year, and at most 10 to 500 items in the lens's order, so sorting by Date modified makes a "newest 20 in Downloads" lens. Items age out within the hour even when the folder does not change.
 - Unavailable lenses now distinguish missing folders and disconnected network locations from other failures with stock Explorer icons (`SIID_FOLDER` + `SIID_WARNING`, `SIID_DRIVENETDISABLED`) in the title bar, Settings scopes pane, and page header, and with `"Folder not found"` / `"Network location not available"` messages in the lens body, tooltip, and Folder settings page.

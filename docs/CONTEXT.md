@@ -210,7 +210,10 @@ and offered in menus, sorting, grouping, and Settings only when the
 folder watch detects that a lens's folder lies under a OneDrive root (`App::onedrive_lenses`);
 a newly created OneDrive lens inserts `Column::Status` right after Name on its first
 listing and amends the creation undo step, while normal spaces and non-OneDrive lenses
-keep any stored spec untouched and hidden. Dragging
+keep any stored spec untouched and hidden. In non-Details views, OneDrive lenses also
+draw each item's `CloudStatus` glyph inline before line 1 of its label (`12` px glyph +
+`3` px gap at 96 DPI, narrowing and left-aligning Grid labels to match), while normal
+spaces and local lenses stay untouched. Dragging
 a header divider sets a column's width live (`app/columns.rs`): Name is held at
 its width for the drag, so the divider follows the pointer, and takes the rest
 again on release. Dragging a header moves its column on release, with only an
