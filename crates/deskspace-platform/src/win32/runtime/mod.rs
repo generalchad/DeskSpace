@@ -266,6 +266,18 @@ pub(crate) fn pinned_surface_windows() -> (Option<HWND>, Vec<HWND>) {
     .unwrap_or((None, Vec::new()))
 }
 
+/// Snapshot of whether spaces are currently shown and every live space window
+/// (excluding dying spaces).
+pub(crate) fn active_space_windows() -> (bool, Vec<HWND>) {
+    with_runtime(|runtime| {
+        (
+            runtime.spaces_visible,
+            runtime.spaces.values().copied().collect(),
+        )
+    })
+    .unwrap_or((false, Vec::new()))
+}
+
 /// The key, folder, and listing for the folder watch on `slot`, if it is
 /// still watched.
 pub(crate) fn folder_change(slot: usize) -> Option<(WatchKey, PathBuf, FolderListing)> {

@@ -1558,7 +1558,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-10 | Hide all on desktop double-click | M5 | Open |
 | F-11 | Auto-hide | M5 | Open |
 | F-12 | Pages / multi-page desktop layouts (swipe or toggle between workspaces) | M6 | Open (`TASKS.md` C28; after C26, C27) |
-| F-13 | Quick peek overlay (elevate spaces above open windows on a hotkey) / transparency toggle | M5 | Open (`TASKS.md` C24) |
+| F-13 | Quick peek overlay (elevate spaces above open windows on a hotkey) / transparency toggle | M5 | Built (D32); check pending (`TASKS.md` section V: C24) |
 | F-14 | Right-click context menu | M2 (basic), M3 (full) | Space menu, Explorer item menu, and the takeover desktop menu done (desktop menu check pending); lens and arrange entries open |
 | F-15 | Snap to grid / auto-arrange | Core | Done |
 | F-16 | System tray | M3 | Done; a pause-takeover entry is open, snapshot entries wait for M6 |

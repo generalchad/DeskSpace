@@ -7165,3 +7165,5 @@ takes an id listed here or used anywhere above
 - **K14.** Move the ids and preset tables out of `app.rs`.
 - **C24a.** Settle Peek overlay semantics and record D32 (senior, design).
 - **C24b.** Add Peek hotkey binding and `PeekState` state machine (junior, config, app).
+- **C24c.** Implement Peek overlay z-order, Escape/outside dismissal, and tray entry (senior, platform, app).
+- **C24.** Peek overlay (config, app, platform).

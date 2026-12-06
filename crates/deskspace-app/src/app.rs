@@ -349,7 +349,9 @@ impl App {
         match key {
             SelectionKey::Open => self.open_selected_item(ui),
             SelectionKey::Clear => {
-                if !self.cancel_column_gesture(ui) {
+                if !self.cancel_column_gesture(ui)
+                    && !self.dismiss_peek(ui, visibility::PeekDismiss::Escape)
+                {
                     self.clear_selection(ui);
                 }
             }
@@ -391,6 +393,7 @@ impl App {
         }
         if let Some(path) = self.config.desktop.item(item).map(|item| item.path.clone()) {
             ui.open_path(&path);
+            self.dismiss_peek(ui, visibility::PeekDismiss::ItemOpen);
         }
     }
 
@@ -622,6 +625,7 @@ impl EventHandler for App {
                 } else if on_desktop {
                     self.clear_selection(ui);
                 }
+                self.dismiss_peek(ui, visibility::PeekDismiss::OutsideClick);
             }
             Event::ShowSpaces => self.set_visible(ui, true),
             Event::NewSpace => {
@@ -726,6 +730,7 @@ impl EventHandler for App {
             !self.edit.is_active() && self.selection.surface.is_some(),
             !self.edit.is_active() && browsed,
         );
+        ui.watch_peek_escape(self.peek.is_active());
         self.sync_outside_watch(ui);
     }
 }

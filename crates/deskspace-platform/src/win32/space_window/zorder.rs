@@ -45,6 +45,8 @@ impl Shield {
     }
 }
 
+type PeekWindows = Vec<(HWND, Option<HWND>)>;
+
 thread_local! {
     // Process state: re-entrancy guard while `apply_stack_order`,
     // `apply_shield`, or shield release repositions windows with
@@ -56,6 +58,9 @@ thread_local! {
     // rises or the safety timeout expires; cleared by `reanchor_desktop_stack`
     // and `release_show_desktop_shield`.
     static SHIELD: RefCell<Option<Shield>> = const { RefCell::new(None) };
+    // Process state: spaces (and their shadows) temporarily promoted to the
+    // topmost band by Peek (D32), isolated from `runtime.on_top` and `SHIELD`.
+    static PEEK: RefCell<Option<PeekWindows>> = const { RefCell::new(None) };
 }
 
 struct ReanchoringGuard;
@@ -126,7 +131,7 @@ pub(crate) fn sink(hwnd: HWND) {
 /// Keeps top-level spaces under normal windows and directly above the desktop
 /// layer (or the desktop shell when takeover is off).
 pub(super) unsafe fn on_window_pos_changing(window: HWND, lparam: LPARAM) {
-    if REANCHORING.with(Cell::get) || is_shielded(window) {
+    if REANCHORING.with(Cell::get) || is_shielded(window) || is_peeked(window) {
         return;
     }
     // SAFETY: for WM_WINDOWPOSCHANGING lParam is null or a live WINDOWPOS the
@@ -167,6 +172,110 @@ fn is_shielded(hwnd: HWND) -> bool {
     SHIELD.with_borrow(|shield| shield.as_ref().is_some_and(|s| s.contains(hwnd)))
 }
 
+fn is_peeked(hwnd: HWND) -> bool {
+    PEEK.with_borrow(|peek| {
+        peek.as_ref().is_some_and(|windows| {
+            windows
+                .iter()
+                .any(|&(space, shadow)| space == hwnd || shadow == Some(hwnd))
+        })
+    })
+}
+
+fn is_peek_active() -> bool {
+    PEEK.with_borrow(Option::is_some)
+}
+
+/// Promotes visible non-hosted pinned spaces (and their shadows) into the
+/// topmost band below foreign topmost windows (such as taskbars), or demotes
+/// them back directly above `desktop_shell::icon_host()` on dismiss (D32).
+pub(crate) fn set_peek(active: bool) {
+    if active {
+        if runtime::has_host() || is_peek_active() {
+            return;
+        }
+        if let Some(shield) = SHIELD.with_borrow_mut(Option::take) {
+            let still_topmost = collect_still_topmost(&shield);
+            // SAFETY: `still_topmost` contains live HWNDs belonging to this thread.
+            unsafe { demote_windows(&still_topmost) };
+        }
+        let (spaces_visible, spaces) = runtime::active_space_windows();
+        let pinned_spaces: Vec<HWND> = spaces
+            .into_iter()
+            .filter(|&hwnd| is_pinned_space(hwnd))
+            .collect();
+        // SAFETY: plain window state and z-order queries on live windows of
+        // this thread (and read-only queries on top-level windows).
+        unsafe {
+            let mut target_spaces: Vec<HWND> = pinned_spaces
+                .into_iter()
+                .filter(|&hwnd| {
+                    if !IsWindow(Some(hwnd)).as_bool() {
+                        return false;
+                    }
+                    if IsWindowVisible(hwnd).as_bool() {
+                        if IsIconic(hwnd).as_bool() {
+                            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                        }
+                        true
+                    } else {
+                        spaces_visible
+                    }
+                })
+                .collect();
+            if target_spaces.is_empty() {
+                return;
+            }
+            let z_order = enumerate_top_windows(&target_spaces);
+            target_spaces.sort_by_key(|&hwnd| {
+                z_order
+                    .iter()
+                    .position(|entry| entry.hwnd == hwnd)
+                    .unwrap_or(usize::MAX)
+            });
+            let mut peek_pairs = Vec::with_capacity(target_spaces.len());
+            let mut peek_stack = Vec::with_capacity(target_spaces.len() * 2);
+            for space in target_spaces {
+                let shadow = shadow_of(space);
+                peek_pairs.push((space, shadow));
+                peek_stack.push(space);
+                if let Some(shadow) = shadow {
+                    peek_stack.push(shadow);
+                }
+            }
+            let lowest_topmost = lowest_topmost_outside(&z_order, &peek_stack);
+            apply_shield(&peek_stack, lowest_topmost);
+            PEEK.with_borrow_mut(|slot| *slot = Some(peek_pairs));
+        }
+    } else {
+        let Some(pairs) = PEEK.with_borrow_mut(Option::take) else {
+            return;
+        };
+        let mut still_topmost = Vec::with_capacity(pairs.len() * 2);
+        for (space, shadow) in pairs {
+            // SAFETY: read-only window validity check; `is_pinned_space` reads
+            // short-lived window state on this thread.
+            unsafe {
+                if !IsWindow(Some(space)).as_bool() || !is_pinned_space(space) {
+                    continue;
+                }
+                still_topmost.push(space);
+                if let Some(shadow) = shadow
+                    && IsWindow(Some(shadow)).as_bool()
+                {
+                    still_topmost.push(shadow);
+                }
+            }
+        }
+        // SAFETY: `still_topmost` contains only live HWNDs belonging to this
+        // thread whose spaces are still pinned non-topmost.
+        unsafe { demote_windows(&still_topmost) };
+        if !runtime::has_host() && desktop_shell::icon_host().is_some() {
+            reanchor_desktop_stack();
+        }
+    }
+}
+
 fn is_pinned_space(hwnd: HWND) -> bool {
     // SAFETY: short non-re-entrant state read on a space window.
     let pinned = unsafe { with_state(hwnd, |state| !state.hosted && !state.on_top) };
@@ -181,7 +290,11 @@ fn is_pinned_space(hwnd: HWND) -> bool {
 ///
 /// Never promotes the desktop layer or `--on-top` spaces.
 pub(crate) fn shield_for_show_desktop() -> bool {
-    if runtime::has_host() || REANCHORING.with(Cell::get) || SHIELD.with_borrow(Option::is_some) {
+    if runtime::has_host()
+        || REANCHORING.with(Cell::get)
+        || SHIELD.with_borrow(Option::is_some)
+        || is_peek_active()
+    {
         return false;
     }
     let Some(desktop) = desktop_shell::icon_host() else {
@@ -190,7 +303,7 @@ pub(crate) fn shield_for_show_desktop() -> bool {
     let (layer, spaces) = runtime::pinned_surface_windows();
     let pinned_spaces: Vec<HWND> = spaces
         .into_iter()
-        .filter(|&hwnd| is_pinned_space(hwnd))
+        .filter(|&hwnd| is_pinned_space(hwnd) && !is_peeked(hwnd))
         .collect();
     // SAFETY: plain window state and z-order queries on live windows of this
     // thread (and read-only queries on top-level windows).
@@ -270,7 +383,7 @@ pub(crate) fn reanchor_desktop_stack() {
     let (layer, spaces) = runtime::pinned_surface_windows();
     let pinned_spaces: Vec<HWND> = spaces
         .into_iter()
-        .filter(|&hwnd| is_pinned_space(hwnd))
+        .filter(|&hwnd| is_pinned_space(hwnd) && !is_peeked(hwnd))
         .collect();
     reanchor_against_desktop(desktop, &pinned_spaces, layer);
 }
@@ -1120,6 +1233,80 @@ mod tests {
             assert!(pos7(layer) < pos7(desktop));
 
             for w in [taskbar, app, desktop, space, shadow, layer] {
+                let _ = DestroyWindow(w);
+            }
+        }
+    }
+
+    #[test]
+    fn win32_peek_promotes_below_taskbar_and_demotes_above_desktop() {
+        let make = |title, ex_style: WINDOW_EX_STYLE| -> HWND {
+            // SAFETY: creates visible off-screen static popups on this thread;
+            // all are destroyed before the test returns.
+            unsafe {
+                CreateWindowExW(
+                    WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | ex_style,
+                    w!("Static"),
+                    title,
+                    WS_POPUP | windows::Win32::UI::WindowsAndMessaging::WS_VISIBLE,
+                    -30000,
+                    -30000,
+                    40,
+                    40,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .expect("test popup window")
+            }
+        };
+        let taskbar = make(w!("taskbar"), WS_EX_TOPMOST);
+        let app = make(w!("app"), WINDOW_EX_STYLE(0));
+        let desktop = make(w!("desktop"), WINDOW_EX_STYLE(0));
+        let space = make(w!("space"), WINDOW_EX_STYLE(0));
+        let shadow = make(w!("shadow"), WINDOW_EX_STYLE(0));
+
+        // SAFETY: all five HWNDs are live on this thread.
+        unsafe {
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            let is_topmost =
+                |h| WINDOW_EX_STYLE(GetWindowLongW(h, GWL_EXSTYLE) as u32).contains(WS_EX_TOPMOST);
+            let _ = SetWindowPos(app, Some(HWND_TOP), 0, 0, 0, 0, flags);
+            let _ = SetWindowPos(space, Some(app), 0, 0, 0, 0, flags);
+            let _ = SetWindowPos(shadow, Some(space), 0, 0, 0, 0, flags);
+            let _ = SetWindowPos(desktop, Some(shadow), 0, 0, 0, 0, flags);
+
+            let peek_stack = [space, shadow];
+            let z0 = enumerate_top_windows(&[space]);
+            let anchor = lowest_topmost_outside(&z0, &peek_stack);
+            assert!(anchor.is_some());
+
+            // Enter Peek: promoted into topmost band below taskbar, above maximized app.
+            apply_shield(&peek_stack, anchor);
+            assert!(is_topmost(space));
+            assert!(is_topmost(shadow));
+            let z1 = enumerate_top_windows(&[space]);
+            let pos1 = |h| z1.iter().position(|w| w.hwnd == h).unwrap();
+            assert!(pos1(taskbar) < pos1(space));
+            assert!(pos1(space) < pos1(shadow));
+            assert!(pos1(shadow) < pos1(app));
+
+            // Dismiss Peek: demoted back to non-topmost and anchored directly above desktop.
+            demote_windows(&peek_stack);
+            assert!(!is_topmost(space));
+            assert!(!is_topmost(shadow));
+            let z2 = enumerate_top_windows(&[space]);
+            if let Some(after) = plan_reanchor(&z2, &peek_stack, desktop) {
+                apply_stack_order(&peek_stack, after);
+            }
+            let z3 = enumerate_top_windows(&[space]);
+            let pos3 = |h| z3.iter().position(|w| w.hwnd == h).unwrap();
+            assert!(pos3(app) < pos3(space));
+            assert!(pos3(space) < pos3(shadow));
+            assert!(pos3(shadow) < pos3(desktop));
+
+            for w in [taskbar, app, desktop, space, shadow] {
                 let _ = DestroyWindow(w);
             }
         }

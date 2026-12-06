@@ -13,7 +13,12 @@ use super::{App, MenuId};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum PeekDismiss {
     Hotkey,
+    Escape,
+    OutsideClick,
+    ItemOpen,
+    DragOut,
     VisibilityChange,
+    Shutdown,
 }
 
 /// What entering or leaving Peek asks the platform to do.
@@ -85,12 +90,22 @@ impl App {
     fn apply_peek_transition(&mut self, ui: &mut Ui, transition: PeekTransition) {
         if transition.show_spaces {
             self.set_visible(ui, true);
-        } else if transition.hide_spaces {
-            self.set_visible(ui, false);
         }
         if let Some(active) = transition.set_peek_zorder {
-            tracing::debug!(active, "peek z-order transition pending platform wiring");
+            ui.set_peek(active);
         }
+        if transition.hide_spaces {
+            self.set_visible(ui, false);
+        }
+    }
+
+    pub(super) fn peek_entry(&self) -> MenuEntry {
+        let label = if self.peek.is_active() {
+            "Dismiss peek"
+        } else {
+            "Peek spaces"
+        };
+        menu_item(MenuId::Peek, label)
     }
 
     pub(super) fn set_visible(&mut self, ui: &mut Ui, visible: bool) {
@@ -249,15 +264,27 @@ mod tests {
                 set_peek_zorder: Some(true),
             }
         );
-        assert_eq!(
-            peek.dismiss(PeekDismiss::Hotkey),
-            Some(PeekTransition {
-                show_spaces: false,
-                hide_spaces: true,
-                set_peek_zorder: Some(false),
-            })
-        );
-        assert!(!peek.is_active());
+        for reason in [
+            PeekDismiss::Hotkey,
+            PeekDismiss::Escape,
+            PeekDismiss::OutsideClick,
+            PeekDismiss::ItemOpen,
+            PeekDismiss::DragOut,
+            PeekDismiss::Shutdown,
+        ] {
+            let mut p = PeekState::default();
+            p.toggle(false, false);
+            assert_eq!(
+                p.dismiss(reason),
+                Some(PeekTransition {
+                    show_spaces: false,
+                    hide_spaces: true,
+                    set_peek_zorder: Some(false),
+                }),
+                "{reason:?}"
+            );
+            assert!(!p.is_active());
+        }
 
         // VisibilityChange already hid spaces, so it does not re-hide again.
         let mut p = PeekState::default();

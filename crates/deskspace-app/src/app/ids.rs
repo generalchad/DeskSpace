@@ -176,10 +176,12 @@ pub(crate) enum MenuId {
     SortByStatus = 91,
     ColumnStatus = 92,
     GroupByStatus = 93,
+    /// The tray's "Peek spaces" / "Dismiss peek" entry (D32).
+    Peek = 94,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 74] = [
+    pub(crate) const ALL: [Self; 75] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -254,6 +256,7 @@ impl MenuId {
         Self::SortByStatus,
         Self::ColumnStatus,
         Self::GroupByStatus,
+        Self::Peek,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {

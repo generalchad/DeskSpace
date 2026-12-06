@@ -675,23 +675,6 @@ design for Explorer's desktop settled before any of the code lands.
   F-69: the ROADMAP section 7 row, `CONTEXT.md`, and the `CHANGELOG.md` line
   for the whole feature land with its last task.
 
-### Peek overlay (ROADMAP M5, F-13)
-
-- [ ] **C24. Peek overlay (config, app, platform).**
-  - [ ] **C24c (senior, platform, app).** After: C24b. Add
-    `Ui::set_peek(active: bool)` in `win32/runtime/ui_spaces.rs` and
-    `win32/space_window/zorder.rs` to temporarily promote visible non-hosted
-    spaces and their shadows to topmost without mutating `runtime.on_top`
-    and return them directly above `desktop_shell::icon_host()` on dismiss.
-    Wire `App::on_hotkey`, dismissal triggers (`Esc`, `PointerDownOutside`,
-    item open, drag-out completion), `CONTEXT.md`, `README.md`, `ROADMAP.md`
-    section 7, and `CHANGELOG.md`. **[needs human]** check: bind a
-    non-reserved hotkey (e.g. `Ctrl+Alt+P`), maximize an app window, press
-    the hotkey: all spaces and shadows rise cleanly above the app, items
-    can be clicked/launched/dragged out onto the app, and pressing the
-    hotkey again / `Esc` / clicking outside returns spaces behind normal
-    windows with no stuck topmost state.
-
 ### Privacy mode (ROADMAP M5, F-70)
 
 - [ ] **C25. Privacy mode (core, config, app, platform).**
@@ -2235,6 +2218,7 @@ that has it.
 | C18 (OneDrive Status) | On a machine signed in to OneDrive, create a new lens on a OneDrive folder in Details, beside Explorer on the same folder, at 100 % and 150 %, light and dark: verify **Status** appears automatically right after **Name**, while an existing OneDrive lens only offers it in the Details header menu, Sort by ▸, Group by ▸, and Settings > View (and a lens outside OneDrive, a normal space, New spaces, and New lenses omit it). Make one file online-only ("Free up space"), one always available ("Always keep on this device"), and leave one available: each row's icon and tooltip match Explorer's ("Available when online", "Available on this device", "Always available on this device") and update after a change in Explorer once the lens refreshes; a Status header click sorts by availability; showing the column downloads no placeholders. Visually compare the provisional **72 px** default Status column width and Fluent glyph colors (`#0078D4` / `#4CC2FF` blue cloud, `#107C10` / `#6CCB5F` green badge, white checkmarks) side-by-side against Explorer. |
 | P56 | In a OneDrive lens beside Explorer at 100 % and 150 %, run "Free up space", open a file inside, and run "Always keep on this device" on a subfolder: DeskSpace's Status icon matches Explorer's for every state (including an already-opened "Free up space" folder) without downloading placeholders. |
 | C31 (D31) | Place a OneDrive lens beside Explorer on the same folder across Extra large, Large, Medium, and Small icons, List, Tiles, and Content at 100 % and 150 %, light and dark: verify status icons appear inline before line 1 of item labels with matching size, colors, left-aligned Grid wrapping, selection highlight, and full-width inline rename, while local lenses and normal spaces stay unchanged. |
+| C24 (D32) | Bind a non-reserved Peek hotkey (e.g. `Ctrl+Alt+P`) in Settings > Hotkeys, maximize an app window, and test both the hotkey and the tray's "Peek spaces" entry: all visible non-hosted spaces and shadows rise cleanly above the maximized app (taskbars remain clickable), items can be clicked/launched/dragged out onto the app, and pressing the hotkey again, pressing `Esc` (before or after clicking a space), clicking outside spaces (other apps or the takeover layer), opening a non-folder item, or completing a drag out returns spaces behind normal windows with no stuck topmost state. Also test with spaces hidden (temporarily shows with Startup In and re-hides with Startup Out on dismiss) and with `--on-top` (dismissing leaves `--on-top` intact). |
 
 ## Found while working
 

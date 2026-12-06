@@ -158,6 +158,7 @@ pub(crate) fn stop() {
         }
     }
     space_window::release_show_desktop_shield();
+    space_window::set_peek(false);
 }
 
 /// Re-binds the Explorer desktop-thread WinEvent hooks after Explorer restarts

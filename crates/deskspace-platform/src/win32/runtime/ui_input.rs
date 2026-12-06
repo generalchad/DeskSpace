@@ -162,6 +162,14 @@ impl Ui {
         }
     }
 
+    /// Watches plain Escape while Peek is active so pressing Escape dismisses
+    /// Peek even when another window holds focus (D32).
+    pub fn watch_peek_escape(&mut self, enabled: bool) {
+        if let Some(controller) = with_runtime(|runtime| runtime.controller) {
+            crate::win32::keyboard::watch_peek(controller, enabled);
+        }
+    }
+
     pub fn register_hotkey(
         &mut self,
         index: i32,

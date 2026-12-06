@@ -34,8 +34,8 @@ use crate::edit::{EditKey, MoveDir};
 use crate::input::{ClipboardAction, NavDir, NavKey, SelectionKey};
 use crate::win32::hook_thread::{self, Hook};
 use crate::win32::key_modes::{
-    EDITING, Handling, MENU_OPEN, Modes, WATCH_BACK, WATCH_PASTE, WATCH_SELECTION, WATCHES, Watch,
-    handling, mode_bits, wants_hook,
+    EDITING, Handling, MENU_OPEN, Modes, PEEKING, WATCH_BACK, WATCH_PASTE, WATCH_SELECTION,
+    WATCHES, Watch, handling, mode_bits, wants_hook,
 };
 use crate::win32::{desktop_shell, messages};
 
@@ -154,10 +154,17 @@ fn refresh(controller: HWND, modes: u8) {
     hook_thread::set(Hook::Keyboard, wanted);
 }
 
+/// Watches Escape while Peek is active so pressing Escape dismisses Peek
+/// even before clicking a space. Idempotent.
+pub(crate) fn watch_peek(controller: HWND, enabled: bool) {
+    let modes = MODES.replace(PEEKING, mode_bits(PEEKING, enabled));
+    refresh(controller, modes);
+}
+
 /// Removes the hook and clears every watch mode. The modes go first, so a
 /// key the hook still sees before it is removed passes through.
 pub(crate) fn stop() {
-    MODES.replace(EDITING | WATCHES, 0);
+    MODES.replace(EDITING | WATCHES | PEEKING, 0);
     CONTROLLER.store(0, Ordering::SeqCst);
     hook_thread::set(Hook::Keyboard, false);
 }
@@ -243,8 +250,24 @@ fn handle(event: &KBDLLHOOKSTRUCT) -> bool {
     match handling(MODES.load()) {
         Handling::Pass => false,
         Handling::Edit => handle_editing(event.vkCode),
-        Handling::Watch(watch) => handle_watched(event.vkCode, watch),
+        Handling::Watch { watch, peeking } => handle_watched_or_peek(event.vkCode, watch, peeking),
     }
+}
+
+/// Posts `SEL_CLEAR` for plain Escape while Peeking even when another window
+/// has focus, then falls through to normal watched keys when the desktop has
+/// foreground focus.
+fn handle_watched_or_peek(vk: u32, watch: Watch, peeking: bool) -> bool {
+    if peeking && let Some((message, wparam)) = peek_escape_key(vk, Mods::current()) {
+        post_message(message, wparam, 0);
+        return true;
+    }
+    handle_watched(vk, watch)
+}
+
+fn peek_escape_key(vk: u32, mods: Mods) -> Option<(u32, usize)> {
+    (is_key(vk, VK_ESCAPE) && !mods.ctrl && !mods.alt && !mods.shift)
+        .then_some((messages::SELECTION_KEY, SEL_CLEAR))
 }
 
 /// Posts the message for a key the watch routes. The selection is kept while
@@ -1057,5 +1080,17 @@ mod tests {
         );
         assert_eq!(classify(VK_RETURN.0 as u32, false), Some((KIND_COMMIT, 0)));
         assert_eq!(classify(VK_ESCAPE.0 as u32, false), Some((KIND_CANCEL, 0)));
+    }
+
+    #[test]
+    fn peek_escape_key_matches_plain_escape_only() {
+        assert_eq!(
+            peek_escape_key(VK_ESCAPE.0 as u32, PLAIN),
+            Some((messages::SELECTION_KEY, SEL_CLEAR))
+        );
+        for mods in [CTRL, SHIFT, ALT] {
+            assert_eq!(peek_escape_key(VK_ESCAPE.0 as u32, mods), None);
+        }
+        assert_eq!(peek_escape_key(VK_A.0 as u32, PLAIN), None);
     }
 }

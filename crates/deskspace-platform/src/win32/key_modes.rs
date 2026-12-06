@@ -14,6 +14,8 @@ pub(crate) const WATCH_PASTE: u8 = 1 << 2;
 pub(crate) const WATCH_BACK: u8 = 1 << 3;
 /// A popup menu is being tracked, so every key passes through to it.
 pub(crate) const MENU_OPEN: u8 = 1 << 4;
+/// Peek is active, so plain Escape dismisses it even while another window holds focus.
+pub(crate) const PEEKING: u8 = 1 << 5;
 pub(crate) const WATCHES: u8 = WATCH_SELECTION | WATCH_PASTE | WATCH_BACK;
 
 /// `mode` while `on`, else no bit: one mode's share of a `Modes::replace`.
@@ -51,7 +53,7 @@ impl Modes {
 /// Whether `modes` need the hook installed. The Back keys alone do not: a
 /// lens that shows a subfolder is a current space.
 pub(crate) fn wants_hook(modes: u8) -> bool {
-    modes & (EDITING | WATCH_SELECTION | WATCH_PASTE) != 0
+    modes & (EDITING | WATCH_SELECTION | WATCH_PASTE | PEEKING) != 0
 }
 
 /// Which watch flags are set (the docs/ENGINEERING.md Keys table's columns).
@@ -79,8 +81,8 @@ pub(crate) enum Handling {
     Pass,
     /// Route it as an editing key of the inline rename.
     Edit,
-    /// Route it if the watch names it.
-    Watch(Watch),
+    /// Route it if the watch names it (or Escape while Peeking).
+    Watch { watch: Watch, peeking: bool },
 }
 
 /// What `modes` make of a key press. The hook is removed a moment after its
@@ -99,8 +101,9 @@ pub(crate) fn handling(modes: u8) -> Handling {
         paste: modes & WATCH_PASTE != 0,
         back: modes & WATCH_BACK != 0,
     };
-    if watch.any() {
-        Handling::Watch(watch)
+    let peeking = modes & PEEKING != 0;
+    if watch.any() || peeking {
+        Handling::Watch { watch, peeking }
     } else {
         Handling::Pass
     }
@@ -138,8 +141,8 @@ mod tests {
     }
 
     #[test]
-    fn the_hook_is_wanted_for_a_rename_a_selection_or_a_current_space() {
-        for modes in [EDITING, WATCH_SELECTION, WATCH_PASTE, WATCHES] {
+    fn the_hook_is_wanted_for_a_rename_a_selection_a_current_space_or_peek() {
+        for modes in [EDITING, WATCH_SELECTION, WATCH_PASTE, WATCHES, PEEKING] {
             assert!(wants_hook(modes), "{modes:#07b}");
         }
         for modes in [0, WATCH_BACK, MENU_OPEN, MENU_OPEN | WATCH_BACK] {
@@ -149,22 +152,31 @@ mod tests {
 
     #[test]
     fn modes_decide_how_a_key_is_handled() {
-        let watch = |selection, paste, back| {
-            Handling::Watch(Watch {
+        let watch = |selection, paste, back, peeking| Handling::Watch {
+            watch: Watch {
                 selection,
                 paste,
                 back,
-            })
+            },
+            peeking,
         };
         assert_eq!(handling(EDITING), Handling::Edit);
-        assert_eq!(handling(WATCH_SELECTION), watch(true, false, false));
-        assert_eq!(handling(WATCH_PASTE), watch(false, true, false));
-        assert_eq!(handling(WATCH_PASTE | WATCH_BACK), watch(false, true, true));
-        assert_eq!(handling(WATCHES), watch(true, true, true));
+        assert_eq!(handling(WATCH_SELECTION), watch(true, false, false, false));
+        assert_eq!(handling(WATCH_PASTE), watch(false, true, false, false));
+        assert_eq!(
+            handling(WATCH_PASTE | WATCH_BACK),
+            watch(false, true, true, false)
+        );
+        assert_eq!(handling(WATCHES), watch(true, true, true, false));
+        assert_eq!(handling(PEEKING), watch(false, false, false, true));
+        assert_eq!(
+            handling(WATCH_PASTE | PEEKING),
+            watch(false, true, false, true)
+        );
         // A rename takes every key, whatever is watched.
-        assert_eq!(handling(EDITING | WATCHES), Handling::Edit);
+        assert_eq!(handling(EDITING | WATCHES | PEEKING), Handling::Edit);
         // An open menu owns every key.
-        for modes in [EDITING, WATCHES, EDITING | WATCHES] {
+        for modes in [EDITING, WATCHES, PEEKING, EDITING | WATCHES | PEEKING] {
             assert_eq!(handling(MENU_OPEN | modes), Handling::Pass);
         }
     }

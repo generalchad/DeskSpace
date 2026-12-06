@@ -60,8 +60,8 @@ use paint::paint;
 pub(crate) use paint::{capture_snapshot, set_visual_transform, uses_composition};
 use zorder::on_window_pos_changing;
 pub(crate) use zorder::{
-    reanchor_desktop_stack, release_show_desktop_shield, set_on_top, shield_for_show_desktop, sink,
-    window_above,
+    reanchor_desktop_stack, release_show_desktop_shield, set_on_top, set_peek,
+    shield_for_show_desktop, sink, window_above,
 };
 
 const CLASS_NAME: PCWSTR = w!("DeskSpaceSpace");

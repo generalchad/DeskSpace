@@ -621,6 +621,7 @@ impl App {
             entries.push(menu_item(MenuId::Debug, "Debug\u{2026}"));
         }
         entries.push(self.visibility_entry());
+        entries.push(self.peek_entry());
         entries.extend(new_entries());
         entries.extend([
             MenuEntry::Separator,
@@ -678,6 +679,7 @@ impl App {
             }
             MenuId::Settings => self.open_settings(ui),
             MenuId::ToggleVisible => self.set_visible(ui, !self.visible),
+            MenuId::Peek => self.toggle_peek(ui),
             MenuId::Exit => self.exit(ui),
             _ => {}
         }

@@ -179,6 +179,7 @@ fn on_destroy(window: HWND) {
     unsafe {
         let _ = RemoveClipboardFormatListener(window);
         desktop_watch::stop();
+        crate::win32::space_window::set_peek(false);
         outside_click::stop();
         keyboard::stop();
         runtime::dispatch_close_once();

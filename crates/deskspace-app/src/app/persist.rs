@@ -150,6 +150,13 @@ impl App {
     /// hooks, drop unsaved edits, and write the final configuration.
     pub(super) fn on_close_requested(&mut self, ui: &mut Ui) {
         self.hotkeys.unregister_all(ui);
+        if self
+            .peek
+            .dismiss(super::visibility::PeekDismiss::Shutdown)
+            .is_some()
+        {
+            ui.set_peek(false);
+        }
         // A rename in progress and unapplied settings edits are discarded.
         self.cancel_edit(ui);
         self.cancel_settings(ui);

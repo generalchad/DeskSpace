@@ -75,6 +75,13 @@ impl Ui {
         with_runtime(|runtime| runtime.on_top).unwrap_or(false)
     }
 
+    /// Temporarily raises visible non-hosted spaces and their shadows above
+    /// normal windows for Peek, or returns them above the desktop shell on
+    /// dismiss without changing `runtime.on_top` (D32).
+    pub fn set_peek(&mut self, active: bool) {
+        space_window::set_peek(active);
+    }
+
     /// Draws the edge of every space's shadow window, or stops, for this
     /// session: the debug window's check on where shadows sit (ROADMAP
     /// D15).

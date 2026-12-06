@@ -105,7 +105,7 @@ Download the latest release from the [Releases page](https://github.com/generalc
 | `Ctrl` + wheel | Scale icons (or step through Explorer views on a fixed-view space) |
 | Drag files onto a space | Move into space (`Shift` leaves in place; `Alt` creates a shortcut; right-drag chooses) |
 | Double-click folder in a lens | Browse subfolder in place (use title-bar Back button or `Backspace` to return) |
-| Left-click / right-click tray icon | Open Settings (left-click) or access Undo, Redo, Show/Hide, New space, New lens, Update check, and Exit |
+| Left-click / right-click tray icon | Open Settings (left-click) or access Undo, Redo, Show/Hide, Peek spaces, New space, New lens, Update check, and Exit |
 
 ### Keyboard shortcuts
 
@@ -113,7 +113,7 @@ Shortcuts apply while a space or the desktop is active.
 
 | Shortcut | Action |
 |----------|--------|
-| `Ctrl+Alt+D` | Show or hide all spaces (customizable in Settings > Hotkeys) |
+| `Ctrl+Alt+D` | Show or hide all spaces (customizable in Settings > Hotkeys; Peek spaces can also be bound there) |
 | `F2` | Rename selected item, or space title when nothing is selected (click the title icon while renaming to pick an icon) |
 | `Enter` / `Escape` | Open selected item / clear selection |
 | `Alt+Enter` | Open item Properties, or DeskSpace Settings |

@@ -259,10 +259,11 @@ says why; the diff already shows what. Run the gates (section 1) first.
   its `keys_for_*` tests check every row). The
   hook's flags: `EDITING` (inline rename; consumes every editing key, and an
   Alt or Win combination cancels the rename and passes through),
-  `WATCH_SELECTION` (an item is selected), and `WATCH_PASTE` (a space is
-  current; the name is historical), and `WATCH_BACK` (the current space is a
-  lens shown below its own folder, D18). `Ui::watch_selection_keys` sets the
-  last three.
+  `WATCH_SELECTION` (an item is selected), `WATCH_PASTE` (a space is
+  current; the name is historical), `WATCH_BACK` (the current space is a
+  lens shown below its own folder, D18), and `PEEKING` (Peek is active;
+  `Ui::watch_peek_escape` watches plain Esc even while another app holds
+  focus, D32). `Ui::watch_selection_keys` sets the middle three.
 
   | Flag | Keys |
   |------|------|
@@ -270,6 +271,7 @@ says why; the diff already shows what. Run the gates (section 1) first.
   | `WATCH_SELECTION` | Enter, Delete, Shift+Delete, Ctrl+C, Ctrl+X |
   | `WATCH_PASTE` | Ctrl+V, Ctrl+Z, Ctrl+Y, Ctrl+Shift+1..8 (Explorer's views), the arrow keys (Shift extends, Ctrl moves the focus only), Home, End, PageUp, PageDown, typed characters (type-to-select) |
   | `WATCH_BACK` | Backspace, Alt+Left, Alt+Up (the parent folder; otherwise they pass through, and the Alt arrows never move the selection) |
+  | `PEEKING` | Esc (dismisses Peek even when another app holds foreground focus) |
 
   Every other key passes through. The watch consumes keys only while the
   desktop shell has the foreground (`desktop_is_foreground`), so other apps

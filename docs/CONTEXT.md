@@ -1227,7 +1227,11 @@ exact steps, ranges, edge cases, and the code behind them.
   where they go (`STORED_FILES_CHOICES`, `app/files/delete.rs`; ROADMAP D3); a lens's Change folder… refuses a folder
   `ItemStore::allows_lens` rejects with a message, and its Sort by… and Show
   hidden files rebuild the list on the worker. With `--debug`, the tray adds
-  Debug… (D14).
+  Debug… (D14). The tray's "Peek spaces" / "Dismiss peek" entry toggles Peek
+  (`App::toggle_peek`), temporarily showing hidden spaces if needed and
+  dismissing on the hotkey, `Esc`, a click outside spaces (including the
+  takeover desktop layer), opening a non-folder item, or finishing a drag out
+  (D32).
 - New space opens beside the monitor's top row, one typical gutter right
   (ROADMAP D10); a space from the tray opens on the pointer's monitor, and
   creating one while hidden shows the spaces. New lens… (`App::create_lens`)
@@ -1310,8 +1314,9 @@ exact steps, ranges, edge cases, and the code behind them.
 
 **Hotkeys and the command line**
 
+- `Space` windows, their shadows, and Peek isolation (`win32/space_window/zorder.rs`, D32): `Ui::set_peek` tracks Peeked spaces in a dedicated `PEEK` table separate from `runtime.on_top` and `SHIELD`, promoting visible non-hosted pinned spaces and shadows into the topmost band directly below foreign topmost windows (taskbars stay above them) and demoting them back above `desktop_shell::icon_host()` on dismiss. `on_window_pos_changing`, `shield_for_show_desktop`, and `reanchor_desktop_stack` skip Peeked spaces so focus/desktop transitions never sink them early.
 - The Hotkeys page binds show/hide (`Ctrl+Alt+D`), a new space on the
-  pointer's monitor, and Settings; the last two start unbound. The desktop
+  pointer's monitor, Settings, and Peek spaces; the last three start unbound. The desktop
   background menu offers "New space", "DeskSpace Settings", and, while spaces
   are hidden, "Show DeskSpace spaces"; each runs its flag (`--new-space`,
   `--settings`, `--show`), which signals the running instance instead of

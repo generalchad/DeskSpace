@@ -207,7 +207,8 @@ impl App {
     pub(super) fn sync_outside_watch(&mut self, ui: &mut Ui) {
         let wanted = !self.selection.items.is_empty()
             || self.edit.is_active()
-            || self.selection.surface.is_some();
+            || self.selection.surface.is_some()
+            || self.peek.is_active();
         if wanted != self.selection.watching_outside {
             ui.watch_outside_clicks(wanted);
             self.selection.watching_outside = wanted;

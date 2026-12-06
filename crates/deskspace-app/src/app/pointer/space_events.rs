@@ -111,6 +111,9 @@ impl App {
         // click here is made to behave like one on the desktop: focus it and
         // clear its icon selection.
         if matches!(event, SpaceEvent::MouseDown { .. }) {
+            if surface == Surface::Desktop {
+                self.dismiss_peek(ui, crate::app::visibility::PeekDismiss::OutsideClick);
+            }
             // A new press starts over; one on the Back button sets it again.
             self.pointer.back_press = None;
             self.dismiss_info_tip(ui);

@@ -437,5 +437,6 @@ impl App {
         // file is gone, wherever it lives, and reconcile the loose layer.
         self.prune_all_missing(ui);
         self.resync_desktop_layer(ui);
+        self.dismiss_peek(ui, super::visibility::PeekDismiss::DragOut);
     }
 }
