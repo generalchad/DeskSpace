@@ -511,6 +511,7 @@ pub(crate) fn format_patterns(patterns: &[String]) -> String {
 pub(super) fn folder_page(
     space: Option<&Space>,
     unavailable: Option<UnavailableReason>,
+    is_onedrive: bool,
     session: &Session,
 ) -> SettingsPage {
     let view = space.and_then(Space::folder_view);
@@ -554,6 +555,12 @@ pub(super) fn folder_page(
                 "Show hidden files",
                 view.is_some_and(|view| view.show_hidden),
             ),
+            Field::toggle(
+                field::LENS_SHOW_SYNC_STATUS,
+                "Show sync status",
+                is_onedrive && view.is_some_and(|view| view.show_sync_status),
+            )
+            .enabled(is_onedrive),
             Field::toggle(
                 field::LENS_RESIZE_TO_FIT,
                 RESIZE_TO_FIT,

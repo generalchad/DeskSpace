@@ -982,24 +982,6 @@ step unless it says it is ready.
     (`SpaceScene::title_keeps_end`) maps a click, the hover cue, and
     whether a part is also a drop target. Then split it into tasks here.
 
-- [ ] **C35. "Show sync status" per lens (ROADMAP F-76; core, app).**
-  Ready, by the recipe "a view or lens change".
-  - Add `show_sync_status: bool` to `FolderView`
-    (`deskspace-core/src/source.rs`), with a serde default of `true`, so
-    every saved lens keeps its glyphs.
-  - Where the scene gives a OneDrive lens's item its `CloudStatus` for a
-    view other than Details (`scene/mod.rs`), give `CloudStatus::None` while
-    it is off, so the label loses D31's prefix too. Details' Status column
-    is unchanged: it is a column the user can already remove.
-  - A "Show sync status" check box on the lens's Folder page, listed only
-    for a OneDrive lens (`App::is_onedrive_lens`). It previews, and Cancel
-    undoes it, as the page's other fields do.
-  - Tests: the serde default and a round trip; with it off, a OneDrive
-    lens's scene has no glyph and an unshifted label; Details is unchanged.
-  - **[needs human]** row: on a OneDrive lens in Large icons, List, and
-    Tiles, turn it off and on; the glyphs go and come back, and labels move
-    with them.
-
 - [ ] **C36. Quick-hide (ROADMAP F-10, F-11, F-77; core, config, app,
   platform).**
   - [ ] **C36a (senior, design).** **[needs decision]** Settle these and
@@ -2382,6 +2364,7 @@ that has it.
 | C30 (D33) | Press `Ctrl+F` (and space menu "Filter items…") on a normal space and a 50,000-file lens across icon, List, Details, Tiles, and Content views at 100 % and 150 %, light and dark: typing filters live without hitch, status bar shows `M of N items`, zero matches show `No items match "..."`, `Down`/`Up` move focus into matches, `Enter` opens the selected/first match, `Ctrl+F` in Notepad/Explorer still reaches them, `Esc` clears then closes, `×` closes, and closing restores exact item positions and scroll. |
 | C34a (F-75) | In a lens, browse three levels down into nested subfolders, right-click the lens, and confirm **Go to lens folder** appears above **Open folder**; choose it and verify the lens returns directly to its own folder with its own title, clears the Back button, and no longer lists **Go to lens folder** in its space menu. |
 | Settings pane refresh | In Settings (light and dark, 100 % and 150 %), click between DeskSpace, All spaces, normal spaces, and lenses in the left scopes pane: verify the second categories pane, header title/icon/banner, and page content all update immediately with no leftover rows below shorter lists, no click needed in the second pane, and smooth page switches; also switch categories with the mouse and keyboard (including opening a collapsed group with arrow keys). |
+| C35 (F-76) | On a OneDrive lens in Large icons, List, and Tiles (and Details), open Settings > Folder: toggle "Show sync status" off and on; in Large icons, List, and Tiles the glyphs go and come back live and labels shift/unshift with them, Cancel puts it back, OK keeps it across a restart, Details' Status column stays unchanged, and on a local lens the check box is greyed out. |
 
 ## Found while working
 

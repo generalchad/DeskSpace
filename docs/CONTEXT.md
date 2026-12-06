@@ -214,7 +214,8 @@ a newly created OneDrive lens inserts `Column::Status` right after Name on its f
 listing and amends the creation undo step, while normal spaces and non-OneDrive lenses
 keep any stored spec untouched and hidden. In non-Details views, OneDrive lenses also
 draw each item's `CloudStatus` glyph inline before line 1 of its label (`12` px glyph +
-`3` px gap at 96 DPI, narrowing and left-aligning Grid labels to match), while normal
+`3` px gap at 96 DPI, narrowing and left-aligning Grid labels to match) unless
+`FolderView::show_sync_status` (default `true`) is off, while normal
 spaces and local lenses stay untouched. Dragging
 a header divider sets a column's width live (`app/columns.rs`): Name is held at
 its width for the drag, so the divider follows the pointer, and takes the rest
@@ -1026,7 +1027,9 @@ in `ui.rs`. What spans them:
   and unavailable lenses also carry their cached stock icon into Settings'
   scopes pane and header via `ScopeIcon::Image` and `HeaderIcon::Image`),
   which preview through `SetLensTitle`), Show hidden files, which previews
-  through `SetLensView`, "Resize to fit when contents change", which waits for
+  through `SetLensView`, "Show sync status" (enabled on OneDrive lenses to
+  toggle inline `CloudStatus` glyphs outside Details, previewing through
+  `SetLensView`), "Resize to fit when contents change", which waits for
   the folder's next change so Cancel has no size to put back, and its Filter: "Show only" and "Hide", each a
   `;`-separated list (`settings::pages::parse_patterns`), then "Modified" and
   "Show at most", dropdowns whose saved value shows as its own choice when it

@@ -117,6 +117,7 @@ pub mod field {
     pub const LENS_CHANGE: u32 = 113;
     pub const LENS_CONTENTS_HEADING: u32 = 114;
     pub const LENS_SHOW_HIDDEN: u32 = 115;
+    pub const LENS_SHOW_SYNC_STATUS: u32 = 247;
     pub const LENS_TITLE_HEADING: u32 = 116;
     pub const LENS_TITLE_MODE: u32 = 117;
     pub const LENS_TITLE_TEXT: u32 = 118;

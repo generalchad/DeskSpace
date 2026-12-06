@@ -99,7 +99,8 @@ pub struct Session {
     /// disconnected network location), shown in the scopes pane and header.
     pub lens_icons: BTreeMap<SpaceId, deskspace_platform::Icon>,
     /// Lenses whose folder lies under a OneDrive root, synced before each form
-    /// build so `Status` appears in Sort by / Group by only for them.
+    /// build so `Status` appears in Sort by / Group by and `Show sync status`
+    /// is enabled on the Folder page only for them.
     pub onedrive_lenses: HashSet<SpaceId>,
     pub dirty: bool,
     /// The scope being edited.

@@ -9,6 +9,7 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ### Added
 
+- **Show sync status per lens**: OneDrive lenses now have a **Show sync status** toggle on Settings > Folder (on by default) to hide or show inline cloud availability glyphs outside Details while leaving Details' **Status** column unchanged.
 - **Go to lens folder**: when a lens is browsed into a subfolder, right-clicking it offers **Go to lens folder** above **Open folder** to return directly to the lens's own folder in one step.
 - **Inline search/filter bar**: press `Ctrl+F` on a current space (or choose **Filter items…** from its space menu) to open a session-only search bar below the title bar; filters displayed item labels live (including across 50,000-file lenses) without moving hand-arranged items or editing disk files, updates the status bar to `"M of N items"`, shows `"No items match \"...\""` when empty, hands focus between typing and item arrow/Enter navigation, and restores items and scroll when cleared (`Esc` or `×`).
 - **Peek overlay**: bind a hotkey in Settings > Hotkeys or click **Peek spaces** in the tray menu to temporarily raise spaces above maximized apps (below taskbars), launch items or drag files out, and dismiss with the hotkey, `Esc`, an outside click, opening an item, or completing a drag out (temporarily showing hidden spaces and restoring them on dismiss).

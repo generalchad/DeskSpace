@@ -83,6 +83,10 @@ pub struct FolderView {
     #[serde(default, deserialize_with = "known_or_default")]
     pub title: LensTitle,
     pub show_hidden: bool,
+    /// Whether non-Details views draw inline OneDrive availability glyphs
+    /// before item labels. Details' Status column is controlled by its own
+    /// column list.
+    pub show_sync_status: bool,
     /// Whether the lens resizes to fit as its contents change. Off, it keeps
     /// its size and scrolls. A lens the user sized keeps its size either way.
     pub resize_to_fit: bool,
@@ -124,6 +128,7 @@ impl Default for FolderView {
             path: PathBuf::new(),
             title: LensTitle::Custom,
             show_hidden: false,
+            show_sync_status: true,
             resize_to_fit: false,
             include: Vec::new(),
             exclude: Vec::new(),
@@ -449,6 +454,28 @@ mod tests {
             "equal within a step, so the rules do not change"
         );
         assert_eq!(view.modified_after(now + step), Some(now + step - week));
+    }
+
+    #[test]
+    fn a_lens_without_show_sync_status_defaults_to_true_and_round_trips() {
+        let saved: FolderView = toml::from_str("path = 'C:/Temp'\n").unwrap();
+        assert!(saved.show_sync_status);
+
+        let off = FolderView {
+            path: "C:/Temp".into(),
+            show_sync_status: false,
+            ..FolderView::default()
+        };
+        let encoded = toml::to_string(&off).unwrap();
+        let decoded: FolderView = toml::from_str(&encoded).unwrap();
+        assert!(!decoded.show_sync_status);
+
+        let on = FolderView {
+            show_sync_status: true,
+            ..off
+        };
+        let decoded_on: FolderView = toml::from_str(&toml::to_string(&on).unwrap()).unwrap();
+        assert!(decoded_on.show_sync_status);
     }
 
     #[test]

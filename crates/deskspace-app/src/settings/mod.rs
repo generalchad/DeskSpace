@@ -275,6 +275,7 @@ pub fn build_form(
         for_space: space.is_some(),
         editable: space.is_none_or(Space::custom),
     };
+    let is_onedrive = space.is_some_and(|space| session.onedrive_lenses.contains(&space.id));
     let pages: Vec<SettingsPage> = Page::ALL
         .into_iter()
         .map(|page| match page {
@@ -290,11 +291,8 @@ pub fn build_form(
             Page::Animations => animations_page(&config.window.animations, system_animations),
             Page::Hotkeys => hotkeys_page(session),
             Page::About => about_page(config, config_path),
-            Page::Folder => folder_page(space, lens_unavailable, session),
-            Page::View => view_page(
-                space,
-                space.is_some_and(|space| session.onedrive_lenses.contains(&space.id)),
-            ),
+            Page::Folder => folder_page(space, lens_unavailable, is_onedrive, session),
+            Page::View => view_page(space, is_onedrive),
             Page::Items => items_page(preview.clone()),
         })
         .collect();
@@ -1738,8 +1736,79 @@ mod tests {
             Path::new("x"),
             SpacePreview::default(),
         );
+        let mut onedrive_session = Session::new(&config);
+        onedrive_session.onedrive_lenses.insert(lens);
+        onedrive_session.select_scope(Scope::Space(lens), ScopeKind::Lens);
+        let onedrive_form = build_form(
+            &config,
+            &onedrive_session,
+            true,
+            true,
+            Path::new("x"),
+            SpacePreview::default(),
+        );
         assert!(shared.same_shape(&space));
         assert!(shared.same_shape(&lens_form));
+        assert!(shared.same_shape(&onedrive_form));
+    }
+
+    #[test]
+    fn show_sync_status_field_is_enabled_only_for_onedrive_lenses() {
+        let (mut config, space_id) = config_with_space("Work");
+        let lens_id = create_lens(
+            &mut config.desktop,
+            "OneDrive",
+            Rect::new(280, 0, 240, 120),
+            "C:/OneDrive/Docs",
+        );
+
+        let mut session = Session::new(&config);
+        // All spaces: disabled and unchecked.
+        let shared = form(&config, &session);
+        let shared_field = shared.field(field::LENS_SHOW_SYNC_STATUS).unwrap();
+        assert!(!shared_field.enabled);
+        assert_eq!(shared_field.kind, FieldKind::Toggle { on: false });
+
+        // Normal space: disabled and unchecked.
+        session.select_scope(Scope::Space(space_id), ScopeKind::Space);
+        let normal = form(&config, &session);
+        let normal_field = normal.field(field::LENS_SHOW_SYNC_STATUS).unwrap();
+        assert!(!normal_field.enabled);
+        assert_eq!(normal_field.kind, FieldKind::Toggle { on: false });
+
+        // Non-OneDrive lens: disabled and unchecked even when show_sync_status is true.
+        session.select_scope(Scope::Space(lens_id), ScopeKind::Lens);
+        let local = form(&config, &session);
+        let local_field = local.field(field::LENS_SHOW_SYNC_STATUS).unwrap();
+        assert!(!local_field.enabled);
+        assert_eq!(local_field.kind, FieldKind::Toggle { on: false });
+
+        // OneDrive lens: enabled and tracks FolderView::show_sync_status.
+        session.onedrive_lenses.insert(lens_id);
+        let od_on = form(&config, &session);
+        let od_on_field = od_on.field(field::LENS_SHOW_SYNC_STATUS).unwrap();
+        assert!(od_on_field.enabled);
+        assert_eq!(od_on_field.kind, FieldKind::Toggle { on: true });
+
+        let mut folder = config
+            .desktop
+            .space(lens_id)
+            .unwrap()
+            .folder_view()
+            .unwrap()
+            .clone();
+        folder.show_sync_status = false;
+        apply(
+            &mut config.desktop,
+            Command::SetLensView {
+                id: lens_id,
+                view: folder,
+            },
+        );
+        let od_off = form(&config, &session);
+        let od_off_field = od_off.field(field::LENS_SHOW_SYNC_STATUS).unwrap();
+        assert!(od_off_field.enabled);
+        assert_eq!(od_off_field.kind, FieldKind::Toggle { on: false });
     }
 
     #[test]

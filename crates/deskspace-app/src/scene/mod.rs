@@ -230,6 +230,7 @@ pub fn space_scene_with_details(
     )
     .with_filter(view.filter.clone())
     .with_grouping(view.grouping.clone());
+    let show_cloud_status = shows_cloud_status(space, view.is_onedrive);
     let items = if space.folded() {
         Vec::new()
     } else {
@@ -271,7 +272,7 @@ pub fn space_scene_with_details(
                 },
                 cut: view.cut.contains(&item.id),
                 label_color: compressed_label(item, view.show_compressed_color),
-                cloud_status: if view.is_onedrive {
+                cloud_status: if show_cloud_status {
                     item.cloud_status
                 } else {
                     CloudStatus::None
@@ -581,7 +582,7 @@ pub fn drag_scene(
 ) -> SpaceScene {
     let scroll = view.scroll;
     let show_extensions = view.show_extensions;
-    let is_onedrive = view.is_onedrive;
+    let show_cloud_status = shows_cloud_status(space, view.is_onedrive);
     let (icon_size, overlay_size) = (look.metrics.icon_size, look.theme.overlay_size);
     let view_layout = ViewLayout::for_space(
         space,
@@ -605,7 +606,7 @@ pub fn drag_scene(
                 checked: false,
                 cut: false,
                 label_color: None,
-                cloud_status: if is_onedrive {
+                cloud_status: if show_cloud_status {
                     item.cloud_status
                 } else {
                     CloudStatus::None
@@ -615,6 +616,17 @@ pub fn drag_scene(
         })
         .collect();
     scene
+}
+
+/// Whether items on `space` carry their `CloudStatus` into the scene:
+/// OneDrive lenses always keep it in Details (for the Status column), and
+/// follow `FolderView::show_sync_status` in every other view.
+fn shows_cloud_status(space: &Space, is_onedrive: bool) -> bool {
+    is_onedrive
+        && (space.view().mode == ViewMode::Details
+            || space
+                .folder_view()
+                .is_some_and(|folder| folder.show_sync_status))
 }
 
 /// The header rows of `grouping`'s groups in the scroll window, as Explorer
@@ -2147,7 +2159,7 @@ pub(crate) mod tests {
 
     #[test]
     fn onedrive_lens_carries_cloud_status_in_non_details_views_only_for_onedrive() {
-        use deskspace_core::{CloudStatus, item::ItemFacts, source::FolderEntry};
+        use deskspace_core::{CloudStatus, source::FolderEntry};
         let theme = Theme::default();
         let palette = theme.palette(true);
         let look = surface_look(&theme, &palette);
@@ -2258,6 +2270,132 @@ pub(crate) mod tests {
                 "{mode:?}"
             );
         }
+    }
+
+    #[test]
+    fn show_sync_status_off_clears_cloud_status_outside_details_only() {
+        use deskspace_core::{CloudStatus, source::FolderEntry};
+        let theme = Theme::default();
+        let palette = theme.palette(true);
+        let look = surface_look(&theme, &palette);
+
+        let mut desktop = Desktop::new();
+        let lens = crate::fixtures::create_lens(
+            &mut desktop,
+            "Share",
+            Rect::new(0, 0, 320, 240),
+            "C:/Users/me/OneDrive/Share",
+        );
+        let mut folder = desktop.space(lens).unwrap().folder_view().unwrap().clone();
+        folder.show_sync_status = false;
+        crate::fixtures::apply(
+            &mut desktop,
+            Command::SetLensView {
+                id: lens,
+                view: folder.clone(),
+            },
+        );
+        crate::fixtures::sync_lens(
+            &mut desktop,
+            lens,
+            vec![FolderEntry {
+                path: folder.path.join("doc.docx"),
+                label: String::new(),
+                kind: ItemKind::File,
+                size: Some(1024),
+                modified: None,
+                created: None,
+                hidden: false,
+                cloud_status: CloudStatus::OnlineOnly,
+            }],
+        );
+        let view_state = ViewState {
+            is_onedrive: true,
+            ..ViewState::default()
+        };
+
+        for mode in [
+            ViewMode::LargeIcons,
+            ViewMode::MediumIcons,
+            ViewMode::SmallIcons,
+            ViewMode::List,
+            ViewMode::Tiles,
+            ViewMode::Content,
+        ] {
+            let space_view = SpaceView {
+                mode,
+                ..desktop.space(lens).unwrap().view().clone()
+            };
+            crate::fixtures::apply(
+                &mut desktop,
+                Command::SetSpaceView {
+                    id: lens,
+                    view: space_view,
+                },
+            );
+            let space = desktop.space(lens).unwrap();
+            let scene = space_scene(space, look, view_state.clone(), &mut IconCache::new());
+            assert_eq!(scene.items[0].cloud_status, CloudStatus::None, "{mode:?}");
+            let dragged = drag_scene(
+                space,
+                &[space.items()[0].id],
+                look,
+                view_state.clone(),
+                &mut IconCache::new(),
+            );
+            assert_eq!(dragged.items[0].cloud_status, CloudStatus::None, "{mode:?}");
+        }
+
+        // Details preserves CloudStatus (Status column is unchanged).
+        let details_view = SpaceView {
+            mode: ViewMode::Details,
+            ..desktop.space(lens).unwrap().view().clone()
+        };
+        crate::fixtures::apply(
+            &mut desktop,
+            Command::SetSpaceView {
+                id: lens,
+                view: details_view,
+            },
+        );
+        let details_scene = space_scene(
+            desktop.space(lens).unwrap(),
+            look,
+            view_state.clone(),
+            &mut IconCache::new(),
+        );
+        assert_eq!(details_scene.items[0].cloud_status, CloudStatus::OnlineOnly);
+
+        // Turning show_sync_status back on restores cloud_status in non-Details views.
+        folder.show_sync_status = true;
+        crate::fixtures::apply(
+            &mut desktop,
+            Command::SetLensView {
+                id: lens,
+                view: folder,
+            },
+        );
+        let list_view = SpaceView {
+            mode: ViewMode::List,
+            ..desktop.space(lens).unwrap().view().clone()
+        };
+        crate::fixtures::apply(
+            &mut desktop,
+            Command::SetSpaceView {
+                id: lens,
+                view: list_view,
+            },
+        );
+        let restored_scene = space_scene(
+            desktop.space(lens).unwrap(),
+            look,
+            view_state,
+            &mut IconCache::new(),
+        );
+        assert_eq!(
+            restored_scene.items[0].cloud_status,
+            CloudStatus::OnlineOnly
+        );
     }
 
     #[test]

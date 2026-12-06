@@ -457,6 +457,17 @@ fn lens_edit(
                 FieldEffect::Lens,
             )
         }
+        (field::LENS_SHOW_SYNC_STATUS, FieldValue::Toggle(on)) => {
+            if !session.onedrive_lenses.contains(&space.id) {
+                return None;
+            }
+            let mut view = space.folder_view()?.clone();
+            view.show_sync_status = *on;
+            (
+                Command::SetLensView { id: space.id, view },
+                FieldEffect::Appearance,
+            )
+        }
         // The folder's next change resizes the lens, not the toggle, so Cancel
         // has no size to put back.
         (field::LENS_RESIZE_TO_FIT, FieldValue::Toggle(on)) => {
@@ -1490,6 +1501,83 @@ mod tests {
             )
             .is_none(),
             "a normal space has no Lens page"
+        );
+    }
+
+    #[test]
+    fn the_lens_sync_status_toggle_becomes_set_lens_view_only_for_onedrive() {
+        let (mut config, lens) = config_with_lens("OneDrive");
+        let mut session = Session::new(&config);
+        session.select_scope(Scope::Space(lens), ScopeKind::Lens);
+
+        // Ignored when the lens is not a OneDrive lens.
+        assert!(
+            space_edit(
+                &config,
+                &mut session,
+                field::LENS_SHOW_SYNC_STATUS,
+                FieldValue::Toggle(false),
+                true,
+                Path::new(""),
+            )
+            .is_none()
+        );
+
+        // OneDrive lens emits SetLensView with FieldEffect::Appearance and restores on Cancel.
+        session.onedrive_lenses.insert(lens);
+        let snapshot = session
+            .saved_spaces
+            .iter()
+            .find(|saved| saved.id == lens)
+            .unwrap()
+            .clone();
+        let (id, command, effect) = space_edit(
+            &config,
+            &mut session,
+            field::LENS_SHOW_SYNC_STATUS,
+            FieldValue::Toggle(false),
+            true,
+            Path::new(""),
+        )
+        .expect("OneDrive lens toggle produces SetLensView");
+        assert_eq!((id, effect), (lens, FieldEffect::Appearance));
+        assert!(session.dirty);
+        apply(&mut config.desktop, command);
+        assert!(
+            !config
+                .desktop
+                .space(lens)
+                .unwrap()
+                .folder_view()
+                .unwrap()
+                .show_sync_status
+        );
+
+        apply(&mut config.desktop, snapshot.restore_folder().unwrap());
+        assert!(
+            config
+                .desktop
+                .space(lens)
+                .unwrap()
+                .folder_view()
+                .unwrap()
+                .show_sync_status
+        );
+
+        // Normal space ignores the field even if present in onedrive_lenses.
+        let (config, space) = config_with_space("Work");
+        let mut session = Session::new(&config);
+        session.select_scope(Scope::Space(space), ScopeKind::Space);
+        assert!(
+            space_edit(
+                &config,
+                &mut session,
+                field::LENS_SHOW_SYNC_STATUS,
+                FieldValue::Toggle(false),
+                true,
+                Path::new(""),
+            )
+            .is_none()
         );
     }
 

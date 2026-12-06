@@ -7173,3 +7173,4 @@ takes an id listed here or used anywhere above
 - **C30d.** Paint inline filter bar and wire input/pointer hand-off and docs (senior, platform, render, input).
 - **C30.** Inline search/filter bar inside a space or lens (core, app, platform).
 - **C34a.** "Go to lens folder." (junior, app).
+- **C35.** "Show sync status" per lens (ROADMAP F-76; core, app).
