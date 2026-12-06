@@ -7162,3 +7162,4 @@ takes an id listed here or used anywhere above
 - **C31b.** Render OneDrive status icons across non-Details views (senior, platform, app, render).
 - **C31.** OneDrive status icons in non-Details views (app, platform, render).
 - **B57.** A coverage report for the pure crates (tooling).
+- **K14.** Move the ids and preset tables out of `app.rs`.

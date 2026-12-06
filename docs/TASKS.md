@@ -88,7 +88,8 @@ Where each kind of code lives. Paths are under `crates/`.
 | Config file paths and atomic save | `deskspace-config/src/store.rs` |
 | CLI flags | `deskspace-app/src/cli.rs` |
 | Startup before the window loop | `deskspace-app/src/bootstrap.rs` |
-| Handling an `Event`; timer and menu ids; preset tables | `deskspace-app/src/app.rs` (`on_event`, `MenuId`, `*_PRESETS`, `SORT_MENU_IDS`) |
+| Handling an `Event` | `deskspace-app/src/app.rs` (`on_event`) |
+| Timer and menu ids, preset tables | `deskspace-app/src/app/ids.rs` (`Timer`, `MenuId`, `*_PRESETS`, `SORT_MENU_IDS`) |
 | Saving, dispatching a `Command` | `deskspace-app/src/app/persist.rs` |
 | Undo and redo stack, applying entries | `deskspace-app/src/app/undo/` (`mod.rs` applying and restoring, `stack.rs` the stack and entries, `files.rs` reversing file changes) |
 | An `Effect` a pure decision returns, and `App::run` that carries it out (R17) | `deskspace-app/src/app/effect.rs` |
@@ -230,7 +231,7 @@ through `theme_for(id)`, `grid_for(id)`, and `palette_for(id)`, never
 
 ### Recipe: a new menu entry
 
-1. `app.rs`: a `MenuId` variant (next free value) and its `ALL` entry. An
+1. `app/ids.rs`: a `MenuId` variant (next free value) and its `ALL` entry. An
    entry in a family (opacity, icon size, sort) also gets a row in its preset
    table.
 2. `app/menus/`: a `menu_item` in the builder (`app/menus/entries.rs` for pure
@@ -1528,18 +1529,6 @@ lines, measured 2026-11-03). Each lands alone, in any order, but read the
 "Collides with" line first: a task there edits the same functions, so take one
 at a time and rebase the other. Function names, not line numbers, say what
 moves.
-
-- [ ] **K14. Move the ids and preset tables out of `app.rs`.**
-  **[needs decision]** 1,024 lines. Its `ALLOWED` reason is "by design", because
-  the recipes send you to `app.rs` for `MenuId` and the presets. Recommended:
-  move `Timer`, `MenuId`, `NewShortcut`, `NEW_SHORTCUT_ENTRIES`, and every
-  `*_PRESETS` and `*_MENU_IDS` table into a new `app/ids.rs`, re-exported from
-  `app.rs`, which leaves about 690 lines. The alternative is to keep it whole and
-  record why in `ALLOWED`.
-  - If approved: `app.rs` stays `app.rs` (it already declares the `app/`
-    modules), so add `mod ids;` and `pub(crate) use ids::*;`. Move `MenuId`'s
-    tests with it.
-  - Update the file map's `app.rs` row and the menu recipe to name `app/ids.rs`.
 
 
 ## Q. Move the why next to the code (shrink `CONTEXT.md` section 6)

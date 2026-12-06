@@ -78,11 +78,12 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   form and its mapping onto `Config` (`settings/`, pure), and the managed
   store for dropped files (`storage.rs`). `deskspace-watchdog`
   (`watchdog_main.rs`) is the takeover crash helper. `app.rs` keeps the `App`
-  struct, `on_event`, the timer ids, the `menu` ids, and the preset tables;
+  struct and `on_event`;
   the rest of `App` is split across `app/`, one `impl App` block each:
 
   | Module | Owns |
   |--------|------|
+  | `ids` | `Timer`, `MenuId`, `NewShortcut`, and the menu preset tables |
   | `persist` | `dispatch`, `commit`, `save` / `schedule_save` / `flush_save` |
   | `effect` | `Effect` and `App::run`: a decision changes `App` and returns effects as data, and `run` carries them out against `Ui`, so tests assert what an event means (R17) |
   | `view` | resolving a space's look (`theme_for`, `grid_for`, `palette_for`, `layout_for`), `refresh_space`, `reflow_space`, what Windows reports (`SystemLook`), per-space scroll and icon factor (`ViewCache`), the desktop layer and takeover (`LayerState`) |
@@ -1242,7 +1243,7 @@ exact steps, ranges, edge cases, and the code behind them.
   direction keeps the key, Folders first toggles, and Keep sorted is checked
   and greyed on a lens. The tables are `OPACITY_PRESETS`,
   `ICON_SIZE_PRESETS`, `VIEW_PRESETS`, `SORT_MENU_IDS`, and
-  `NEW_SHORTCUT_ENTRIES` in `app.rs`, with `VIEW_MODES` and `SORT_KEYS` in
+  `NEW_SHORTCUT_ENTRIES` in `app/ids.rs`, with `VIEW_MODES` and `SORT_KEYS` in
   `settings/tables.rs`.
 - New shortcut ▸ offers installed apps, a custom target, and Paste shortcut,
   enabled only when the clipboard holds shell items, which it leaves
