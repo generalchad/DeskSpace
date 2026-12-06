@@ -45,7 +45,12 @@ Other cargo subcommands (`clean`, `update`, `package`, `expand`, `hack`,
 (`cargo-deny-install`, `cargo-hack-install`, `cargo-machete-install`).
 `cargo-update` rewrites `Cargo.lock` and `cargo-clean` deletes `target/`, so
 use them only when a task asks for that. Keep `Cargo.lock` current when
-adding or updating dependencies. Release work
+adding or updating dependencies. `cargo-llvm-cov` (`cargo install
+cargo-llvm-cov --locked`, paired with the `llvm-tools-preview` component in
+`rust-toolchain.toml`) measures line coverage for the pure crates via
+`scripts/coverage.ps1`, writes instrumented build artifacts under `target\`,
+and (as an install on the user's machine) waits for the user's go-ahead
+before installing if missing. Release work
 (`RELEASING.md`; `TASKS.md` R10-R13) also uses `gh`, `actionlint`, and
 `cargo-packager` (the NSIS installer, installed with `cargo install`).
 
@@ -62,6 +67,7 @@ switches; do not copy them here.
 | Script | Use it to | Careful |
 |--------|-----------|---------|
 | `scripts/dev.ps1` | Stop a running build, build, and run with a scratch config in `%TEMP%\deskspace-dev`; `-Check` runs the gates first | `-Fresh` deletes the scratch config and its stored items. Its own switches take one dash (`-OnTop`); `--OnTop` and `--on-top` work too, and other `--flags` go to the app |
+| `scripts/coverage.ps1` | Run `cargo llvm-cov` over `deskspace-core`, `deskspace-config`, `deskspace-update`, and `deskspace-app`, and print each crate's line coverage and the least covered files | Read-only on source and config; writes instrumented build artifacts under `target\` and requires `cargo-llvm-cov` and `llvm-tools-preview` |
 | `scripts/agents/sync.ps1` | Generate the agent files from `stacks.psd1` and `roles/`; `-Check` fails on drift | Overwrites the generated agent files, so edit the source. It reports a stale file and leaves it |
 | `scripts/zorder.ps1` | List DeskSpace's windows with rects and z-order, and which window a click at each space's or taskbar's center reaches | Read-only. Run it while a space will not take clicks or drops |
 

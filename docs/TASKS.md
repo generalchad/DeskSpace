@@ -529,23 +529,6 @@ section 3, "Performance".
   - While an animation plays, a patch changes only the stored scene; the frame
     it draws keeps its snapshot.
 
-### Readability and tooling (B56-B57)
-
-- [ ] **B57. A coverage report for the pure crates (tooling).** **(junior)**
-  Installing a tool is an install on the user's machine, so ask first, as
-  `TOOLS.md` section 4 does for WinDbg.
-  - Why: the pure crates carry most of the logic, and nothing says which parts
-    no test reaches.
-  - `scripts/coverage.ps1` runs `cargo llvm-cov` over core, config, update, and
-    the app, and prints each crate's line coverage and the ten least covered
-    files. It needs `cargo install cargo-llvm-cov --locked` and the
-    `llvm-tools-preview` component: add the component to `rust-toolchain.toml`
-    in the same commit (a `ci:` change, `ENGINEERING.md` section 1), and the
-    tool to `TOOLS.md` with what it is for.
-  - No CI gate and no threshold: the report informs tasks, it does not block.
-  - Done when: a run prints the report; the commit body records it, and each
-    pure file under 50 % becomes a **Found while working** line.
-
 ## L. Adding items to spaces (ROADMAP F-50, F-53..F-55)
 
 Everything except L1 has landed (L2-L7 archived). Every way of adding a
@@ -2296,3 +2279,38 @@ refreshed.
 - Idle wake-ups (`scripts/onscreen/idle.ps1`, O5 first run 2026-11-23): idle CPU passed at 0.0478 % (31.3 ms over 65.34 s, limit 0.1 %), while wake-ups failed at 28.17/s (limit 5/s); busiest thread was `unnamed (deskspace/12)` at 16.14/s (followed by `unnamed (deskspace/33)` at 5.81/s, `unnamed (deskspace/13)` at 2.95/s, `deskspace-icons` at 1.61/s, `deskspace-folder-watch` at 1.31/s; `main` was 0.00/s). Suggested task: inspect what wakes those threads (threadpool/DWM/COM vs. our own waits) and either cut the idle wake-ups or tune O5's threshold.
 - `icon_scale` and `space_scale` (`app/view/look.rs`, found 2026-12-01) take the desktop's icon size from `GetViewModeAndIconSize` as physical pixels. In an Explorer window at 125 % the view's icon size is a 96-DPI one: 96 draws an icon of about 120 px. If the desktop's view counts the same way, Match Explorer draws 48 px icons beside Explorer's 60 px at 125 %; not seen on the desktop itself. Suggested task: compare the two at 125 %, and scale the size if they differ.
 - `win32_shield_keeps_spaces_above_rising_desktop_and_releases_cleanly` (`win32/space_window/zorder.rs`, found 2026-12-02) fails every run on the maintainer's machine at `pos1(shadow) < pos1(app)`, at `2e16223` too, while a debug DeskSpace was running. It makes real top-level windows, so the desktop's own z-order may be what it sees. Suggested task: rerun it with no DeskSpace running; if it still fails, scope its z-order reading to its own windows as `647f727` did for the mock shield test.
+- `crates/deskspace-app/src/app/pointer/space_events.rs` (B57, 2026-12-06): 0.0% line coverage (0/77 lines); `Ui`-coupled event routing. Suggested task: extract pure routing decisions or test after R20 introduces a `Ui` seam.
+- `crates/deskspace-app/src/app/debug/simulate.rs` (B57, 2026-12-06): 0.0% line coverage (0/74 lines); debug simulator handlers take `&mut Ui`. Suggested task: cover debug simulator actions after R20 separates `Ui`.
+- `crates/deskspace-app/src/app/debug/system.rs` (B57, 2026-12-06): 0.0% line coverage (0/47 lines); debug system readout formatting. Suggested task: unit-test formatting helpers and cover `Ui` calls after R20.
+- `crates/deskspace-app/src/main.rs` (B57, 2026-12-06): 0.0% line coverage (0/46 lines); binary entry point. Suggested task: keep thin; cover startup logic in `bootstrap.rs` and `cli.rs`.
+- `crates/deskspace-app/src/app/info_tip.rs` (B57, 2026-12-06): 0.0% line coverage (0/44 lines); hover info-tip target resolution calls `Ui`. Suggested task: extract pure target-and-point selection helper with unit tests, or cover after R20.
+- `crates/deskspace-app/src/app/effect.rs` (B57, 2026-12-06): 0.0% line coverage (0/34 lines); `App::run` dispatches `Effect`s to `&mut Ui`. Suggested task: cover `App::run` against a mock `Ui` once R20 introduces the platform trait.
+- `crates/deskspace-app/src/app/debug/config.rs` (B57, 2026-12-06): 0.0% line coverage (0/31 lines); debug config panel actions take `&mut Ui`. Suggested task: cover after R20 separates `Ui`.
+- `crates/deskspace-app/src/app/title_icon.rs` (B57, 2026-12-06): 0.0% line coverage (0/31 lines); `title_icon_button_at` and `title_icon_pressed` are untested. Suggested task: add unit tests for `title_icon_button_at` and pure press detection.
+- `crates/deskspace-app/src/app/debug/takeover.rs` (B57, 2026-12-06): 0.0% line coverage (0/14 lines); debug takeover controls take `&mut Ui`. Suggested task: cover after R20 separates `Ui`.
+- `crates/deskspace-app/src/watchdog_main.rs` (B57, 2026-12-06): 0.0% line coverage (0/12 lines); `deskspace-watchdog` binary entry point. Suggested task: keep thin; platform watchdog tests already cover its behavior.
+- `crates/deskspace-app/src/cli.rs` (B57, 2026-12-06): 0.0% line coverage (0/9 lines); `Cli::placement()` and `clap` flag parsing are untested. Suggested task: add unit tests for `Cli::try_parse_from` and `Cli::placement()`.
+- `crates/deskspace-core/src/id.rs` (B57, 2026-12-06): 0.0% line coverage (0/6 lines); `Display` impls for `SpaceId` and `ItemId` are never hit in unit tests. Suggested task: add a unit test asserting `space#<n>` and `item#<n>` formatting.
+- `crates/deskspace-app/src/app/debug/mod.rs` (B57, 2026-12-06): 4.7% line coverage (15/321 lines); debug window control dispatch and panel state. Suggested task: unit-test pure debug control state and cover `Ui` dispatch after R20.
+- `crates/deskspace-app/src/app/view/layer.rs` (B57, 2026-12-06): 13.7% line coverage (29/212 lines); desktop layer and takeover sync. Suggested task: extract pure reconciliation decisions and add unit tests, covering `Ui` paths after R20.
+- `crates/deskspace-app/src/app/pointer/hover.rs` (B57, 2026-12-06): 20.4% line coverage (41/201 lines); hover and cursor state updates. Suggested task: move pure hover/cursor transitions into tested helpers (and return `Effect`s per R17).
+- `crates/deskspace-app/src/app/menus/mod.rs` (B57, 2026-12-06): 22.7% line coverage (130/572 lines); menu display and command dispatch. Suggested task: test menu action handling as pure `Effect`-returning decisions per R17.
+- `crates/deskspace-app/src/app/settings_session.rs` (B57, 2026-12-06): 26.6% line coverage (182/685 lines); settings window open, preview, Apply, and Cancel orchestration. Suggested task: add unit tests for pure session/preview helpers and cover `Ui` paths after R20.
+- `crates/deskspace-app/src/app/drag.rs` (B57, 2026-12-06): 27.2% line coverage (80/294 lines); drag-to-rearrange and drag-out handlers. Suggested task: add unit tests for pure drag state transitions and cover OLE drag-out after R20.
+- `crates/deskspace-app/src/app/clipboard.rs` (B57, 2026-12-06): 27.2% line coverage (70/257 lines); cut/copy/paste handlers. Suggested task: test pure clipboard target and validation logic; cover `Ui` clipboard calls after R20.
+- `crates/deskspace-app/src/app/update.rs` (B57, 2026-12-06): 27.6% line coverage (78/283 lines); update-check/download/install state handling. Suggested task: add unit tests for `UpdateState` transitions and quiet-moment gating.
+- `crates/deskspace-app/src/app/hotkeys.rs` (B57, 2026-12-06): 28.3% line coverage (13/46 lines); global hotkey registration wrapper. Suggested task: cover `Hotkeys` slot registration logic against a `Ui` seam after R20.
+- `crates/deskspace-app/src/app/debug/input.rs` (B57, 2026-12-06): 30.0% line coverage (21/70 lines); debug input state formatting and controls. Suggested task: unit-test formatting helpers and cover `Ui` actions after R20.
+- `crates/deskspace-app/src/app/wheel.rs` (B57, 2026-12-06): 31.3% line coverage (26/83 lines); mouse wheel dispatch (`on_wheel` / scrolling). Suggested task: add unit tests for scroll clamping and cover `Ui` refresh after R20.
+- `crates/deskspace-app/src/app/debug/typography.rs` (B57, 2026-12-06): 34.8% line coverage (64/184 lines); debug typography controls. Suggested task: unit-test pure font-draft state helpers and cover `Ui` updates after R20.
+- `crates/deskspace-app/src/app/debug/diagnostics.rs` (B57, 2026-12-06): 35.2% line coverage (38/108 lines); diagnostics text builders and copy action. Suggested task: unit-test diagnostics formatting helpers.
+- `crates/deskspace-app/src/app/debug/animations.rs` (B57, 2026-12-06): 36.1% line coverage (48/133 lines); debug animation preview controls. Suggested task: unit-test control choices and cover `Ui` preview dispatch after R20.
+- `crates/deskspace-app/src/app/pointer/mod.rs` (B57, 2026-12-06): 37.8% line coverage (163/431 lines); pointer gesture state machine and `Ui` dispatch. Suggested task: extract pure gesture transitions per R17 and add unit tests.
+- `crates/deskspace-app/src/app/debug/windows.rs` (B57, 2026-12-06): 39.1% line coverage (36/92 lines); debug Windows section controls. Suggested task: unit-test table formatting and cover `Ui` toggles after R20.
+- `crates/deskspace-app/src/app/debug/table.rs` (B57, 2026-12-06): 40.9% line coverage (9/22 lines); `DebugSectionId::title()` is uncovered in tests. Suggested task: add a unit test checking `DebugSectionId::ALL` titles are non-empty and unique.
+- `crates/deskspace-app/src/app.rs` (B57, 2026-12-06): 42.2% line coverage (242/574 lines); `EventHandler::on_event` and lifecycle handlers. Suggested task: move pure event decisions to `Effect`-returning helpers and cover `on_event` after R20.
+- `crates/deskspace-app/src/app/files/mod.rs` (B57, 2026-12-06): 42.4% line coverage (153/361 lines); drop, prune, and file-transfer handlers. Suggested task: add unit tests for pure drop/prune planning and cover `Ui` file ops after R20.
+- `crates/deskspace-app/src/app/fonts.rs` (B57, 2026-12-06): 43.8% line coverage (21/48 lines); typography sync and font list loading. Suggested task: cover `Ui::set_typography` / font-load paths after R20.
+- `crates/deskspace-app/src/bootstrap.rs` (B57, 2026-12-06): 44.2% line coverage (92/208 lines); startup initialization, single-instance handoff, and seeding. Suggested task: unit-test pure startup/handoff helpers and cover `Ui` startup after R20.
+- `crates/deskspace-app/src/app/rename.rs` (B57, 2026-12-06): 45.3% line coverage (190/419 lines); inline rename lifecycle and caret timer. Suggested task: cover `Ui::capture_text_input` / rename commit edge cases after R20.
+- `crates/deskspace-app/src/app/visibility.rs` (B57, 2026-12-06): 47.1% line coverage (40/85 lines); show/hide, desktop verbs, and autostart sync. Suggested task: extract pure visibility transitions per R17 and cover registry/UI calls after R20.
