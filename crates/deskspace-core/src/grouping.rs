@@ -64,33 +64,59 @@ impl Grouping {
         item_count: usize,
         folded: impl Fn(&str) -> bool,
     ) -> Self {
+        Self::build(groups, item_count, folded, |_| true, false)
+    }
+
+    /// Like [`Grouping::new`], keeping only stored item indices where
+    /// `include` returns `true` and omitting groups left with zero matches.
+    pub fn new_filtered(
+        groups: Vec<(String, Vec<u32>)>,
+        item_count: usize,
+        folded: impl Fn(&str) -> bool,
+        include: impl Fn(usize) -> bool,
+    ) -> Self {
+        Self::build(groups, item_count, folded, include, true)
+    }
+
+    fn build(
+        groups: Vec<(String, Vec<u32>)>,
+        item_count: usize,
+        folded: impl Fn(&str) -> bool,
+        include: impl Fn(usize) -> bool,
+        skip_empty: bool,
+    ) -> Self {
         let mut order = Vec::with_capacity(item_count);
         let mut positions = vec![NOT_SHOWN; item_count];
-        let groups = groups
-            .into_iter()
-            .map(|(name, items)| {
-                let folded = folded(&name);
-                let first = order.len();
-                if !folded {
-                    for item in &items {
-                        if let Some(position) = positions.get_mut(*item as usize) {
-                            *position = order.len() as u32;
-                            order.push(*item);
-                        }
-                    }
+        let mut out = Vec::with_capacity(groups.len());
+        for (name, items) in groups {
+            let folded = folded(&name);
+            let first = order.len();
+            let mut len = 0usize;
+            for item in items {
+                let index = item as usize;
+                if !include(index) {
+                    continue;
                 }
-                Group {
-                    name,
-                    len: items.len(),
-                    folded,
-                    first,
+                len += 1;
+                if !folded && let Some(position) = positions.get_mut(index) {
+                    *position = order.len() as u32;
+                    order.push(item);
                 }
-            })
-            .collect();
+            }
+            if skip_empty && len == 0 {
+                continue;
+            }
+            out.push(Group {
+                name,
+                len,
+                folded,
+                first,
+            });
+        }
         Self {
             order,
             positions,
-            groups,
+            groups: out,
         }
     }
 
@@ -176,5 +202,45 @@ mod tests {
         let grouping = Grouping::new(vec![("A".into(), vec![0, 9])], 1, |_| false);
         assert_eq!(grouping.shown(), 1);
         assert_eq!(grouping.position_of(9), None);
+    }
+
+    #[test]
+    fn filtered_grouping_omits_non_matches_and_empty_groups() {
+        let grouping = Grouping::new_filtered(
+            vec![
+                ("A".into(), vec![3, 1]),
+                ("B".into(), vec![0]),
+                ("C".into(), vec![4, 2]),
+            ],
+            5,
+            |_| false,
+            |i| matches!(i, 1 | 2),
+        );
+        assert_eq!(grouping.groups().len(), 2);
+        assert_eq!(grouping.groups()[0].name, "A");
+        assert_eq!(grouping.groups()[0].len, 1);
+        assert_eq!(grouping.groups()[1].name, "C");
+        assert_eq!(grouping.groups()[1].len, 1);
+        assert_eq!(grouping.shown(), 2);
+        assert_eq!(grouping.item_at(0), Some(1));
+        assert_eq!(grouping.item_at(1), Some(2));
+        assert_eq!(grouping.position_of(0), None);
+        assert_eq!(grouping.position_of(1), Some(0));
+        assert_eq!(grouping.position_of(2), Some(1));
+    }
+
+    #[test]
+    fn filtered_folded_group_retains_matched_count_without_positions() {
+        let grouping = Grouping::new_filtered(
+            vec![("A".into(), vec![0, 1]), ("B".into(), vec![2])],
+            3,
+            |name| name == "A",
+            |i| matches!(i, 1 | 2),
+        );
+        assert_eq!(grouping.groups().len(), 2);
+        assert_eq!(grouping.groups()[0].len, 1);
+        assert_eq!(grouping.groups()[0].shown(), 0);
+        assert_eq!(grouping.position_of(1), None);
+        assert_eq!(grouping.position_of(2), Some(0));
     }
 }

@@ -866,13 +866,6 @@ Prerequisite for Pages (`C28`) and bulk-operation safety (`C29`).
 
 - [ ] **C30. Inline search/filter bar inside a space or lens (core, app,
   platform).**
-  - [ ] **C30b (junior, core).** Design in `ROADMAP.md` D33. Add pure filter
-    matching and display-index projection in `deskspace-core`, integrated
-    with `ViewLayout` and `Grouping` so hit tests, marquee, keyboard
-    navigation, and scrolling see only matching items without mutating
-    `Space.items` or `Item.position`. Unit tests covering normal spaces,
-    lenses, grouped spaces, empty queries, zero matches, and timing on
-    50,000 items (recorded in commit body per the lens recipe).
   - [ ] **C30c (junior, app, platform-pure).** After: C30b. Add
     `SelectionKey::Find` (`Ctrl+F` under `WATCH_PASTE` following the "a new
     key" recipe, updating `ENGINEERING.md`'s Keys table), session-only

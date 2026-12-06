@@ -15,6 +15,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::filter::FilterProjection;
 use crate::geometry::{Point, Rect, Size};
 use crate::grouping::Grouping;
 use crate::layout::{GridSpec, columns_for, fit_length};
@@ -294,10 +295,11 @@ pub fn fit_size(space: &Space, metrics: ViewMetrics, grouping: Option<Arc<Groupi
 pub struct ViewLayout {
     mode: ViewMode,
     content: Size,
-    /// How many items are shown; in a grouped space, those not folded.
+    /// How many items are shown; in a grouped or filtered space, only those visible.
     count: usize,
     metrics: ViewMetrics,
     groups: Option<GroupedLines>,
+    filter: Option<Arc<FilterProjection>>,
 }
 
 /// A grouped layout's arithmetic: where each group begins along the scroll axis,
@@ -317,7 +319,22 @@ impl ViewLayout {
             count,
             metrics,
             groups: None,
+            filter: None,
         }
+    }
+
+    /// This layout narrowed to only the items in `filter`, leaving `groups`
+    /// counts authoritative when grouping is already active. `None` leaves the
+    /// layout as it is.
+    pub fn with_filter(mut self, filter: Option<Arc<FilterProjection>>) -> Self {
+        let Some(filter) = filter else {
+            return self;
+        };
+        if self.groups.is_none() {
+            self.count = filter.matched_count();
+        }
+        self.filter = Some(filter);
+        self
     }
 
     /// This layout with its items in `grouping`'s order, under its headers.
@@ -365,19 +382,21 @@ impl ViewLayout {
     }
 
     /// The display position of the item stored at `index`, or `None` while it
-    /// is folded or past the items.
+    /// is folded, filtered out, or past the items.
     fn position_of(&self, index: usize) -> Option<usize> {
-        match &self.groups {
-            Some(groups) => groups.grouping.position_of(index),
-            None => (index < self.count).then_some(index),
+        match (&self.groups, &self.filter) {
+            (Some(groups), _) => groups.grouping.position_of(index),
+            (None, Some(filter)) => filter.position_of(index),
+            (None, None) => (index < self.count).then_some(index),
         }
     }
 
     /// The stored index of the item at display `position`.
     fn item_at(&self, position: usize) -> Option<usize> {
-        match &self.groups {
-            Some(groups) => groups.grouping.item_at(position),
-            None => (position < self.count).then_some(position),
+        match (&self.groups, &self.filter) {
+            (Some(groups), _) => groups.grouping.item_at(position),
+            (None, Some(filter)) => filter.item_at(position),
+            (None, None) => (position < self.count).then_some(position),
         }
     }
 
@@ -467,16 +486,24 @@ impl ViewLayout {
         self.count.div_ceil(self.cross_count())
     }
 
-    /// The cell of the item at `index`, relative to the content area's origin.
-    /// `index` must be below the item count.
+    /// The cell of the item at stored `index`, relative to the content area's
+    /// origin, or [`Rect::ZERO`] when folded or filtered out.
     pub fn rect(&self, index: usize) -> Rect {
         if let Some(groups) = &self.groups {
             return self.grouped_rect(groups, index);
         }
-        debug_assert!(index < self.count, "item index out of the layout");
+        let position = if let Some(filter) = &self.filter {
+            let Some(position) = filter.position_of(index) else {
+                return Rect::ZERO;
+            };
+            position
+        } else {
+            debug_assert!(index < self.count, "item index out of the layout");
+            index
+        };
         let cross_count = self.cross_count();
-        let line = (index / cross_count) as i32;
-        let cross = (index % cross_count) as i32;
+        let line = (position / cross_count) as i32;
+        let cross = (position % cross_count) as i32;
         let (x, y) = match self.flow() {
             Flow::Rows => (cross * self.cross_step(), line * self.line_step()),
             Flow::Columns => (line * self.line_step(), cross * self.cross_step()),
@@ -658,8 +685,9 @@ impl ViewLayout {
         if cross >= self.cross_count() {
             return None;
         }
-        let index = line * self.cross_count() + cross;
-        (index < self.count && self.rect(index).contains(point)).then_some(index)
+        let position = line * self.cross_count() + cross;
+        let index = self.item_at(position)?;
+        self.rect(index).contains(point).then_some(index)
     }
 
     fn grouped_index_at(&self, groups: &GroupedLines, point: Point) -> Option<usize> {
@@ -701,7 +729,8 @@ impl ViewLayout {
             .clamp(0, cross_count.saturating_sub(1) as i32);
         let line =
             ((line - self.header_height() - self.metrics.padding).max(0) / self.line_step()).max(0);
-        Some((line as usize * cross_count + cross as usize).min(self.count - 1))
+        let position = (line as usize * cross_count + cross as usize).min(self.count - 1);
+        self.item_at(position)
     }
 
     /// The stored indices of the items that can be inside a scroll window, in
@@ -1495,5 +1524,61 @@ mod tests {
             Some(82),
             "a row below the bottom edge"
         );
+    }
+
+    #[test]
+    fn filtered_layout_projects_rects_hit_tests_and_scroll_to_stored_indices() {
+        let filter = Arc::new(FilterProjection::from_matches(6, |i| matches!(i, 2 | 5)));
+        let layout = ViewLayout::new(ViewMode::SmallIcons, Size::new(360, 160), 6, metrics())
+            .with_filter(Some(filter));
+
+        assert!(!layout.is_shown(0));
+        assert!(layout.is_shown(2));
+        assert!(layout.is_shown(5));
+        assert_eq!(layout.rect(0), Rect::ZERO);
+        assert_eq!(layout.rect(2), Rect::new(12, 12, 100, 50));
+        assert_eq!(layout.rect(5), Rect::new(122, 12, 100, 50));
+
+        let shown: Vec<usize> = layout.shown().collect();
+        assert_eq!(shown, [2, 5]);
+        assert_eq!(layout.index_at(Point::new(20, 20)), Some(2));
+        assert_eq!(layout.index_at(Point::new(130, 20)), Some(5));
+        assert_eq!(layout.index_at(Point::new(250, 20)), None);
+        assert_eq!(layout.drop_index(Point::new(1000, 1000)), Some(5));
+        assert_eq!(layout.max_scroll(Size::new(360, 160)), 0);
+    }
+
+    #[test]
+    fn empty_filter_hides_everything_cleanly() {
+        let filter = Arc::new(FilterProjection::from_matches(5, |_| false));
+        let layout = ViewLayout::new(ViewMode::Details, Size::new(360, 160), 5, metrics())
+            .with_filter(Some(filter));
+
+        assert_eq!(layout.shown().count(), 0);
+        assert_eq!(layout.extent(), 0);
+        assert_eq!(layout.index_at(Point::new(20, 20)), None);
+        assert_eq!(layout.scroll_to_show(0, 0, Size::new(360, 160)), None);
+    }
+
+    #[test]
+    fn filtered_and_grouped_layouts_commute() {
+        let filter = Arc::new(FilterProjection::from_matches(5, |i| matches!(i, 1 | 4)));
+        let grouping = Arc::new(Grouping::new_filtered(
+            vec![("A".into(), vec![0, 1]), ("B".into(), vec![2, 3, 4])],
+            5,
+            |_| false,
+            |i| filter.contains(i),
+        ));
+        let a = ViewLayout::new(ViewMode::SmallIcons, Size::new(360, 200), 5, metrics())
+            .with_filter(Some(Arc::clone(&filter)))
+            .with_grouping(Some(Arc::clone(&grouping)));
+        let b = ViewLayout::new(ViewMode::SmallIcons, Size::new(360, 200), 5, metrics())
+            .with_grouping(Some(grouping))
+            .with_filter(Some(filter));
+
+        assert_eq!(a, b);
+        assert_eq!(a.shown().collect::<Vec<_>>(), [1, 4]);
+        assert!(a.is_shown(4));
+        assert!(!a.is_shown(2));
     }
 }

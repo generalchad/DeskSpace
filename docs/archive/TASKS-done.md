@@ -7168,3 +7168,4 @@ takes an id listed here or used anywhere above
 - **C24c.** Implement Peek overlay z-order, Escape/outside dismissal, and tray entry (senior, platform, app).
 - **C24.** Peek overlay (config, app, platform).
 - **C30a.** Settle inline search/filter bar interaction and performance model and record D33 (senior, design).
+- **C30b.** Add pure filter matching and ViewLayout/Grouping display-index projection (junior, core).
