@@ -279,12 +279,18 @@ pub(super) fn new_entries() -> [MenuEntry; 2] {
     ]
 }
 
-/// A lens's own entries in its space menu.
-pub(super) fn lens_folder_entries() -> [MenuEntry; 2] {
-    [
+/// A lens's own entries in its space menu. When browsed into a subfolder,
+/// "Go to lens folder" sits first so the user can return in one step (F-75).
+pub(super) fn lens_folder_entries(browsed: bool) -> Vec<MenuEntry> {
+    let mut entries = Vec::with_capacity(3);
+    if browsed {
+        entries.push(menu_item(MenuId::GoToLensFolder, "Go to lens folder"));
+    }
+    entries.extend([
         menu_item(MenuId::OpenFolder, "Open folder"),
         menu_item(MenuId::ChangeFolder, "Change folder\u{2026}"),
-    ]
+    ]);
+    entries
 }
 
 /// The view a lens's menu `choice` leaves it with, or `None` when the choice
@@ -829,11 +835,29 @@ mod tests {
 
     #[test]
     fn a_lens_menu_offers_its_folder() {
-        let ids: Vec<Option<MenuId>> = item_checks(&lens_folder_entries())
+        let ids: Vec<Option<MenuId>> = item_checks(&lens_folder_entries(false))
             .into_iter()
             .map(|(id, _)| id)
             .collect();
         assert_eq!(ids, [Some(MenuId::OpenFolder), Some(MenuId::ChangeFolder)]);
+
+        let browsed = lens_folder_entries(true);
+        let browsed_ids: Vec<Option<MenuId>> = item_checks(&browsed)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(
+            browsed_ids,
+            [
+                Some(MenuId::GoToLensFolder),
+                Some(MenuId::OpenFolder),
+                Some(MenuId::ChangeFolder),
+            ]
+        );
+        assert_eq!(
+            browsed[0],
+            menu_item(MenuId::GoToLensFolder, "Go to lens folder")
+        );
     }
 
     #[test]

@@ -1231,7 +1231,7 @@ exact steps, ranges, edge cases, and the code behind them.
   that keeps its size or is in an order-placed view; Delete space asks first unless
   the space is empty, and when it holds stored files its prompt chooses
   where they go (`STORED_FILES_CHOICES`, `app/files/delete.rs`; ROADMAP D3); a lens's Change folder… refuses a folder
-  `ItemStore::allows_lens` rejects with a message, and its Sort by… and Show
+  `ItemStore::allows_lens` rejects with a message, a browsed lens adds "Go to lens folder" above "Open folder" to jump straight back to its own folder, and its Sort by… and Show
   hidden files rebuild the list on the worker. With `--debug`, the tray adds
   Debug… (D14). The tray's "Peek spaces" / "Dismiss peek" entry toggles Peek
   (`App::toggle_peek`), temporarily showing hidden spaces if needed and

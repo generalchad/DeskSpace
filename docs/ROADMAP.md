@@ -1683,7 +1683,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-72 | Smart lenses: show at most N entries, and only those modified in the last N days | M4 | Built; decided in D30; check pending (`TASKS.md` V: Smart lenses) |
 | F-73 | OneDrive Status column in lenses: availability icon, tooltip, sort, and group from file attributes off the UI thread | M4 | Built; check pending (`TASKS.md` V: C18, P56, C31); follow-up `C32` |
 | F-74 | Select several spaces (Ctrl+click title bars, or a marquee on the taken-over desktop) and move them together, as one undo entry | M6 | Open; needs design (`TASKS.md` C33) |
-| F-75 | Lens breadcrumbs: back to the lens's own folder in one step, and a click on any part of `Title › Sub › Sub2` goes there | M4 | Open (`TASKS.md` C34) |
+| F-75 | Lens breadcrumbs: back to the lens's own folder in one step, and a click on any part of `Title › Sub › Sub2` goes there | M4 | Partial: "Go to lens folder" menu entry built (check pending, `TASKS.md` V: C34a); clickable title breadcrumbs open (`TASKS.md` C34b) |
 | F-76 | "Show sync status" per lens: hide a OneDrive lens's status glyphs outside Details | M4 | Open (`TASKS.md` C35) |
 | F-77 | Quick-hide options: keep loose icons visible, and spaces that never hide (with F-10, F-11) | M5 | Open; needs design (`TASKS.md` C36) |
 | F-78 | Fold open modes: open on click or after a pause, beside F-04's open on hover | M5 | Open; needs design (`TASKS.md` C37) |

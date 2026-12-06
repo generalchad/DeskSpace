@@ -71,7 +71,7 @@ impl App {
 
     /// The lens's own folder while it shows a subfolder below it, so its watch
     /// holds the handle there and renaming the folder stays possible.
-    fn browsed_root(&self, id: SpaceId) -> Option<PathBuf> {
+    pub(super) fn browsed_root(&self, id: SpaceId) -> Option<PathBuf> {
         self.browsed_entry(id).map(|browsed| browsed.root.clone())
     }
 
@@ -193,10 +193,9 @@ impl App {
         self.browsed_entry(id).is_some()
     }
 
-    /// Points lens `id` (on `root`) at `sub` below its own folder, or at its
-    /// own folder when `sub` is empty. The old items go at once, and the
-    /// re-pointed watch lists the new folder.
-    pub(super) fn show_subfolder(&mut self, ui: &mut Ui, id: SpaceId, root: PathBuf, sub: PathBuf) {
+    /// Updates the session browse state for lens `id` (on `root`) to `sub`, or
+    /// clears it when `sub` is empty, resetting selection items and scroll.
+    pub(super) fn set_subfolder_state(&mut self, id: SpaceId, root: PathBuf, sub: PathBuf) {
         if sub.as_os_str().is_empty() {
             self.browsed.remove(&id);
         } else {
@@ -210,6 +209,13 @@ impl App {
         self.view_cache.set_scroll(id, 0);
         self.view_cache.set_scroll_x(id, 0);
         self.unavailable_lenses.remove(&id);
+    }
+
+    /// Points lens `id` (on `root`) at `sub` below its own folder, or at its
+    /// own folder when `sub` is empty. The old items go at once, and the
+    /// re-pointed watch lists the new folder.
+    pub(super) fn show_subfolder(&mut self, ui: &mut Ui, id: SpaceId, root: PathBuf, sub: PathBuf) {
+        self.set_subfolder_state(id, root, sub);
         self.sync_lens(ui, id, Vec::new());
         self.sync_watches(ui);
     }

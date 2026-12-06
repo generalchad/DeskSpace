@@ -180,10 +180,12 @@ pub(crate) enum MenuId {
     Peek = 94,
     /// A space's "Filter items…" entry (D33).
     FilterItems = 95,
+    /// A browsed lens's "Go to lens folder" entry (F-75).
+    GoToLensFolder = 96,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 76] = [
+    pub(crate) const ALL: [Self; 77] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -260,6 +262,7 @@ impl MenuId {
         Self::GroupByStatus,
         Self::Peek,
         Self::FilterItems,
+        Self::GoToLensFolder,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {

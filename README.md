@@ -104,7 +104,7 @@ Download the latest release from the [Releases page](https://github.com/generalc
 | Click, drag, or right-click a Details header | Sort by a column, reorder or resize columns, size to fit, or choose shown columns (OneDrive lenses add **Status**) |
 | `Ctrl` + wheel | Scale icons (or step through Explorer views on a fixed-view space) |
 | Drag files onto a space | Move into space (`Shift` leaves in place; `Alt` creates a shortcut; right-drag chooses) |
-| Double-click folder in a lens | Browse subfolder in place (use title-bar Back button or `Backspace` to return) |
+| Double-click folder in a lens | Browse subfolder in place (use title-bar Back button, `Backspace`, or space menu **Go to lens folder** to return) |
 | Left-click / right-click tray icon | Open Settings (left-click) or access Undo, Redo, Show/Hide, Peek spaces, New space, New lens, Update check, and Exit |
 
 ### Keyboard shortcuts

@@ -7172,3 +7172,4 @@ takes an id listed here or used anywhere above
 - **C30c.** Wire Ctrl+F, FilterBarState, and filter bar scene data (junior, app, platform-pure).
 - **C30d.** Paint inline filter bar and wire input/pointer hand-off and docs (senior, platform, render, input).
 - **C30.** Inline search/filter bar inside a space or lens (core, app, platform).
+- **C34a.** "Go to lens folder." (junior, app).

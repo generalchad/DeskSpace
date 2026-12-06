@@ -404,10 +404,9 @@ impl App {
         self.set_space_view_labelled(ui, id, view, at, "Choose columns");
     }
 
-    pub(super) fn show_space_menu(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
-        let Some(space) = self.config.desktop.space(id) else {
-            return;
-        };
+    /// The space menu entries for `id`, or `None` when the space is gone.
+    fn space_menu_entries(&self, id: SpaceId, can_paste_shortcut: bool) -> Option<Vec<MenuEntry>> {
+        let space = self.config.desktop.space(id)?;
         let [undo, redo] = self.undo_entries();
         let fold = if space.folded() { "Unfold" } else { "Fold" };
         let mut entries = vec![
@@ -424,12 +423,11 @@ impl App {
         }
         entries.push(MenuEntry::Separator);
         if space.is_lens() {
-            entries.extend(lens_folder_entries());
+            entries.extend(lens_folder_entries(self.is_browsed(id)));
             entries.push(MenuEntry::Separator);
         }
         // Locking fixes a space's position, not its contents, so a locked
         // space still takes new shortcuts.
-        let can_paste_shortcut = !ui.clipboard_shell_items().is_empty();
         entries.push(new_shortcut_menu(can_paste_shortcut));
         entries.push(menu_item(MenuId::AddFiles, "Add files\u{2026}"));
         entries.push(space_appearance_menu(
@@ -462,10 +460,36 @@ impl App {
             self.visibility_entry(),
             menu_item(MenuId::Exit, "Exit DeskSpace"),
         ]);
+        Some(entries)
+    }
+
+    /// The `(root, subfolder)` to show when a browsed lens chooses a browse
+    /// navigation entry, or `None` when `choice` is not one or the lens is not
+    /// browsed.
+    fn browse_choice_target(&self, id: SpaceId, choice: MenuId) -> Option<(PathBuf, PathBuf)> {
+        match choice {
+            MenuId::GoToLensFolder => Some((self.browsed_root(id)?, PathBuf::new())),
+            _ => None,
+        }
+    }
+
+    pub(super) fn show_space_menu(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
+        let Some(space) = self.config.desktop.space(id) else {
+            return;
+        };
         let lens_view = space.folder_view().cloned();
         let view = space.view().clone();
         let rule = view.sort;
+        let can_paste_shortcut = !ui.clipboard_shell_items().is_empty();
+        let Some(entries) = self.space_menu_entries(id, can_paste_shortcut) else {
+            return;
+        };
         match ui.popup_menu(&entries, at).and_then(MenuId::from_id) {
+            Some(MenuId::GoToLensFolder) => {
+                if let Some((root, sub)) = self.browse_choice_target(id, MenuId::GoToLensFolder) {
+                    self.show_subfolder(ui, id, root, sub);
+                }
+            }
             Some(MenuId::OpenFolder) => self.open_lens_folder(ui, id),
             Some(MenuId::ChangeFolder) => self.change_lens_folder(ui, id, at),
             Some(MenuId::Fold) => self.toggle_fold(ui, id),
@@ -763,5 +787,85 @@ mod tests {
                 menu_item(MenuId::Redo, "Redo Rename space"),
             ]
         );
+    }
+
+    #[test]
+    fn go_to_lens_folder_is_listed_only_while_browsed() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false, false);
+        let space =
+            fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
+        let root = PathBuf::from(r"C:\Users\me\Downloads");
+        let lens = fixtures::create_lens(
+            &mut app.config.desktop,
+            "Downloads",
+            Rect::new(300, 0, 240, 200),
+            root.to_string_lossy().as_ref(),
+        );
+        let has_entry = |entries: &[MenuEntry]| {
+            entries.iter().any(|entry| {
+                matches!(
+                    entry,
+                    MenuEntry::Item { id, label, .. }
+                        if MenuId::from_id(*id) == Some(MenuId::GoToLensFolder)
+                            && label == "Go to lens folder"
+                )
+            })
+        };
+
+        assert!(!has_entry(&app.space_menu_entries(space, false).unwrap()));
+        assert!(!has_entry(&app.space_menu_entries(lens, false).unwrap()));
+
+        app.set_subfolder_state(lens, root, PathBuf::from(r"A\B\C"));
+        assert!(has_entry(&app.space_menu_entries(lens, false).unwrap()));
+    }
+
+    #[test]
+    fn choosing_go_to_lens_folder_clears_the_browse() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false, false);
+        let space =
+            fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
+        let root = PathBuf::from(r"C:\Users\me\Downloads");
+        let lens = fixtures::create_lens(
+            &mut app.config.desktop,
+            "Downloads",
+            Rect::new(300, 0, 240, 200),
+            root.to_string_lossy().as_ref(),
+        );
+
+        assert_eq!(
+            app.browse_choice_target(space, MenuId::GoToLensFolder),
+            None
+        );
+        assert_eq!(app.browse_choice_target(lens, MenuId::GoToLensFolder), None);
+
+        app.set_subfolder_state(lens, root.clone(), PathBuf::from(r"A\B\C"));
+        app.selection.surface = Some(Surface::Space(lens));
+        app.selection.items = vec![ItemId(42)];
+        app.view_cache.set_scroll(lens, 80);
+        app.view_cache.set_scroll_x(lens, 40);
+        app.unavailable_lenses
+            .insert(lens, deskspace_core::UnavailableReason::Missing);
+
+        let (target_root, sub) = app
+            .browse_choice_target(lens, MenuId::GoToLensFolder)
+            .expect("browsed lens resolves target");
+        assert_eq!(target_root, root);
+        assert!(sub.as_os_str().is_empty());
+
+        app.set_subfolder_state(lens, target_root, sub);
+
+        assert!(!app.is_browsed(lens));
+        assert!(app.subfolder_of(lens).as_os_str().is_empty());
+        assert_eq!(app.lens_folder(lens), Some(root));
+        assert_eq!(app.selection.surface, Some(Surface::Space(lens)));
+        assert!(app.selection.items.is_empty());
+        assert_eq!(app.view_cache.scroll_of(lens), 0);
+        assert_eq!(app.view_cache.scroll_x_of(lens), 0);
+        assert!(!app.unavailable_lenses.contains_key(&lens));
+        assert!(!app.space_menu_entries(lens, false).unwrap().iter().any(|entry| {
+            matches!(entry, MenuEntry::Item { id, .. } if MenuId::from_id(*id) == Some(MenuId::GoToLensFolder))
+        }));
     }
 }

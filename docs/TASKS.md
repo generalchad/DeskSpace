@@ -975,14 +975,6 @@ step unless it says it is ready.
   - Then split it into one-commit tasks here.
 
 - [ ] **C34. Lens breadcrumbs (ROADMAP F-75; app, platform).**
-  - [ ] **C34a (junior, app). "Go to lens folder."** Ready. A space-menu
-    entry, listed only while the lens is browsed (`App::is_browsed`), that
-    calls `App::show_subfolder` with an empty `sub`, so the lens shows its
-    own folder in one step, as Back does many times. By the recipe "a new
-    menu entry". Tests: the entry is listed only while browsed, and
-    choosing it clears the browse. **[needs human]** row: browse three
-    levels down, choose the entry, and the lens shows its own folder with
-    its own title.
   - [ ] **C34b (senior, design).** **[needs decision]** Clicking one part of
     the title `Title › Sub › Sub2` (`scene::browse_title`) goes to that
     folder. Settle where each part's rect comes from (the painter already
@@ -2388,6 +2380,7 @@ that has it.
 | C31 (D31) | Place a OneDrive lens beside Explorer on the same folder across Extra large, Large, Medium, and Small icons, List, Tiles, and Content at 100 % and 150 %, light and dark: verify status icons appear inline before line 1 of item labels with matching size, colors, left-aligned Grid wrapping, selection highlight, and full-width inline rename, while local lenses and normal spaces stay unchanged. |
 | C24 (D32) | Bind a non-reserved Peek hotkey (e.g. `Ctrl+Alt+P`) in Settings > Hotkeys, maximize an app window, and test both the hotkey and the tray's "Peek spaces" entry: all visible non-hosted spaces and shadows rise cleanly above the maximized app (taskbars remain clickable), items can be clicked/launched/dragged out onto the app, and pressing the hotkey again, pressing `Esc` (before or after clicking a space), clicking outside spaces (other apps or the takeover layer), opening a non-folder item, or completing a drag out returns spaces behind normal windows with no stuck topmost state. Also test with spaces hidden (temporarily shows with Startup In and re-hides with Startup Out on dismiss) and with `--on-top` (dismissing leaves `--on-top` intact). |
 | C30 (D33) | Press `Ctrl+F` (and space menu "Filter items…") on a normal space and a 50,000-file lens across icon, List, Details, Tiles, and Content views at 100 % and 150 %, light and dark: typing filters live without hitch, status bar shows `M of N items`, zero matches show `No items match "..."`, `Down`/`Up` move focus into matches, `Enter` opens the selected/first match, `Ctrl+F` in Notepad/Explorer still reaches them, `Esc` clears then closes, `×` closes, and closing restores exact item positions and scroll. |
+| C34a (F-75) | In a lens, browse three levels down into nested subfolders, right-click the lens, and confirm **Go to lens folder** appears above **Open folder**; choose it and verify the lens returns directly to its own folder with its own title, clears the Back button, and no longer lists **Go to lens folder** in its space menu. |
 
 ## Found while working
 
