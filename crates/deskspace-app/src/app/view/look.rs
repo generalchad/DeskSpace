@@ -227,7 +227,12 @@ impl App {
     pub(in crate::app) fn view_layout(&self, id: SpaceId) -> Option<ViewLayout> {
         let space = self.config.desktop.space(id)?;
         let metrics = self.metrics_of(id);
-        Some(ViewLayout::for_space(space, metrics).with_grouping(self.shown_grouping(space)))
+        let content = self.space_content_rect(space).size();
+        Some(
+            ViewLayout::new(space.view().mode, content, space.items().len(), metrics)
+                .with_filter(self.filter.projection(id))
+                .with_grouping(self.shown_grouping(space)),
+        )
     }
 
     /// The cells space `id` draws its view with: its layout, monitor DPI, and

@@ -75,11 +75,19 @@ pub(super) fn grouping_stamp(
     group: GroupBy,
     today: LocalDay,
     folded: &HashSet<String>,
+    filter_query: Option<&str>,
 ) -> u64 {
     let mut stamp = StampHasher::default();
     stamp.word(group.key as u64);
     stamp.word(u64::from(group.descending));
     stamp.word(today.midnight);
+    match filter_query {
+        Some(query) => {
+            stamp.word(1);
+            stamp.bytes(query.as_bytes());
+        }
+        None => stamp.word(0),
+    }
     let mut names: Vec<&String> = folded.iter().collect();
     names.sort();
     for name in names {
@@ -180,7 +188,7 @@ mod tests {
         };
         let today = local_today();
         let started = std::time::Instant::now();
-        let stamp = grouping_stamp(&items, group, today, &HashSet::new());
+        let stamp = grouping_stamp(&items, group, today, &HashSet::new(), None);
         eprintln!("stamp: {:?} ({stamp:x})", started.elapsed());
     }
 
@@ -210,8 +218,11 @@ mod tests {
             midnight: 1_000,
         };
         let none = HashSet::new();
-        let base = grouping_stamp(&[apple(None)], group, today, &none);
-        assert_eq!(base, grouping_stamp(&[apple(None)], group, today, &none));
+        let base = grouping_stamp(&[apple(None)], group, today, &none, None);
+        assert_eq!(
+            base,
+            grouping_stamp(&[apple(None)], group, today, &none, None)
+        );
         let folded: HashSet<String> = ["A - H".to_owned()].into();
         for changed in [
             grouping_stamp(
@@ -219,15 +230,17 @@ mod tests {
                 group,
                 today,
                 &none,
+                None,
             ),
-            grouping_stamp(&[apple(Some(0))], group, today, &none),
+            grouping_stamp(&[apple(Some(0))], group, today, &none, None),
             grouping_stamp(
                 &[item("apple", None, CloudStatus::OnlineOnly)],
                 group,
                 today,
                 &none,
+                None,
             ),
-            grouping_stamp(&[], group, today, &none),
+            grouping_stamp(&[], group, today, &none, None),
             grouping_stamp(
                 &[apple(None)],
                 GroupBy {
@@ -236,6 +249,7 @@ mod tests {
                 },
                 today,
                 &none,
+                None,
             ),
             grouping_stamp(
                 &[apple(None)],
@@ -245,8 +259,10 @@ mod tests {
                     ..today
                 },
                 &none,
+                None,
             ),
-            grouping_stamp(&[apple(None)], group, today, &folded),
+            grouping_stamp(&[apple(None)], group, today, &folded, None),
+            grouping_stamp(&[apple(None)], group, today, &none, Some("app")),
         ] {
             assert_ne!(base, changed);
         }

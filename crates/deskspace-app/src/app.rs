@@ -21,6 +21,7 @@ mod drag;
 mod effect;
 mod facts;
 mod files;
+mod filter;
 mod fonts;
 mod hit;
 mod hotkeys;
@@ -235,6 +236,8 @@ pub struct App {
     pointer: PointerState,
     /// The in-progress inline rename, of a space title or an item label.
     edit: EditState,
+    /// Session-only per-space inline filter bars (`app/filter.rs`, D33).
+    filter: filter::FilterBarState,
     /// Pending configuration write, debounced by `Timer::Autosave`.
     autosave: Autosave,
     /// Per-space view state that is not persisted: scroll and icon factor.
@@ -304,6 +307,7 @@ impl App {
             selection: Selection::default(),
             pointer: PointerState::default(),
             edit: EditState::default(),
+            filter: filter::FilterBarState::default(),
             autosave: Autosave::default(),
             view_cache: ViewCache::default(),
             unavailable_lenses: HashMap::new(),
@@ -367,6 +371,7 @@ impl App {
             SelectionKey::ZoomReset => self.zoom_key(ui, ZoomAction::Reset),
             SelectionKey::Undo => self.undo(ui),
             SelectionKey::Redo => self.redo(ui),
+            SelectionKey::Find => self.open_current_filter_bar(ui),
             SelectionKey::View(digit) => self.set_view_by_digit(ui, digit),
             // The current space is looked up now: it may have changed since
             // the hook took the key.

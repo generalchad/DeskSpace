@@ -131,6 +131,7 @@ pub(super) fn thumb_end_margin(corner_radius: i32) -> i32 {
 /// fits.
 pub(super) fn scroll_thumb(
     space: &Space,
+    content: Rect,
     layout: &ViewLayout,
     scroll: i32,
     corner_radius: i32,
@@ -138,7 +139,6 @@ pub(super) fn scroll_thumb(
     if space.folded() {
         return None;
     }
-    let content = space.content_rect();
     let viewport = layout.viewport(content.size());
     let max_scroll = layout.max_scroll(content.size());
     if max_scroll == 0 {
@@ -146,11 +146,12 @@ pub(super) fn scroll_thumb(
     }
     let extent = layout.extent();
     let end_margin = thumb_end_margin(corner_radius);
-    // The bar stops at the content's bottom, which the status bar may raise.
+    // The bar starts below the title bar (and any open filter bar) and stops at
+    // the content's bottom, which the status bar may raise.
     let content_bottom = content.bottom() - space.rect().y;
     match layout.axis() {
         ScrollAxis::Vertical => {
-            let track_top = space.title_height + SCROLL_THUMB_MARGIN;
+            let track_top = (content.y - space.rect().y) + SCROLL_THUMB_MARGIN;
             let track_height = content_bottom - end_margin - track_top;
             if track_height <= 0 {
                 return None;

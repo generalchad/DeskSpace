@@ -262,7 +262,7 @@ impl App {
                         id,
                         grab: Point::new(point.x - space.rect().x, point.y - space.rect().y),
                     };
-                } else if space.content_rect().contains(point) {
+                } else if self.space_content_rect(space).contains(point) {
                     // Empty content: start a rubber-band selection.
                     self.pointer.drag = Drag::Marquee {
                         surface,
@@ -413,7 +413,13 @@ impl App {
                         .desktop
                         .space(id)
                         .map_or(DoubleClickTarget::Nothing, |space| {
-                            double_click_target(space, &layout, self.surface_scroll(surface), point)
+                            double_click_target(
+                                space,
+                                self.space_content_rect(space),
+                                &layout,
+                                self.surface_scroll(surface),
+                                point,
+                            )
                         })
                 }
                 None => DoubleClickTarget::Nothing,
@@ -519,6 +525,7 @@ enum DoubleClickTarget {
 
 fn double_click_target(
     space: &Space,
+    content: Rect,
     layout: &ViewLayout,
     scroll: i32,
     point: Point,
@@ -526,7 +533,6 @@ fn double_click_target(
     if space.title_bar().contains(point) {
         DoubleClickTarget::TitleBar
     } else {
-        let content = space.content_rect();
         let local =
             layout.layout_point(Point::new(point.x - content.x, point.y - content.y), scroll);
         layout
@@ -674,7 +680,15 @@ mod tests {
         item.position = Point::new(12, 12);
         space.push_item(item);
         let layout = ViewLayout::for_space(&space, ViewMetrics::for_grid(grid));
-        let target = |x, y, scroll| double_click_target(&space, &layout, scroll, Point::new(x, y));
+        let target = |x, y, scroll| {
+            double_click_target(
+                &space,
+                space.content_rect(),
+                &layout,
+                scroll,
+                Point::new(x, y),
+            )
+        };
         let in_item = (100 + 12 + 10, 100 + space.title_height + 12 + 10);
 
         assert_eq!(target(150, 110, 0), DoubleClickTarget::TitleBar);

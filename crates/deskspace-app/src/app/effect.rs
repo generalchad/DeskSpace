@@ -62,8 +62,14 @@ impl App {
         for effect in effects {
             match effect {
                 Effect::Refresh(touched) => {
-                    // A deleted space is gone; `refresh_space` skips it.
+                    // A deleted space is gone; drop any transient filter bar
+                    // before skipping repaint.
                     for id in touched.spaces {
+                        if self.config.desktop.space(id).is_none() {
+                            self.filter.remove(id);
+                        } else {
+                            self.filter.mark_dirty(id);
+                        }
                         self.refresh_space(ui, id);
                     }
                     if touched.layer {
@@ -87,6 +93,9 @@ impl App {
                 }
                 Effect::FoldSpace(id) => {
                     if let Some(space) = self.config.desktop.space(id) {
+                        if space.folded() {
+                            self.filter.remove(id);
+                        }
                         let way = if space.folded() { Way::Out } else { Way::In };
                         let play = self.play(Kind::Fold, way);
                         ui.fold_space(id.0, space.visible_rect(), play);

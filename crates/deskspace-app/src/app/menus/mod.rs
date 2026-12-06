@@ -416,6 +416,7 @@ impl App {
             MenuEntry::Separator,
             menu_item(MenuId::Fold, fold),
             menu_item(MenuId::Rename, "Rename"),
+            menu_item(MenuId::FilterItems, "Filter items\u{2026}").enabled(!space.folded()),
             menu_item(MenuId::Lock, "Lock position").checked(space.locked()),
         ];
         if space.can_fit() {
@@ -469,6 +470,7 @@ impl App {
             Some(MenuId::ChangeFolder) => self.change_lens_folder(ui, id, at),
             Some(MenuId::Fold) => self.toggle_fold(ui, id),
             Some(MenuId::Rename) => self.begin_rename(ui, id),
+            Some(MenuId::FilterItems) => self.open_filter_bar(ui, id),
             Some(MenuId::Delete) => self.delete_space(ui, id),
             Some(MenuId::Fit) => {
                 let effects = self.fit_space_to_contents(id, at);

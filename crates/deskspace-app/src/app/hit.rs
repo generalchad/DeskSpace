@@ -23,7 +23,7 @@ impl App {
             .space(id)
             .and_then(|space| {
                 self.view_layout(id)
-                    .map(|layout| layout.max_scroll(space.content_rect().size()))
+                    .map(|layout| layout.max_scroll(self.space_content_rect(space).size()))
             })
             .unwrap_or(0);
         self.view_cache.scroll_of(id).clamp(0, max)
@@ -73,7 +73,7 @@ impl App {
                 .config
                 .desktop
                 .space(id)
-                .map_or(Point::ZERO, |space| space.content_rect().origin()),
+                .map_or(Point::ZERO, |space| self.space_content_rect(space).origin()),
             Surface::Desktop => Point::ZERO,
         }
     }
@@ -89,7 +89,11 @@ impl App {
     /// The area a rubber-band selection clamps to, in desktop coordinates.
     pub(super) fn surface_content(&self, surface: Surface) -> Option<Rect> {
         match surface {
-            Surface::Space(id) => self.config.desktop.space(id).map(Space::content_rect),
+            Surface::Space(id) => self
+                .config
+                .desktop
+                .space(id)
+                .map(|space| self.space_content_rect(space)),
             Surface::Desktop => Some(virtual_desktop_rect()),
         }
     }
@@ -242,7 +246,7 @@ impl App {
             Surface::Space(id) => {
                 let space = self.config.desktop.space(id)?;
                 let layout = self.view_layout(id)?;
-                let content = space.content_rect();
+                let content = self.space_content_rect(space);
                 let point = Point::new(point.x - content.x, point.y - content.y);
                 let local = layout.layout_point(point, self.scroll_of(id));
                 layout

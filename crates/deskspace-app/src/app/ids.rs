@@ -178,10 +178,12 @@ pub(crate) enum MenuId {
     GroupByStatus = 93,
     /// The tray's "Peek spaces" / "Dismiss peek" entry (D32).
     Peek = 94,
+    /// A space's "Filter items…" entry (D33).
+    FilterItems = 95,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 75] = [
+    pub(crate) const ALL: [Self; 76] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -257,6 +259,7 @@ impl MenuId {
         Self::ColumnStatus,
         Self::GroupByStatus,
         Self::Peek,
+        Self::FilterItems,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {

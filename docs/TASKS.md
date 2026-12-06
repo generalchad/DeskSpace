@@ -866,14 +866,7 @@ Prerequisite for Pages (`C28`) and bulk-operation safety (`C29`).
 
 - [ ] **C30. Inline search/filter bar inside a space or lens (core, app,
   platform).**
-  - [ ] **C30c (junior, app, platform-pure).** After: C30b. Add
-    `SelectionKey::Find` (`Ctrl+F` under `WATCH_PASTE` following the "a new
-    key" recipe, updating `ENGINEERING.md`'s Keys table), session-only
-    `FilterBarState` in `App` reusing `TextEdit`, `SpaceScene::filter_bar`
-    (by the "a new visual in a space" recipe), and scene unit tests
-    (zero-match placeholder, status bar filtered count, clearing restores
-    items and scroll).
-  - [ ] **C30d (senior, platform, render, input).** After: C30c. Paint the
+  - [ ] **C30d (senior, platform, render, input).** Paint the
     inline filter bar in `render/d2d/chrome.rs` (dark/light theme, DPI
     scaling, clear `×` button, caret, selection highlight, zero per-paint
     allocations), hit-test click-to-focus/clear in `app/pointer/`, route

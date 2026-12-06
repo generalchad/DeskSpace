@@ -20,8 +20,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyState, GetKeyboardLayout, GetKeyboardState, HKL, ToUnicodeEx,
     VIRTUAL_KEY, VK_0, VK_1, VK_2, VK_3, VK_4, VK_5, VK_6, VK_7, VK_8, VK_A, VK_ADD, VK_APPS,
-    VK_BACK, VK_C, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F2, VK_F5,
-    VK_F10, VK_HOME, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_NEXT, VK_NUMPAD0,
+    VK_BACK, VK_C, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F, VK_F2,
+    VK_F5, VK_F10, VK_HOME, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_NEXT, VK_NUMPAD0,
     VK_OEM_MINUS, VK_OEM_PLUS, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RSHIFT, VK_RWIN,
     VK_SHIFT, VK_SUBTRACT, VK_UP, VK_V, VK_X, VK_Y, VK_Z,
 };
@@ -63,6 +63,7 @@ pub(crate) const SEL_VIEW_6: usize = 19;
 pub(crate) const SEL_VIEW_7: usize = 20;
 pub(crate) const SEL_VIEW_8: usize = 21;
 pub(crate) const SEL_BACK: usize = 22;
+pub(crate) const SEL_FIND: usize = 23;
 
 /// Direction codes packed into `NAV_KEY`'s wParam low bits.
 pub(crate) const NAV_LEFT: usize = 0;
@@ -377,6 +378,9 @@ fn watched_ctrl_key(vk: u32, mods: Mods, watch: Watch) -> Option<(u32, usize)> {
     if let Some(action) = clipboard {
         return Some((messages::CLIPBOARD_KEY, action));
     }
+    if watch.paste && !mods.shift && is_key(vk, VK_F) {
+        return Some((messages::SELECTION_KEY, SEL_FIND));
+    }
     if watch.paste && is_key(vk, VK_Z) {
         return Some((messages::SELECTION_KEY, SEL_UNDO));
     }
@@ -666,6 +670,7 @@ pub(crate) fn selection_key(action: usize) -> Option<SelectionKey> {
         SEL_VIEW_7 => SelectionKey::View(7),
         SEL_VIEW_8 => SelectionKey::View(8),
         SEL_BACK => SelectionKey::Back,
+        SEL_FIND => SelectionKey::Find,
         _ => return None,
     })
 }
@@ -1092,5 +1097,18 @@ mod tests {
             assert_eq!(peek_escape_key(VK_ESCAPE.0 as u32, mods), None);
         }
         assert_eq!(peek_escape_key(VK_A.0 as u32, PLAIN), None);
+    }
+
+    #[test]
+    fn ctrl_f_watches_find_only_when_a_space_is_current() {
+        let find = (messages::SELECTION_KEY, SEL_FIND);
+        assert_routes(
+            &[(VK_F, CTRL, find)],
+            &[PASTE, BACK],
+            &[SELECTION, NO_WATCH],
+        );
+        assert_eq!(watched_key(VK_F.0 as u32, CTRL_SHIFT, PASTE), None);
+        assert_eq!(watched_key(VK_F.0 as u32, PLAIN, PASTE), None);
+        assert_eq!(selection_key(SEL_FIND), Some(SelectionKey::Find));
     }
 }

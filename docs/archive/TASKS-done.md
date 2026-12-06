@@ -7169,3 +7169,4 @@ takes an id listed here or used anywhere above
 - **C24.** Peek overlay (config, app, platform).
 - **C30a.** Settle inline search/filter bar interaction and performance model and record D33 (senior, design).
 - **C30b.** Add pure filter matching and ViewLayout/Grouping display-index projection (junior, core).
+- **C30c.** Wire Ctrl+F, FilterBarState, and filter bar scene data (junior, app, platform-pure).

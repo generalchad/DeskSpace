@@ -243,7 +243,7 @@ impl App {
         let Some(layout) = self.view_layout(id) else {
             return;
         };
-        let content = space.content_rect();
+        let content = self.space_content_rect(space);
         let max = layout.max_scroll(content.size());
         let page = layout.viewport(content.size()).max(1);
         let current = self.scroll_of(id);
@@ -349,7 +349,7 @@ impl App {
         let Some(index) = space.items().iter().position(|entry| entry.id == item) else {
             return;
         };
-        let content = space.content_rect().size();
+        let content = self.space_content_rect(space).size();
         let scroll = self.view_cache.scroll_of(id);
         if let Some(offset) = layout.scroll_to_show(index, scroll, content) {
             self.view_cache.set_scroll(id, offset);

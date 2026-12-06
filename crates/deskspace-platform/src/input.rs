@@ -212,6 +212,8 @@ pub enum SelectionKey {
     /// Backspace, Alt+Left, or Alt+Up: show the parent of the subfolder a
     /// lens is browsed into (D18). Sent only while there is one.
     Back,
+    /// Ctrl+F: open or focus the current space's inline filter bar (D33).
+    Find,
 }
 
 /// A button on the zoom pop-up (ROADMAP F-57), which changes the icon size

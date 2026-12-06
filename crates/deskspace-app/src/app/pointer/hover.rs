@@ -91,10 +91,12 @@ impl App {
                     .space(id)
                     .filter(|space| space.view().mode == deskspace_core::ViewMode::Details)
                     .and_then(|space| {
+                        let content = self.space_content_rect(space);
                         let layout = self.view_layout(id)?;
                         let details = self.details_header(id)?;
-                        let (item, rect) =
-                            crate::scene::status_cell_at(space, &layout, &details, scroll, point)?;
+                        let (item, rect) = crate::scene::status_cell_at(
+                            space, content, &layout, &details, scroll, point,
+                        )?;
                         Some((id, item, rect.origin()))
                     })
             }

@@ -219,6 +219,7 @@ pub(crate) fn details_cells(view: &SpaceView, item: &Item, include_status: bool)
 /// and cell rect in space-local coordinates.
 pub(crate) fn status_cell_at(
     space: &Space,
+    content: Rect,
     layout: &ViewLayout,
     details: &DetailsView,
     scroll: i32,
@@ -227,7 +228,6 @@ pub(crate) fn status_cell_at(
     if space.folded() || space.view().mode != ViewMode::Details {
         return None;
     }
-    let content = space.content_rect();
     if !content.contains(point) {
         return None;
     }
@@ -648,22 +648,32 @@ pub(crate) mod tests {
             content.y + row0.center().y,
         );
         let first_id = space.items()[0].id;
-        let (hit_id, hit_rect) = status_cell_at(space, &layout, &details, 0, hit_point).unwrap();
+        let (hit_id, hit_rect) =
+            status_cell_at(space, content, &layout, &details, 0, hit_point).unwrap();
         assert_eq!(hit_id, first_id);
         assert_eq!(hit_rect.x, content.x + details.columns[1].rect.x);
         assert_eq!(hit_rect.y, content.y + row0.y);
 
         // Header does not hit a status cell.
         let header_pt = Point::new(hit_point.x, content.y + details.header_height / 2);
-        assert_eq!(status_cell_at(space, &layout, &details, 0, header_pt), None);
+        assert_eq!(
+            status_cell_at(space, content, &layout, &details, 0, header_pt),
+            None
+        );
 
         // Row with CloudStatus::None does not hit.
         let row1 = layout.scrolled(1, 0);
         let row1_pt = Point::new(hit_point.x, content.y + row1.center().y);
-        assert_eq!(status_cell_at(space, &layout, &details, 0, row1_pt), None);
+        assert_eq!(
+            status_cell_at(space, content, &layout, &details, 0, row1_pt),
+            None
+        );
 
         // Non-Status column does not hit.
         let name_pt = Point::new(content.x + details.columns[0].rect.center().x, hit_point.y);
-        assert_eq!(status_cell_at(space, &layout, &details, 0, name_pt), None);
+        assert_eq!(
+            status_cell_at(space, content, &layout, &details, 0, name_pt),
+            None
+        );
     }
 }

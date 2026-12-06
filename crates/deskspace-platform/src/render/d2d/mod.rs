@@ -780,6 +780,7 @@ mod tests {
             focused_item: Some(1),
             details: None,
             status: None,
+            filter_bar: None,
             editing: None,
             editing_item: None,
             edit: EditColors {

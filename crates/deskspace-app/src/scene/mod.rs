@@ -9,12 +9,13 @@ use deskspace_core::item::ItemKind;
 use deskspace_core::theme::LABEL_SIZE_RANGE;
 use deskspace_core::view_layout::{ViewLayout, ViewMetrics};
 use deskspace_core::{
-    Backdrop, CloudStatus, Color, DesktopLayer, GridSpec, Item, ItemId, LabelShadow, Palette,
-    Point, Rect, Space, SpaceView, Theme, UnavailableReason, ViewMode,
+    Backdrop, CloudStatus, Color, DesktopLayer, FilterProjection, GridSpec, Item, ItemId,
+    LabelShadow, Palette, Point, Rect, Space, SpaceView, Theme, UnavailableReason, ViewMode,
 };
 use deskspace_platform::{
-    DropInto, GroupHeaderVisual, Icon, IconCache, ItemLayout, ItemMetrics, ItemState, ItemVisual,
-    ShadowStyle, SpaceScene, SpaceStyle, TitleIcon, format_date, format_kb, type_name,
+    DropInto, FilterBarVisual, GroupHeaderVisual, Icon, IconCache, ItemLayout, ItemMetrics,
+    ItemState, ItemVisual, ShadowStyle, SpaceScene, SpaceStyle, TitleIcon, format_date, format_kb,
+    type_name,
 };
 
 use chrome::{scroll_thumb, title_icon_request};
@@ -108,6 +109,12 @@ pub struct ViewState {
     pub hovered_status: Option<usize>,
     /// The message on the space's notice bar, while it shows one.
     pub notice: Option<String>,
+    /// Active inline search/filter projection, if a non-empty filter is applied.
+    pub filter: Option<std::sync::Arc<FilterProjection>>,
+    /// Active inline search/filter query string, for zero-match placeholder text.
+    pub filter_query: Option<String>,
+    /// Inline search/filter bar visual state when open on this space.
+    pub filter_bar: Option<FilterBarVisual>,
 }
 
 /// What a lens whose filters hide every entry shows in place of items.
@@ -197,14 +204,32 @@ pub fn space_scene_with_details(
         metrics,
         scale,
     } = look;
-    let view_layout = ViewLayout::for_space(
-        space,
+    let (content_top, content_area) = match &view.filter_bar {
+        Some(bar) if !space.folded() => {
+            let bottom = (space.content_rect().bottom() - space.rect().y).max(bar.content_top);
+            let area = Rect::new(
+                0,
+                bar.content_top,
+                space.rect().width,
+                (bottom - bar.content_top).max(0),
+            );
+            (bar.content_top, area)
+        }
+        _ => {
+            let content = space.content_rect();
+            let top = space.title_height;
+            (top, Rect::new(0, top, content.width, content.height))
+        }
+    };
+    let content = content_area;
+    let view_layout = ViewLayout::new(
+        space.view().mode,
+        content.size(),
+        space.items().len(),
         ViewMetrics::for_view(space.view(), layout, scale, theme.label_size),
     )
+    .with_filter(view.filter.clone())
     .with_grouping(view.grouping.clone());
-    let content_top = space.title_height;
-    let content = space.content_rect();
-    let content_area = Rect::new(0, content_top, content.width, content.height);
     let items = if space.folded() {
         Vec::new()
     } else {
@@ -320,15 +345,21 @@ pub fn space_scene_with_details(
         } else {
             DropInto::Space
         },
-        placeholder: space.folder_view().and_then(|folder| {
-            if let Some(reason) = view.folder_unavailable {
-                let shown = subfolder_path(&folder.path, &view.subfolder);
+        placeholder: {
+            if let Some(reason) = space.folder_view().and(view.folder_unavailable) {
+                let shown = subfolder_path(&space.folder_view().unwrap().path, &view.subfolder);
                 Some(format!("{}\n{}", reason.message(), shown.display()))
+            } else if view.filter.as_ref().is_some_and(|proj| proj.is_empty())
+                && let Some(query) = &view.filter_query
+            {
+                Some(format!("No items match \"{query}\""))
             } else {
-                view.filtered_out
-                    .then(|| FILTERED_OUT_PLACEHOLDER.to_owned())
+                space.folder_view().and_then(|_| {
+                    view.filtered_out
+                        .then(|| FILTERED_OUT_PLACEHOLDER.to_owned())
+                })
             }
-        }),
+        },
         notice: view.notice.clone(),
         focused_item: view.focused.map(|id| id.0),
         group_headers: group_headers(
@@ -354,6 +385,7 @@ pub fn space_scene_with_details(
             details
         }),
         status: status_bar(space, &view),
+        filter_bar: view.filter_bar.clone(),
         editing: None,
         editing_item: None,
         edit: palette.edit,
@@ -366,6 +398,12 @@ pub fn space_scene_with_details(
         marquee: view.marquee,
         scroll_thumb: scroll_thumb(
             space,
+            Rect::new(
+                space.rect().x + content_area.x,
+                space.rect().y + content_area.y,
+                content_area.width,
+                content_area.height,
+            ),
             &view_layout,
             view.scroll,
             theme.effective_corner_radius() as i32,
@@ -472,6 +510,7 @@ pub fn desktop_layer_scene(
         focused_item: view.focused.map(|id| id.0),
         details: None,
         status: None,
+        filter_bar: None,
         editing: None,
         editing_item: None,
         edit: palette.edit,
@@ -2219,5 +2258,73 @@ pub(crate) mod tests {
                 "{mode:?}"
             );
         }
+    }
+
+    #[test]
+    fn filter_bar_shifts_content_shows_zero_match_placeholder_and_status_count() {
+        let mut desktop = Desktop::new();
+        let id = crate::fixtures::create_space(&mut desktop, "Work", Rect::new(0, 0, 300, 220));
+        crate::fixtures::apply(
+            &mut desktop,
+            Command::SetSpaceView {
+                id,
+                view: SpaceView {
+                    status_bar: true,
+                    ..SpaceView::default()
+                },
+            },
+        );
+        crate::fixtures::add_item(&mut desktop, id, "C:/missing/alpha.txt");
+        crate::fixtures::add_item(&mut desktop, id, "C:/missing/beta.txt");
+        let space = desktop.space(id).unwrap();
+        let theme = Theme::default();
+        let palette = theme.palette(true);
+        let look = surface_look(&theme, &palette);
+
+        let bar = FilterBarVisual {
+            rect: Rect::new(8, space.title_height + 4, 284, 26),
+            clear_rect: Rect::new(266, space.title_height + 4, 26, 26),
+            content_top: space.title_height + 34,
+            text: deskspace_platform::TextEdit::new("bet"),
+            focused: true,
+            clear_hovered: false,
+        };
+        let proj = std::sync::Arc::new(FilterProjection::from_matches(2, |i| i == 1));
+        let filtered = space_scene(
+            space,
+            look,
+            ViewState {
+                filter: Some(proj),
+                filter_query: Some("bet".into()),
+                filter_bar: Some(bar.clone()),
+                ..ViewState::default()
+            },
+            &mut IconCache::new(),
+        );
+        assert_eq!(filtered.items.len(), 1);
+        assert_eq!(filtered.items[0].label, "beta");
+        assert!(filtered.items[0].rect.y >= bar.content_top);
+        assert_eq!(filtered.placeholder, None);
+        assert_eq!(filtered.status.unwrap().segments[0], "1 of 2 items");
+
+        let zero = std::sync::Arc::new(FilterProjection::from_matches(2, |_| false));
+        let empty = space_scene(
+            space,
+            look,
+            ViewState {
+                filter: Some(zero),
+                filter_query: Some("zzz".into()),
+                filter_bar: Some(bar),
+                ..ViewState::default()
+            },
+            &mut IconCache::new(),
+        );
+        assert!(empty.items.is_empty());
+        assert_eq!(empty.placeholder.as_deref(), Some("No items match \"zzz\""));
+        assert_eq!(empty.status.unwrap().segments[0], "0 of 2 items");
+
+        let restored = space_scene(space, look, ViewState::default(), &mut IconCache::new());
+        assert_eq!(restored.items.len(), 2);
+        assert!(restored.items[0].rect.y < space.title_height + 34);
     }
 }

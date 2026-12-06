@@ -360,11 +360,12 @@ impl App {
     }
 
     pub(super) fn reorder_item_step(&mut self, space: SpaceId, item: ItemId, point: Point) -> bool {
-        if self
-            .config
-            .desktop
-            .space(space)
-            .is_some_and(Space::order_is_fixed)
+        if self.filter.has_active_filter(space)
+            || self
+                .config
+                .desktop
+                .space(space)
+                .is_some_and(Space::order_is_fixed)
         {
             return false;
         }
@@ -373,7 +374,7 @@ impl App {
         };
         let moving = self.drag_items(item);
         let target = self.config.desktop.space(space).and_then(|space| {
-            let content = space.content_rect();
+            let content = self.space_content_rect(space);
             let point = Point::new(point.x - content.x, point.y - content.y);
             let local = layout.layout_point(point, self.scroll_of(space.id));
             let index = layout.drop_index(local)?;

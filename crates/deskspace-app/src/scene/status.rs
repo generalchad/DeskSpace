@@ -33,6 +33,7 @@ pub(super) fn status_bar(space: &Space, view: &ViewState) -> Option<StatusBar> {
             .filter_map(|id| space.items().iter().find(|item| item.id == *id))
             .collect();
         status_segments(
+            view.filter.as_deref(),
             space.items().len(),
             selected.len(),
             selected_bytes(&selected),
@@ -51,10 +52,27 @@ pub(super) fn status_bar(space: &Space, view: &ViewState) -> Option<StatusBar> {
     })
 }
 
-/// Explorer's status segments: the item count, then the selection, then the
-/// selected files' size when every selected item is a file with a known size.
-fn status_segments(count: usize, selected: usize, selected_bytes: Option<u64>) -> Vec<String> {
-    let mut segments = vec![format!("{count} item{}", if count == 1 { "" } else { "s" })];
+/// Explorer's status segments: the item count (or `"M of N items"` while an
+/// inline filter is active), then the selection, then the selected files' size
+/// when every selected item is a file with a known size.
+fn status_segments(
+    filter: Option<&deskspace_core::FilterProjection>,
+    count: usize,
+    selected: usize,
+    selected_bytes: Option<u64>,
+) -> Vec<String> {
+    let summary = match filter {
+        Some(proj) => {
+            let total = proj.total();
+            let matched = proj.matched_count();
+            format!(
+                "{matched} of {total} item{}",
+                if total == 1 { "" } else { "s" }
+            )
+        }
+        None => format!("{count} item{}", if count == 1 { "" } else { "s" }),
+    };
+    let mut segments = vec![summary];
     if selected > 0 {
         segments.push(format!(
             "{selected} item{} selected",
@@ -158,16 +176,25 @@ mod tests {
 
     #[test]
     fn status_segments_read_explorers_words() {
-        assert_eq!(status_segments(0, 0, None), ["0 items"]);
-        assert_eq!(status_segments(1, 0, None), ["1 item"]);
-        assert_eq!(status_segments(12, 0, None), ["12 items"]);
+        assert_eq!(status_segments(None, 0, 0, None), ["0 items"]);
+        assert_eq!(status_segments(None, 1, 0, None), ["1 item"]);
+        assert_eq!(status_segments(None, 12, 0, None), ["12 items"]);
         assert_eq!(
-            status_segments(12, 1, None),
+            status_segments(None, 12, 1, None),
             ["12 items", "1 item selected"]
         );
-        let sized = status_segments(12, 3, Some(2048));
+        let sized = status_segments(None, 12, 3, Some(2048));
         assert_eq!(sized.len(), 3);
         assert_eq!(sized[2], format_kb(2048));
+    }
+
+    #[test]
+    fn status_segments_show_filtered_counts() {
+        let proj = deskspace_core::FilterProjection::from_matches(12, |i| i < 3);
+        assert_eq!(
+            status_segments(Some(&proj), 12, 1, None),
+            ["3 of 12 items", "1 item selected"]
+        );
     }
 
     #[test]

@@ -81,7 +81,7 @@ impl App {
         let Some(layout) = self.view_layout(id) else {
             return;
         };
-        let max = layout.max_scroll(space.content_rect().size());
+        let max = layout.max_scroll(self.space_content_rect(space).size());
         let current = self.scroll_of(id);
         let next = (current - delta * layout.scroll_step() / WHEEL_DELTA).clamp(0, max);
         if next == current {

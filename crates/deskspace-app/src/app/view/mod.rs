@@ -147,6 +147,22 @@ impl App {
                 Surface::Space(id) => self.notices.get(&id).cloned(),
                 Surface::Desktop => None,
             },
+            filter: match surface {
+                Surface::Space(id) => self.filter.projection(id),
+                Surface::Desktop => None,
+            },
+            filter_query: match surface {
+                Surface::Space(id) => self.filter.active_query(id).map(str::to_owned),
+                Surface::Desktop => None,
+            },
+            filter_bar: match surface {
+                Surface::Space(id) => self
+                    .config
+                    .desktop
+                    .space(id)
+                    .and_then(|space| self.filter.visual_for(space, space_dpi(id.0))),
+                Surface::Desktop => None,
+            },
         }
     }
 
@@ -171,7 +187,14 @@ impl App {
         let today = local_today();
         let no_folds = HashSet::new();
         let folded = self.view_cache.folded_groups.get(&id).unwrap_or(&no_folds);
-        let stamp = grouping_stamp(space.items(), group, today, folded);
+        let filter = self.filter.projection(id);
+        let stamp = grouping_stamp(
+            space.items(),
+            group,
+            today,
+            folded,
+            self.filter.active_query(id),
+        );
         if self
             .view_cache
             .groupings
@@ -203,9 +226,12 @@ impl App {
                 type_name: &mut type_of,
             },
         );
-        let grouping = Arc::new(Grouping::new(groups, space.items().len(), |name| {
-            folded.contains(name)
-        }));
+        let grouping = Arc::new(Grouping::new_filtered(
+            groups,
+            space.items().len(),
+            |name| folded.contains(name),
+            |index| filter.as_ref().is_none_or(|proj| proj.contains(index)),
+        ));
         let hidden: Vec<ItemId> = space
             .items()
             .iter()
@@ -237,7 +263,7 @@ impl App {
     /// The name of the group whose header holds `point`, if any.
     fn group_name_at(&self, id: SpaceId, point: Point) -> Option<String> {
         let space = self.config.desktop.space(id)?;
-        let content = space.content_rect();
+        let content = self.space_content_rect(space);
         if !content.contains(point) {
             return None;
         }
@@ -278,6 +304,7 @@ impl App {
     /// Pushes the space's current geometry and draw list to its window.
     pub(super) fn refresh_space(&mut self, ui: &mut Ui, id: SpaceId) {
         let started = Instant::now();
+        self.sync_filter(id);
         self.sync_grouping(id);
         let view = self.view_for(Surface::Space(id));
         let Some(space) = self.config.desktop.space(id) else {

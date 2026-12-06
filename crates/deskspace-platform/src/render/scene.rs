@@ -147,6 +147,8 @@ pub struct SpaceScene {
     pub details: Option<DetailsView>,
     /// Explorer's status bar along the bottom edge, while the space shows one.
     pub status: Option<StatusBar>,
+    /// Inline search/filter bar below the title bar, while open (D33).
+    pub filter_bar: Option<FilterBarVisual>,
     /// While set, the painter draws this text in the title bar instead of
     /// `title`, with the selection highlight and a caret.
     pub editing: Option<TextEdit>,
@@ -300,6 +302,20 @@ pub struct StatusButtonVisual {
     /// Whether the space is already in this view.
     pub checked: bool,
     pub hovered: bool,
+}
+
+/// Visual state for the inline search/filter bar inside a space (D33).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilterBarVisual {
+    /// Bar input box in window-local coordinates.
+    pub rect: Rect,
+    /// Clear (`×`) button box inside `rect`, in window-local coordinates.
+    pub clear_rect: Rect,
+    /// Window-local Y offset where the shifted content area begins below the bar.
+    pub content_top: i32,
+    pub text: TextEdit,
+    pub focused: bool,
+    pub clear_hovered: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

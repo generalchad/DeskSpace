@@ -291,7 +291,7 @@ impl App {
     /// content area, when `point` is on the header row.
     fn details_header_at(&self, id: SpaceId, point: Point) -> Option<(DetailsView, Point)> {
         let space = self.config.desktop.space(id)?;
-        let content = space.content_rect();
+        let content = self.space_content_rect(space);
         if space.view().mode != ViewMode::Details || !content.contains(point) {
             return None;
         }
@@ -565,7 +565,7 @@ impl App {
         let scale = space_dpi(id.0).max(0.1);
         let dpi = (scale * BASE_DPI).round().max(1.0) as u32;
         let scroll = self.view_cache.scroll_of(id);
-        let content_size = space.content_rect().size();
+        let content_size = self.space_content_rect(space).size();
 
         let is_onedrive = self.is_onedrive_lens(id);
         let headers: Vec<&str> = shown_details_columns(&view, is_onedrive)
