@@ -678,19 +678,6 @@ design for Explorer's desktop settled before any of the code lands.
 ### Peek overlay (ROADMAP M5, F-13)
 
 - [ ] **C24. Peek overlay (config, app, platform).**
-  - [ ] **C24a (senior, design).** **[needs decision]** Settle Peek overlay
-    semantics and record the decision in `ROADMAP.md` section 2:
-    1. Trigger and dismissal: toggle on hotkey press (dismissed by pressing
-       the hotkey again, `Esc`, clicking outside a space, opening an item,
-       or finishing a drag out) vs. hold-to-peek (note `RegisterHotKey` only
-       fires on press).
-    2. Interaction with hidden spaces (whether Peek temporarily shows
-       hidden spaces and re-hides them on dismiss) and with `--on-top` /
-       Debug's "Keep spaces above other windows".
-    3. Whether Peek also has a tray entry, and how
-       `win32/space_window/zorder.rs` isolates Peek from `--on-top` and
-       `Win+D`'s temporary shield so WinEvent hooks never sink Peeked spaces
-       early.
   - [ ] **C24b (junior, config, app).** After: C24a. Add
     `peek_hotkey: String` (default empty/unbound; never hardcode
     Windows-reserved `Win+Space`) to `WindowSettings`

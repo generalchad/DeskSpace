@@ -1080,6 +1080,29 @@ A native, lightweight, offline Windows desktop organizer that:
     full unshifted edit rect; non-Details views keep Explorer's standard item
     info tip. Non-OneDrive lenses and normal spaces keep `CloudStatus::None`
     with zero layout or measurement change.
+- **D32. Peek overlay (2026-12-06, maintainer).** Decides F-13 (`C24`).
+  - *Trigger & dismissal:* Toggle on a configurable global hotkey
+    (`WindowSettings.peek_hotkey`, default empty/unbound; never hardcode
+    Windows-reserved `Win+Space`) and a **"Peek spaces"** tray menu entry.
+    Dismisses on: pressing the hotkey again, `Esc` (caught via a lightweight
+    keyboard hook flag even while a maximized app holds foreground focus),
+    clicking outside spaces (other apps, Explorer desktop, or the takeover
+    desktop layer), opening a non-folder item (browsing into a lens subfolder
+    stays Peeked), or completing a drag out.
+  - *Z-order & isolation:* Promotes visible non-hosted, non-`--on-top` spaces
+    and their shadows into the topmost band directly below the lowest foreign
+    topmost window (keeping taskbars usable, matching `Win+D`'s shield
+    placement), tracked in a dedicated Peek state in `zorder.rs` separate from
+    `runtime.on_top` and the `Win+D` shield so `on_window_pos_changing`,
+    `reanchor_desktop_stack`, and `shield_for_show_desktop` never sink Peeked
+    spaces early. On dismiss, demotes them back to non-topmost and re-anchors
+    directly above `desktop_shell::icon_host()`.
+  - *Visibility, animation, and modes:* Instant z-order jump when spaces are
+    already visible. If spaces are hidden when Peek starts, temporarily show
+    them using Startup's In animation and re-hide them with Startup's Out
+    animation on dismiss. If `--on-top` (or Debug's "Keep spaces above other
+    windows") is already on, leave z-order alone so dismissing never clears
+    `--on-top`. Folded spaces stay folded.
 
 ## 3. Guiding principles
 
