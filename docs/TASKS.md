@@ -866,14 +866,7 @@ Prerequisite for Pages (`C28`) and bulk-operation safety (`C29`).
 
 - [ ] **C30. Inline search/filter bar inside a space or lens (core, app,
   platform).**
-  - [ ] **C30c (junior, app, platform-pure).** After: C30b. Add
-    `SelectionKey::Find` (`Ctrl+F` under `WATCH_PASTE` following the "a new
-    key" recipe, updating `ENGINEERING.md`'s Keys table), session-only
-    `FilterBarState` in `App` reusing `TextEdit`, `SpaceScene::filter_bar`
-    (by the "a new visual in a space" recipe), and scene unit tests
-    (zero-match placeholder, status bar filtered count, clearing restores
-    items and scroll).
-  - [ ] **C30d (senior, platform, render, input).** After: C30c. Paint the
+  - [ ] **C30d (senior, platform, render, input).** Paint the
     inline filter bar in `render/d2d/chrome.rs` (dark/light theme, DPI
     scaling, clear `×` button, caret, selection highlight, zero per-paint
     allocations), hit-test click-to-focus/clear in `app/pointer/`, route
@@ -975,6 +968,222 @@ on-screen checks in section V).
       Shared person icon appears beside the availability icon on shared items
       only, tooltips match Explorer, sharing/unsharing updates after refresh,
       and reading status downloads no placeholders.
+
+### Parity with comparable tools' latest release (ROADMAP F-74..F-82)
+
+Gaps found by a review on 2026-12-06, against comparable tools' release of
+2026-11-18. Merging spaces into one tabbed container (ROADMAP M6 item 6) is
+already J7's choice, so it has no task here. Each task starts with a design
+step unless it says it is ready.
+
+- [ ] **C33. Select and move several spaces (ROADMAP F-74; core, app).**
+  - [ ] **C33a (senior, design).** **[needs decision]** Settle these and
+    record them in `ROADMAP.md` section 2:
+    1. *Selecting:* Ctrl+click on title bars, and a marquee on the taken-over
+       desktop that wholly encloses spaces. Whether Explorer's desktop
+       (takeover off) gets a marquee at all; it would need C13's hook.
+    2. *Showing it:* how a selected space is marked (an outline drawn as
+       the settings highlight is?), and what clears the selection.
+    3. *Moving:* one `Command::MoveSpaces { ids, delta }` that refuses
+       locked spaces, clamps the group to the work area as one rect, and is
+       one undo entry; how it shares F-35's snapping and F-66's guides.
+    4. Whether other space-menu actions (lock, fold, delete) act on the
+       whole selection.
+  - Then split it into one-commit tasks here.
+
+- [ ] **C34. Lens breadcrumbs (ROADMAP F-75; app, platform).**
+  - [ ] **C34a (junior, app). "Go to lens folder."** Ready. A space-menu
+    entry, listed only while the lens is browsed (`App::is_browsed`), that
+    calls `App::show_subfolder` with an empty `sub`, so the lens shows its
+    own folder in one step, as Back does many times. By the recipe "a new
+    menu entry". Tests: the entry is listed only while browsed, and
+    choosing it clears the browse. **[needs human]** row: browse three
+    levels down, choose the entry, and the lens shows its own folder with
+    its own title.
+  - [ ] **C34b (senior, design).** **[needs decision]** Clicking one part of
+    the title `Title › Sub › Sub2` (`scene::browse_title`) goes to that
+    folder. Settle where each part's rect comes from (the painter already
+    measures the title's clusters, D18), how a title cut from its start
+    (`SpaceScene::title_keeps_end`) maps a click, the hover cue, and
+    whether a part is also a drop target. Then split it into tasks here.
+
+- [ ] **C35. "Show sync status" per lens (ROADMAP F-76; core, app).**
+  Ready, by the recipe "a view or lens change".
+  - Add `show_sync_status: bool` to `FolderView`
+    (`deskspace-core/src/source.rs`), with a serde default of `true`, so
+    every saved lens keeps its glyphs.
+  - Where the scene gives a OneDrive lens's item its `CloudStatus` for a
+    view other than Details (`scene/mod.rs`), give `CloudStatus::None` while
+    it is off, so the label loses D31's prefix too. Details' Status column
+    is unchanged: it is a column the user can already remove.
+  - A "Show sync status" check box on the lens's Folder page, listed only
+    for a OneDrive lens (`App::is_onedrive_lens`). It previews, and Cancel
+    undoes it, as the page's other fields do.
+  - Tests: the serde default and a round trip; with it off, a OneDrive
+    lens's scene has no glyph and an unshifted label; Details is unchanged.
+  - **[needs human]** row: on a OneDrive lens in Large icons, List, and
+    Tiles, turn it off and on; the glyphs go and come back, and labels move
+    with them.
+
+- [ ] **C36. Quick-hide (ROADMAP F-10, F-11, F-77; core, config, app,
+  platform).**
+  - [ ] **C36a (senior, design).** **[needs decision]** Settle these and
+    record them in `ROADMAP.md` section 2:
+    1. *Trigger:* a double-click on an empty spot of the desktop. With
+       takeover on, the layer receives it. With takeover off, say how
+       DeskSpace learns of a double-click on Explorer's empty desktop and
+       tells an empty spot from an icon (a `WH_MOUSE_LL` hook on
+       `win32/hook_thread.rs`'s thread, as C13 weighs for the lasso; decide
+       the two together, so there is one hook).
+    2. *What hides:* the spaces and the icons (the layer, or Explorer's
+       through `desktop_icons::hide` with the watchdog armed). "Keep loose
+       icons visible" leaves the icons. A per-space "Never hide" flag
+       (`Space`, `#[serde(default)]`).
+    3. *Reveal:* the same double-click, the tray, a hotkey; whether opening
+       an item reveals; what Peek (D32) does while everything is hidden.
+    4. *Animation:* Startup's Out and In (D12).
+    5. Whether auto-hide after idle (F-11) is an option here or a task of
+       its own.
+  - Then split it into one-commit tasks here.
+
+- [ ] **C37. Fold open modes (ROADMAP F-04, F-78; core, app).**
+  - [ ] **C37a (senior, design).** **[needs decision]** A space's fold
+    policy (`Space`, not `SpaceLook`; ROADMAP M5 item 1): manual (today),
+    open on hover, open on click, or open after a pause, and fold again on
+    mouse-out or after idle. Settle the pause's default and range, the
+    per-space fold button in the title bar, the keyboard path, whether a
+    drag held over a folded space opens it for the drop, how it meets
+    Y14 (peek into a folded space), and that it plays D12's Fold. Record it
+    in `ROADMAP.md` section 2, then split it into tasks here.
+
+- [ ] **C38. Mica-style backdrop (ROADMAP F-79; core, platform).**
+  - [ ] **C38a (senior, design).** **[needs decision]** Settle these and
+    record them in `ROADMAP.md` section 2:
+    1. *The look:* Mica is the wallpaper, blurred hard and tinted by the
+       theme, and never shows other windows. DWM's own Mica renders only on
+       active windows (D2), so DeskSpace draws it: on the composition path
+       (T12), a surface holding the wallpaper under the space, blurred,
+       under the tint. Windows 10 and the accent path fall back to Blur.
+    2. *The source:* each monitor's wallpaper and its placement through
+       `IDesktopWallpaper` (T22's spike reads them), a slideshow, and a
+       solid color; read again on a wallpaper change, while a move or a
+       resize samples again with no file IO.
+    3. *The name:* `Backdrop` already loads `"mica"` as `Blur`, from early
+       v2 configs, so the new variant needs another word (for example
+       `wallpaper`) shown as "Mica" in Settings; no saved config changes its
+       look on upgrade.
+    4. *The cost:* memory per monitor and per space, measured before it
+       lands.
+  - Then split it into tasks here. Its sampler is shared with C39 and Y7.
+
+- [ ] **C39. Icon tint (ROADMAP F-80; core, platform, render).**
+  - [ ] **C39a (senior, design).** **[needs decision]** Settle these and
+    record them in `ROADMAP.md` section 2:
+    1. A look setting (in `Theme`, so a space can have its own through
+       `SpaceLook`): off, a color, or from the wallpaper (C38's sampler),
+       with a strength.
+    2. What it tints: item icons only, or the space icon too; whether
+       thumbnails are left alone; whether the desktop layer follows it.
+    3. How: a tinted copy of each icon made once in the icon cache (works
+       on every render target) or a Direct2D effect at paint where a device
+       context exists; what it adds to the cache's memory bound.
+  - Then split it into tasks here.
+
+- [ ] **C40. Single-click to open (ROADMAP F-81; config, platform, app).**
+  - [ ] **C40a (senior, design).** **[needs decision]** Settle these and
+    record them in `ROADMAP.md` section 2:
+    1. A `WindowSettings` choice: Automatic (Explorer's "Single-click to
+       open an item", read through `SHGetSetSettings` beside the flags
+       `win32/display_settings.rs` reads), Single-click, or Double-click.
+    2. Explorer's single click selects on hover and underlines labels;
+       which of these DeskSpace copies, and how a drag, the marquee,
+       Ctrl and Shift clicks, and rename behave.
+    3. Whether the desktop layer follows it, as Explorer's desktop does.
+  - Then split it into tasks here.
+
+- [ ] **C41. ARM64 builds (ROADMAP F-82; release, maintainer).**
+  - [ ] **C41a (senior, design).** **[needs decision]** Settle these and
+    record them in `ROADMAP.md` D6:
+    1. `aarch64-pc-windows-msvc` in `ci.yml` (built, and tested where an ARM
+       runner exists) and in `release.yml`, and the toolchain targets in
+       `rust-toolchain.toml`.
+    2. The assets: an ARM64 installer and zip beside the x64 ones, or one
+       installer for both, and the update feed's platform keys, so each
+       install updates to its own architecture (`deskspace-update`).
+    3. Anything that assumes x64 (the watchdog, the installer template).
+  - Then split it into tasks here.
+
+### Workplace (ROADMAP M10)
+
+Read M10 first. Every task here waits for its design; C43 and C44 also wait
+for the tasks they name.
+
+- [ ] **C42. Policies (ROADMAP F-83; config, platform, app, packaging).**
+  - [ ] **C42a (senior, design).** **[needs decision]** Settle these and
+    record them in `ROADMAP.md` section 2:
+    1. *Where:* `HKLM\SOFTWARE\Policies\DeskSpace`, then the same key under
+       `HKCU`; the machine's wins. Read again when Windows announces a
+       policy change.
+    2. *What:* which settings a policy can set and lock (takeover, update
+       checks and installs, icon downloads, start with Windows, rules, a
+       layout template's path and mode, Settings pages and menu entries,
+       locking every space).
+    3. *Model:* a pure `Policy` in `deskspace-config` laid over
+       `WindowSettings` after load and never written to the config; the
+       platform only reads the registry.
+    4. *UI:* a locked setting is greyed with "Set by your organization";
+       a locked space refuses move, resize, and delete at the `Command`.
+    5. ADMX and ADML templates in `packaging/policy/`, and a test that every
+       policy the code reads has an entry there.
+  - Then split it into tasks here.
+
+- [ ] **C43. Layout templates (ROADMAP F-84; config, app).** After: C27a,
+  N3, N5, C42a.
+  - [ ] **C43a (senior, design).** **[needs decision]** Settle these and
+    record them in `ROADMAP.md` section 2:
+    1. *Format:* a `.deskspace-layout.toml` pack through N3's loader that
+       shares C27's snapshot format without the store manifest (spaces,
+       lenses, views, looks, and rules), and how its paths name known
+       folders (`{Documents}`, `{Downloads}`, `{OneDrive}`,
+       `%USERPROFILE%`), so one file fits every user.
+    2. *Modes:* Locked (the template's spaces cannot be moved, resized,
+       deleted, or re-pointed), Flexible (the user arranges them; the
+       template owns what they hold), and Unlocked (applied once, as a
+       seed).
+    3. *When:* first run, every start, or when the template's revision
+       changes; what becomes of a space a newer revision drops, and of the
+       user's own spaces.
+    4. *Source:* a local path or a UNC share, read-only and untrusted (the
+       rules at the top of section N); a share that does not answer keeps
+       the last good copy.
+    5. The verbs `apply-layout` and `export-layout` (N5).
+  - Then split it into tasks here.
+
+- [ ] **C44. Shared-device cleanup (ROADMAP F-85; core, app).** After: C29a,
+  C27a, N5.
+  - [ ] **C44a (senior, design).** **[needs decision]** Settle these and
+    record them in `ROADMAP.md` section 2:
+    1. *Triggers* beyond C29's new arrivals: DeskSpace's start (logon),
+       items older than N days, and a `clean-desktop` verb.
+    2. *Actions:* into a space (as C29's rules), into an archive folder, or
+       to the Recycle Bin only when a policy (C42) allows it; never a
+       permanent delete.
+    3. *Safety:* a snapshot first (C27), a dry run that lists what would
+       move, one undo entry per run, and a log line naming every file moved.
+  - Then split it into tasks here.
+
+- [ ] **C45. Managed install and the deployment guide (ROADMAP F-86;
+  packaging, docs).**
+  - [ ] **C45a (senior, design).** **[needs decision]** Settle these and
+    record them in `ROADMAP.md` D6:
+    1. A machine-wide install (NSIS's all-users mode, or an MSI through
+       cargo-packager's WiX) beside today's per-user one, its Run entry for
+       every user, and how updates work when users cannot write the install
+       root. D6's separation of the install root from user data must hold.
+    2. Silent switches and their exit codes.
+    3. `docs/DEPLOYMENT.md` for administrators: Intune's Win32 app, Group
+       Policy, and the policies (C42), templates (C43), and cleanup (C44).
+  - Then split it into tasks here.
 
 ## N. Packs and automation (extensions)
 

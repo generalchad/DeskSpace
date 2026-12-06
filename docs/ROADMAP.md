@@ -1548,6 +1548,35 @@ is in that language and none is cut off at 100 % and 150 %; the pseudo-locale
 shows no English; and adding a language needs no code change beyond its
 catalog.
 
+### M10 - Workplace
+
+Goal: an organization deploys one desktop layout to many machines, locks
+what its users may change, and keeps shared machines tidy, offline and with
+no accounts. Comparable tools sell this as a business edition (reviewed
+2026-12-06 against their release of 2026-11-18): templated deployment in
+locked, flexible, and unlocked modes, layouts read from a network share,
+admin controls, built-in scripting that cleans shared desktops, and silent,
+managed installs.
+
+Builds on the verbs (F-59, `TASKS.md` N5), snapshots (F-20, C27), and rules
+(F-21, C29). Nothing here adds a network service: every input is a file or a
+registry policy.
+
+Remaining:
+1. Policies (F-83, `TASKS.md` C42): registry policies, with ADMX templates,
+   that set and lock settings.
+2. Layout templates (F-84, C43): one layout for every user, from a file or a
+   share, in Locked, Flexible, or Unlocked mode.
+3. Shared-device cleanup (F-85, C44): rules that file a desktop's clutter at
+   logon or on a verb, with a snapshot first, a report, and an undo.
+4. Managed install (F-86, C45): a machine-wide silent installer and a
+   deployment guide for administrators. It goes with M8 item 8 (winget).
+
+Exit criteria: an administrator installs DeskSpace silently for every user
+of a machine; a template on a share gives each of them the same spaces, and
+a policy locks them; and a cleanup at logon files a shared desktop's clutter
+with a report and an undo.
+
 ## 6. Release mapping
 
 - **v0.2 "Take the desktop"** (v0.2.0-v0.2.4, section 4): M0, M1, and most
@@ -1564,6 +1593,8 @@ catalog.
 - **Translation (M9)** is not yet assigned to a release. Extraction (item 2)
   changes nothing visible and can land in any release; the maintainer picks
   the release that ships the first language.
+- **Workplace (M10)** is not yet assigned to a release. It needs N5's verbs,
+  C27's snapshot format, and C29's rules first.
 
 ## 7. Feature index
 
@@ -1651,6 +1682,19 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-71 | Inline search/filter bar inside a space or lens to narrow visible items live | M7 | Open; complements F-22 and Y1 (`TASKS.md` C30) |
 | F-72 | Smart lenses: show at most N entries, and only those modified in the last N days | M4 | Built; decided in D30; check pending (`TASKS.md` V: Smart lenses) |
 | F-73 | OneDrive Status column in lenses: availability icon, tooltip, sort, and group from file attributes off the UI thread | M4 | Built; check pending (`TASKS.md` V: C18, P56, C31); follow-up `C32` |
+| F-74 | Select several spaces (Ctrl+click title bars, or a marquee on the taken-over desktop) and move them together, as one undo entry | M6 | Open; needs design (`TASKS.md` C33) |
+| F-75 | Lens breadcrumbs: back to the lens's own folder in one step, and a click on any part of `Title › Sub › Sub2` goes there | M4 | Open (`TASKS.md` C34) |
+| F-76 | "Show sync status" per lens: hide a OneDrive lens's status glyphs outside Details | M4 | Open (`TASKS.md` C35) |
+| F-77 | Quick-hide options: keep loose icons visible, and spaces that never hide (with F-10, F-11) | M5 | Open; needs design (`TASKS.md` C36) |
+| F-78 | Fold open modes: open on click or after a pause, beside F-04's open on hover | M5 | Open; needs design (`TASKS.md` C37) |
+| F-79 | Mica-style backdrop: the wallpaper under the space, blurred and tinted, never other windows | M5 | Open; needs design (`TASKS.md` C38) |
+| F-80 | Icon tint: every icon drawn in one color, chosen or taken from the wallpaper, globally or per space | M5 | Open; needs design (`TASKS.md` C39) |
+| F-81 | Single-click to open, following Explorer's "Single-click to open an item" by default | M3 | Open; needs design (`TASKS.md` C40) |
+| F-82 | Windows on ARM: native ARM64 builds, installer, and update feed | M8 | Open; needs design (`TASKS.md` C41) |
+| F-83 | Policies: registry policies, with ADMX templates, that set and lock settings | M10 | Open; needs design (`TASKS.md` C42) |
+| F-84 | Layout templates: deploy one layout from a file or a share, in Locked, Flexible, or Unlocked mode | M10 | Open; needs design (`TASKS.md` C43) |
+| F-85 | Shared-device cleanup: rules that file a desktop's clutter at logon or on a verb, with a report and an undo | M10 | Open; needs design (`TASKS.md` C44) |
+| F-86 | Managed install: a machine-wide silent installer and a deployment guide (Intune, Group Policy) | M10, M8 | Open; needs design (`TASKS.md` C45) |
 
 
 ## 8. Open questions
@@ -1733,6 +1777,19 @@ commit.
   feed beside `UPDATE_ENDPOINT` in `deskspace-update`, which `release.yml`
   would publish for every tag, and one `WindowSettings` field. Small to
   medium. Recommended before v0.4.0's first pre-release.
+- **Y16. Kept out of screen captures.** **[needs decision]** A space stays
+  on the user's own screen but is left out of screen shares, recordings, and
+  screenshots (`SetWindowDisplayAffinity` with `WDA_EXCLUDEFROMCAPTURE`,
+  Windows 10 2004 and later). Comparable tools' privacy mode only masks.
+  Fit: a per-space flag beside F-70's privacy setting, which the platform
+  applies to the space, its shadow, and its overlays. Small to medium;
+  decide it with C25a.
+- **Y17. Win+Space for Peek.** **[needs decision]** D32 never hard-codes
+  Win+Space: Windows reserves it for the input switcher, and
+  `RegisterHotKey` cannot take it. Comparable tools use it for their peek.
+  Fit: an opt-in binding that the low-level keyboard hook catches
+  (`win32/keyboard.rs`), off by default, whose setting says it replaces the
+  input switcher's shortcut. Small; it needs D32 amended.
 
 #### Quirks
 
