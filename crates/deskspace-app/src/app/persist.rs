@@ -93,9 +93,24 @@ impl App {
     }
 
     fn write_config(&self) -> Result<(), String> {
+        const SLOW_SAVE_MS: u128 = 250;
+        let started = std::time::Instant::now();
         match self.store.save(&self.config) {
             Ok(()) => {
-                tracing::debug!(path = %self.store.path().display(), "configuration saved");
+                let elapsed_ms = started.elapsed().as_millis();
+                if elapsed_ms > SLOW_SAVE_MS {
+                    tracing::warn!(
+                        path = %self.store.path().display(),
+                        elapsed_ms,
+                        "configuration save was slow"
+                    );
+                } else {
+                    tracing::debug!(
+                        path = %self.store.path().display(),
+                        elapsed_ms,
+                        "configuration saved"
+                    );
+                }
                 Ok(())
             }
             Err(error) => {

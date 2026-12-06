@@ -1785,6 +1785,11 @@ These are in the order we would take them. Each lands alone.
   still freeze.
   - Measure first: log each save's duration at `debug`, and `warn` above 250 ms. If
     no report or measurement shows a slow save, record that here and stop.
+    - Measured 2026-12-06 (release build, local SSD, 6 spaces / 102 items,
+      27,286 bytes across 10 saves): min 1.75 ms, median 2.09 ms, max 2.46 ms.
+      Save-duration logging (`debug` on every save, `warn` > 250 ms) is wired
+      in `app/persist.rs`; keeping the background-writer design below on standby
+      only if network-redirected AppData reports show > 250 ms saves.
   - If it is needed: serialize on the UI thread, which is cheap, and hand the text to
     one writer thread that keeps only the newest. `flush_save_on_close` waits for it,
     bounded (`ENGINEERING.md` section 6), so the last save still lands before exit.
