@@ -1360,12 +1360,16 @@ same way:
   DeskSpace draws itself look and run well enough to replace Windows'? A
   throwaway example, never shipped, as T1's is; the answer may amend D12's
   "The blur" (asked 2026-10-18, maintainer, after T13).
+  - The example has landed (`feat: add the own-blur spike (T22)`); run it with
+    `cargo run -p deskspace-platform --example own_blur_spike`. It takes
+    Ctrl+Alt+Shift+F, G, D, L, R, T, and Q, and dragging moves it without
+    activating.
   - Why: Windows' blur is a host backdrop DWM samples, so its pixels are
     never ours; T13 controls only where it shows. Spaces sit at the bottom
     of the z-order, so what is behind one is mostly the wallpaper. Drawn
     by the painter, the blur would be ordinary pixels: every effect, any
     corner radius, and Windows 10 the same, at almost no idle cost.
-  - What it is: `crates/deskspace-platform/examples/own_blur_spike.rs`, a
+  - What it is: `crates/deskspace-platform/examples/own_blur_spike/`, a
     window styled as a space beside a real Acrylic space. It reads the
     wallpaper and its placement for its monitor (`IDesktopWallpaper`:
     `GetWallpaper`, `GetPosition`, `GetBackgroundColor`), blurs it with
