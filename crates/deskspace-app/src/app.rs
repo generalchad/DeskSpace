@@ -256,6 +256,8 @@ pub struct App {
     /// clears it. Session-only.
     notices: HashMap<SpaceId, String>,
     visible: bool,
+    /// Temporary Peek overlay session state (`app/visibility.rs`, D32).
+    peek: visibility::PeekState,
     /// The registered global hotkeys, indexed by `hotkey_id`'s index.
     hotkeys: Hotkeys,
     settings_ui: SettingsUi,
@@ -311,6 +313,7 @@ impl App {
             pending_new_lenses: HashSet::new(),
             notices: HashMap::new(),
             visible: !hidden,
+            peek: visibility::PeekState::default(),
             hotkeys: Hotkeys::default(),
             settings_ui: SettingsUi::default(),
             open_settings_on_start: open_settings,
@@ -524,6 +527,7 @@ impl App {
                 self.create_space(ui, cursor_pos());
             }
             HotkeyAction::OpenSettings => self.open_settings(ui),
+            HotkeyAction::Peek => self.toggle_peek(ui),
         }
     }
 

@@ -9,8 +9,94 @@ use deskspace_platform::{
 use super::menus::menu_item;
 use super::{App, MenuId};
 
+/// Why an active Peek session ended (D32).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PeekDismiss {
+    Hotkey,
+    VisibilityChange,
+}
+
+/// What entering or leaving Peek asks the platform to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) struct PeekTransition {
+    pub(super) show_spaces: bool,
+    pub(super) hide_spaces: bool,
+    pub(super) set_peek_zorder: Option<bool>,
+}
+
+/// Pure session state for the Peek overlay (D32).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct PeekState {
+    active: bool,
+    was_hidden: bool,
+    promoted_zorder: bool,
+}
+
+impl PeekState {
+    pub(super) fn is_active(&self) -> bool {
+        self.active
+    }
+
+    pub(super) fn toggle(&mut self, spaces_visible: bool, on_top: bool) -> PeekTransition {
+        if self.active {
+            return self.dismiss(PeekDismiss::Hotkey).unwrap_or_default();
+        }
+        self.active = true;
+        self.was_hidden = !spaces_visible;
+        self.promoted_zorder = !on_top;
+        PeekTransition {
+            show_spaces: !spaces_visible,
+            hide_spaces: false,
+            set_peek_zorder: (!on_top).then_some(true),
+        }
+    }
+
+    pub(super) fn dismiss(&mut self, reason: PeekDismiss) -> Option<PeekTransition> {
+        if !self.active {
+            return None;
+        }
+        let was_hidden = self.was_hidden;
+        let promoted_zorder = self.promoted_zorder;
+        *self = Self::default();
+        Some(PeekTransition {
+            show_spaces: false,
+            hide_spaces: was_hidden && reason != PeekDismiss::VisibilityChange,
+            set_peek_zorder: promoted_zorder.then_some(false),
+        })
+    }
+}
+
 impl App {
+    pub(super) fn toggle_peek(&mut self, ui: &mut Ui) {
+        let transition = self.peek.toggle(self.visible, ui.is_on_top());
+        self.apply_peek_transition(ui, transition);
+        tracing::debug!(active = self.peek.is_active(), "toggled peek");
+    }
+
+    pub(super) fn dismiss_peek(&mut self, ui: &mut Ui, reason: PeekDismiss) -> bool {
+        let Some(transition) = self.peek.dismiss(reason) else {
+            return false;
+        };
+        self.apply_peek_transition(ui, transition);
+        tracing::debug!(?reason, "dismissed peek");
+        true
+    }
+
+    fn apply_peek_transition(&mut self, ui: &mut Ui, transition: PeekTransition) {
+        if transition.show_spaces {
+            self.set_visible(ui, true);
+        } else if transition.hide_spaces {
+            self.set_visible(ui, false);
+        }
+        if let Some(active) = transition.set_peek_zorder {
+            tracing::debug!(active, "peek z-order transition pending platform wiring");
+        }
+    }
+
     pub(super) fn set_visible(&mut self, ui: &mut Ui, visible: bool) {
+        if !visible {
+            self.dismiss_peek(ui, PeekDismiss::VisibilityChange);
+        }
         self.dismiss_info_tip(ui);
         if !visible {
             self.clear_selection(ui);
@@ -123,6 +209,105 @@ mod tests {
         assert_eq!(
             hidden.last().unwrap().command,
             r#""C:\Apps\deskspace.exe" --show"#
+        );
+    }
+
+    #[test]
+    fn peek_state_toggles_and_restores_hidden_spaces() {
+        let mut peek = PeekState::default();
+        assert!(!peek.is_active());
+        assert_eq!(peek.dismiss(PeekDismiss::Hotkey), None);
+
+        // Visible spaces, not on-top: promotes z-order without showing/hiding.
+        assert_eq!(
+            peek.toggle(true, false),
+            PeekTransition {
+                show_spaces: false,
+                hide_spaces: false,
+                set_peek_zorder: Some(true),
+            }
+        );
+        assert!(peek.is_active());
+
+        // Toggle off with hotkey: demotes z-order, leaves spaces visible.
+        assert_eq!(
+            peek.toggle(true, false),
+            PeekTransition {
+                show_spaces: false,
+                hide_spaces: false,
+                set_peek_zorder: Some(false),
+            }
+        );
+        assert!(!peek.is_active());
+
+        // Hidden spaces: temporarily show on enter, re-hide on dismiss.
+        assert_eq!(
+            peek.toggle(false, false),
+            PeekTransition {
+                show_spaces: true,
+                hide_spaces: false,
+                set_peek_zorder: Some(true),
+            }
+        );
+        assert_eq!(
+            peek.dismiss(PeekDismiss::Hotkey),
+            Some(PeekTransition {
+                show_spaces: false,
+                hide_spaces: true,
+                set_peek_zorder: Some(false),
+            })
+        );
+        assert!(!peek.is_active());
+
+        // VisibilityChange already hid spaces, so it does not re-hide again.
+        let mut p = PeekState::default();
+        p.toggle(false, false);
+        assert_eq!(
+            p.dismiss(PeekDismiss::VisibilityChange),
+            Some(PeekTransition {
+                show_spaces: false,
+                hide_spaces: false,
+                set_peek_zorder: Some(false),
+            })
+        );
+    }
+
+    #[test]
+    fn peek_state_leaves_on_top_zorder_untouched() {
+        let mut peek = PeekState::default();
+        assert_eq!(
+            peek.toggle(true, true),
+            PeekTransition {
+                show_spaces: false,
+                hide_spaces: false,
+                set_peek_zorder: None,
+            }
+        );
+        assert_eq!(
+            peek.dismiss(PeekDismiss::Hotkey),
+            Some(PeekTransition {
+                show_spaces: false,
+                hide_spaces: false,
+                set_peek_zorder: None,
+            })
+        );
+
+        // Hidden + on_top still temporarily shows and re-hides without changing z-order.
+        assert_eq!(
+            peek.toggle(false, true),
+            PeekTransition {
+                show_spaces: true,
+                hide_spaces: false,
+                set_peek_zorder: None,
+            }
+        );
+        assert_eq!(
+            peek.dismiss(PeekDismiss::Hotkey),
+            Some(PeekTransition {
+                show_spaces: false,
+                hide_spaces: true,
+                set_peek_zorder: None,
+            })
         );
     }
 }

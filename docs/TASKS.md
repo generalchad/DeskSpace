@@ -678,14 +678,6 @@ design for Explorer's desktop settled before any of the code lands.
 ### Peek overlay (ROADMAP M5, F-13)
 
 - [ ] **C24. Peek overlay (config, app, platform).**
-  - [ ] **C24b (junior, config, app).** After: C24a. Add
-    `peek_hotkey: String` (default empty/unbound; never hardcode
-    Windows-reserved `Win+Space`) to `WindowSettings`
-    (`deskspace-config/src/schema.rs`), add `HotkeyAction::Peek`, its
-    `HOTKEY_BINDINGS` row (`settings/tables.rs`), and two `field::` ids
-    (`settings/ids.rs`) following the global-hotkey recipe, and add a pure
-    `PeekState` state machine in `app/visibility.rs` with unit tests
-    covering enter, toggle, dismiss reasons, and hidden-spaces restoration.
   - [ ] **C24c (senior, platform, app).** After: C24b. Add
     `Ui::set_peek(active: bool)` in `win32/runtime/ui_spaces.rs` and
     `win32/space_window/zorder.rs` to temporarily promote visible non-hosted

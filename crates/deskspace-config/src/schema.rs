@@ -43,6 +43,8 @@ pub struct WindowSettings {
     pub new_space_hotkey: String,
     /// Opens the settings window. Empty means unbound.
     pub settings_hotkey: String,
+    /// Brings spaces above open windows to peek at items. Empty means unbound.
+    pub peek_hotkey: String,
     /// Start with the spaces hidden (`--show` overrides it).
     pub start_hidden: bool,
     /// Run DeskSpace at sign-in through the per-user `Run` key.
@@ -163,6 +165,7 @@ impl Default for WindowSettings {
             toggle_hotkey: "Ctrl+Alt+D".to_string(),
             new_space_hotkey: String::new(),
             settings_hotkey: String::new(),
+            peek_hotkey: String::new(),
             start_hidden: false,
             start_with_windows: false,
             take_over_desktop: false,
@@ -263,7 +266,20 @@ mod tests {
         assert_eq!(parsed.version, 2);
         assert!(parsed.desktop.spaces().is_empty());
         assert_eq!(parsed.window.toggle_hotkey, "Ctrl+Alt+D");
+        assert_eq!(parsed.window.peek_hotkey, "");
         assert_eq!(parsed.theme, Theme::default());
+    }
+
+    #[test]
+    fn peek_hotkey_defaults_empty_and_round_trips() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert!(parsed.window.peek_hotkey.is_empty());
+
+        let mut config = Config::new();
+        config.window.peek_hotkey = "Ctrl+Alt+P".to_string();
+        let text = toml::to_string_pretty(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(back.window.peek_hotkey, "Ctrl+Alt+P");
     }
 
     #[test]

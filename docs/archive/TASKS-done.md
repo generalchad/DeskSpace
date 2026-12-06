@@ -7164,3 +7164,4 @@ takes an id listed here or used anywhere above
 - **B57.** A coverage report for the pure crates (tooling).
 - **K14.** Move the ids and preset tables out of `app.rs`.
 - **C24a.** Settle Peek overlay semantics and record D32 (senior, design).
+- **C24b.** Add Peek hotkey binding and `PeekState` state machine (junior, config, app).

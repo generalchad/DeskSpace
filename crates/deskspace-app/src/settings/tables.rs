@@ -341,6 +341,7 @@ pub enum HotkeyAction {
     ToggleSpaces,
     NewSpace,
     OpenSettings,
+    Peek,
 }
 
 /// A global hotkey the Hotkeys page can bind: what it does, the field that
@@ -371,7 +372,7 @@ impl HotkeyBinding {
 /// its `WindowSettings` field, its two `field::` ids, and (for a new action)
 /// a `HotkeyAction` variant; the app registers, applies, and dispatches every
 /// binding from this table.
-pub const HOTKEY_BINDINGS: [HotkeyBinding; 3] = [
+pub const HOTKEY_BINDINGS: [HotkeyBinding; 4] = [
     HotkeyBinding {
         action: HotkeyAction::ToggleSpaces,
         field: field::HOTKEY,
@@ -395,6 +396,14 @@ pub const HOTKEY_BINDINGS: [HotkeyBinding; 3] = [
         label: "Open settings",
         stored: |window| &window.settings_hotkey,
         stored_mut: |window| &mut window.settings_hotkey,
+    },
+    HotkeyBinding {
+        action: HotkeyAction::Peek,
+        field: field::HOTKEY_PEEK,
+        note: field::HOTKEY_PEEK_NOTE,
+        label: "Peek spaces",
+        stored: |window| &window.peek_hotkey,
+        stored_mut: |window| &mut window.peek_hotkey,
     },
 ];
 
@@ -639,6 +648,7 @@ mod tests {
         assert_eq!(window.toggle_hotkey, "Ctrl+F1");
         assert_eq!(window.new_space_hotkey, "Ctrl+F2");
         assert_eq!(window.settings_hotkey, "Ctrl+F3");
+        assert_eq!(window.peek_hotkey, "Ctrl+F4");
         for (slot, binding) in HOTKEY_BINDINGS.iter().enumerate() {
             assert_eq!(binding.text(&window), format!("Ctrl+F{}", slot + 1));
         }
@@ -738,6 +748,7 @@ mod tests {
             HotkeyAction::ToggleSpaces,
             HotkeyAction::NewSpace,
             HotkeyAction::OpenSettings,
+            HotkeyAction::Peek,
         ] {
             let count = HOTKEY_BINDINGS
                 .iter()

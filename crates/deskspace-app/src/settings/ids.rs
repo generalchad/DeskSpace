@@ -51,6 +51,8 @@ pub mod field {
     pub const HOTKEY_NEW_SPACE_NOTE: u32 = 53;
     pub const HOTKEY_SETTINGS: u32 = 54;
     pub const HOTKEY_SETTINGS_NOTE: u32 = 55;
+    pub const HOTKEY_PEEK: u32 = 245;
+    pub const HOTKEY_PEEK_NOTE: u32 = 246;
 
     pub const NEW_SPACES_HEADING: u32 = 56;
     pub const NEW_SPACE_TITLE: u32 = 57;
