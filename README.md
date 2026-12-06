@@ -121,6 +121,7 @@ Shortcuts apply while a space or the desktop is active.
 | `Ctrl+X` / `Ctrl+C` / `Ctrl+V` | Cut, copy, and paste items |
 | `Ctrl+Z` / `Ctrl+Y` | Undo and redo layout, view, and file actions |
 | `Ctrl+A` / `F5` / `Shift+F10` | Select all / refresh / open context menu |
+| `Ctrl+F` | Filter items in the current space (also via the space menu's "Filter items…") |
 | `Ctrl++` / `Ctrl+-` / `Ctrl+0` | Zoom icons in, out, or reset to 100 % |
 | `Ctrl+Shift+1` .. `Ctrl+Shift+8` | Switch between Extra large, Large, Medium, Small icons, List, Details, Tiles, and Content |
 | Arrow keys / typing / `Home` / `End` | Navigate selection, jump by name, or scroll |

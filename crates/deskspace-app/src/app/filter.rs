@@ -3,17 +3,26 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use deskspace_core::geometry::Rect;
-use deskspace_core::{FilterProjection, FilterQuery, Space, SpaceId};
-use deskspace_platform::{EditKey, FilterBarVisual, TextEdit, Ui, space_dpi};
+use deskspace_core::geometry::{Point, Rect};
+use deskspace_core::{FilterProjection, FilterQuery, ItemId, ResizeEdges, Space, SpaceId};
+use deskspace_platform::{EditKey, EditOutcome, FilterBarVisual, TextEdit, Ui, space_dpi};
 
+use crate::app::Timer;
+use crate::app::rename::CARET_BLINK_MS;
 use crate::scene::item_label_str;
 
-use super::{App, Surface};
+use super::{App, RESIZE_BORDER, Surface};
 
 const FILTER_BAR_HEIGHT: i32 = 26;
 const FILTER_BAR_GAP: i32 = 4;
 const FILTER_BAR_MARGIN_X: i32 = 8;
+
+/// Which part of the inline filter bar a pointer coordinate lands on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FilterBarHit {
+    Input,
+    Clear,
+}
 
 /// Window-local vertical inset added below the title bar while the filter bar
 /// is open.
@@ -54,12 +63,28 @@ pub(crate) fn filter_content_rect(space: &Space, filter_open: bool, scale: f32) 
     Rect::new(raw.x, raw.y + inset, raw.width, (raw.height - inset).max(0))
 }
 
+/// Hit-tests `point` (desktop coordinates) against `space`'s filter bar.
+pub(crate) fn filter_bar_hit(space: &Space, scale: f32, point: Point) -> Option<FilterBarHit> {
+    if space.folded() {
+        return None;
+    }
+    let local = Point::new(point.x - space.rect().x, point.y - space.rect().y);
+    let bar = filter_bar_rect(space, scale);
+    if !bar.contains(local) {
+        return None;
+    }
+    if filter_clear_rect(bar).contains(local) {
+        Some(FilterBarHit::Clear)
+    } else {
+        Some(FilterBarHit::Input)
+    }
+}
+
 #[derive(Debug, Clone)]
 struct SpaceFilter {
     edit: TextEdit,
     query: FilterQuery,
     projection: Option<Arc<FilterProjection>>,
-    #[cfg(test)]
     scroll_before: i32,
     item_count: usize,
     show_extensions: bool,
@@ -67,16 +92,43 @@ struct SpaceFilter {
 }
 
 /// Session-only per-space inline filter bars.
-#[derive(Default)]
 pub(crate) struct FilterBarState {
     bars: HashMap<SpaceId, SpaceFilter>,
     focused: Option<SpaceId>,
     clear_hovered: Option<SpaceId>,
+    caret_visible: bool,
+}
+
+impl Default for FilterBarState {
+    fn default() -> Self {
+        Self {
+            bars: HashMap::new(),
+            focused: None,
+            clear_hovered: None,
+            caret_visible: true,
+        }
+    }
 }
 
 impl FilterBarState {
     pub(crate) fn is_open(&self, id: SpaceId) -> bool {
         self.bars.contains_key(&id)
+    }
+
+    pub(crate) fn is_focused(&self) -> bool {
+        self.focused.is_some()
+    }
+
+    pub(crate) fn focused_space(&self) -> Option<SpaceId> {
+        self.focused
+    }
+
+    pub(crate) fn caret_visible(&self) -> bool {
+        self.caret_visible
+    }
+
+    pub(crate) fn toggle_caret(&mut self) {
+        self.caret_visible = !self.caret_visible;
     }
 
     pub(crate) fn has_active_filter(&self, id: SpaceId) -> bool {
@@ -99,6 +151,26 @@ impl FilterBarState {
     pub(crate) fn mark_dirty(&mut self, id: SpaceId) {
         if let Some(bar) = self.bars.get_mut(&id) {
             bar.dirty = true;
+        }
+    }
+
+    pub(crate) fn set_clear_hovered(
+        &mut self,
+        next: Option<SpaceId>,
+    ) -> Option<(Option<SpaceId>, Option<SpaceId>)> {
+        if self.clear_hovered == next {
+            return None;
+        }
+        let previous = std::mem::replace(&mut self.clear_hovered, next);
+        Some((previous, next))
+    }
+
+    pub(crate) fn clear_hover_for(&mut self, id: SpaceId) -> bool {
+        if self.clear_hovered == Some(id) {
+            self.clear_hovered = None;
+            true
+        } else {
+            false
         }
     }
 
@@ -129,11 +201,32 @@ impl FilterBarState {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FilterKeyAction {
+    Noop,
+    Repaint(SpaceId),
+    Unfocus(SpaceId),
+    Activate(Option<ItemId>),
+}
+
 impl App {
     /// Content rect for `space` in desktop coordinates, shifted below its inline
     /// filter bar when open.
     pub(super) fn space_content_rect(&self, space: &Space) -> Rect {
         filter_content_rect(space, self.filter.is_open(space.id), space_dpi(space.id.0))
+    }
+
+    /// Hit-tests `point` (desktop coordinates) against space `id`'s open
+    /// filter bar, yielding to any resize border underneath.
+    pub(super) fn filter_bar_hit_at(&self, id: SpaceId, point: Point) -> Option<FilterBarHit> {
+        if !self.filter.is_open(id) {
+            return None;
+        }
+        let space = self.config.desktop.space(id)?;
+        if space.resize_edges_at(point, RESIZE_BORDER) != ResizeEdges::NONE {
+            return None;
+        }
+        filter_bar_hit(space, space_dpi(id.0), point)
     }
 
     /// Rebuilds the cached filter projection for `id` if its query, items, or
@@ -187,10 +280,103 @@ impl App {
         let Some(previous) = self.open_filter_state(id) else {
             return;
         };
+        Self::set_timer(ui, Timer::Caret, CARET_BLINK_MS);
         if let Some(prev) = previous {
             self.refresh_surface(ui, prev);
         }
         self.refresh_space(ui, id);
+    }
+
+    /// Handles an editing keystroke when the inline filter bar has focus.
+    /// Returns `false` when no filter bar is focused so callers can route to
+    /// inline rename instead.
+    pub(super) fn apply_filter_key(&mut self, ui: &mut Ui, key: EditKey) -> bool {
+        let Some(action) = self.apply_filter_key_state(key) else {
+            return false;
+        };
+        match action {
+            FilterKeyAction::Noop => {}
+            FilterKeyAction::Repaint(id) => {
+                Self::set_timer(ui, Timer::Caret, CARET_BLINK_MS);
+                self.refresh_space(ui, id);
+            }
+            FilterKeyAction::Unfocus(id) => {
+                if !self.edit.is_active() {
+                    Self::clear_timer(ui, Timer::Caret);
+                }
+                self.refresh_space(ui, id);
+            }
+            FilterKeyAction::Activate(Some(item)) => {
+                self.open_item(ui, item);
+            }
+            FilterKeyAction::Activate(None) => {}
+        }
+        true
+    }
+
+    /// Handles Escape on a space whose inline filter bar is open but unfocused:
+    /// clears a non-empty query first, then closes the bar when empty.
+    pub(super) fn escape_current_filter(&mut self, ui: &mut Ui) -> bool {
+        let Some(id) = self.escape_current_filter_state() else {
+            return false;
+        };
+        if !self.edit.is_active() && !self.filter.is_focused() {
+            Self::clear_timer(ui, Timer::Caret);
+        }
+        self.refresh_space(ui, id);
+        true
+    }
+
+    /// Claims a left press on space `id`'s inline filter bar or its `×` button.
+    pub(super) fn filter_bar_clicked(&mut self, ui: &mut Ui, id: SpaceId, point: Point) -> bool {
+        let Some(hit) = self.filter_bar_hit_at(id, point) else {
+            return false;
+        };
+        match hit {
+            FilterBarHit::Clear => {
+                self.close_filter_state(id);
+                if !self.edit.is_active() && !self.filter.is_focused() {
+                    Self::clear_timer(ui, Timer::Caret);
+                }
+                self.refresh_space(ui, id);
+            }
+            FilterBarHit::Input => self.open_filter_bar(ui, id),
+        }
+        true
+    }
+
+    /// Removes keyboard focus from any open filter bar while keeping its box
+    /// and filtered items active.
+    pub(super) fn unfocus_filter_bar(&mut self, ui: &mut Ui) {
+        let Some(id) = self.filter.focused.take() else {
+            return;
+        };
+        if !self.edit.is_active() {
+            Self::clear_timer(ui, Timer::Caret);
+        }
+        self.refresh_space(ui, id);
+    }
+
+    /// Tracks pointer hover over a filter bar's clear (`×`) button.
+    pub(super) fn update_filter_hover(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
+        let next = match surface {
+            Surface::Space(id)
+                if self.filter_bar_hit_at(id, point) == Some(FilterBarHit::Clear) =>
+            {
+                Some(id)
+            }
+            _ => None,
+        };
+        if let Some((old, new)) = self.filter.set_clear_hovered(next) {
+            if let Some(id) = old {
+                self.refresh_space(ui, id);
+            }
+            if let Some(id) = new
+                && new != old
+            {
+                self.refresh_space(ui, id);
+            }
+        }
     }
 
     /// Updates app state to open or focus space `id`'s filter bar, returning
@@ -204,13 +390,12 @@ impl App {
         let previous = self.selection.enter(Surface::Space(id));
         self.selection.clear_typed();
         let show_extensions = self.shows_extensions(Surface::Space(id));
-        #[cfg(test)]
         let scroll_before = self.view_cache.scroll_of(id);
+        let prev_focused = self.filter.focused;
         let entry = self.filter.bars.entry(id).or_insert_with(|| SpaceFilter {
             edit: TextEdit::new(""),
             query: FilterQuery::new(""),
             projection: None,
-            #[cfg(test)]
             scroll_before,
             item_count,
             show_extensions,
@@ -218,106 +403,89 @@ impl App {
         });
         entry.edit.apply(EditKey::SelectAll);
         self.filter.focused = Some(id);
-        Some(previous)
+        self.filter.caret_visible = true;
+        Some(match prev_focused {
+            Some(old) if old != id && previous.is_none() => Some(Surface::Space(old)),
+            _ => previous,
+        })
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use deskspace_config::{Config, ConfigStore};
-    use deskspace_core::geometry::Point;
-    use deskspace_core::source::FolderEntry;
-    use deskspace_core::{CloudStatus, Command, ItemKind, SpaceView, ViewMode};
-
-    use crate::fixtures::{add_item, apply, create_lens, create_space, sync_lens};
-
-    use super::*;
-
-    impl App {
-        fn set_filter_query_state(&mut self, id: SpaceId, text: &str) {
-            if !self.filter.is_open(id) {
-                self.open_filter_state(id);
-            }
-            let Some(bar) = self.filter.bars.get_mut(&id) else {
-                return;
-            };
-            let was_empty = bar.query.is_empty();
-            bar.edit = TextEdit::new(text);
-            self.apply_filter_text_state(id, was_empty);
-        }
-
-        fn apply_filter_text_state(&mut self, id: SpaceId, was_empty: bool) {
-            let Some(bar) = self.filter.bars.get_mut(&id) else {
-                return;
-            };
-            let next_query = FilterQuery::new(bar.edit.text());
-            if was_empty && !next_query.is_empty() {
-                bar.scroll_before = self.view_cache.scroll_of(id);
-            }
-            let scroll_before = bar.scroll_before;
-            bar.query = next_query;
-            bar.dirty = true;
-            let now_empty = bar.query.is_empty();
-
-            self.sync_filter(id);
-            if now_empty {
-                let max = self
-                    .config
-                    .desktop
-                    .space(id)
-                    .and_then(|space| {
-                        let content = self.space_content_rect(space).size();
-                        self.view_layout(id)
-                            .map(|layout| layout.max_scroll(content))
-                    })
-                    .unwrap_or(0);
-                self.view_cache.set_scroll(id, scroll_before.clamp(0, max));
-            } else {
-                self.view_cache.set_scroll(id, 0);
-                self.prune_filtered_selection(id);
-            }
-            self.sync_grouping(id);
-        }
-
-        fn prune_filtered_selection(&mut self, id: SpaceId) {
-            if self.selection.surface != Some(Surface::Space(id)) {
-                return;
-            }
-            let Some(projection) = self.filter.projection(id) else {
-                return;
-            };
-            let Some(space) = self.config.desktop.space(id) else {
-                return;
-            };
-            let hidden: Vec<_> = space
-                .items()
-                .iter()
-                .enumerate()
-                .filter(|(index, _)| !projection.contains(*index))
-                .map(|(_, item)| item.id)
-                .collect();
-            self.selection.drop_items(&hidden);
-        }
-
-        fn clear_filter_state(&mut self, id: SpaceId) {
-            let Some(bar) = self.filter.bars.get_mut(&id) else {
-                return;
-            };
-            let was_empty = bar.query.is_empty();
-            bar.edit = TextEdit::new("");
-            self.apply_filter_text_state(id, was_empty);
-        }
-
-        fn close_filter_state(&mut self, id: SpaceId) {
-            let Some(removed) = self.filter.bars.remove(&id) else {
-                return;
-            };
-            if self.filter.focused == Some(id) {
+    fn apply_filter_key_state(&mut self, key: EditKey) -> Option<FilterKeyAction> {
+        let id = self.filter.focused?;
+        match key {
+            EditKey::Blur => {
                 self.filter.focused = None;
+                Some(FilterKeyAction::Unfocus(id))
             }
-            if self.filter.clear_hovered == Some(id) {
-                self.filter.clear_hovered = None;
+            EditKey::Commit => {
+                let selected = (self.selection.surface == Some(Surface::Space(id)))
+                    .then(|| self.selection.items.last().copied())
+                    .flatten();
+                let target = selected.or_else(|| {
+                    let space = self.config.desktop.space(id)?;
+                    let index = self.view_layout(id)?.shown().next()?;
+                    space.items().get(index).map(|item| item.id)
+                });
+                Some(FilterKeyAction::Activate(target))
             }
+            EditKey::Cancel => {
+                let empty = self
+                    .filter
+                    .bars
+                    .get(&id)
+                    .is_none_or(|bar| bar.query.is_empty());
+                if empty {
+                    self.close_filter_state(id);
+                    Some(FilterKeyAction::Unfocus(id))
+                } else {
+                    self.clear_filter_state(id);
+                    self.filter.caret_visible = true;
+                    Some(FilterKeyAction::Repaint(id))
+                }
+            }
+            other => {
+                let Some(bar) = self.filter.bars.get_mut(&id) else {
+                    return Some(FilterKeyAction::Noop);
+                };
+                let was_empty = bar.query.is_empty();
+                if bar.edit.apply(other) != EditOutcome::Changed {
+                    return Some(FilterKeyAction::Noop);
+                }
+                self.filter.caret_visible = true;
+                self.apply_filter_text_state(id, was_empty);
+                Some(FilterKeyAction::Repaint(id))
+            }
+        }
+    }
+
+    fn escape_current_filter_state(&mut self) -> Option<SpaceId> {
+        let Surface::Space(id) = self.selection.surface? else {
+            return None;
+        };
+        let bar = self.filter.bars.get(&id)?;
+        if bar.query.is_empty() {
+            self.close_filter_state(id);
+        } else {
+            self.clear_filter_state(id);
+        }
+        Some(id)
+    }
+
+    fn apply_filter_text_state(&mut self, id: SpaceId, was_empty: bool) {
+        let Some(bar) = self.filter.bars.get_mut(&id) else {
+            return;
+        };
+        let next_query = FilterQuery::new(bar.edit.text());
+        if was_empty && !next_query.is_empty() {
+            bar.scroll_before = self.view_cache.scroll_of(id);
+        }
+        let scroll_before = bar.scroll_before;
+        bar.query = next_query;
+        bar.dirty = true;
+        let now_empty = bar.query.is_empty();
+
+        self.sync_filter(id);
+        if now_empty {
             let max = self
                 .config
                 .desktop
@@ -328,11 +496,80 @@ mod tests {
                         .map(|layout| layout.max_scroll(content))
                 })
                 .unwrap_or(0);
-            self.view_cache
-                .set_scroll(id, removed.scroll_before.clamp(0, max));
-            self.sync_grouping(id);
+            self.view_cache.set_scroll(id, scroll_before.clamp(0, max));
+        } else {
+            self.view_cache.set_scroll(id, 0);
+            self.prune_filtered_selection(id);
         }
+        self.sync_grouping(id);
     }
+
+    /// Drops selected/focused items in `id` that are hidden by the active
+    /// filter so keyboard activation only targets visible matches.
+    fn prune_filtered_selection(&mut self, id: SpaceId) {
+        if self.selection.surface != Some(Surface::Space(id)) {
+            return;
+        }
+        let Some(projection) = self.filter.projection(id) else {
+            return;
+        };
+        let Some(space) = self.config.desktop.space(id) else {
+            return;
+        };
+        let hidden: Vec<_> = space
+            .items()
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !projection.contains(*index))
+            .map(|(_, item)| item.id)
+            .collect();
+        self.selection.drop_items(&hidden);
+    }
+
+    fn clear_filter_state(&mut self, id: SpaceId) {
+        let Some(bar) = self.filter.bars.get_mut(&id) else {
+            return;
+        };
+        let was_empty = bar.query.is_empty();
+        bar.edit = TextEdit::new("");
+        self.apply_filter_text_state(id, was_empty);
+    }
+
+    fn close_filter_state(&mut self, id: SpaceId) {
+        let Some(removed) = self.filter.bars.remove(&id) else {
+            return;
+        };
+        if self.filter.focused == Some(id) {
+            self.filter.focused = None;
+        }
+        if self.filter.clear_hovered == Some(id) {
+            self.filter.clear_hovered = None;
+        }
+        let max = self
+            .config
+            .desktop
+            .space(id)
+            .and_then(|space| {
+                let content = self.space_content_rect(space).size();
+                self.view_layout(id)
+                    .map(|layout| layout.max_scroll(content))
+            })
+            .unwrap_or(0);
+        self.view_cache
+            .set_scroll(id, removed.scroll_before.clamp(0, max));
+        self.sync_grouping(id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use deskspace_config::{Config, ConfigStore};
+    use deskspace_core::source::FolderEntry;
+    use deskspace_core::{CloudStatus, Command, ItemKind, SpaceView, ViewMode};
+
+    use crate::fixtures::{add_item, apply, create_lens, create_space, sync_lens};
+
+    use super::*;
 
     fn test_app_with_items(names: &[&str]) -> (App, SpaceId) {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
@@ -405,23 +642,105 @@ mod tests {
         assert!(before_scroll > 0);
 
         app.open_filter_state(id);
-        app.set_filter_query_state(id, "REPORT");
+        for ch in ['R', 'E', 'P', 'O', 'R', 'T'] {
+            assert_eq!(
+                app.apply_filter_key_state(EditKey::Char(ch)),
+                Some(FilterKeyAction::Repaint(id))
+            );
+        }
 
         let proj = app.filter.projection(id).unwrap();
         assert_eq!(proj.total(), 20);
         assert_eq!(proj.matched_count(), 1);
         assert_eq!(app.scroll_of(id), 0);
 
-        app.clear_filter_state(id);
+        // First Esc clears query and keeps bar open & focused.
+        assert_eq!(
+            app.apply_filter_key_state(EditKey::Cancel),
+            Some(FilterKeyAction::Repaint(id))
+        );
         assert!(app.filter.is_open(id));
+        assert!(app.filter.is_focused());
         assert!(app.filter.projection(id).is_none());
         assert_eq!(app.scroll_of(id), before_scroll);
 
-        app.set_filter_query_state(id, "target");
+        // Typing again, then second Esc sequence closes bar and restores scroll.
+        app.apply_filter_key_state(EditKey::Char('t'));
         assert_eq!(app.scroll_of(id), 0);
-        app.close_filter_state(id);
+        assert_eq!(
+            app.apply_filter_key_state(EditKey::Cancel),
+            Some(FilterKeyAction::Repaint(id))
+        );
+        assert_eq!(
+            app.apply_filter_key_state(EditKey::Cancel),
+            Some(FilterKeyAction::Unfocus(id))
+        );
         assert!(!app.filter.is_open(id));
+        assert!(!app.filter.is_focused());
         assert_eq!(app.scroll_of(id), before_scroll);
+    }
+
+    #[test]
+    fn blur_commit_and_unfocused_escape_follow_hand_off_rules() {
+        let (mut app, id) = test_app_with_items(&["alpha.txt", "beta.txt", "betamax.txt"]);
+        let beta = app.config.desktop.space(id).unwrap().items()[1].id;
+        let betamax = app.config.desktop.space(id).unwrap().items()[2].id;
+
+        app.open_filter_state(id);
+        for ch in ['b', 'e', 't'] {
+            app.apply_filter_key_state(EditKey::Char(ch));
+        }
+
+        // Commit with nothing selected picks first match ("beta") and keeps bar open.
+        assert_eq!(
+            app.apply_filter_key_state(EditKey::Commit),
+            Some(FilterKeyAction::Activate(Some(beta)))
+        );
+        assert!(app.filter.is_open(id));
+
+        // Commit with a selected match opens that selected match.
+        app.selection.select_only(Surface::Space(id), betamax);
+        assert_eq!(
+            app.apply_filter_key_state(EditKey::Commit),
+            Some(FilterKeyAction::Activate(Some(betamax)))
+        );
+
+        // Blur unfocuses without clearing.
+        assert_eq!(
+            app.apply_filter_key_state(EditKey::Blur),
+            Some(FilterKeyAction::Unfocus(id))
+        );
+        assert!(!app.filter.is_focused());
+        assert_eq!(app.filter.active_query(id), Some("bet"));
+
+        // Unfocused Esc clears query first, then second Esc closes bar.
+        assert_eq!(app.escape_current_filter_state(), Some(id));
+        assert!(app.filter.is_open(id));
+        assert_eq!(app.filter.active_query(id), None);
+        assert_eq!(app.escape_current_filter_state(), Some(id));
+        assert!(!app.filter.is_open(id));
+    }
+
+    #[test]
+    fn filter_bar_hit_distinguishes_input_clear_and_content() {
+        let (mut app, id) = test_app_with_items(&["alpha.txt"]);
+        app.open_filter_state(id);
+        let space = app.config.desktop.space(id).unwrap();
+        let bar = filter_bar_rect(space, 1.0);
+        let clear = filter_clear_rect(bar);
+
+        assert_eq!(
+            app.filter_bar_hit_at(id, bar.center()),
+            Some(FilterBarHit::Input)
+        );
+        assert_eq!(
+            app.filter_bar_hit_at(id, clear.center()),
+            Some(FilterBarHit::Clear)
+        );
+        assert_eq!(
+            app.filter_bar_hit_at(id, Point::new(bar.center().x, space.title_height / 2)),
+            None
+        );
     }
 
     #[test]
@@ -429,7 +748,9 @@ mod tests {
         let (mut app, id) = test_app_with_items(&["alpha.txt", "beta.txt", "gamma.txt"]);
         let beta = app.config.desktop.space(id).unwrap().items()[1].id;
         app.open_filter_state(id);
-        app.set_filter_query_state(id, "alp");
+        for ch in ['a', 'l', 'p'] {
+            app.apply_filter_key_state(EditKey::Char(ch));
+        }
         assert!(!app.reorder_item_step(id, beta, Point::new(10, 60)));
 
         apply(&mut app.config.desktop, Command::ToggleFold { id });
@@ -449,7 +770,9 @@ mod tests {
         app.selection.select_only(Surface::Space(id), alpha);
 
         app.open_filter_state(id);
-        app.set_filter_query_state(id, "zzz");
+        for ch in ['z', 'z', 'z'] {
+            app.apply_filter_key_state(EditKey::Char(ch));
+        }
         assert!(app.selection.items.is_empty());
         assert_eq!(app.filter.projection(id).unwrap().matched_count(), 0);
         assert_eq!(app.filter.active_query(id), Some("zzz"));

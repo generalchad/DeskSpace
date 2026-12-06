@@ -34,8 +34,8 @@ use crate::edit::{EditKey, MoveDir};
 use crate::input::{ClipboardAction, NavDir, NavKey, SelectionKey};
 use crate::win32::hook_thread::{self, Hook};
 use crate::win32::key_modes::{
-    EDITING, Handling, MENU_OPEN, Modes, PEEKING, WATCH_BACK, WATCH_PASTE, WATCH_SELECTION,
-    WATCHES, Watch, handling, mode_bits, wants_hook,
+    EDITING, FILTERING, Handling, MENU_OPEN, Modes, PEEKING, WATCH_BACK, WATCH_PASTE,
+    WATCH_SELECTION, WATCHES, Watch, handling, mode_bits, wants_hook,
 };
 use crate::win32::{desktop_shell, messages};
 
@@ -99,6 +99,7 @@ const KIND_WORD_LEFT: usize = 16;
 const KIND_WORD_RIGHT: usize = 17;
 const KIND_SELECT_WORD_LEFT: usize = 18;
 const KIND_SELECT_WORD_RIGHT: usize = 19;
+const KIND_BLUR: usize = 20;
 
 // Process state: the hook's modes. A hook procedure gets no context;
 // `capture`, `watch_selection`, and `set_menu_open` set them, and `stop`
@@ -135,6 +136,12 @@ pub(crate) fn capture(controller: HWND, enabled: bool) {
     refresh(controller, modes);
 }
 
+/// Marks active inline editing as filter-bar focus (`FILTERING`). Idempotent.
+pub(crate) fn capture_filter(controller: HWND, enabled: bool) {
+    let modes = MODES.replace(FILTERING, mode_bits(FILTERING, enabled));
+    refresh(controller, modes);
+}
+
 /// Watches the selection keys while `selection` is true, the keys that need
 /// a current space while `paste` is true, and the keys that go back while
 /// `back` is true. Idempotent.
@@ -165,7 +172,7 @@ pub(crate) fn watch_peek(controller: HWND, enabled: bool) {
 /// Removes the hook and clears every watch mode. The modes go first, so a
 /// key the hook still sees before it is removed passes through.
 pub(crate) fn stop() {
-    MODES.replace(EDITING | WATCHES | PEEKING, 0);
+    MODES.replace(EDITING | FILTERING | WATCHES | PEEKING, 0);
     CONTROLLER.store(0, Ordering::SeqCst);
     hook_thread::set(Hook::Keyboard, false);
 }
@@ -248,9 +255,10 @@ impl Mods {
 /// Handles one key press. Returns whether the event was consumed; when it
 /// returns `false`, the caller passes the event on unchanged.
 fn handle(event: &KBDLLHOOKSTRUCT) -> bool {
-    match handling(MODES.load()) {
+    let modes = MODES.load();
+    match handling(modes) {
         Handling::Pass => false,
-        Handling::Edit => handle_editing(event.vkCode),
+        Handling::Edit => handle_editing(event.vkCode, modes & FILTERING != 0),
         Handling::Watch { watch, peeking } => handle_watched_or_peek(event.vkCode, watch, peeking),
     }
 }
@@ -411,28 +419,56 @@ fn scroll_key(vk: u32) -> Option<usize> {
     }
 }
 
-/// Handles a key during an inline rename, posting it as an `EDIT_KEY`.
-fn handle_editing(vk: u32) -> bool {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EditRoute {
+    Pass,
+    Post {
+        consume: bool,
+        msg: u32,
+        wparam: usize,
+    },
+    Classify,
+}
+
+fn editing_route(vk: u32, mods: Mods, system: bool, filtering: bool) -> EditRoute {
     // Alt and Windows combinations belong to the system (Alt+Tab, Win+D,
-    // Start menu): cancel the rename and let them through.
-    if key_down(VK_MENU) || key_down(VK_LWIN) || key_down(VK_RWIN) || is_system_key(vk) {
-        post(KIND_CANCEL, 0);
-        return false;
+    // Start menu): cancel rename or blur filter bar and let them through.
+    if system {
+        return EditRoute::Post {
+            consume: false,
+            msg: messages::EDIT_KEY,
+            wparam: if filtering { KIND_BLUR } else { KIND_CANCEL },
+        };
     }
-    if key_down(VK_CONTROL) {
-        if is_key(vk, VK_A) {
-            post(KIND_SELECT_ALL, 0);
-            return true;
+    if filtering && !mods.ctrl && (vk == VK_DOWN.0 as u32 || vk == VK_UP.0 as u32) {
+        let dir = if vk == VK_DOWN.0 as u32 {
+            NAV_DOWN
+        } else {
+            NAV_UP
+        };
+        let extend = if mods.shift { NAV_EXTEND } else { 0 };
+        return EditRoute::Post {
+            consume: true,
+            msg: messages::NAV_KEY,
+            wparam: dir | extend,
+        };
+    }
+    if mods.ctrl {
+        if is_key(vk, VK_A) || (filtering && !mods.shift && is_key(vk, VK_F)) {
+            return EditRoute::Post {
+                consume: true,
+                msg: messages::EDIT_KEY,
+                wparam: KIND_SELECT_ALL,
+            };
         }
-        let shift = key_down(VK_SHIFT);
         let kind = if vk == VK_LEFT.0 as u32 {
-            Some(if shift {
+            Some(if mods.shift {
                 KIND_SELECT_WORD_LEFT
             } else {
                 KIND_WORD_LEFT
             })
         } else if vk == VK_RIGHT.0 as u32 {
-            Some(if shift {
+            Some(if mods.shift {
                 KIND_SELECT_WORD_RIGHT
             } else {
                 KIND_WORD_RIGHT
@@ -445,20 +481,38 @@ fn handle_editing(vk: u32) -> bool {
             None
         };
         return match kind {
-            Some(kind) => {
-                post(kind, 0);
+            Some(wparam) => EditRoute::Post {
+                consume: true,
+                msg: messages::EDIT_KEY,
+                wparam,
+            },
+            None => EditRoute::Pass,
+        };
+    }
+    EditRoute::Classify
+}
+
+/// Handles a key during an inline rename or filter edit.
+fn handle_editing(vk: u32, filtering: bool) -> bool {
+    let mods = Mods::current();
+    let system = mods.alt || key_down(VK_LWIN) || key_down(VK_RWIN) || is_system_key(vk);
+    match editing_route(vk, mods, system, filtering) {
+        EditRoute::Pass => false,
+        EditRoute::Post {
+            consume,
+            msg,
+            wparam,
+        } => {
+            post_message(msg, wparam, 0);
+            consume
+        }
+        EditRoute::Classify => match classify(vk, mods.shift) {
+            Some((kind, ch)) => {
+                post(kind, ch);
                 true
             }
             None => false,
-        };
-    }
-
-    match classify(vk, key_down(VK_SHIFT)) {
-        Some((kind, ch)) => {
-            post(kind, ch);
-            true
-        }
-        None => false,
+        },
     }
 }
 
@@ -600,6 +654,7 @@ pub(crate) fn decode(kind: usize, character: isize) -> Option<EditKey> {
             dir: MoveDir::WordRight,
             select: true,
         },
+        KIND_BLUR => EditKey::Blur,
         _ => return None,
     })
 }
@@ -1110,5 +1165,59 @@ mod tests {
         assert_eq!(watched_key(VK_F.0 as u32, CTRL_SHIFT, PASTE), None);
         assert_eq!(watched_key(VK_F.0 as u32, PLAIN, PASTE), None);
         assert_eq!(selection_key(SEL_FIND), Some(SelectionKey::Find));
+    }
+
+    #[test]
+    fn filtering_mode_routes_arrows_ctrl_f_and_blur() {
+        assert_eq!(
+            editing_route(VK_DOWN.0 as u32, PLAIN, false, true),
+            EditRoute::Post {
+                consume: true,
+                msg: messages::NAV_KEY,
+                wparam: NAV_DOWN,
+            }
+        );
+        assert_eq!(
+            editing_route(VK_UP.0 as u32, SHIFT, false, true),
+            EditRoute::Post {
+                consume: true,
+                msg: messages::NAV_KEY,
+                wparam: NAV_UP | NAV_EXTEND,
+            }
+        );
+        // Non-filtering rename leaves Down/Up to `classify` as usual.
+        assert_eq!(
+            editing_route(VK_DOWN.0 as u32, PLAIN, false, false),
+            EditRoute::Classify
+        );
+        assert_eq!(
+            editing_route(VK_F.0 as u32, CTRL, false, true),
+            EditRoute::Post {
+                consume: true,
+                msg: messages::EDIT_KEY,
+                wparam: KIND_SELECT_ALL,
+            }
+        );
+        assert_eq!(
+            editing_route(VK_F.0 as u32, CTRL, false, false),
+            EditRoute::Pass
+        );
+        assert_eq!(
+            editing_route(VK_MENU.0 as u32, ALT, true, true),
+            EditRoute::Post {
+                consume: false,
+                msg: messages::EDIT_KEY,
+                wparam: KIND_BLUR,
+            }
+        );
+        assert_eq!(
+            editing_route(VK_MENU.0 as u32, ALT, true, false),
+            EditRoute::Post {
+                consume: false,
+                msg: messages::EDIT_KEY,
+                wparam: KIND_CANCEL,
+            }
+        );
+        assert_eq!(decode(KIND_BLUR, 0), Some(EditKey::Blur));
     }
 }

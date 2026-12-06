@@ -16,7 +16,9 @@ use super::undo::{FileChange, copy_items_label, move_items_label};
 use super::{App, Surface};
 use crate::storage::{path_key, same_path};
 
-pub(super) use delete::stored_paths;
+#[cfg(test)]
+pub(super) use delete::delete_consequence;
+pub(super) use delete::{delete_needs_confirmation, stored_paths};
 pub(super) use shortcuts::ShortcutSource;
 
 /// The dropped `paths` worth handing to the shell for `folder`, in order. A

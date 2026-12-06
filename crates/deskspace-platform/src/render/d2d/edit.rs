@@ -301,7 +301,7 @@ fn edit_field(area: EditArea, lines: &[EditLine]) -> D2D_RECT_F {
 
 /// Draws `buffer` in the field's text color, with the selected run in the
 /// highlight-text color, using drawing effects so the runs match the layout.
-fn draw_edit_text(
+pub(super) fn draw_edit_text(
     target: &ID2D1RenderTarget,
     layout: &IDWriteTextLayout,
     buffer: &[u16],
@@ -354,7 +354,7 @@ fn draw_edit_text(
 
 /// A byte offset in the text, counted in UTF-16 code units for DirectWrite.
 /// Clamps to the text length if the offset is not on a boundary.
-fn utf16_index(text: &str, byte: usize) -> u32 {
+pub(super) fn utf16_index(text: &str, byte: usize) -> u32 {
     text.get(..byte).unwrap_or(text).encode_utf16().count() as u32
 }
 

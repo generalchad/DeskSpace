@@ -7170,3 +7170,5 @@ takes an id listed here or used anywhere above
 - **C30a.** Settle inline search/filter bar interaction and performance model and record D33 (senior, design).
 - **C30b.** Add pure filter matching and ViewLayout/Grouping display-index projection (junior, core).
 - **C30c.** Wire Ctrl+F, FilterBarState, and filter bar scene data (junior, app, platform-pure).
+- **C30d.** Paint inline filter bar and wire input/pointer hand-off and docs (senior, platform, render, input).
+- **C30.** Inline search/filter bar inside a space or lens (core, app, platform).

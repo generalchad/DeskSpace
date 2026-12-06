@@ -5,6 +5,7 @@ use deskspace_core::{ItemId, ResizeEdges, SpaceId};
 use deskspace_platform::{CursorShape, Ui};
 
 use crate::app::Timer;
+use crate::app::filter::FilterBarHit;
 
 use super::{App, PointerState, RESIZE_BORDER, Surface};
 
@@ -71,7 +72,13 @@ impl App {
             .map_or(ResizeEdges::NONE, |space| {
                 space.resize_edges_at(point, RESIZE_BORDER)
             });
-        let cursor = if !edges.any() && self.details_divider_at(id, point).is_some() {
+        let cursor = if !edges.any()
+            && self.filter_bar_hit_at(id, point) == Some(FilterBarHit::Clear)
+        {
+            CursorShape::Hand
+        } else if !edges.any() && self.filter_bar_hit_at(id, point) == Some(FilterBarHit::Input) {
+            CursorShape::Arrow
+        } else if !edges.any() && self.details_divider_at(id, point).is_some() {
             CursorShape::SizeWestEast
         } else {
             cursor_for(edges)
@@ -80,6 +87,7 @@ impl App {
     }
 
     pub(super) fn update_hover(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
+        self.update_filter_hover(ui, surface, point);
         let hovered = self
             .surface_item_at(surface, point)
             .map(|item| (surface, item));
@@ -192,6 +200,11 @@ impl App {
             .is_some_and(|(id, ..)| Surface::Space(id) == surface)
         {
             self.pointer.status_cell_hover = None;
+        }
+        if let Surface::Space(id) = surface
+            && self.filter.clear_hover_for(id)
+        {
+            repaint = true;
         }
         if repaint {
             self.refresh_surface(ui, surface);

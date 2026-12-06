@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use deskspace_config::{Config, ConfigStore, IconDownloads, IconSetSpec, default_set};
 use deskspace_core::geometry::Point;
-use deskspace_core::{Command, Desktop, ItemId, Space, SpaceId, UnavailableReason};
+use deskspace_core::{Command, Desktop, ItemId, SpaceId, UnavailableReason};
 use deskspace_platform::{
     ClipboardAction, Event, EventHandler, FactBatch, IconCache, IconUser, Play, SelectionKey,
     TrayEvent, Ui, WatchKey, Way, ZoomAction, cursor_pos, desktop_display_since, profile_directory,
@@ -12,6 +12,9 @@ use deskspace_platform::{
 use crate::settings::{self, HotkeyAction};
 use crate::storage::ItemStore;
 use effect::Effect;
+#[cfg(test)]
+use files::delete_consequence;
+use files::delete_needs_confirmation;
 
 mod animation;
 mod clipboard;
@@ -355,6 +358,7 @@ impl App {
             SelectionKey::Clear => {
                 if !self.cancel_column_gesture(ui)
                     && !self.dismiss_peek(ui, visibility::PeekDismiss::Escape)
+                    && !self.escape_current_filter(ui)
                 {
                     self.clear_selection(ui);
                 }
@@ -611,7 +615,11 @@ impl EventHandler for App {
         match event {
             Event::Started => self.on_started(ui),
             Event::Space { id, event } => self.on_space_event(ui, SpaceId(id), event),
-            Event::EditKey(key) => self.apply_edit_key(ui, key),
+            Event::EditKey(key) => {
+                if !self.apply_filter_key(ui, key) {
+                    self.apply_edit_key(ui, key);
+                }
+            }
             Event::DeleteSelection => self.delete_selected_items(ui, false),
             Event::Clipboard(ClipboardAction::Copy) => self.copy_selection(ui, false),
             Event::Clipboard(ClipboardAction::Cut) => self.copy_selection(ui, true),
@@ -622,9 +630,13 @@ impl EventHandler for App {
             Event::SelectionKey(key) => self.on_selection_key(ui, key),
             Event::SelectAll => self.select_all_in_space(ui),
             Event::Typed(ch) => self.on_typed(ui, ch),
-            Event::Navigate(key) => self.on_navigate(ui, key),
+            Event::Navigate(key) => {
+                self.unfocus_filter_bar(ui);
+                self.on_navigate(ui, key);
+            }
             Event::PointerDownOutside { on_desktop } => {
                 self.dismiss_info_tip(ui);
+                self.unfocus_filter_bar(ui);
                 if self.edit.is_active() {
                     self.finish_rename(ui, true);
                 } else if on_desktop {
@@ -725,59 +737,21 @@ impl EventHandler for App {
         // keys, a selection or current space watches the item keys, and a
         // current lens shown below its own folder watches the keys that go
         // back.
-        ui.capture_text_input(self.edit.is_active());
+        let filtering = self.filter.is_focused();
+        let editing = self.edit.is_active() || filtering;
+        ui.capture_text_input(editing);
+        ui.capture_filter_input(filtering);
         let browsed = matches!(
             self.selection.surface,
             Some(Surface::Space(id)) if self.is_browsed(id)
         );
         ui.watch_selection_keys(
-            !self.edit.is_active() && !self.selection.items.is_empty(),
-            !self.edit.is_active() && self.selection.surface.is_some(),
-            !self.edit.is_active() && browsed,
+            !editing && !self.selection.items.is_empty(),
+            !editing && self.selection.surface.is_some(),
+            !editing && browsed,
         );
         ui.watch_peek_escape(self.peek.is_active());
         self.sync_outside_watch(ui);
-    }
-}
-
-/// Deleting an empty space loses nothing, so it happens without asking. A lens
-/// always asks, because it points at a folder the user may not expect to
-/// stay.
-fn delete_needs_confirmation(space: &Space) -> bool {
-    space.is_lens() || !space.items().is_empty()
-}
-
-/// What deleting `space`, with `stored` of its items in the space storage,
-/// does to the files. With stored files, the prompt's buttons choose where
-/// they go (`STORED_FILES_CHOICES` in `app/files/delete.rs`), so this names both.
-fn delete_consequence(space: &Space, stored: usize) -> String {
-    if let Some(view) = space.folder_view() {
-        return format!(
-            "It shows the folder \u{201C}{}\u{201D}. The folder and its files stay where they are.",
-            view.path.display()
-        );
-    }
-    let count = space.items().len();
-    let plural = |n: usize| if n == 1 { "item" } else { "items" };
-    match (count, stored) {
-        (0, _) => "It is empty.".to_string(),
-        (_, 0) => format!(
-            "Its {count} {} will be removed from DeskSpace. The files themselves are not deleted.",
-            plural(count)
-        ),
-        _ => {
-            let in_place = if count > stored {
-                " Items shown in place keep their files where they are."
-            } else {
-                ""
-            };
-            format!(
-                "Its {count} {} will be removed from DeskSpace. The {stored} {} stored in the \
-                 space can move back to the desktop, or be deleted to the Recycle Bin.{in_place}",
-                plural(count),
-                if stored == 1 { "file" } else { "files" }
-            )
-        }
     }
 }
 
@@ -794,7 +768,7 @@ mod tests {
     use super::*;
     use crate::fixtures;
     use deskspace_core::ItemFacts;
-    use deskspace_core::{ItemId, Rect};
+    use deskspace_core::{ItemId, Rect, Space};
     use std::path::PathBuf;
 
     #[test]

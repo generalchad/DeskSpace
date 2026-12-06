@@ -862,23 +862,6 @@ Prerequisite for Pages (`C28`) and bulk-operation safety (`C29`).
     immediately undone by rules, and "Run rules now" consolidates existing
     matches safely.
 
-### Inline search/filter bar (ROADMAP M7, F-71)
-
-- [ ] **C30. Inline search/filter bar inside a space or lens (core, app,
-  platform).**
-  - [ ] **C30d (senior, platform, render, input).** Paint the
-    inline filter bar in `render/d2d/chrome.rs` (dark/light theme, DPI
-    scaling, clear `×` button, caret, selection highlight, zero per-paint
-    allocations), hit-test click-to-focus/clear in `app/pointer/`, route
-    `EditKey` vs. arrow/Enter/Esc transitions cleanly through
-    `win32/keyboard.rs` without consuming `Ctrl+F` in other apps, and update
-    `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and `CHANGELOG.md`.
-    **[needs human]** check: press `Ctrl+F` on a normal space and a
-    50,000-file lens in icon, List, Details, Tiles, and Content views at
-    100 % and 150 %, light and dark; typing filters live without hitch,
-    `Ctrl+F` in Notepad/Explorer still reaches them, `Esc` clears then
-    closes, and closing restores exact item positions.
-
 ### OneDrive status parity in lenses (ROADMAP M4, F-73)
 
 Follow-ups to C18 from the 2026-12-04 on-screen check, matching Explorer's
@@ -2404,6 +2387,7 @@ that has it.
 | P56 | In a OneDrive lens beside Explorer at 100 % and 150 %, run "Free up space", open a file inside, and run "Always keep on this device" on a subfolder: DeskSpace's Status icon matches Explorer's for every state (including an already-opened "Free up space" folder) without downloading placeholders. |
 | C31 (D31) | Place a OneDrive lens beside Explorer on the same folder across Extra large, Large, Medium, and Small icons, List, Tiles, and Content at 100 % and 150 %, light and dark: verify status icons appear inline before line 1 of item labels with matching size, colors, left-aligned Grid wrapping, selection highlight, and full-width inline rename, while local lenses and normal spaces stay unchanged. |
 | C24 (D32) | Bind a non-reserved Peek hotkey (e.g. `Ctrl+Alt+P`) in Settings > Hotkeys, maximize an app window, and test both the hotkey and the tray's "Peek spaces" entry: all visible non-hosted spaces and shadows rise cleanly above the maximized app (taskbars remain clickable), items can be clicked/launched/dragged out onto the app, and pressing the hotkey again, pressing `Esc` (before or after clicking a space), clicking outside spaces (other apps or the takeover layer), opening a non-folder item, or completing a drag out returns spaces behind normal windows with no stuck topmost state. Also test with spaces hidden (temporarily shows with Startup In and re-hides with Startup Out on dismiss) and with `--on-top` (dismissing leaves `--on-top` intact). |
+| C30 (D33) | Press `Ctrl+F` (and space menu "Filter items…") on a normal space and a 50,000-file lens across icon, List, Details, Tiles, and Content views at 100 % and 150 %, light and dark: typing filters live without hitch, status bar shows `M of N items`, zero matches show `No items match "..."`, `Down`/`Up` move focus into matches, `Enter` opens the selected/first match, `Ctrl+F` in Notepad/Explorer still reaches them, `Esc` clears then closes, `×` closes, and closing restores exact item positions and scroll. |
 
 ## Found while working
 

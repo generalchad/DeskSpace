@@ -13,6 +13,8 @@ pub struct PreparedScene {
     pub(super) edit: Option<Vec<u16>>,
     /// The item id and rename buffer while `scene.editing_item` is set.
     pub(super) edit_item: Option<(u64, Vec<u16>)>,
+    /// The inline filter buffer while `scene.filter_bar` is set.
+    pub(super) filter_text: Option<Vec<u16>>,
     labels: Vec<Vec<u16>>,
     /// How many lines each label takes in an icon cell, so the highlight
     /// hugs it; worked out here, since painting lays no text out.
@@ -43,6 +45,10 @@ impl PreparedScene {
             .editing_item
             .as_ref()
             .map(|(id, edit)| (*id, edit.text().encode_utf16().collect()));
+        let filter_text = scene
+            .filter_bar
+            .as_ref()
+            .map(|bar| bar.text.text().encode_utf16().collect());
         let labels: Vec<Vec<u16>> = scene
             .items
             .iter()
@@ -100,6 +106,7 @@ impl PreparedScene {
             title,
             edit,
             edit_item,
+            filter_text,
             labels,
             label_lines,
             cells,

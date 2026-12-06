@@ -1679,7 +1679,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-68 | Settings window polish: a fading highlight, a one-line icon and name header, scrolling long names, and cards | M3 | Done (built; decided in D26; G7 and G8 confirmed; S11, S12, G1-G6, G9, and G10-G12 awaiting on-screen checks in `TASKS.md` section V) |
 | F-69 | Draw a space or lens on the desktop: a right-drag lasso, then "New space here" or "New lens here…" at the drawn rectangle, fitted to the grid | M3 | Open; decided in D27; its design for Explorer's desktop comes first (`TASKS.md` C13) |
 | F-70 | Privacy mode: per-space or global toggle that blurs icons and masks filenames until hovered | M5 | Open; needs design (`TASKS.md` C25) |
-| F-71 | Inline search/filter bar inside a space or lens to narrow visible items live | M7 | Open; complements F-22 and Y1 (`TASKS.md` C30) |
+| F-71 | Inline search/filter bar inside a space or lens to narrow visible items live | M7 | Built; decided in D33; check pending (`TASKS.md` V: C30) |
 | F-72 | Smart lenses: show at most N entries, and only those modified in the last N days | M4 | Built; decided in D30; check pending (`TASKS.md` V: Smart lenses) |
 | F-73 | OneDrive Status column in lenses: availability icon, tooltip, sort, and group from file attributes off the UI thread | M4 | Built; check pending (`TASKS.md` V: C18, P56, C31); follow-up `C32` |
 | F-74 | Select several spaces (Ctrl+click title bars, or a marquee on the taken-over desktop) and move them together, as one undo entry | M6 | Open; needs design (`TASKS.md` C33) |

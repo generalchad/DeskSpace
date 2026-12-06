@@ -13,7 +13,7 @@ use super::undo::FileChange;
 use super::{App, Surface, Timer};
 
 /// Caret blink half-period, matching Windows' default.
-const CARET_BLINK_MS: u32 = 530;
+pub(super) const CARET_BLINK_MS: u32 = 530;
 
 /// What an inline edit is renaming.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,6 +118,7 @@ impl App {
     /// Starts inline editing of a space's title, capturing keys until commit
     /// or cancel.
     pub(super) fn begin_rename(&mut self, ui: &mut Ui, id: SpaceId) {
+        self.unfocus_filter_bar(ui);
         let Some(space) = self.config.desktop.space(id) else {
             return;
         };
@@ -150,6 +151,7 @@ impl App {
     }
 
     pub(super) fn begin_item_rename(&mut self, ui: &mut Ui, surface: Surface, item: ItemId) {
+        self.unfocus_filter_bar(ui);
         let show_extensions = self.shows_extensions(surface);
         let Some(entry) = self.config.desktop.item(item) else {
             return;
@@ -445,6 +447,11 @@ impl App {
 
     /// Toggles the edit caret so it blinks, as Windows does.
     pub(super) fn blink_caret(&mut self, ui: &mut Ui) {
+        if let Some(id) = self.filter.focused_space() {
+            self.filter.toggle_caret();
+            self.refresh_space(ui, id);
+            return;
+        }
         let Some(surface) = self.edit.surface() else {
             Self::clear_timer(ui, Timer::Caret);
             return;

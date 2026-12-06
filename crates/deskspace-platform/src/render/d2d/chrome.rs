@@ -1,14 +1,18 @@
 //! Details column headers, group headers, and the status bar.
 
+use deskspace_core::theme::EditColors;
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ANTIALIAS_MODE_ALIASED, D2D1_DRAW_TEXT_OPTIONS_NONE,
+    D2D1_ANTIALIAS_MODE_ALIASED, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ROUNDED_RECT,
 };
-use windows::Win32::Graphics::DirectWrite::DWRITE_MEASURING_MODE_NATURAL;
+use windows::Win32::Graphics::DirectWrite::{
+    DWRITE_HIT_TEST_METRICS, DWRITE_MEASURING_MODE_NATURAL,
+};
 use windows_numerics::Vector2;
 
-use crate::render::scene::StatusBar;
+use crate::render::scene::{FilterBarVisual, StatusBar};
 
-use super::geometry::{color_f, draw_text, fill_rounded, rect_f, to_rect_f};
+use super::edit::{draw_edit_text, utf16_index};
+use super::geometry::{color_f, draw_text, fill_rounded, inset, rect_f, to_rect_f};
 use super::prepared::PreparedScene;
 use super::{DrawContext, Painter};
 
@@ -16,6 +20,27 @@ use super::{DrawContext, Painter};
 /// sorted Details header's arrow.
 const SORT_UP_GLYPH: &[u16] = &[0xE70E];
 const SORT_DOWN_GLYPH: &[u16] = &[0xE70D];
+/// Segoe Fluent Icons / Segoe MDL2 Assets "Search" and "Cancel" for the
+/// inline filter bar.
+const SEARCH_GLYPH: &[u16] = &[0xE721];
+const CLEAR_GLYPH: &[u16] = &[0xE711];
+const CLEAR_FALLBACK: &[u16] = &[0x00D7];
+/// UTF-16 "Filter items…" pre-encoded at compile time for zero per-paint allocs.
+const FILTER_PLACEHOLDER: &[u16] = &[
+    b'F' as u16,
+    b'i' as u16,
+    b'l' as u16,
+    b't' as u16,
+    b'e' as u16,
+    b'r' as u16,
+    b' ' as u16,
+    b'i' as u16,
+    b't' as u16,
+    b'e' as u16,
+    b'm' as u16,
+    b's' as u16,
+    0x2026,
+];
 /// The dragged header's insertion mark, as a share of the header's height, so
 /// it scales with the display.
 const DROP_MARK_WIDTH_RATIO: f32 = 0.08;
@@ -231,6 +256,212 @@ impl Painter {
                     );
                 }
             }
+        }
+    }
+
+    /// Draws the inline search/filter bar below the title bar with zero
+    /// per-paint heap allocations (D33).
+    pub(super) unsafe fn draw_filter_bar(
+        &self,
+        ctx: DrawContext,
+        prepared: &PreparedScene,
+        bar: &FilterBarVisual,
+    ) {
+        let DrawContext {
+            graphics,
+            text,
+            target,
+            brush,
+        } = ctx;
+        let scene = &prepared.scene;
+        let rect = to_rect_f(bar.rect);
+        let clear_rect = to_rect_f(bar.clear_rect);
+        let height = (rect.bottom - rect.top).max(1.0);
+        let radius = (height * 0.22).round().max(2.0);
+        let bg = if bar.focused {
+            scene.edit.fill
+        } else {
+            scene.edit.fill.fade(210)
+        };
+        let border = if bar.focused {
+            scene.check_fill
+        } else {
+            scene.item_text.fade(80)
+        };
+        let text_color = if bar.focused {
+            scene.edit.text
+        } else {
+            scene.item_text
+        };
+
+        // SAFETY: caller is inside BeginDraw/EndDraw.
+        unsafe {
+            fill_rounded(target, brush, rect, radius, bg);
+            let stroke = if bar.focused { 1.5 } else { 1.0 };
+            brush.SetColor(&color_f(border));
+            target.DrawRoundedRectangle(
+                &D2D1_ROUNDED_RECT {
+                    rect: inset(rect, stroke * 0.5),
+                    radiusX: (radius - stroke * 0.5).max(0.0),
+                    radiusY: (radius - stroke * 0.5).max(0.0),
+                },
+                brush,
+                stroke,
+                None,
+            );
+
+            let icon_rect = rect_f(rect.left, rect.top, rect.left + height, rect.bottom);
+            if let Some(format) = &text.glyph_format {
+                brush.SetColor(&color_f(text_color.fade(180)));
+                target.DrawText(
+                    SEARCH_GLYPH,
+                    format,
+                    &icon_rect,
+                    brush,
+                    D2D1_DRAW_TEXT_OPTIONS_NONE,
+                    DWRITE_MEASURING_MODE_NATURAL,
+                );
+            }
+
+            if bar.clear_hovered {
+                fill_rounded(
+                    target,
+                    brush,
+                    inset(clear_rect, 2.0),
+                    (radius * 0.7).max(1.0),
+                    scene.hover_fill,
+                );
+            }
+            let clear_alpha = if bar.clear_hovered { 255 } else { 180 };
+            brush.SetColor(&color_f(text_color.fade(clear_alpha)));
+            if let Some(format) = &text.glyph_format {
+                target.DrawText(
+                    CLEAR_GLYPH,
+                    format,
+                    &clear_rect,
+                    brush,
+                    D2D1_DRAW_TEXT_OPTIONS_NONE,
+                    DWRITE_MEASURING_MODE_NATURAL,
+                );
+            } else {
+                draw_text(
+                    target,
+                    brush,
+                    CLEAR_FALLBACK,
+                    &text.details_format,
+                    clear_rect,
+                    text_color.fade(clear_alpha),
+                    None,
+                );
+            }
+
+            let text_left = rect.left + height;
+            let text_right = (clear_rect.left - 2.0).max(text_left + 1.0);
+            let text_rect = rect_f(text_left, rect.top + 1.0, text_right, rect.bottom - 1.0);
+            target.PushAxisAlignedClip(&text_rect, D2D1_ANTIALIAS_MODE_ALIASED);
+
+            let text_utf16 = prepared.filter_text.as_deref().unwrap_or(&[]);
+            let box_w = (text_rect.right - text_rect.left).max(1.0);
+            let box_h = (text_rect.bottom - text_rect.top).max(1.0);
+            if text_utf16.is_empty() {
+                draw_text(
+                    target,
+                    brush,
+                    FILTER_PLACEHOLDER,
+                    &text.details_format,
+                    text_rect,
+                    text_color.fade(140),
+                    None,
+                );
+                if bar.focused && scene.caret_visible {
+                    let caret_pad = (box_h * 0.2).round();
+                    brush.SetColor(&color_f(text_color));
+                    target.FillRectangle(
+                        &rect_f(
+                            text_rect.left,
+                            text_rect.top + caret_pad,
+                            text_rect.left + 1.0,
+                            text_rect.bottom - caret_pad,
+                        ),
+                        brush,
+                    );
+                }
+            } else if let Ok(layout) =
+                graphics
+                    .dwrite
+                    .CreateTextLayout(text_utf16, &text.details_format, 10_000.0, box_h)
+            {
+                let mut hit = DWRITE_HIT_TEST_METRICS::default();
+                let caret16 = utf16_index(bar.text.text(), bar.text.caret());
+                let (mut cx, mut cy) = (0.0f32, 0.0f32);
+                let _ = layout.HitTestTextPosition(caret16, false, &mut cx, &mut cy, &mut hit);
+                let scroll_x = (cx - (box_w - 2.0)).max(0.0);
+                let origin_x = text_rect.left - scroll_x;
+                let draw_rect = rect_f(
+                    origin_x,
+                    text_rect.top,
+                    origin_x + 10_000.0,
+                    text_rect.bottom,
+                );
+
+                let sel_range = if bar.focused {
+                    let (start, end) = bar.text.selection();
+                    let start16 = utf16_index(bar.text.text(), start);
+                    let end16 = utf16_index(bar.text.text(), end);
+                    if start16 != end16 {
+                        let (mut x0, mut x1, mut top_y) = (0.0f32, 0.0f32, 0.0f32);
+                        let _ = layout
+                            .HitTestTextPosition(start16, false, &mut x0, &mut top_y, &mut hit);
+                        let _ =
+                            layout.HitTestTextPosition(end16, false, &mut x1, &mut top_y, &mut hit);
+                        brush.SetColor(&color_f(scene.edit.selection));
+                        target.FillRectangle(
+                            &rect_f(
+                                origin_x + x0,
+                                text_rect.top + top_y,
+                                origin_x + x1,
+                                text_rect.top + top_y + hit.height.max(1.0),
+                            ),
+                            brush,
+                        );
+                    }
+                    (start16, end16)
+                } else {
+                    (0, 0)
+                };
+
+                let colors = EditColors {
+                    text: text_color,
+                    ..scene.edit
+                };
+                draw_edit_text(
+                    target, &layout, text_utf16, draw_rect, brush, colors, sel_range,
+                );
+
+                if bar.focused && scene.caret_visible {
+                    brush.SetColor(&color_f(text_color));
+                    target.FillRectangle(
+                        &rect_f(
+                            origin_x + cx,
+                            text_rect.top + cy,
+                            origin_x + cx + 1.0,
+                            text_rect.top + cy + hit.height.max(1.0),
+                        ),
+                        brush,
+                    );
+                }
+            } else {
+                draw_text(
+                    target,
+                    brush,
+                    text_utf16,
+                    &text.details_format,
+                    text_rect,
+                    text_color,
+                    None,
+                );
+            }
+            target.PopAxisAlignedClip();
         }
     }
 }

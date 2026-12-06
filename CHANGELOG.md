@@ -9,6 +9,7 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ### Added
 
+- **Inline search/filter bar**: press `Ctrl+F` on a current space (or choose **Filter items…** from its space menu) to open a session-only search bar below the title bar; filters displayed item labels live (including across 50,000-file lenses) without moving hand-arranged items or editing disk files, updates the status bar to `"M of N items"`, shows `"No items match \"...\""` when empty, hands focus between typing and item arrow/Enter navigation, and restores items and scroll when cleared (`Esc` or `×`).
 - **Peek overlay**: bind a hotkey in Settings > Hotkeys or click **Peek spaces** in the tray menu to temporarily raise spaces above maximized apps (below taskbars), launch items or drag files out, and dismiss with the hotkey, `Esc`, an outside click, opening an item, or completing a drag out (temporarily showing hidden spaces and restoring them on dismiss).
 
 - OneDrive availability status icons across views in OneDrive lenses: in addition to Details' **Status** column, Extra large / Large / Medium / Small icons, List, Tiles, and Content views now draw the item's cloud availability glyph inline before its label.

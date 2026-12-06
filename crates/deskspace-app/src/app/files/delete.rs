@@ -7,9 +7,50 @@ use deskspace_core::{Command, ItemId, Space, SpaceId};
 use deskspace_platform::{IconUser, Ui, file_is_gone};
 
 use super::super::undo::{FileChange, delete_items_label};
-use super::super::{App, Surface, delete_consequence, delete_needs_confirmation};
+use super::super::{App, Surface};
 use super::StoredFiles;
 use crate::storage::ItemStore;
+
+/// Deleting an empty space loses nothing, so it happens without asking. A lens
+/// always asks, because it points at a folder the user may not expect to
+/// stay.
+pub(in crate::app) fn delete_needs_confirmation(space: &Space) -> bool {
+    space.is_lens() || !space.items().is_empty()
+}
+
+/// What deleting `space`, with `stored` of its items in the space storage,
+/// does to the files. With stored files, the prompt's buttons choose where
+/// they go (`STORED_FILES_CHOICES` in `app/files/delete.rs`), so this names both.
+pub(in crate::app) fn delete_consequence(space: &Space, stored: usize) -> String {
+    if let Some(view) = space.folder_view() {
+        return format!(
+            "It shows the folder \u{201C}{}\u{201D}. The folder and its files stay where they are.",
+            view.path.display()
+        );
+    }
+    let count = space.items().len();
+    let plural = |n: usize| if n == 1 { "item" } else { "items" };
+    match (count, stored) {
+        (0, _) => "It is empty.".to_string(),
+        (_, 0) => format!(
+            "Its {count} {} will be removed from DeskSpace. The files themselves are not deleted.",
+            plural(count)
+        ),
+        _ => {
+            let in_place = if count > stored {
+                " Items shown in place keep their files where they are."
+            } else {
+                ""
+            };
+            format!(
+                "Its {count} {} will be removed from DeskSpace. The {stored} {} stored in the \
+                 space can move back to the desktop, or be deleted to the Recycle Bin.{in_place}",
+                plural(count),
+                if stored == 1 { "file" } else { "files" }
+            )
+        }
+    }
+}
 
 /// The answers to deleting a space that holds stored files, in button order,
 /// with where each sends them; `None` is Cancel. The first is the default, so

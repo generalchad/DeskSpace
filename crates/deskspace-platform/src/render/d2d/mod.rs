@@ -470,7 +470,13 @@ impl Painter {
             // A chrome-less layer (the desktop layer) draws its items from the
             // top; a space leaves room for the title bar. Details leaves the
             // fixed header row above the items.
-            let content_top = if scene.chrome { title_height } else { 0.0 };
+            let content_top = if !scene.chrome {
+                0.0
+            } else if let Some(bar) = &scene.filter_bar {
+                bar.content_top as f32
+            } else {
+                title_height
+            };
             let header_height = scene
                 .details
                 .as_ref()
@@ -560,6 +566,12 @@ impl Painter {
                         );
                     }
                 }
+            }
+
+            if !scene.folded
+                && let Some(bar) = &scene.filter_bar
+            {
+                self.draw_filter_bar(ctx, prepared, bar);
             }
 
             if let Some(status) = &scene.status {

@@ -142,6 +142,14 @@ impl Ui {
         }
     }
 
+    /// Marks active `EDITING` capture as inline filter-bar input so Down/Up
+    /// focus items, Ctrl+F selects all, and Alt/Win blur cleanly (D33).
+    pub fn capture_filter_input(&mut self, enabled: bool) {
+        if let Some(controller) = with_runtime(|runtime| runtime.controller) {
+            crate::win32::keyboard::capture_filter(controller, enabled);
+        }
+    }
+
     /// A `Send + Sync` handle a worker thread can use to wake the UI thread
     /// with `Event::Wake { id }`.
     pub fn waker(&self) -> Waker {

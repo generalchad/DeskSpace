@@ -94,6 +94,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `zoom` | icon-size zoom (`ZoomLevel`), Ctrl+wheel, Reset, and the zoom pop-up |
   | `drag` | `Drag`, drag-to-rearrange, the drag image, and drag out |
   | `columns` | a Details header: a click sorts on release, a drag reorders, a divider drag resizes |
+  | `filter` | `FilterBarState`, per-space session-only inline search/filter bar, live matching, and viewport inset (D33) |
   | `rename` | `EditState`, inline rename of titles and items |
   | `files` | drops, delete, prune, `resync_desktop_layer` |
   | `facts` | reading a normal space's item facts again at startup, and applying what the icon worker hands back |
@@ -229,7 +230,12 @@ between rows. `SpaceView.compact` (W33) switches these views' cells to
 as it is: `App::sync_grouping` derives a `Grouping` (display order and groups,
 with the names from `crate::grouping`), cached behind a digest of what it reads
 and checked on every repaint, and `ViewLayout::with_grouping` maps stored
-indices to display positions, so its readers need not know. Folded groups are
+indices to display positions, so its readers need not know. When a space's
+inline filter bar is open (D33), `FilterQuery` matches displayed item labels
+case-insensitively and `FilterProjection` / `ViewLayout::with_filter` /
+`Grouping::new_filtered` project only matching items into the shifted content
+area below the bar (`App::space_content_rect`), without mutating `Space.items`
+or `Item.position`. Folded groups are
 session state in `ViewCache`; their items have no position, so nothing can hit,
 select, or scroll to them, and a rebuild drops them from the selection. `SpaceView.status_bar` adds Explorer's
 status bar along the bottom edge (W19): the item and selection counts and the
@@ -676,7 +682,7 @@ app imports only from here), `input.rs` (`Event`, `SpaceEvent`,
 `ZoomAction`), `ui.rs` (`MenuEntry`, `SettingsForm` and its parts,
 `CursorShape`), `edit.rs` (`TextEdit`), and `error.rs` (`PlatformError`).
 `render/`: `mod.rs` (`Icon`, `ItemMetrics`, check-box geometry), `scene.rs`
-(`SpaceScene`, `SpaceStyle`), `zoom_bar.rs` (`ZoomBar`, the zoom pop-up's
+(`SpaceScene`, `SpaceStyle`, `FilterBarVisual`), `zoom_bar.rs` (`ZoomBar`, the zoom pop-up's
 pure layout and hit test), `glyph.rs` (an icon-set glyph as an SVG
 document), and `d2d/` (the painters, including the glyph rasterizer).
 Everything with `unsafe` is under `win32/`:
@@ -1311,6 +1317,11 @@ exact steps, ranges, edge cases, and the code behind them.
   becomes a drag sorts on release.
 - A group header click folds or opens its group (session only). README covers
   the Back rules; `WATCH_BACK` is the hook state that enables them.
+- `Ctrl+F` on a current non-folded space (or the space menu's `"Filter items…"`)
+  opens the session-only inline filter bar below its title bar (D33). Typing
+  uses `EDITING | FILTERING`, `Down`/`Up` focus matching items, `Enter` opens
+  the selected or first match, `Esc` clears then closes, and `×` closes while
+  restoring items and scroll.
 
 **Hotkeys and the command line**
 

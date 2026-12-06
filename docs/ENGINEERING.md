@@ -257,16 +257,21 @@ says why; the diff already shows what. Run the gates (section 1) first.
   handling goes there, not in a window procedure. This table is the one list
   of which key needs which flag (`fn watched_key` is the source of truth, and
   its `keys_for_*` tests check every row). The
-  hook's flags: `EDITING` (inline rename; consumes every editing key, and an
-  Alt or Win combination cancels the rename and passes through),
-  `WATCH_SELECTION` (an item is selected), `WATCH_PASTE` (a space is
-  current; the name is historical), `WATCH_BACK` (the current space is a
-  lens shown below its own folder, D18), and `PEEKING` (Peek is active;
-  `Ui::watch_peek_escape` watches plain Esc even while another app holds
-  focus, D32). `Ui::watch_selection_keys` sets the middle three.
+  hook's flags: `EDITING` (inline rename or focused filter bar; consumes every
+  editing key, and an Alt or Win combination cancels rename or blurs the
+  filter bar and passes through), `FILTERING` (combined with `EDITING` while
+  an inline filter bar has focus so Down/Up navigate matches, Ctrl+F selects
+  all, and Alt/Win emit `EditKey::Blur`), `WATCH_SELECTION` (an item is
+  selected), `WATCH_PASTE` (a space is current; the name is historical),
+  `WATCH_BACK` (the current space is a lens shown below its own folder, D18),
+  and `PEEKING` (Peek is active; `Ui::watch_peek_escape` watches plain Esc even
+  while another app holds focus, D32). `Ui::watch_selection_keys` sets the
+  middle three.
 
   | Flag | Keys |
   |------|------|
+  | `EDITING` | typed keys, Backspace, Delete, Ctrl+Backspace/Delete, Home, End, Left, Right, Ctrl+Left/Right (Shift extends selection), Ctrl+A, Enter, Esc; Alt and Windows cancel (or emit `EditKey::Blur` when `FILTERING` is set) and pass through |
+  | `FILTERING` | paired with `EDITING` when the inline filter bar is focused: Down/Up (`NavKey` into matches), Ctrl+F (select all), Alt/Win (`EditKey::Blur`, passes through) |
   | either watch flag | F2, Alt+Enter, Ctrl+A, Esc, F5, the Menu key, Shift+F10, Ctrl+Plus, Ctrl+Minus, Ctrl+0 (zoom; main and keypad) |
   | `WATCH_SELECTION` | Enter, Delete, Shift+Delete, Ctrl+C, Ctrl+X |
   | `WATCH_PASTE` | Ctrl+F, Ctrl+V, Ctrl+Z, Ctrl+Y, Ctrl+Shift+1..8 (Explorer's views), the arrow keys (Shift extends, Ctrl moves the focus only), Home, End, PageUp, PageDown, typed characters (type-to-select) |

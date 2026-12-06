@@ -123,10 +123,12 @@ type SpacePressTarget = fn(&mut App, &mut Ui, SpaceId, Point) -> bool;
 /// The chrome targets a press on a space may claim, in the order they are
 /// asked. A divider is checked before the header, and the Back button before
 /// the title bar can start a move.
-const SPACE_PRESS_TARGETS: [SpacePressTarget; 5] = [
+const SPACE_PRESS_TARGETS: [SpacePressTarget; 6] = [
     // A click on a browsed lens's Back button shows the parent folder, before
     // the title bar can start a move.
     App::back_button_clicked,
+    // A click inside an open inline filter bar focuses it or clears it.
+    App::filter_bar_clicked,
     // A click on a status-bar view button switches this space's view.
     App::status_button_clicked,
     // A press on a Details divider resizes its column, so it must not also
@@ -206,6 +208,7 @@ impl App {
         {
             return;
         }
+        self.unfocus_filter_bar(ui);
         if self.checkbox_pressed(ui, surface, point) {
             return;
         }
@@ -316,6 +319,7 @@ impl App {
     }
 
     fn begin_right_press(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
+        self.unfocus_filter_bar(ui);
         self.pointer.right_dragged = false;
         // A row can be scrolled under the header, and a press on the
         // header is for the header's menu, so it leaves the selection.
@@ -399,6 +403,9 @@ impl App {
     /// the Back button it goes up again, as two clicks would, rather than fold
     /// the space.
     fn on_double_click(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
+        if matches!(surface, Surface::Space(id) if self.filter_bar_hit_at(id, point).is_some()) {
+            return;
+        }
         let back = matches!(surface, Surface::Space(id) if self.back_button_clicked(ui, id, point));
         if !back {
             self.double_click(ui, surface, point);

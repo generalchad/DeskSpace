@@ -375,7 +375,13 @@ impl App {
                 }
             }
         }
-        scene.caret_visible = self.edit.caret_visible();
+        scene.caret_visible = if let Surface::Space(id) = surface
+            && self.filter.focused_space() == Some(id)
+        {
+            self.filter.caret_visible()
+        } else {
+            self.edit.caret_visible()
+        };
     }
 
     /// Makes the space's title icon a button while its title is renamed: the

@@ -23,10 +23,16 @@ pub enum EditKey {
     Delete,
     BackspaceWord,
     DeleteWord,
-    Move { dir: MoveDir, select: bool },
+    Move {
+        dir: MoveDir,
+        select: bool,
+    },
     SelectAll,
     Commit,
     Cancel,
+    /// Clear focus from an editable control without committing or discarding
+    /// its text (used by the inline filter bar on Alt/Win).
+    Blur,
 }
 
 /// What applying an `EditKey` did, so the caller knows whether to repaint or
@@ -155,6 +161,7 @@ impl TextEdit {
             }
             EditKey::Commit => EditOutcome::Commit,
             EditKey::Cancel => EditOutcome::Cancel,
+            EditKey::Blur => EditOutcome::Ignored,
         }
     }
 

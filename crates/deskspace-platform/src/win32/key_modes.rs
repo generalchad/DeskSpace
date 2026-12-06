@@ -16,6 +16,8 @@ pub(crate) const WATCH_BACK: u8 = 1 << 3;
 pub(crate) const MENU_OPEN: u8 = 1 << 4;
 /// Peek is active, so plain Escape dismisses it even while another window holds focus.
 pub(crate) const PEEKING: u8 = 1 << 5;
+/// Inline search/filter bar is focused inside `EDITING` mode (D33).
+pub(crate) const FILTERING: u8 = 1 << 6;
 pub(crate) const WATCHES: u8 = WATCH_SELECTION | WATCH_PASTE | WATCH_BACK;
 
 /// `mode` while `on`, else no bit: one mode's share of a `Modes::replace`.
