@@ -1104,6 +1104,38 @@ A native, lightweight, offline Windows desktop organizer that:
     windows") is already on, leave z-order alone so dismissing never clears
     `--on-top`. Folded spaces stay folded.
 
+- **D33. Inline search/filter bar (2026-12-06, maintainer)** (F-71):
+  - *Trigger & placement:* `Ctrl+F` while a non-folded space is current (plus
+    a space-menu `"Filter items…"` item, disabled when folded) opens an
+    inline search/filter bar directly below the space's title bar, shifting
+    its content viewport down without changing the outer space rectangle.
+  - *Per-space session lifecycle:* Each space keeps its own session-only
+    filter query and open state; nothing is persisted to config and nothing
+    enters the undo stack. Clicking outside the filter bar (on items, on
+    another space, or outside DeskSpace) unfocuses the bar while keeping it
+    open and active until dismissed with `Esc` (on an empty query) or the
+    bar's `×` clear button, or closed automatically when the space is folded
+    or deleted.
+  - *Matching & composition:* Case-insensitive substring match over
+    displayed item labels (`item_label`), applied in memory on top of
+    `Space.items` without mutating `Space.items` or stored `Item.position`.
+    Composes cleanly on top of a lens space's Folder-page filters. Outer
+    space size stays fixed while filtering. In-space drag-to-reorder is
+    disabled while a non-empty filter is active (drag-out and drops into
+    the space still work).
+  - *50,000-item budget:* Pure `FilterQuery` matching + `FilterProjection`
+    index mapping composed with `ViewLayout` and `Grouping` so hit tests,
+    marquee selection, keyboard navigation, and scrolling see only matching
+    items without re-reading disk. Status bar shows `"M of N items"` while
+    filtered and `"No items match \"...\""` when empty.
+  - *Keyboard focus & hand-off:* Typing uses `EDITING | FILTERING` hook
+    mode (reusing `TextEdit`). `Down`/`Up` moves keyboard focus into matching
+    items while keeping the bar open; `Enter` opens the selected match (or
+    the first match if none is selected) and keeps the bar open; `Esc`
+    clears a non-empty query first and closes the bar when empty; `Ctrl+F`
+    while focused selects all query text (while `Ctrl+F` in other apps is
+    untouched); `Alt` or `Win` unfocuses without clearing and passes through.
+
 ## 3. Guiding principles
 
 - **Keep the domain pure.** All new behavior is a `Command` variant in

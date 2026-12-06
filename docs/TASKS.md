@@ -866,30 +866,13 @@ Prerequisite for Pages (`C28`) and bulk-operation safety (`C29`).
 
 - [ ] **C30. Inline search/filter bar inside a space or lens (core, app,
   platform).**
-  - [ ] **C30a (senior, design).** **[needs decision]** Settle F-71's
-    interaction and performance model and record it in `ROADMAP.md` section
-    2:
-    1. Trigger and lifecycle (`Ctrl+F` while a space is current, plus
-       optional space-menu "Filter items…"; `Esc` clears text then closes
-       the bar; `Enter` opens the selected/first match or moves focus into
-       results; session-only, never saved, never creates an undo entry).
-    2. Matching semantics (case-insensitive substring vs.
-       `wildcard::matches` vs. `SearchIndex`) and composition with a lens's
-       persistent Folder-page filters (filters the already-listed items in
-       memory without re-reading disk or mutating `Space.items`, preserving
-       hand-arranged positions in normal spaces).
-    3. 50,000-file budget (index projection beside `Grouping` in
-       `ViewLayout` vs. off-thread filter, plus empty-state placeholder
-       `"No items match \"...\""`).
-    4. Keyboard focus hand-off between typing in the bar (`EDITING` hook
-       mode) and arrowing through filtered items.
-  - [ ] **C30b (junior, core).** After: C30a. Add pure filter matching and
-    display-index projection in `deskspace-core`, integrated with
-    `ViewLayout` and `Grouping` so hit tests, marquee, keyboard navigation,
-    and scrolling see only matching items without mutating `Space.items` or
-    `Item.position`. Unit tests covering normal spaces, lenses, grouped
-    spaces, empty queries, zero matches, and timing on 50,000 items
-    (recorded in commit body per the lens recipe).
+  - [ ] **C30b (junior, core).** Design in `ROADMAP.md` D33. Add pure filter
+    matching and display-index projection in `deskspace-core`, integrated
+    with `ViewLayout` and `Grouping` so hit tests, marquee, keyboard
+    navigation, and scrolling see only matching items without mutating
+    `Space.items` or `Item.position`. Unit tests covering normal spaces,
+    lenses, grouped spaces, empty queries, zero matches, and timing on
+    50,000 items (recorded in commit body per the lens recipe).
   - [ ] **C30c (junior, app, platform-pure).** After: C30b. Add
     `SelectionKey::Find` (`Ctrl+F` under `WATCH_PASTE` following the "a new
     key" recipe, updating `ENGINEERING.md`'s Keys table), session-only
