@@ -942,7 +942,7 @@ in `ui.rs`. What spans them:
   each event with a new form. The page shape never changes: every page is
   always built, and the app picks which ones the categories pane lists. A
   page switch is the exception: the window shows the page itself, painting
-  the swap once with drawing paused (`commands::show_page`), and the app only
+  the swap once without intermediate redraws (`commands::show_page`), and the app only
   records it, rebuilding the form only to make up an Items preview refresh
   it skipped while that page was hidden (`refresh_owed`). Each switch logs
   its time at debug level ("settings: switched page").

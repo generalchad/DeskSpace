@@ -147,6 +147,7 @@ pub(super) unsafe fn sync_title(window: HWND) {
             with_state(window, |state| state.title_motion = None);
             stop_title(window);
             set_title_tip(window, controls, "");
+            invalidate_title(window);
             return;
         }
         if controls.title.is_none() {
@@ -170,6 +171,7 @@ pub(super) unsafe fn sync_title(window: HWND) {
         let next = motion.next_move();
         with_state(window, |state| state.title_motion = Some(motion));
         set_title_tip(window, controls, &tip);
+        invalidate_title(window);
         let _ = KillTimer(Some(window), TITLE_TIMER);
         if !renaming && let Some(next) = next {
             set_title_timer(window, next);
@@ -219,7 +221,7 @@ pub(super) unsafe fn stop_title(window: HWND) {
 pub(super) unsafe fn restart_title(window: HWND) {
     // SAFETY: the borrow only resets the timer origin and drops the frames.
     unsafe {
-        let next = with_state(window, |state| {
+        let restarted = with_state(window, |state| {
             if state.renaming || IsIconic(window).as_bool() {
                 if let Some(motion) = state.title_motion.as_mut() {
                     motion.stop_frames();
@@ -228,12 +230,15 @@ pub(super) unsafe fn restart_title(window: HWND) {
             }
             let motion = state.title_motion.as_mut()?;
             motion.restart();
-            motion.next_move()
+            Some(motion.next_move())
         })
         .flatten();
         let _ = KillTimer(Some(window), TITLE_TIMER);
-        if let Some(next) = next {
-            set_title_timer(window, next);
+        if let Some(next) = restarted {
+            invalidate_title(window);
+            if let Some(next) = next {
+                set_title_timer(window, next);
+            }
         }
     }
 }

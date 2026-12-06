@@ -323,6 +323,7 @@ pub(super) unsafe fn apply_header(
         if let Some(control) = controls.banner {
             place(control, layout.banner(banner_button.is_some()));
             set_text(control, banner.map_or("", |banner| &banner.text));
+            let _ = InvalidateRect(Some(control), None, true);
         }
     }
 }
@@ -336,8 +337,10 @@ pub(super) unsafe fn sync_header(window: HWND) {
         if let Some((controls, layout, nav)) = with_state(window, |state| {
             (state.header, state.header_layout, state.form.nav.clone())
         }) {
-            apply_header(controls, layout, &nav);
+            // `controls.title` is owner-drawn from `state.title_motion`, and
+            // `SetWindowTextW` can paint synchronously, so sync the motion first.
             super::title::sync_title(window);
+            apply_header(controls, layout, &nav);
         }
     }
 }
@@ -353,6 +356,7 @@ unsafe fn show_button(control: Option<HWND>, button: Option<&SettingsButton>) {
             Some(button) => {
                 set_text(control, &button.label);
                 let _ = ShowWindow(control, SW_SHOW);
+                let _ = InvalidateRect(Some(control), None, false);
             }
             None => {
                 // A hidden control keeps the focus, so hand it to the window.

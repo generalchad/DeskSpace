@@ -5,7 +5,10 @@ use super::update::{Update, set_swatch};
 use super::*;
 use windows::Win32::Foundation::{COLORREF, POINT};
 use windows::Win32::Graphics::Gdi::{MapWindowPoints, RDW_UPDATENOW, UnionRect};
-use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsWindowVisible, WM_SETREDRAW};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetWindowRect, IsWindowVisible, SWP_HIDEWINDOW, SWP_NOMOVE, SWP_NOREDRAW, SWP_NOSIZE,
+    SWP_SHOWWINDOW,
+};
 
 pub(crate) fn colorref(color: Color) -> COLORREF {
     COLORREF(color.r as u32 | ((color.g as u32) << 8) | ((color.b as u32) << 16))
@@ -206,10 +209,12 @@ pub(super) unsafe fn on_scroll(window: HWND, control: HWND) {
 
 /// Shows the page at `index` and hides the rest, painting the swap once.
 ///
-/// Shown and hidden one by one, each page repainted on its own, and a frame
-/// could show the old page gone and the new one half drawn. So the window
-/// stops drawing while the pages change, then the area both cover is painted
-/// in one pass. Nothing happens when the page already shows alone.
+/// Shown and hidden with `ShowWindow`, each page repaints on its own, so a
+/// frame could show the old page gone and the new one half drawn. Instead of
+/// sending `WM_SETREDRAW` to the settings window—which clears `WS_VISIBLE` and
+/// discards pending invalidations across unrelated sibling panes—each page is
+/// toggled with `SWP_NOREDRAW`, then the area they cover is painted in one
+/// pass. Nothing happens when the page already shows alone.
 pub(super) unsafe fn show_page(settings: HWND, pages: &[HWND], index: usize) {
     let Some(&page) = pages.get(index) else {
         return;
@@ -228,19 +233,13 @@ pub(super) unsafe fn show_page(settings: HWND, pages: &[HWND], index: usize) {
         if !shown.contains(&page) {
             super::scroll::to_top(settings, index);
         }
-        // WM_SETREDRAW TRUE marks a window visible again, so a window not yet
-        // shown, whose first page is chosen while it is built, is left alone.
-        // https://learn.microsoft.com/en-us/windows/win32/gdi/wm-setredraw
         let freeze = IsWindowVisible(settings).as_bool();
         if freeze {
-            SendMessageW(settings, WM_SETREDRAW, Some(WPARAM(0)), None);
-        }
-        let _ = ShowWindow(page, SW_SHOW);
-        for other in shown.iter().filter(|each| **each != page) {
-            let _ = ShowWindow(*other, SW_HIDE);
-        }
-        if freeze {
-            SendMessageW(settings, WM_SETREDRAW, Some(WPARAM(1)), None);
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW;
+            let _ = SetWindowPos(page, None, 0, 0, 0, 0, flags | SWP_SHOWWINDOW);
+            for other in shown.iter().filter(|each| **each != page) {
+                let _ = SetWindowPos(*other, None, 0, 0, 0, 0, flags | SWP_HIDEWINDOW);
+            }
             let area = shown
                 .iter()
                 .map(|each| client_rect_of(settings, *each))
@@ -253,8 +252,13 @@ pub(super) unsafe fn show_page(settings: HWND, pages: &[HWND], index: usize) {
                 Some(settings),
                 Some(&area),
                 None,
-                RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW,
+                RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW,
             );
+        } else {
+            let _ = ShowWindow(page, SW_SHOW);
+            for other in shown.iter().filter(|each| **each != page) {
+                let _ = ShowWindow(*other, SW_HIDE);
+            }
         }
     }
 }

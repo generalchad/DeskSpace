@@ -153,6 +153,39 @@ pub(super) unsafe fn fill_list<'a>(list: HWND, labels: impl Iterator<Item = &'a 
     }
 }
 
+/// Replaces a rail list's rows with `labels`, restores its selection and
+/// optional top scroll index without intermediate redraws, and repaints both
+/// the client area and non-client frame (including scroll bars).
+pub(super) unsafe fn refill_list<'a>(
+    list: HWND,
+    labels: impl Iterator<Item = &'a str>,
+    selected: Option<usize>,
+    top_index: Option<usize>,
+) {
+    // SAFETY: `list` is a live leaf list box of the settings window.
+    unsafe {
+        SendMessageW(list, WM_SETREDRAW, Some(WPARAM(0)), None);
+        fill_list(list, labels);
+        // -1 (usize::MAX) clears the selection.
+        SendMessageW(
+            list,
+            LB_SETCURSEL,
+            Some(WPARAM(selected.unwrap_or(usize::MAX))),
+            None,
+        );
+        if let Some(top) = top_index {
+            SendMessageW(list, LB_SETTOPINDEX, Some(WPARAM(top)), None);
+        }
+        SendMessageW(list, WM_SETREDRAW, Some(WPARAM(1)), None);
+        let _ = RedrawWindow(
+            Some(list),
+            None,
+            None,
+            RDW_INVALIDATE | RDW_ERASE | RDW_FRAME,
+        );
+    }
+}
+
 /// Collapses or expands the group titled `title` and fills the rail again,
 /// keeping its scroll and the selected entry (none while that entry's group
 /// is collapsed). The shown page does not change. Returns the new rows.
@@ -168,23 +201,12 @@ unsafe fn toggle_group(window: HWND, title: &str) -> Option<Vec<NavRow>> {
         })?;
         let list = list?;
         let top = SendMessageW(list, LB_GETTOPINDEX, None, None).0;
-        SendMessageW(list, WM_SETREDRAW, Some(WPARAM(0)), None);
-        fill_list(list, rows.iter().map(NavRow::label));
-        // -1 (usize::MAX) clears the selection.
-        SendMessageW(
+        refill_list(
             list,
-            LB_SETCURSEL,
-            Some(WPARAM(selected.unwrap_or(usize::MAX))),
-            None,
+            rows.iter().map(NavRow::label),
+            selected,
+            Some(top.max(0) as usize),
         );
-        SendMessageW(
-            list,
-            LB_SETTOPINDEX,
-            Some(WPARAM(top.max(0) as usize)),
-            None,
-        );
-        SendMessageW(list, WM_SETREDRAW, Some(WPARAM(1)), None);
-        let _ = InvalidateRect(Some(list), None, true);
         Some(rows)
     }
 }
