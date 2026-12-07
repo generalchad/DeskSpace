@@ -27,6 +27,22 @@ are collected in section V instead of blocking:
 - anything else not marked **[needs decision]**, "still to design", or in
   section D.
 
+**Recommended next order (2026-12-07):**
+1. **Foundational unblockers:** R14a (table-driven settings fields, D47 —
+   `settings/pages.rs` is near the `file_size.rs` limit and nearly every
+   upcoming track adds settings) and N3 (shared pack loader in
+   `deskspace-config`, D46 — unblocks C57, N4, C27, T40, and C43).
+2. **Pre-v0.4 groundwork:** C55 (pre-release update channel, D6 — ahead of
+   v0.4.0 pre-releases), C57 (settings import/export & reset, D50 — after N3),
+   and C21 (pure shortcut model for normal spaces, D3 — ahead of C29).
+3. **v0.4 "Flow" (M5) flagships:** C25b-C25d (Privacy mode & capture
+   exclusion, D34), C37b-C37c (Fold open modes, D36), C36b-C36c (Quick-hide &
+   shared Explorer mouse hook, D35), and C38b followed by C38c / C39 / C50
+   (shared wallpaper sampler for Mica backdrop, Icon tint, and Wallpaper tint,
+   D37).
+4. **Stability alongside:** P52 (dropped UNC share hang on a lens) is the
+   top-priority open bug in Section P.
+
 Section P's "Seniors only" list is for experienced contributors.
 
 L1 needs a maintainer's on-screen findings. Skip tasks marked **[needs
