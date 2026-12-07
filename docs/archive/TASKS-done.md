@@ -7174,3 +7174,6 @@ takes an id listed here or used anywhere above
 - **C30.** Inline search/filter bar inside a space or lens (core, app, platform).
 - **C34a.** "Go to lens folder." (junior, app).
 - **C35.** "Show sync status" per lens (ROADMAP F-76; core, app).
+- **P47a.** See whether a browsed lens lists too often (no code).
+- **P47b.** List a browsed lens only when its own folder changes (perf; thread).
+- **P47.** List a browsed lens only when its own folder changes (perf; thread).

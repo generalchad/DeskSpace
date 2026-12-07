@@ -1733,19 +1733,6 @@ Logs, tooling, readability, docs, and checks that may close a task.
   P16. Measure Explorer's limit on a List column's width, and whether a change
   re-flows. Record it in P16e, with the date.
 
-- [ ] **P47a. See whether a browsed lens lists too often (no code).** Part of P47.
-  While a lens is browsed into a subfolder, the worker watches the lens's whole
-  folder tree (`Folder::open` in `win32/folder_watch/folder.rs` asks for the subtree when
-  `root` is set), so a change anywhere under it lists the shown subfolder again.
-  - Make a throwaway lens on a copy of a Rust project, browse into a quiet
-    subfolder of it (`src`), and run `cargo build` in the copy while
-    `./scripts/dev.ps1 -Release -Verbosity 1` logs. Count the "built a lens's
-    list" lines for the shown folder per second, and note their `elapsed`.
-  - Record the rate, the times, the date, and the tree's file count under P47.
-    If the shown folder is listed more than once a second while nothing in it
-    changes, P47b is ready. Otherwise delete P47 in the commit, with the numbers
-    as the reason.
-
 ### Seniors only
 
 These are in the order we would take them. Each lands alone.
@@ -1903,21 +1890,6 @@ These are in the order we would take them. Each lands alone.
     bounded (`ENGINEERING.md` section 6), so the last save still lands before exit.
     A failed write comes back as an event, so `save`'s one alert still shows.
   - Tests: the newest-wins hand-off, as a pure type.
-
-- [ ] **P47. List a browsed lens only when its own folder changes (perf; thread).**
-  P47a, in the junior list, measures whether this is needed and may delete it.
-  - [ ] **P47b.** After: P47a. The notify records already name each changed path, relative to the
-    watched root. Before a subtree change debounces into a listing, keep it only
-    when its parent is the shown folder, or when it is the shown folder itself or
-    a folder on the way down to it (a rename or delete there must still reach the
-    lens). Put that rule in a pure `touches_shown(root, shown, changed) -> bool`
-    beside `Coalescer`, with tests: a change in the shown folder, in a sibling, in
-    a deeper child, and to each folder on the path, and the same under a junction
-    spelling. An overflowed read (no records) still lists, as now. Keep the
-    worker's lifetime and its waits exactly as they are (`ENGINEERING.md` section
-    6). **[needs human]** check: P47a's setup lists the shown folder only when it
-    changes, and renaming the browsed folder from Explorer still takes the lens
-    back as W42's row says.
 
 - [ ] **P53. Settings shows another scope's pages after a scope click (fix;
   settings window).** Found 2026-11-15 (maintainer), seen once.
