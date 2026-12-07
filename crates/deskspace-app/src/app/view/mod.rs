@@ -28,7 +28,7 @@ use crate::settings::view_for_digit;
 use super::animation::Arrival;
 use super::rename::EditTarget;
 use super::{App, IconUser, Surface};
-use cache::{CachedGrouping, grouping_stamp};
+use cache::{CachedGrouping, GroupingKey};
 
 pub(crate) use cache::ViewCache;
 pub(crate) use layer::LayerState;
@@ -184,23 +184,16 @@ impl App {
             self.view_cache.groupings.remove(&id);
             return;
         };
+        let items_revision = space.items_revision();
         let today = local_today();
         let no_folds = HashSet::new();
         let folded = self.view_cache.folded_groups.get(&id).unwrap_or(&no_folds);
         let filter = self.filter.projection(id);
-        let stamp = grouping_stamp(
-            space.items(),
-            group,
-            today,
-            folded,
-            self.filter.active_query(id),
-        );
-        if self
-            .view_cache
-            .groupings
-            .get(&id)
-            .is_some_and(|cached| cached.stamp == stamp)
-        {
+        if self.view_cache.groupings.get(&id).is_some_and(|cached| {
+            cached
+                .key
+                .matches(items_revision, group, today, folded, filter.as_ref())
+        }) {
             return;
         }
         // One shell lookup per extension: this walks every item of a lens on the
@@ -239,9 +232,10 @@ impl App {
             .filter(|(index, _)| grouping.position_of(*index).is_none())
             .map(|(_, item)| item.id)
             .collect();
+        let key = GroupingKey::new(items_revision, group, today, folded, filter);
         self.view_cache
             .groupings
-            .insert(id, CachedGrouping { stamp, grouping });
+            .insert(id, CachedGrouping { key, grouping });
         if self.selection.surface == Some(Surface::Space(id)) {
             self.selection.drop_items(&hidden);
         }
@@ -891,5 +885,54 @@ mod tests {
         assert_eq!(view.sort, sorted.sort);
         assert!(!view.keep_sorted);
         assert!(view.status_bar);
+    }
+
+    #[test]
+    fn sync_grouping_reuses_cache_across_non_item_changes_and_invalidates_on_item_or_fold_changes()
+    {
+        let (mut app, id, [apple, ..]) = grouped_app();
+        let first = app
+            .shown_grouping(app.config.desktop.space(id).unwrap())
+            .unwrap();
+
+        // Repeated calls and non-item commands reuse the exact cached Arc.
+        app.sync_grouping(id);
+        apply(
+            &mut app.config.desktop,
+            Command::MoveSpace {
+                id,
+                delta: Point::new(10, 10),
+            },
+        );
+        app.sync_grouping(id);
+        apply(&mut app.config.desktop, Command::ToggleLock { id });
+        app.sync_grouping(id);
+        let after_non_item = app
+            .shown_grouping(app.config.desktop.space(id).unwrap())
+            .unwrap();
+        assert!(Arc::ptr_eq(&first, &after_non_item));
+
+        // Item mutations bump `items_revision` and rebuild.
+        apply(
+            &mut app.config.desktop,
+            Command::RenameItem {
+                id: apple,
+                path: "C:/missing/zzz.txt".into(),
+                label: "zzz".into(),
+            },
+        );
+        app.sync_grouping(id);
+        let after_rename = app
+            .shown_grouping(app.config.desktop.space(id).unwrap())
+            .unwrap();
+        assert!(!Arc::ptr_eq(&after_non_item, &after_rename));
+
+        // Folding a group rebuilds.
+        app.view_cache.toggle_group(id, "Q - Z");
+        app.sync_grouping(id);
+        let after_fold = app
+            .shown_grouping(app.config.desktop.space(id).unwrap())
+            .unwrap();
+        assert!(!Arc::ptr_eq(&after_rename, &after_fold));
     }
 }

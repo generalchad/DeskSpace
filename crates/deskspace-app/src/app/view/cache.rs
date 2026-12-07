@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use deskspace_core::grouping::{Grouping, LocalDay};
-use deskspace_core::{GroupBy, Item, SpaceId};
+use deskspace_core::{FilterProjection, GroupBy, SpaceId};
 
 /// Per-space view state that is not persisted, keyed by `SpaceId`.
 #[derive(Debug, Default)]
@@ -26,84 +26,60 @@ pub(crate) struct ViewCache {
     pub(super) folded_groups: HashMap<SpaceId, HashSet<String>>,
 }
 
-/// A display order and a digest of what it was made from.
+/// A display order and the key of what it was made from.
 #[derive(Debug)]
 pub(super) struct CachedGrouping {
-    pub(super) stamp: u64,
+    pub(super) key: GroupingKey,
     pub(super) grouping: Arc<Grouping>,
 }
 
-/// A word-at-a-time digest, because every repaint of a grouped space pays for
-/// one and SipHash took about 5 ms on 50,000 items. Nothing here is keyed by
-/// outside input, so it needs no defense against collisions on purpose.
-/// Adapted from rustc-hash: https://github.com/rust-lang/rustc-hash
-#[derive(Default)]
-struct StampHasher(u64);
-
-impl StampHasher {
-    const ROTATE: u32 = 5;
-    const SEED: u64 = 0x51_7c_c1_b7_27_22_0a_95;
-
-    fn word(&mut self, word: u64) {
-        self.0 = (self.0.rotate_left(Self::ROTATE) ^ word).wrapping_mul(Self::SEED);
-    }
-
-    fn bytes(&mut self, bytes: &[u8]) {
-        // The length keeps "ab", "c" apart from "a", "bc".
-        self.word(bytes.len() as u64);
-        let (words, rest) = bytes.as_chunks::<8>();
-        for word in words {
-            self.word(u64::from_le_bytes(*word));
-        }
-        let mut last = [0; 8];
-        last[..rest.len()].copy_from_slice(rest);
-        self.word(u64::from_le_bytes(last));
-    }
-
-    fn optional(&mut self, value: Option<u64>) {
-        self.word(u64::from(value.is_some()));
-        self.word(value.unwrap_or(0));
-    }
+/// Everything a cached `Grouping` depends on. Checked in O(1) on every
+/// repaint without walking the space's items: item, fact, and order
+/// mutations bump `Space::items_revision`.
+#[derive(Debug, Clone)]
+pub(super) struct GroupingKey {
+    items_revision: u64,
+    group: GroupBy,
+    today_midnight: u64,
+    folded: HashSet<String>,
+    filter: Option<Arc<FilterProjection>>,
 }
 
-/// A digest of everything a space's groups read: its items and their facts, the
-/// grouping, today, and what is folded. Comparing it costs a walk of the items
-/// but no sorting and no shell calls, and any change to a space reaches it
-/// without each change having to say so.
-pub(super) fn grouping_stamp(
-    items: &[Item],
-    group: GroupBy,
-    today: LocalDay,
-    folded: &HashSet<String>,
-    filter_query: Option<&str>,
-) -> u64 {
-    let mut stamp = StampHasher::default();
-    stamp.word(group.key as u64);
-    stamp.word(u64::from(group.descending));
-    stamp.word(today.midnight);
-    match filter_query {
-        Some(query) => {
-            stamp.word(1);
-            stamp.bytes(query.as_bytes());
+impl GroupingKey {
+    pub(super) fn new(
+        items_revision: u64,
+        group: GroupBy,
+        today: LocalDay,
+        folded: &HashSet<String>,
+        filter: Option<Arc<FilterProjection>>,
+    ) -> Self {
+        Self {
+            items_revision,
+            group,
+            today_midnight: today.midnight,
+            folded: folded.clone(),
+            filter,
         }
-        None => stamp.word(0),
     }
-    let mut names: Vec<&String> = folded.iter().collect();
-    names.sort();
-    for name in names {
-        stamp.bytes(name.as_bytes());
+
+    pub(super) fn matches(
+        &self,
+        items_revision: u64,
+        group: GroupBy,
+        today: LocalDay,
+        folded: &HashSet<String>,
+        filter: Option<&Arc<FilterProjection>>,
+    ) -> bool {
+        self.items_revision == items_revision
+            && self.group == group
+            && self.today_midnight == today.midnight
+            && self.folded == *folded
+            && match (&self.filter, filter) {
+                (None, None) => true,
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            }
     }
-    stamp.word(items.len() as u64);
-    for item in items {
-        stamp.word(item.id.0);
-        stamp.bytes(item.path.as_os_str().as_encoded_bytes());
-        stamp.bytes(item.label.as_bytes());
-        stamp.optional(item.size);
-        stamp.optional(item.modified);
-        stamp.optional(item.created);
-        stamp.word(item.cloud_status as u64);
-    }
-    stamp.0
 }
 
 impl ViewCache {
@@ -158,54 +134,12 @@ impl ViewCache {
 
 #[cfg(test)]
 mod tests {
-    use deskspace_core::{CloudStatus, ItemFacts, ItemId, SpaceView};
-    use deskspace_platform::local_today;
+    use deskspace_core::SpaceView;
 
     use super::*;
 
-    /// Run by hand in a release build: `cargo test --release -p deskspace-app
-    /// time_grouping -- --ignored --nocapture`. Every repaint of a grouped space
-    /// pays this.
     #[test]
-    #[ignore = "a timing, not a check"]
-    fn time_grouping_stamp_of_fifty_thousand_items() {
-        let items: Vec<Item> = (0..50_000)
-            .map(|index| {
-                Item::new(
-                    ItemId(index),
-                    format!("C:/Users/someone/Downloads/file{index}.txt"),
-                    ItemFacts {
-                        size: Some(index),
-                        modified: Some(index),
-                        ..ItemFacts::default()
-                    },
-                )
-            })
-            .collect();
-        let group = GroupBy {
-            key: deskspace_core::SortKey::Name,
-            descending: false,
-        };
-        let today = local_today();
-        let started = std::time::Instant::now();
-        let stamp = grouping_stamp(&items, group, today, &HashSet::new(), None);
-        eprintln!("stamp: {:?} ({stamp:x})", started.elapsed());
-    }
-
-    #[test]
-    fn the_stamp_notices_everything_a_grouping_reads() {
-        let item = |label: &str, size, cloud_status| {
-            Item::new(
-                ItemId(1),
-                format!("C:/a/{label}.txt"),
-                ItemFacts {
-                    size,
-                    cloud_status,
-                    ..ItemFacts::default()
-                },
-            )
-        };
-        let apple = |size| item("apple", size, CloudStatus::None);
+    fn the_key_notices_everything_a_grouping_reads() {
         let group = GroupBy {
             key: deskspace_core::SortKey::Name,
             descending: false,
@@ -218,54 +152,40 @@ mod tests {
             midnight: 1_000,
         };
         let none = HashSet::new();
-        let base = grouping_stamp(&[apple(None)], group, today, &none, None);
-        assert_eq!(
-            base,
-            grouping_stamp(&[apple(None)], group, today, &none, None)
-        );
         let folded: HashSet<String> = ["A - H".to_owned()].into();
-        for changed in [
-            grouping_stamp(
-                &[item("zpple", None, CloudStatus::None)],
-                group,
-                today,
-                &none,
-                None,
-            ),
-            grouping_stamp(&[apple(Some(0))], group, today, &none, None),
-            grouping_stamp(
-                &[item("apple", None, CloudStatus::OnlineOnly)],
-                group,
-                today,
-                &none,
-                None,
-            ),
-            grouping_stamp(&[], group, today, &none, None),
-            grouping_stamp(
-                &[apple(None)],
-                GroupBy {
-                    descending: true,
-                    ..group
-                },
-                today,
-                &none,
-                None,
-            ),
-            grouping_stamp(
-                &[apple(None)],
-                group,
-                LocalDay {
-                    midnight: 2_000,
-                    ..today
-                },
-                &none,
-                None,
-            ),
-            grouping_stamp(&[apple(None)], group, today, &folded, None),
-            grouping_stamp(&[apple(None)], group, today, &none, Some("app")),
-        ] {
-            assert_ne!(base, changed);
-        }
+        let proj_a = Arc::new(FilterProjection::from_matches(2, |i| i == 0));
+        let proj_b = Arc::new(FilterProjection::from_matches(2, |i| i == 0));
+
+        let base = GroupingKey::new(1, group, today, &none, None);
+        assert!(base.matches(1, group, today, &none, None));
+        assert!(!base.matches(2, group, today, &none, None));
+        assert!(!base.matches(
+            1,
+            GroupBy {
+                descending: true,
+                ..group
+            },
+            today,
+            &none,
+            None,
+        ));
+        assert!(!base.matches(
+            1,
+            group,
+            LocalDay {
+                midnight: 2_000,
+                ..today
+            },
+            &none,
+            None,
+        ));
+        assert!(!base.matches(1, group, today, &folded, None));
+        assert!(!base.matches(1, group, today, &none, Some(&proj_a)));
+
+        let with_filter = GroupingKey::new(1, group, today, &none, Some(Arc::clone(&proj_a)));
+        assert!(with_filter.matches(1, group, today, &none, Some(&proj_a)));
+        assert!(!with_filter.matches(1, group, today, &none, None));
+        assert!(!with_filter.matches(1, group, today, &none, Some(&proj_b)));
     }
 
     #[test]

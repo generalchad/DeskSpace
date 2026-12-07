@@ -938,9 +938,13 @@ show_border = true
         assert!(config.desktop.apply(create, bounds).is_applied());
         config.theme.custom_colors = true;
         let text = toml::to_string_pretty(&config).unwrap();
+        assert!(!text.contains("items_revision"));
         let parsed: Config = toml::from_str(&text).unwrap();
         assert_eq!(parsed.desktop.spaces().len(), 1);
         assert_eq!(parsed.desktop.spaces()[0].title(), "Work");
+        assert_eq!(parsed.desktop.spaces()[0].items_revision(), 0);
+        assert!(config.desktop.spaces()[0].items_revision() > 0);
+        assert_eq!(parsed.desktop, config.desktop);
         assert!(parsed.theme.custom_colors);
     }
 

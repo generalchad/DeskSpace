@@ -229,9 +229,10 @@ between rows. `SpaceView.compact` (W33) switches these views' cells to
 `COMPACT_CELLS`; the icon views keep the look's spacing.
 `SpaceView.group` groups the items in any view (D18). The stored order stays
 as it is: `App::sync_grouping` derives a `Grouping` (display order and groups,
-with the names from `crate::grouping`), cached behind a digest of what it reads
-and checked on every repaint, and `ViewLayout::with_grouping` maps stored
-indices to display positions, so its readers need not know. When a space's
+with the names from `crate::grouping`), cached behind `GroupingKey`
+(`Space::items_revision`, grouping rule, local day, folded groups, and active
+filter projection) so unchanged repaints are O(1), and `ViewLayout::with_grouping`
+maps stored indices to display positions, so its readers need not know. When a space's
 inline filter bar is open (D33), `FilterQuery` matches displayed item labels
 case-insensitively and `FilterProjection` / `ViewLayout::with_filter` /
 `Grouping::new_filtered` project only matching items into the shifted content

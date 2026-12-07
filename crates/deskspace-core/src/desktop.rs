@@ -6,7 +6,7 @@ use crate::id::{ItemId, SpaceId};
 use crate::item::Item;
 use crate::layout::{GridSpec, position_items};
 use crate::lens_build::{ITEM_ID_BLOCK, ItemIdBlock};
-use crate::space::{Space, SpaceLook};
+use crate::space::{Revision, Space, SpaceLook};
 use crate::theme::Theme;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -32,6 +32,11 @@ pub struct Desktop {
     /// Item lists a command replaced, for the app to free off the UI thread.
     #[serde(skip)]
     retired: Retired,
+    /// Monotonic clock for `Space::items_revision`, kept on `Desktop` so undo
+    /// and redo (`RestoreSpaces`) always assign a fresh revision that cannot
+    /// collide with an earlier cached one.
+    #[serde(skip)]
+    items_revision_clock: Revision,
 }
 
 /// Item lists waiting to be freed. Freeing a big lens's list takes longer than
@@ -154,6 +159,13 @@ impl Desktop {
 
     pub(crate) fn space_mut(&mut self, id: SpaceId) -> Option<&mut Space> {
         self.spaces.iter_mut().find(|space| space.id == id)
+    }
+
+    pub(crate) fn bump_items_revision(&mut self, id: SpaceId) {
+        let next = self.items_revision_clock.bump();
+        if let Some(space) = self.space_mut(id) {
+            space.items_revision = next;
+        }
     }
 
     pub fn space_containing(&self, id: ItemId) -> Option<SpaceId> {
@@ -286,8 +298,9 @@ impl Desktop {
     /// them again.
     pub fn clear_lens_items(&mut self) {
         for space in &mut self.spaces {
-            if space.is_lens() {
+            if space.is_lens() && !space.items.is_empty() {
                 space.items.clear();
+                space.items_revision = self.items_revision_clock.bump();
             }
         }
     }

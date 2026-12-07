@@ -63,6 +63,31 @@ impl SpaceLook {
     }
 }
 
+/// Session-only monotonic revision for a space's items, item facts, and item
+/// order. Never persisted and never affects equality, so cached views can
+/// detect item changes in O(1) without walking every item.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Revision(u64);
+
+impl Revision {
+    pub(crate) fn get(self) -> u64 {
+        self.0
+    }
+
+    pub(crate) fn bump(&mut self) -> Self {
+        self.0 = self.0.wrapping_add(1);
+        *self
+    }
+}
+
+impl PartialEq for Revision {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Revision {}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Space {
     pub id: SpaceId,
@@ -112,6 +137,8 @@ pub struct Space {
     /// scrolls when they do not fit. Otherwise it grows to fit its items.
     #[serde(default)]
     pub(crate) user_sized: bool,
+    #[serde(skip)]
+    pub(crate) items_revision: Revision,
 }
 
 /// Which edges of a space a resize gesture moves.
@@ -212,7 +239,14 @@ impl Space {
             legacy_icon_size: None,
             title_height: default_title_height(),
             user_sized: false,
+            items_revision: Revision::default(),
         }
+    }
+
+    /// Monotonic session revision bumped whenever a command changes this
+    /// space's items, their facts, or their order.
+    pub fn items_revision(&self) -> u64 {
+        self.items_revision.get()
     }
 
     pub fn title(&self) -> &str {
@@ -281,6 +315,7 @@ impl Space {
             legacy_icon_size,
             title_height,
             user_sized,
+            items_revision: _,
         } = self;
         let Self {
             id: other_id,
@@ -300,6 +335,7 @@ impl Space {
             legacy_icon_size: other_legacy_icon_size,
             title_height: other_title_height,
             user_sized: other_user_sized,
+            items_revision: _,
         } = other;
         id == other_id
             && title == other_title
@@ -346,6 +382,7 @@ impl Space {
             legacy_icon_size: self.legacy_icon_size,
             title_height: self.title_height,
             user_sized: self.user_sized,
+            items_revision: self.items_revision,
         }
     }
 

@@ -258,6 +258,50 @@ pub enum Command {
     },
 }
 
+impl Command {
+    /// Whether this command can add, remove, reorder, rename, or update facts
+    /// of items inside a space. Exhaustive with no wildcard so new variants must
+    /// opt in or out explicitly.
+    pub(crate) fn mutates_items(&self) -> bool {
+        match self {
+            Self::CreateSpace { .. }
+            | Self::CreateLens { .. }
+            | Self::SetSpaceView { .. }
+            | Self::SortSpace { .. }
+            | Self::RestoreSpaces { .. }
+            | Self::SetLensFolder { .. }
+            | Self::SyncLens { .. }
+            | Self::AddItem { .. }
+            | Self::RemoveItem { .. }
+            | Self::MoveItem { .. }
+            | Self::ReorderItem { .. }
+            | Self::ReorderItems { .. }
+            | Self::RenameItem { .. }
+            | Self::RefreshItemFacts { .. }
+            | Self::MoveToDesktop { .. } => true,
+            Self::DeleteSpace { .. }
+            | Self::RenameSpace { .. }
+            | Self::SetSpaceIcon { .. }
+            | Self::MoveSpace { .. }
+            | Self::SetSpaceRect { .. }
+            | Self::ResizeSpace { .. }
+            | Self::FitToContents { .. }
+            | Self::KeepSize { .. }
+            | Self::Reflow { .. }
+            | Self::CustomizeSpace { .. }
+            | Self::SetSpaceLook { .. }
+            | Self::ToggleLock { .. }
+            | Self::ToggleFold { .. }
+            | Self::SetLensTitle { .. }
+            | Self::SetLensView { .. }
+            | Self::AutoArrange { .. }
+            | Self::SnapAll
+            | Self::SyncDesktop { .. }
+            | Self::SetDesktopItemPosition { .. } => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandOutcome {
     /// The command changed (or deliberately kept) the model.
@@ -290,7 +334,8 @@ impl Desktop {
         layout: GridSpec,
         bounds: Rect,
     ) -> CommandOutcome {
-        match command {
+        let touched = command.mutates_items().then(|| self.touched_by(&command));
+        let outcome = match command {
             Command::SetSpaceView { id, view } => self.apply_set_space_view(id, view, layout),
             Command::SetSpaceIcon { id, icon } => self.apply_set_space_icon(id, icon),
             Command::CreateSpace {
@@ -376,7 +421,15 @@ impl Desktop {
             Command::SetDesktopItemPosition { item, position } => {
                 self.apply_set_desktop_item_position(item, position)
             }
+        };
+        if outcome.is_applied()
+            && let Some(touched) = touched
+        {
+            for id in touched.spaces {
+                self.bump_items_revision(id);
+            }
         }
+        outcome
     }
 
     /// Runs `change` on space `id`, or reports it missing.
@@ -2824,5 +2877,221 @@ mod tests {
             assert_eq!(outcome, CommandOutcome::Rejected);
             assert_eq!(desktop, unchanged);
         }
+    }
+
+    #[test]
+    fn items_revision_bumps_only_on_item_mutating_commands_and_is_transparent_to_equality() {
+        let mut desktop = Desktop::new();
+        let a = desktop.add_space("A", Rect::new(0, 0, 300, 300));
+        let b = desktop.add_space("B", Rect::new(400, 0, 300, 300));
+        let rev = |d: &Desktop, id| d.space(id).unwrap().items_revision();
+
+        let a_init = rev(&desktop, a);
+        let b_init = rev(&desktop, b);
+
+        // Non-item commands leave `items_revision` untouched.
+        for command in [
+            Command::MoveSpace {
+                id: a,
+                delta: Point::new(10, 10),
+            },
+            Command::SetSpaceRect {
+                id: a,
+                rect: Rect::new(20, 20, 300, 300),
+            },
+            Command::RenameSpace {
+                id: a,
+                title: "A2".into(),
+            },
+            Command::SetSpaceIcon {
+                id: a,
+                icon: SpaceIcon::Automatic,
+            },
+            Command::ToggleFold { id: a },
+            Command::ToggleFold { id: a },
+            Command::ToggleLock { id: a },
+            Command::ToggleLock { id: a },
+            Command::AutoArrange { id: a },
+        ] {
+            assert!(desktop.apply(command, bounds()).is_applied());
+            assert_eq!(rev(&desktop, a), a_init);
+        }
+
+        // Item-mutating commands bump `items_revision`.
+        let first_id = desktop.next_item_id();
+        assert!(
+            desktop
+                .apply(
+                    Command::AddItem {
+                        space: a,
+                        path: "C:/missing/a.txt".into(),
+                        facts: ItemFacts::default(),
+                    },
+                    bounds(),
+                )
+                .is_applied()
+        );
+        let after_add1 = rev(&desktop, a);
+        assert!(after_add1 > a_init);
+
+        let second_id = desktop.next_item_id();
+        assert!(
+            desktop
+                .apply(
+                    Command::AddItem {
+                        space: a,
+                        path: "C:/missing/b.txt".into(),
+                        facts: ItemFacts::default(),
+                    },
+                    bounds(),
+                )
+                .is_applied()
+        );
+        let after_add2 = rev(&desktop, a);
+        assert!(after_add2 > after_add1);
+
+        // Moving an item bumps both source and target spaces.
+        assert!(
+            desktop
+                .apply(
+                    Command::MoveItem {
+                        id: second_id,
+                        target: b,
+                    },
+                    bounds(),
+                )
+                .is_applied()
+        );
+        let after_move_a = rev(&desktop, a);
+        let after_move_b = rev(&desktop, b);
+        assert!(after_move_a > after_add2);
+        assert!(after_move_b > b_init);
+
+        // Rename, RefreshItemFacts, Reorder, Sort, Remove, MoveToDesktop all bump.
+        assert!(
+            desktop
+                .apply(
+                    Command::RenameItem {
+                        id: first_id,
+                        path: "C:/missing/z.txt".into(),
+                        label: "z".into(),
+                    },
+                    bounds(),
+                )
+                .is_applied()
+        );
+        let after_rename = rev(&desktop, a);
+        assert!(after_rename > after_move_a);
+
+        assert!(
+            desktop
+                .apply(
+                    Command::RefreshItemFacts {
+                        space: a,
+                        facts: vec![(
+                            first_id,
+                            ItemFacts {
+                                size: Some(42),
+                                ..ItemFacts::default()
+                            },
+                        )],
+                    },
+                    bounds(),
+                )
+                .is_applied()
+        );
+        let after_facts = rev(&desktop, a);
+        assert!(after_facts > after_rename);
+
+        let before_restore = recorded(&desktop, a);
+        assert!(
+            desktop
+                .apply(Command::RemoveItem { id: first_id }, bounds())
+                .is_applied()
+        );
+        let after_remove = rev(&desktop, a);
+        assert!(after_remove > after_facts);
+
+        assert!(
+            desktop
+                .apply(Command::MoveToDesktop { item: second_id }, bounds())
+                .is_applied()
+        );
+        assert!(rev(&desktop, b) > after_move_b);
+
+        // Restoring via `RestoreSpaces` (undo/redo) assigns a strictly newer revision
+        // than any seen before, avoiding cache collisions with snapshots.
+        assert!(
+            desktop
+                .apply(
+                    Command::RestoreSpaces {
+                        spaces: vec![before_restore],
+                    },
+                    bounds(),
+                )
+                .is_applied()
+        );
+        let after_restore = rev(&desktop, a);
+        assert!(after_restore > after_remove);
+
+        // Revision is session bookkeeping: identical spaces with different revisions stay equal.
+        let mut copy = desktop.clone();
+        copy.bump_items_revision(a);
+        assert_ne!(rev(&copy, a), rev(&desktop, a));
+        assert_eq!(copy.space(a), desktop.space(a));
+        assert_eq!(copy, desktop);
+
+        // Lens sync & folder change bump revision.
+        let lens = desktop.next_space_id();
+        assert!(
+            desktop
+                .apply(
+                    Command::CreateLens {
+                        title: "Lens".into(),
+                        at: Point::new(0, 400),
+                        size: Size::new(240, 120),
+                        folder: crate::source::FolderView {
+                            path: "C:/Temp/lens".into(),
+                            title: crate::source::LensTitle::FolderName,
+                            ..Default::default()
+                        },
+                        locked: false,
+                        view: SpaceView::default(),
+                    },
+                    bounds(),
+                )
+                .is_applied()
+        );
+        let lens_init = rev(&desktop, lens);
+        assert!(
+            desktop
+                .apply(
+                    Command::SyncLens {
+                        id: lens,
+                        items: vec![Item::new(
+                            ItemId(999),
+                            "C:/Temp/lens/f.txt",
+                            ItemFacts::default()
+                        )],
+                    },
+                    bounds(),
+                )
+                .is_applied()
+        );
+        let lens_synced = rev(&desktop, lens);
+        assert!(lens_synced > lens_init);
+        assert!(
+            desktop
+                .apply(
+                    Command::SetLensFolder {
+                        id: lens,
+                        path: "C:/Temp/other".into(),
+                        title: "other".into(),
+                    },
+                    bounds(),
+                )
+                .is_applied()
+        );
+        assert!(rev(&desktop, lens) > lens_synced);
     }
 }
