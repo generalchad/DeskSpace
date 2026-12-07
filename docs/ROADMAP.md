@@ -1201,8 +1201,7 @@ checks collect in `TASKS.md` section V and no longer block work):
    then the rest, starting with the checks a script can make (section O).
    L1's findings (section L) join it.
 4. **Code signing** (R10), when SignPath approves it.
-5. **The planned work** (`TASKS.md`, updated 2026-12-02): the UI thread's
-   measurement and trim (`B52`), the `app.rs` id split (`K14`), the
+5. **The planned work** (`TASKS.md`, updated 2026-12-02): the `app.rs` id split (`K14`), the
    animations (section T), and the M5-M7 feature tracks (`C24`-`C30` and
    section J starting with `J7`). Section 8 holds brainstormed ideas awaiting
    a decision.

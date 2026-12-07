@@ -7177,3 +7177,4 @@ takes an id listed here or used anywhere above
 - **P47a.** See whether a browsed lens lists too often (no code).
 - **P47b.** List a browsed lens only when its own folder changes (perf; thread).
 - **P47.** List a browsed lens only when its own folder changes (perf; thread).
+- **B52.** Hover and the caret without a new scene (app, platform).

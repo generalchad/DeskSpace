@@ -437,7 +437,7 @@ Who takes what:
 
 A B task is a behavior-preserving refactor: the test count only grows, and no
 user-visible change is expected. The exceptions are performance work: B32-B36,
-B39-B43 (the lens-performance costs left by B33/B37), and B44-B55 below.
+B39-B43 (the lens-performance costs left by B33/B37), and B44-B50 below.
 Finished ones are in git history and, before 2026-11-09, in
 `archive/TASKS-done.md`.
 
@@ -503,32 +503,6 @@ Rules for every task here:
   - Tests for the pure parts: the request queue and the generation rule.
   - **[needs human]** check: B48's, and a fast scroll from the top to the end
     of the grid never stalls.
-
-### Measure and trim the UI thread (B51-B55)
-
-Planned 2026-11-05 from a read of the code, not from a profile, so the first
-tasks measure and the later ones wait for the numbers. The rules of B44-B50
-hold here too; the budget and the measurement rules are `ENGINEERING.md`
-section 3, "Performance".
-
-- [ ] **B52. Hover and the caret without a new scene (app, platform).**
-  **Seniors only.** After: B51.
-  - Why: a hover change (`App::update_hover`, `app/pointer/hover.rs`) and each
-    caret blink of a rename (530 ms, `app/rename.rs`) call `refresh_space`.
-    That rebuilds the whole `SpaceScene`, formats every visible Details, Tiles,
-    or Content row's texts again (`view_cells`), and encodes every string to
-    UTF-16 again, to change one flag.
-  - First, with B51's lines: hover across a 50,000-file lens in Details at
-    150 %, with every column on. If `built` plus `prepared` stays under 0.5 ms,
-    delete this task with the numbers as the reason.
-  - Otherwise, design and bring it to the maintainer. The outline:
-    `Ui::set_space_hover(id, Option<u64>)` and `Ui::set_space_caret(id, bool)`
-    patch the window's stored `PreparedScene` and invalidate only the item's or
-    the title's rect. Every other change still pushes a whole scene. The
-    scene's own fields stay the truth for the next full build, so a test checks
-    that a patched `PreparedScene` equals one prepared from the rebuilt scene.
-  - While an animation plays, a patch changes only the stored scene; the frame
-    it draws keeps its snapshot.
 
 ## L. Adding items to spaces (ROADMAP F-50, F-53..F-55)
 
