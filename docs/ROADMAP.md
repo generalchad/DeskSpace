@@ -1261,7 +1261,9 @@ A native, lightweight, offline Windows desktop organizer that:
     file copies).
   - *Retention & restore safety:* Retains rolling automatic snapshots (last 10)
     before bulk operations. Restore never deletes or overwrites user files
-    (`D3`) and reports any stored items missing from disk.
+    (`D3`) and reports any stored items missing from disk. Can optionally
+    combine with `D50`'s settings backup as a "Full backup" (settings + layout
+    + store manifest).
 
 - **D40. Multi-page desktop layouts and virtual desktops (2026-12-07,
   maintainer)** (`F-12`, `F-94`, `C28`, `C53`):
@@ -1371,6 +1373,33 @@ A native, lightweight, offline Windows desktop organizer that:
   - Deferred after the 2026-12-04 Windows 11 / OneDrive spike confirmed no
     documented Win32 Shell or Cloud Files API exposes OneDrive sharing status
     to unpackaged callers. Revisit when Windows or OneDrive exposes it.
+
+- **D50. Settings import/export and reset (2026-12-07, maintainer)** (`F-99`,
+  `C57`):
+  - *Scope & separation from `D39`:* Lightweight settings backup covering global
+    `Theme`, `GridSpec` (`desktop.layout`), `Typography`, `Animations`, hotkeys,
+    new-space/new-lens defaults, `recent_colors`, and behavior preferences —
+    without touching spaces, lenses, or the managed store (`F-20` / `D39` handles
+    full layout + store-manifest snapshots and optional combined "Full
+    backup").
+  - *Machine-state exclusions & safety:* Excludes ephemeral machine/update
+    state (`last_update_check`, `skipped_version`). Importing a backup that
+    would toggle `start_with_windows` or `take_over_desktop` confirms with the
+    user before applying those system side-effects.
+  - *Format & validation:* Versioned `.deskspace-settings.toml` pack sharing
+    `N3`'s `PackHeader` (`format`, `name`, `author`), read through
+    `read_capped` (256 KiB cap), `Config::migrate`, clamping, and lenient enum
+    fallback (`known_or_default`). Wrong-type values fail the load, unknown
+    keys are ignored, and a newer `format` loads with a warning.
+  - *UI, preview, & rollback:* Lives under `Settings > DeskSpace > Backup &
+    Reset` (or a Backup & Reset card on General) with **"Export settings…"**,
+    **"Import settings…"**, and **"Reset to defaults"** buttons using the
+    native Save/Open file dialogs (`C10b`). Import stages into `SettingsSession`
+    so visual changes preview live, **Cancel** undoes cleanly, and **Apply**
+    writes an automatic timestamped `.bak` of `deskspace.toml` before
+    committing and syncing hotkeys, Run key, and takeover.
+  - *Scripting:* Adds `export-settings <path>` and `import-settings <path>` CLI
+    verbs once `N5` lands.
 
 ## 3. Guiding principles
 
@@ -1533,6 +1562,9 @@ Remaining:
    space here" or "New lens here…" at the drawn rectangle, on the taken-over
    desktop and on Explorer's (`TASKS.md` C13-C16). Not scheduled: it is not
    in section 4's "Next" list.
+7. Settings import/export and reset (F-99, D50, `TASKS.md` C57): export and
+   import `.deskspace-settings.toml` packs and reset global settings to
+   defaults without touching spaces or stored files.
 
 Exit criteria: every runtime setting can be edited in the UI, and the tray
 menu can show and hide spaces and open settings.
@@ -1608,7 +1640,8 @@ Remaining:
    `I9`).
 2. Snapshots: export and import the full layout plus a manifest of the managed
    store, and restore from them (F-20, `TASKS.md` C27). Take a snapshot before
-   bulk operations.
+   bulk operations; optionally combines with `F-99` (`D50`) for a full
+   settings + layout + store-manifest backup.
 3. Pages: several named layouts per monitor, with horizontal swipe or toggle
    switching between distinct workspace layouts (for example Work, Gaming,
    Media) via a page switcher (F-12, `TASKS.md` C28). A page is a stored
@@ -1942,6 +1975,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-96 | Shake to tidy: shake a space by its title while dragging to Arrange it | M5 | Open; approved from idea Y13 (`TASKS.md` C54) |
 | F-97 | Pre-release update channel: opt-in second feed for pre-release updates | M8 | Open; decided in D6, approved from idea Y15 (`TASKS.md` C55) |
 | F-98 | Kept out of screen captures: omit spaces from screen shares and screenshots (`WDA_EXCLUDEFROMCAPTURE`) | M5 | Open; decided in D34, approved from idea Y16 (`TASKS.md` C25) |
+| F-99 | Settings import/export (backup & reset): save/load `.deskspace-settings.toml` packs and reset to defaults without touching spaces or stored files | M3, M6 | Open; decided in D50 (`TASKS.md` C57) |
 
 
 ## 8. Open questions

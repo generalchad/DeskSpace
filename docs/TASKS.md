@@ -20,7 +20,7 @@ are collected in section V instead of blocking:
 - section P's "Juniors and interns" list, the best place for a first task,
   ranked most severe first, so take one from the top;
 - section B's icon picker tasks: B49 next;
-- the M5-M8 and Workplace feature tracks in section C (C25-C56) and
+- the M5-M8 and Workplace feature tracks in section C (C25-C57) and
   section J (J1-J6, J8): their design decisions are recorded in
   `ROADMAP.md` section 2, so their one-commit implementation tasks are ready
   to pick up (with C32 deferred until Windows/OneDrive exposes sharing state);
@@ -1014,6 +1014,38 @@ into one tabbed container (ROADMAP M6 item 6) is `J8`.
   app).** From idea Y17. Add an off-by-default `"Use Win+Space for Peek"`
   toggle in Settings (with a note warning that it overrides Windows' input
   switcher) and catch `Win+Space` in `win32/keyboard.rs` when enabled.
+
+### Settings backup & reset (ROADMAP M3, M6, F-99, D50)
+
+- [ ] **C57. Settings import/export and reset (core, config, app).** Design
+  in `ROADMAP.md` D50.
+  - [ ] **C57a (junior, config).** After: N3. Define `SettingsBackup`
+    (`.deskspace-settings.toml`, `PackKind::Settings`, `PackHeader`) covering
+    `theme`, `layout` (`GridSpec`), `typography`, `recent_colors`, and portable
+    `WindowSettings` fields (excluding `last_update_check`, `skipped_version`),
+    with `read_capped` (256 KiB), `Config::migrate` + clamping +
+    `known_or_default`, atomic save, timestamped `.bak` helper, and
+    round-trip / hostile-file / excluded-field unit tests.
+  - [ ] **C57b (senior, app).** After: C57a. Add `"Export settings…"`,
+    `"Import settings…"`, and `"Reset to defaults"` buttons under
+    `Settings > DeskSpace` (using `ButtonAction` and the native file dialogs
+    from `C10b`). Import stages into `SettingsSession` so visual changes
+    preview live, Cancel restores cleanly, and Apply confirms any
+    `start_with_windows` / `take_over_desktop` toggle change, writes a
+    timestamped `.bak` of `deskspace.toml`, commits, and syncs
+    hotkeys/Run/takeover. Reset confirms and stages defaults the same way.
+    Unit tests for staging, Cancel rollback, Apply `.bak`, and confirmation
+    gating. Update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
+    `CHANGELOG.md`. **[needs human]** check: export settings, tweak
+    theme/fonts/hotkeys/animations, import the backup, verify live preview +
+    Cancel rollback + Apply commit + `.bak` creation, and verify confirmation
+    when a backup toggles `start_with_windows` or `take_over_desktop`, plus
+    Reset to defaults.
+  - [ ] **C57c (junior, app).** After: C57b, N5c. Add
+    `export-settings <path>` and `import-settings <path>` verbs to `VERBS`
+    (`N5`) calling `App`'s backup paths (writing `.bak` before import and
+    keeping `start_with_windows` / `take_over_desktop` unchanged unless
+    explicitly requested).
 
 ### Workplace (ROADMAP M10)
 
