@@ -46,7 +46,7 @@ mod spike {
         MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey, ReleaseCapture, SetCapture,
     };
     use windows::Win32::UI::WindowsAndMessaging::*;
-    use windows::core::{Result, w};
+    use windows::core::{PCWSTR, Result, w};
 
     use super::placement::{TOTAL_TICKS, shown};
     use super::render::{Demo, PaintState, Renderer};
@@ -160,12 +160,12 @@ mod spike {
             let scale = GetDpiForWindow(hwnd).max(96) as f32 / 96.0;
             let _ = SetWindowPos(
                 hwnd,
-                None,
+                Some(HWND_BOTTOM),
                 0,
                 0,
                 (LOGICAL_SIZE.0 * scale).round() as i32,
                 (LOGICAL_SIZE.1 * scale).round() as i32,
-                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+                SWP_NOMOVE | SWP_NOACTIVATE,
             );
             Ok(hwnd)
         }
@@ -231,21 +231,15 @@ mod spike {
         match action {
             Action::None => {}
             Action::SetTopmost(hwnd, topmost) => {
+                let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
                 // SAFETY: re-ordering our own window after releasing `SPIKE` borrow.
                 unsafe {
-                    let _ = SetWindowPos(
-                        hwnd,
-                        Some(if topmost {
-                            HWND_TOPMOST
-                        } else {
-                            HWND_NOTOPMOST
-                        }),
-                        0,
-                        0,
-                        0,
-                        0,
-                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                    );
+                    if topmost {
+                        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+                    } else {
+                        let _ = SetWindowPos(hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
+                        let _ = SetWindowPos(hwnd, Some(HWND_BOTTOM), 0, 0, 0, 0, flags);
+                    }
                 }
                 SPIKE.with(|c| {
                     if let Some(s) = c.borrow_mut().as_mut() {
@@ -291,6 +285,72 @@ mod spike {
         });
     }
 
+    fn desktop_icon_host() -> Option<HWND> {
+        // SAFETY: read-only window lookups; no messages are sent.
+        unsafe {
+            let shell = GetShellWindow();
+            let shell = if !shell.is_invalid() {
+                Some(shell)
+            } else {
+                FindWindowW(w!("Progman"), PCWSTR::null())
+                    .ok()
+                    .filter(|hwnd| !hwnd.is_invalid())
+            };
+            let has_def_view = |parent: HWND| {
+                FindWindowExW(Some(parent), None, w!("SHELLDLL_DefView"), PCWSTR::null())
+                    .is_ok_and(|view| !view.is_invalid())
+            };
+            if let Some(shell) = shell
+                && has_def_view(shell)
+            {
+                return Some(shell);
+            }
+            let mut current = None;
+            while let Ok(worker) = FindWindowExW(None, current, w!("WorkerW"), PCWSTR::null()) {
+                if worker.is_invalid() {
+                    break;
+                }
+                if has_def_view(worker) {
+                    return Some(worker);
+                }
+                current = Some(worker);
+            }
+            shell
+        }
+    }
+
+    fn window_above(window: HWND) -> Option<HWND> {
+        // SAFETY: plain z-order and style queries; neither sends a message.
+        unsafe {
+            let above = GetWindow(window, GW_HWNDPREV).ok()?;
+            let style = WINDOW_EX_STYLE(GetWindowLongW(above, GWL_EXSTYLE) as u32);
+            (!style.contains(WS_EX_TOPMOST)).then_some(above)
+        }
+    }
+
+    unsafe fn on_window_pos_changing(window: HWND, lparam: LPARAM) {
+        if SPIKE.with(|c| c.borrow().as_ref().is_some_and(|s| s.state.topmost)) {
+            return;
+        }
+        // SAFETY: for WM_WINDOWPOSCHANGING lParam is null or a live WINDOWPOS the
+        // system lets us edit.
+        unsafe {
+            let pos = lparam.0 as *mut WINDOWPOS;
+            if pos.is_null() || (*pos).flags.contains(SWP_NOZORDER) {
+                return;
+            }
+            let floor = desktop_icon_host();
+            let above_floor = floor.and_then(window_above);
+            match (floor, above_floor) {
+                (None, _) => (*pos).hwndInsertAfter = HWND_BOTTOM,
+                (Some(f), _) if f == window => (*pos).hwndInsertAfter = HWND_BOTTOM,
+                (Some(_), Some(above)) if above == window => (*pos).flags |= SWP_NOZORDER,
+                (Some(_), Some(above)) => (*pos).hwndInsertAfter = above,
+                (Some(_), None) => (*pos).hwndInsertAfter = HWND_TOP,
+            }
+        }
+    }
+
     unsafe extern "system" fn wndproc(
         window: HWND,
         message: u32,
@@ -299,6 +359,11 @@ mod spike {
     ) -> LRESULT {
         match message {
             WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+            WM_WINDOWPOSCHANGING => {
+                // SAFETY: `lparam` is the system's `WINDOWPOS` for `WM_WINDOWPOSCHANGING`.
+                unsafe { on_window_pos_changing(window, lparam) };
+                LRESULT(0)
+            }
             WM_LBUTTONDOWN => {
                 let (mut cursor, mut rect) = (POINT::default(), RECT::default());
                 // SAFETY: reading cursor/window rect and capturing mouse on own HWND.
