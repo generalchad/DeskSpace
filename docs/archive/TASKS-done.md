@@ -7178,3 +7178,23 @@ takes an id listed here or used anywhere above
 - **P47b.** List a browsed lens only when its own folder changes (perf; thread).
 - **P47.** List a browsed lens only when its own folder changes (perf; thread).
 - **B52.** Hover and the caret without a new scene (app, platform).
+- **C25a.** Settle Privacy mode spec and capture exclusion (`ROADMAP.md` D34).
+- **C26a.** Settle multi-monitor identity and topology resilience (`ROADMAP.md` D38).
+- **C27a.** Define layout and store snapshot format and restore safety (`ROADMAP.md` D39).
+- **C28a.** Settle multi-page desktop layouts and virtual desktop spike (`ROADMAP.md` D40).
+- **C29a.** Settle auto-consolidate rules and safety (`ROADMAP.md` D41).
+- **C32a.** Decide OneDrive Shared status icon deferral (`ROADMAP.md` D49).
+- **C33a.** Settle multi-space selection and group movement (`ROADMAP.md` D42).
+- **C34b.** Settle clickable lens breadcrumbs (`ROADMAP.md` D43).
+- **C36a.** Settle Quick-hide and shared Explorer desktop hook (`ROADMAP.md` D35, D27).
+- **C37a.** Settle fold open modes (`ROADMAP.md` D36).
+- **C38a.** Settle Mica-style backdrop (`ROADMAP.md` D37).
+- **C39a.** Settle icon tint (`ROADMAP.md` D37).
+- **C40a.** Settle single-click to open (`ROADMAP.md` D44).
+- **C41a.** Settle ARM64 builds, packaging, and update feeds (`ROADMAP.md` D6).
+- **C42a.** Settle Workplace registry policies and ADMX templates (`ROADMAP.md` D48).
+- **C43a.** Settle Workplace layout templates (`ROADMAP.md` D48).
+- **C44a.** Settle shared-device cleanup (`ROADMAP.md` D48).
+- **C45a.** Settle managed WiX MSI install and deployment guide (`ROADMAP.md` D6).
+- **J7.** Decide pagination vs. tabbed container groups (`ROADMAP.md` D45).
+- **T34.** Decide animation `Recipe` type (`ROADMAP.md` D12).
