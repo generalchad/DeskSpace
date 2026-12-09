@@ -25,6 +25,7 @@ mod effect;
 mod facts;
 mod files;
 mod filter;
+mod filter_tabs;
 mod fonts;
 mod hit;
 mod hotkeys;

@@ -5,7 +5,7 @@ use deskspace_core::{Column, GroupBy, SortKey, SortRule, Space, SpaceView, Theme
 use deskspace_platform::MenuEntry;
 
 use super::super::{
-    ADD_TO_GROUP_MENU, COLUMN_MENU_IDS, GROUP_MENU_IDS, ICON_SIZE_PRESETS, MenuId,
+    ADD_TO_GROUP_MENU, COLUMN_MENU_IDS, FILTER_PRESETS, GROUP_MENU_IDS, ICON_SIZE_PRESETS, MenuId,
     NEW_SHORTCUT_ENTRIES, NewShortcut, OPACITY_PRESETS, SORT_MENU_IDS, TAB_PAGE_MENU, VIEW_PRESETS,
     icon_size_preset_px,
 };
@@ -360,6 +360,20 @@ pub(super) fn lens_folder_entries(browsed: bool) -> Vec<MenuEntry> {
         menu_item(MenuId::ChangeFolder, "Change folder\u{2026}"),
     ]);
     entries
+}
+
+/// A lens's "New filter tab" submenu: the presets, then "Custom…". Grey on
+/// a locked lens, which takes no tabs.
+pub(super) fn filter_tab_menu(enabled: bool) -> MenuEntry {
+    let mut entries: Vec<MenuEntry> = FILTER_PRESETS
+        .iter()
+        .map(|&(id, title, _)| menu_item(id, title))
+        .collect();
+    entries.extend([
+        MenuEntry::Separator,
+        menu_item(MenuId::FilterTabCustom, "Custom\u{2026}"),
+    ]);
+    MenuEntry::submenu("New filter tab", entries).enabled(enabled)
 }
 
 /// The view a lens's menu `choice` leaves it with, or `None` when the choice
@@ -1135,5 +1149,28 @@ mod tests {
             MenuEntry::Submenu { enabled: false, .. }
         ));
         assert!(matches!(&locked[1], MenuEntry::Item { enabled: false, .. }));
+    }
+
+    #[test]
+    fn the_filter_tab_menu_lists_every_preset_then_custom() {
+        let MenuEntry::Submenu {
+            entries, enabled, ..
+        } = filter_tab_menu(true)
+        else {
+            panic!("expected a submenu");
+        };
+        assert!(enabled);
+        let ids: Vec<Option<MenuId>> = item_checks(&entries)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        let mut expected: Vec<Option<MenuId>> =
+            FILTER_PRESETS.iter().map(|&(id, ..)| Some(id)).collect();
+        expected.push(Some(MenuId::FilterTabCustom));
+        assert_eq!(ids, expected);
+        assert!(matches!(
+            filter_tab_menu(false),
+            MenuEntry::Submenu { enabled: false, .. }
+        ));
     }
 }

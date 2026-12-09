@@ -192,10 +192,19 @@ pub(crate) enum MenuId {
     TabsNextPage = 100,
     /// A grouped space's "Detach tab" entry (D45).
     DetachTab = 101,
+    /// A lens's "New filter tab" presets (F-102, D45), in `FILTER_PRESETS`.
+    FilterTabPictures = 102,
+    FilterTabDocuments = 103,
+    FilterTabVideos = 104,
+    FilterTabMusic = 105,
+    FilterTabArchives = 106,
+    FilterTabInstallers = 107,
+    /// A lens's "New filter tab" entry that opens the new tab's Folder page.
+    FilterTabCustom = 108,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 82] = [
+    pub(crate) const ALL: [Self; 89] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -278,6 +287,13 @@ impl MenuId {
         Self::TabsPrevPage,
         Self::TabsNextPage,
         Self::DetachTab,
+        Self::FilterTabPictures,
+        Self::FilterTabDocuments,
+        Self::FilterTabVideos,
+        Self::FilterTabMusic,
+        Self::FilterTabArchives,
+        Self::FilterTabInstallers,
+        Self::FilterTabCustom,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {
@@ -356,6 +372,61 @@ pub(crate) const OPACITY_PRESETS: [(MenuId, &str, u8); 5] = [
     (MenuId::Opacity60, "Opacity 60%", 60),
     (MenuId::Opacity40, "Opacity 40%", 40),
     (MenuId::Opacity20, "Opacity 20%", 20),
+];
+
+/// The filter tabs a lens's "New filter tab" submenu offers (F-102, D45):
+/// menu id, the new tab's title, and its "Show only" patterns. Matching
+/// ignores case.
+pub(crate) const FILTER_PRESETS: [(MenuId, &str, &[&str]); 6] = [
+    (
+        MenuId::FilterTabPictures,
+        "Pictures",
+        &[
+            "*.jpg", "*.jpeg", "*.png", "*.gif", "*.bmp", "*.webp", "*.heic", "*.heif", "*.tif",
+            "*.tiff", "*.svg", "*.ico",
+        ],
+    ),
+    (
+        MenuId::FilterTabDocuments,
+        "Documents",
+        &[
+            "*.pdf", "*.doc", "*.docx", "*.xls", "*.xlsx", "*.ppt", "*.pptx", "*.odt", "*.ods",
+            "*.odp", "*.rtf", "*.txt", "*.md", "*.csv",
+        ],
+    ),
+    (
+        MenuId::FilterTabVideos,
+        "Videos",
+        &[
+            "*.mp4", "*.m4v", "*.mov", "*.mkv", "*.avi", "*.wmv", "*.webm", "*.mpg", "*.mpeg",
+        ],
+    ),
+    (
+        MenuId::FilterTabMusic,
+        "Music",
+        &[
+            "*.mp3", "*.m4a", "*.aac", "*.flac", "*.wav", "*.ogg", "*.opus", "*.wma",
+        ],
+    ),
+    (
+        MenuId::FilterTabArchives,
+        "Archives",
+        &[
+            "*.zip", "*.7z", "*.rar", "*.tar", "*.gz", "*.tgz", "*.bz2", "*.xz", "*.cab",
+        ],
+    ),
+    (
+        MenuId::FilterTabInstallers,
+        "Installers",
+        &[
+            "*.exe",
+            "*.msi",
+            "*.msix",
+            "*.msixbundle",
+            "*.appx",
+            "*.appxbundle",
+        ],
+    ),
 ];
 
 /// The icon-size choices the "Icon size" submenu offers: menu id, label, and
@@ -470,5 +541,22 @@ mod tests {
         assert_eq!(TAB_PAGE_MENU.id(TAB_PAGE_MENU.limit), None);
         assert_eq!(TAB_PAGE_MENU.index(2000 + TAB_PAGE_MENU.limit as u32), None);
         assert_eq!(TAB_PAGE_MENU.index(1999), None);
+    }
+
+    #[test]
+    fn filter_presets_fit_a_lens_s_pattern_list() {
+        for (_, name, patterns) in FILTER_PRESETS {
+            assert!(!patterns.is_empty(), "{name}");
+            assert!(
+                patterns.len() <= deskspace_core::source::MAX_PATTERNS,
+                "{name}"
+            );
+            assert!(
+                patterns
+                    .iter()
+                    .all(|pattern| pattern.starts_with("*.") && *pattern == pattern.to_lowercase()),
+                "{name}"
+            );
+        }
     }
 }

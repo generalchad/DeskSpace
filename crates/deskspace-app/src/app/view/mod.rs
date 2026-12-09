@@ -19,7 +19,7 @@ use deskspace_core::{
     ViewMode,
 };
 use deskspace_platform::{
-    CheckBoxMode, ITEM_ICON_SIZE, SpaceScene, Ui, Way, local_today, space_dpi, type_name,
+    CheckBoxMode, ITEM_ICON_SIZE, Play, SpaceScene, Ui, Way, local_today, space_dpi, type_name,
     work_area_at,
 };
 
@@ -71,11 +71,25 @@ impl App {
                 arrived.push((*id, rect));
             }
         }
-        // Before the new windows show, so a hidden tab's never does.
-        self.sync_groups(ui);
         for (id, play) in self.arrival_plays(&arrived, arrival) {
+            // A new tab of a group takes the shown tab's place at once, as a
+            // switch does; the tab it replaces hides below.
+            let joins_group = arrival == Arrival::New
+                && self
+                    .config
+                    .desktop
+                    .space(id)
+                    .is_some_and(|space| space.tab().is_some());
+            let play = if joins_group {
+                Play::instant(Way::In)
+            } else {
+                play
+            };
             ui.show_space(id.0, play);
         }
+        // After the new windows show, so a group is never left empty; a
+        // hidden tab's window was never shown (`arrived` leaves it out).
+        self.sync_groups(ui);
         let delete = self.play(Kind::Delete, Way::Out);
         for stale in existing.difference(&ids.iter().map(|id| id.0).collect()) {
             ui.destroy_space(*stale, delete);

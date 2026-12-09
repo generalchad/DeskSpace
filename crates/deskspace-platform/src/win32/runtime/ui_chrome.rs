@@ -228,6 +228,14 @@ impl Ui {
         }
     }
 
+    /// Focuses field `id` of the open settings window, selecting a text
+    /// box's text, so typing goes straight into it.
+    pub fn focus_settings_field(&mut self, id: u32) {
+        if let Some(hwnd) = settings_hwnd() {
+            settings_window::focus_field(hwnd, id);
+        }
+    }
+
     pub fn update_settings(&mut self, form: &SettingsForm) {
         if let Some(hwnd) = settings_hwnd() {
             warn_on_shape_change(hwnd, form);

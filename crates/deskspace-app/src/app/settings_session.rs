@@ -200,6 +200,16 @@ impl App {
     /// Opens the settings window, or brings it to the front, on `scope` when
     /// one is given (a space's "Space settings…"); otherwise where it was.
     pub(super) fn open_settings_with(&mut self, ui: &mut Ui, scope: Option<SpaceId>) {
+        self.open_settings_at(ui, scope, None);
+    }
+
+    /// `open_settings_with`, on `page` when the scope lists it.
+    pub(super) fn open_settings_at(
+        &mut self,
+        ui: &mut Ui,
+        scope: Option<SpaceId>,
+        page: Option<Page>,
+    ) {
         self.load_installed_fonts(ui);
         let config = &self.config;
         let fonts = self.fonts.installed();
@@ -212,6 +222,9 @@ impl App {
         if let Some(id) = scope {
             let scope = Scope::Space(id);
             session.select_scope(scope, scope.kind(config));
+        }
+        if let Some(page) = page {
+            session.select_page(page);
         }
         if let Some(form) = self.settings_form() {
             ui.open_settings(&form);

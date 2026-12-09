@@ -23,7 +23,7 @@ mod title;
 mod update;
 
 pub(crate) use commands::colorref;
-pub(crate) use scroll::{on_page_key, reveal_focus};
+pub(crate) use scroll::{focus_field, on_page_key, reveal_focus};
 pub(crate) use update::update;
 
 use deskspace_core::theme::Color;

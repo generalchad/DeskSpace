@@ -20,10 +20,10 @@ use super::{
     Surface, TAB_PAGE_MENU, delete_needs_confirmation, icon_size_preset_px,
 };
 use entries::{
-    column_choice, details_header_menu, group_after, keep_sorted_after, lens_folder_entries,
-    lens_view_after, new_entries, new_shortcut_choice, new_shortcut_entries, new_shortcut_menu,
-    sort_rule_after, space_appearance_menu, space_group_menu, space_sort_menu, space_tabs_menu,
-    space_view_menu, tab_group_entries, view_after,
+    column_choice, details_header_menu, filter_tab_menu, group_after, keep_sorted_after,
+    lens_folder_entries, lens_view_after, new_entries, new_shortcut_choice, new_shortcut_entries,
+    new_shortcut_menu, sort_rule_after, space_appearance_menu, space_group_menu, space_sort_menu,
+    space_tabs_menu, space_view_menu, tab_group_entries, view_after,
 };
 
 pub(super) use entries::GroupTarget;
@@ -434,6 +434,7 @@ impl App {
         entries.push(MenuEntry::Separator);
         if space.is_lens() {
             entries.extend(lens_folder_entries(self.is_browsed(id)));
+            entries.push(filter_tab_menu(!space.locked()));
             entries.push(MenuEntry::Separator);
         }
         // Locking fixes a space's position, not its contents, so a locked
@@ -627,7 +628,7 @@ impl App {
                     self.set_space_icon_size(ui, id, *icon_size, at);
                 } else if let Some(kind) = new_shortcut_choice(choice) {
                     self.new_shortcut(ui, id, kind, at);
-                } else {
+                } else if !self.filter_tab_chosen(ui, id, choice) {
                     self.run_common_menu(ui, choice, at);
                 }
             }

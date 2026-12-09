@@ -100,6 +100,7 @@ Download the latest release from the [Releases page](https://github.com/generalc
 | Drag title bar / edge | Move or resize a space |
 | Double-click title bar | Fold or unfold a space |
 | Right-click a space | Undo/redo, fold, rename, lock, fit to contents, add shortcuts or files, view/tabs/sort/group, add to a tab group or detach a tab, create space or lens, or open Settings |
+| Right-click a lens > New filter tab | Add a tab on the same folder showing only pictures, documents, videos, music, archives, or installers, or your own patterns with Custom… |
 | Click or wheel on a tab group's title bar | Show another space of the group; drag the shown tab to move the group |
 | Click or wheel on a space tab strip | Switch pages when per-space tabs are enabled (wheel over the body also turns pages in Fit mode) |
 | Mouse wheel | Scroll items vertically |

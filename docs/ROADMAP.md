@@ -1353,6 +1353,10 @@ A native, lightweight, offline Windows desktop organizer that:
     filter tab" presets or Custom… (which opens its Folder page). Any lens
     with Show only patterns and no icon of its own shows a magnifier instead
     of its folder's icon, a deliberate change for existing lenses.
+  - *Custom filter tab (2026-12-09, maintainer):* the settings window gains
+    `Ui::focus_settings_field`, so "Custom…" makes an unfiltered tab titled
+    "Filter" and opens its Folder page with "Show only" focused, its text
+    selected.
 
 - **D46. Packs, colour schemes, and scripting verbs (2026-12-07, maintainer)**
   (`F-59`, `N3`, `N4`, `N5`, `R16`):
@@ -2118,7 +2122,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-99 | Settings import/export (backup & reset): save/load `.deskspace-settings.toml` packs and reset to defaults without touching spaces or stored files | M3, M6 | Open; decided in D50 (`TASKS.md` C57) |
 | F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Built; decided in D51; check pending (`TASKS.md` V: C58) |
 | F-101 | Per-space zoom: focused/hovered Ctrl+scroll across 16–256 px with toggleable Explorer-style view crossing and space-anchored zoom pop-up | M3 | Built; decided in D52; check pending (`TASKS.md` V: C59) |
-| F-102 | Filter tabs: a lens on the same folder showing only matching files (presets or custom patterns), merged as a tab or standing alone, marked with a magnifier | M6 | Partial: the magnifier built (J16; check pending, `TASKS.md` V: J16); the filter tab menu open (`TASKS.md` J15) |
+| F-102 | Filter tabs: a lens on the same folder showing only matching files (presets or custom patterns), merged as a tab or standing alone, marked with a magnifier | M6 | Built per D45; check pending (`TASKS.md` V: J15, J16) |
 
 
 ## 8. Open questions

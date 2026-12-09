@@ -1301,6 +1301,13 @@ exact steps, ranges, edge cases, and the code behind them.
   space's frame ("Merge tabs"); "Detach tab", on a tab only, moves it one
   title bar down and right of the group ("Detach tab"). Neither is offered
   on a locked space, nor joins a locked one.
+- A lens's "New filter tab" (F-102) makes a lens on its folder with its
+  view and folder settings, the preset's title, and its "Show only"
+  patterns (`FILTER_PRESETS`), joined right after the lens as the shown
+  tab, as one undo entry; a new tab of a group shows at once rather than
+  animating in. "Custom…" makes one titled "Filter" with no patterns and
+  opens its Folder page with "Show only" focused
+  (`Ui::focus_settings_field`).
 - Renaming a space (menu or F2) commits on Enter or a click away and cancels
   on Escape. While it is open, the title icon is a button: a click opens the
   icon picker (D16), the picked icon applies at once, and the rename stays open

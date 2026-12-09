@@ -216,6 +216,13 @@ impl Session {
         }
     }
 
+    /// Selects `page`, when the scope lists it.
+    pub fn select_page(&mut self, page: Page) {
+        if listed_pages(self.scope_kind).contains(&page) {
+            self.page = page;
+        }
+    }
+
     /// Selects the `entry`-th page the categories pane lists for the scope.
     pub fn select_entry(&mut self, entry: usize) {
         if let Some(page) = listed_pages(self.scope_kind).get(entry) {
@@ -542,5 +549,26 @@ mod tests {
         assert_eq!(session.scope, Scope::AllSpaces);
         assert_eq!(session.page, Page::Theme, "View is a space's");
         assert!(session.saved_spaces.is_empty());
+    }
+
+    #[test]
+    fn a_page_is_selected_only_where_the_scope_lists_it() {
+        let (mut config, mut session) = setup();
+        let lens = create_lens(
+            &mut config.desktop,
+            "Lens",
+            Rect::new(0, 0, 200, 200),
+            r"C:\Temp",
+        );
+        let space = create_space(&mut config.desktop, "Space", Rect::new(300, 0, 200, 200));
+        let scope = Scope::Space(space);
+        session.select_scope(scope, scope.kind(&config));
+        let before = session.page;
+        session.select_page(Page::Folder);
+        assert_eq!(session.page, before, "a normal space has no Folder page");
+        let scope = Scope::Space(lens);
+        session.select_scope(scope, scope.kind(&config));
+        session.select_page(Page::Folder);
+        assert_eq!(session.page, Page::Folder);
     }
 }

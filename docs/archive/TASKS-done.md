@@ -7222,3 +7222,4 @@ takes an id listed here or used anywhere above
 - **J12.** Titles as tabs: a grouped space's title bar shows one tab per member; a press or the wheel switches (`SpaceScene::title_tabs`).
 - **J13.** Group menu entries: "Add to group" and "Detach tab", each one undo entry.
 - **J16.** The filter glyph: a lens with Show only patterns and no icon of its own shows a magnifier (`TitlePicture::Symbol`).
+- **J15.** Filter tabs: a lens's "New filter tab" presets and Custom… (`FILTER_PRESETS`, `Ui::focus_settings_field`).

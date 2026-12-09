@@ -21,7 +21,7 @@ are collected in section V instead of blocking:
   ranked most severe first, so take one from the top;
 - section B's icon picker tasks: B49 next;
 - the M5-M8 and Workplace feature tracks in section C (C25-C59) and
-  section J (J14, J15): their design decisions are recorded in
+  section J (J14): its design decisions are recorded in
   `ROADMAP.md` section 2, so their one-commit implementation tasks are ready
   to pick up (with C32 deferred until Windows/OneDrive exposes sharing state);
 - anything else not marked **[needs decision]**, "still to design", or in
@@ -1584,14 +1584,6 @@ Rules for Phase 2:
   off it, it detaches and the drag carries on as a move of the new
   space. One undo entry each. **[needs human]** check: all three gestures,
   Esc mid-drag, a drop on a locked group, and Ctrl+Z after each.
-- [ ] **J15 (junior, app). Filter tabs.** A lens's space menu
-  gets "New filter tab ▸": a `FILTER_PRESETS` table (Pictures, Documents,
-  Videos, Music, Archives, Installers; name and Show only patterns), then
-  "Custom…". Each creates a lens on the same folder with those patterns and
-  that title, merged after the lens and active, as one undo entry. Custom…
-  then opens Settings on the new lens's Folder page; if the settings window
-  cannot focus the Show only box, stop and ask. **[needs human]** check:
-  each preset on a scratch folder of mixed files, and Custom….
 
 ## K. Split the large files (readability)
 
@@ -2310,6 +2302,7 @@ that has it.
 | J11 (D45 Phase 2) | With `./scripts/dev.ps1 -OnTop`, group two spaces with the space menu's **Add to group**: one window shows, at the group's rect, and `scripts/zorder.ps1` lists the other hidden. Switch tabs: the new one appears where the old was, with nothing behind it showing for a frame. Hide and show all spaces from the tray, Peek, and Win+D: the hidden tab never appears. Restart: still one window. With Settings open, select the hidden member in the scopes pane and edit its title: nothing flashes on screen. |
 | J12 (D45 Phase 2) | Group two, five, and twelve spaces with the space menu's **Add to group**, at 100 % and 150 %, light and dark, over a high-contrast window: each member's icon and title is a tab; the shown one is a lighter pill in its own tint, a hovered one shows the hover fill. Two and five share the bar equally; twelve are cut with an ellipsis at a minimum width and scroll so the shown one stays in view. A press on another tab switches at once, with no flash; a press-drag on the shown tab moves the group; the wheel over the bar steps through the tabs and stops at the ends, and Ctrl+Z does not undo a switch. A locked group keeps its lock glyph at the right; a lens browsed into a subfolder keeps its Back button at the left. Fold and unfold the group: the tabs stay on the folded bar. F2 renames the shown tab in its own tab, its icon button opens the picker, and the other tabs' labels update after Enter. |
 | J13 (D45 Phase 2) | Right-click a lone space: **Add to group** lists every other space (a title with `&` shows it), greys a locked one, and choosing one moves this space into that space's frame as the shown tab; Ctrl+Z puts both back where they were. On a group's menu, **Add to group** lists only spaces outside it and brings the whole group along; **Detach tab** takes the shown tab out one title bar down and right, the tab after it (else before) shows in the group, and Ctrl+Z restores the group. On a locked space both are grey. |
+| J15 (D45, F-102) | On a lens over a scratch folder of mixed files (pictures, documents, videos, music, archives, installers, and a few others): each **New filter tab** preset adds a tab after the lens, shown at once with no animation or flash, listing only its kind of file (folders stay), titled after the preset, with a magnifier; Ctrl+Z removes it and the lens shows again. A second preset goes right after the lens. **Custom…** adds a "Filter" tab listing everything and opens Settings on its Folder page with "Show only" focused and selected, so typing `*.txt` and Apply filters it; with Settings already open on another page, it moves there. On a locked lens the submenu is grey. |
 | J16 (D45) | At 100 % and 150 %, light and dark: give a lens on a scratch folder a "Show only" pattern on its Folder page: its title icon becomes a magnifier the size of a folder icon, in the title's color; clear the pattern and the folder icon returns. Pick an icon for it (title rename, icon button): the icon wins. Point it at a missing folder: the missing-folder picture shows. In a tab group, the lens's tab shows the magnifier too. With Segoe Fluent Icons absent (Windows 10), Segoe MDL2 Assets draws it. |
 | J1-J6 (D45 Phase 1) | Enable tabs on both a normal space and a grouped lens at 100 % and 150 % DPI (light and dark): test **Top**, **Bottom**, **Left**, and **Right** strip positions and `20–120 px` sizing via **Settings > This space > Tabs** (with Cancel restore) and space menu **Tabs** (`Show tabs`, `Previous page`, `Next page`, page entries); verify palette styling, elided horizontal labels, click & wheel page switching across views (including Details column drag/resize/scroll with `Left`/`Right` tabs and `Ctrl+F` inline filter bar), **Fit to space** vs **By group** tab names and scrolling of overflowing groups, and active page clamping when resizing or changing grouping. |
 
