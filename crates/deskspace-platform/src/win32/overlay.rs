@@ -61,13 +61,13 @@ impl Overlay {
         rect: Rect,
         dpi: u32,
         play: &Play,
-        is_fold: bool,
+        folded: Option<Rect>,
     ) -> Option<Self> {
         match kind_for(play.effect)? {
             OverlayKind::Flames => FlameOverlay::create(owner, rect, dpi, play.detail, play.seed)
                 .map(Box::new)
                 .map(Self::Flames),
-            OverlayKind::Lamp => LampOverlay::create(owner, rect, is_fold).map(Self::Lamp),
+            OverlayKind::Lamp => LampOverlay::create(owner, rect, folded).map(Self::Lamp),
             OverlayKind::BlackHole => BlackHoleOverlay::create(owner, rect).map(Self::BlackHole),
         }
     }

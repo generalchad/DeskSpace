@@ -7189,3 +7189,4 @@ takes an id listed here or used anywhere above
 - **C37d.** Implement Fold open modes, compact pill, and drag-over unfold (senior, app, platform).
 - **C37e.** Add Fold settings UI and documentation (junior, app, docs).
 - **C37.** Fold open modes, compact bar, and title fold button (ROADMAP F-04, F-78, D35; core, config, app, platform).
+- **T49.** Redesign Magic lamp with Genie S-curves, compact fold, and bilinear AA (platform, render).

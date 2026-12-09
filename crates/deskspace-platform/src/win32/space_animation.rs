@@ -519,10 +519,10 @@ unsafe fn start(window: HWND, mut play: Play, geometry: Geometry, purpose: Purpo
     let now = now();
     play.seed = next_seed(now);
     play.effect = resolve_effect(play.effect, uses_composition(window));
-    let is_fold = matches!(purpose, Purpose::Fold { .. });
+    let folded = matches!(purpose, Purpose::Fold { .. }).then_some(geometry.rolled);
     let mut playing = Playing::new(play, geometry, purpose, now);
     let step = playing.step(now);
-    let overlay = Overlay::for_play(window, geometry.rect, geometry.dpi, &play, is_fold);
+    let overlay = Overlay::for_play(window, geometry.rect, geometry.dpi, &play, folded);
     let overlay_hides = overlay.as_ref().is_some_and(Overlay::hides_window);
     let flat_material = transparency_enabled() == Some(false);
     // Every caller ends a running animation first. One left over is dropped
@@ -577,22 +577,23 @@ unsafe fn follow_overlay(window: HWND, rect: Rect) {
         with_animation(window, |animation| {
             let play = animation.playing.transition.play();
             let dpi = animation.playing.transition.geometry().dpi;
-            let is_fold = matches!(animation.playing.purpose, Purpose::Fold { .. });
+            let folded = matches!(animation.playing.purpose, Purpose::Fold { .. })
+                .then_some(animation.playing.transition.geometry().rolled);
             animation
                 .overlay
                 .take()
-                .map(|overlay| (overlay, play, dpi, is_fold))
+                .map(|overlay| (overlay, play, dpi, folded))
         })
     }
     .flatten();
-    let Some((mut overlay, play, dpi, is_fold)) = taken else {
+    let Some((mut overlay, play, dpi, folded)) = taken else {
         return;
     };
     let overlay = if overlay.follow(rect) {
         Some(overlay)
     } else {
         drop(overlay);
-        Overlay::for_play(window, rect, dpi, &play, is_fold)
+        Overlay::for_play(window, rect, dpi, &play, folded)
     };
     // SAFETY: as above.
     unsafe { with_animation(window, |animation| animation.overlay = overlay) };

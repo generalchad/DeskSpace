@@ -22,9 +22,9 @@ pub(crate) struct LampOverlay {
 
 impl LampOverlay {
     /// Captures a snapshot of `owner` at `space_rect` and builds its overlay.
-    pub(crate) fn create(owner: HWND, space_rect: Rect, is_fold: bool) -> Option<Self> {
+    pub(crate) fn create(owner: HWND, space_rect: Rect, folded: Option<Rect>) -> Option<Self> {
         let snapshot = space_window::capture_snapshot(owner, space_rect)?;
-        let (end, overlay_rect) = resolve_end(space_rect, is_fold);
+        let (end, overlay_rect) = resolve_end(space_rect, folded);
         let surface = LayeredOverlay::create(owner, overlay_rect)?;
         Some(Self {
             surface,
@@ -74,17 +74,18 @@ impl LampOverlay {
     }
 }
 
-fn resolve_end(space_rect: Rect, is_fold: bool) -> (LampEnd, Rect) {
+fn resolve_end(space_rect: Rect, folded: Option<Rect>) -> (LampEnd, Rect) {
     let center = Point::new(
         space_rect.x + space_rect.width / 2,
         space_rect.y + space_rect.height / 2,
     );
     let space_monitor = system::monitor_rect_at(center);
     let space_work_area = system::work_area_at(center);
-    if is_fold {
+    if let Some(folded_rect) = folded {
+        let end = LampEnd::Fold(folded_rect);
         return (
-            LampEnd::Title,
-            lamp::lamp_overlay_rect(space_work_area, space_work_area, LampEnd::Title),
+            end,
+            lamp::lamp_overlay_rect(space_work_area, space_work_area, end),
         );
     }
     let tray_icon = runtime::controller_window().and_then(tray::icon_rect);
