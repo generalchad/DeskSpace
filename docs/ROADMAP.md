@@ -1333,6 +1333,26 @@ A native, lightweight, offline Windows desktop organizer that:
     `ViewLayout` rule-free and storing tab chrome settings on `Space`. Phase 2
     (`J8`) adds merged tabbed container groups where multiple spaces or lenses
     share one window frame and tab strip with drag-tab-to-merge and detach.
+  - *Phase 2 design (2026-12-09, maintainer):* the members' titles are the
+    tabs, after Fences' tabbed fences, studied from public descriptions only
+    and built clean-room (none of its code, art, or text). Each member keeps
+    its own window, items, folder watch, view, and look, and records its
+    membership on itself (`TabMembership`: group, order, active), so undo,
+    save, and delete need nothing new. Members share one frame: moving,
+    resizing, fold, and lock apply to the whole group. Only the active
+    member's window shows, and switching is instant. The title bar holds
+    one tab per member in equal shares, each the member's icon and title,
+    the active one a lighter pill in its member's tint. Tabs shorten with an
+    ellipsis to a minimum width, then the bar scrolls; the wheel over it
+    switches tabs. Merge by dropping a space's title on another's title bar
+    or with the menu's "Add to group"; a tab dragged along the bar reorders
+    and off it detaches. Each is one undo step; switching tabs is not.
+    Phase 1's page strip stays, inside each member.
+  - *Filter tabs (`F-102`, 2026-12-09, maintainer):* a filter tab is a lens
+    on the same folder with Show only patterns, made from a lens's "New
+    filter tab" presets or Custom… (which opens its Folder page). Any lens
+    with Show only patterns and no icon of its own shows a magnifier instead
+    of its folder's icon, a deliberate change for existing lenses.
 
 - **D46. Packs, colour schemes, and scripting verbs (2026-12-07, maintainer)**
   (`F-59`, `N3`, `N4`, `N5`, `R16`):
@@ -1784,12 +1804,12 @@ Remaining:
      data-driven.
    - It comes after items 1 and 3, so it is built on the final monitor and
      page model.
-6. Tabs in spaces (F-49, `TASKS.md` section J, starting with J7). Off by
+6. Tabs in spaces (F-49, `TASKS.md` section J; D45). Off by
    default. When on, a space is paginated: its items split across pages, one
    page shown at a time, so a space holds more icons without scrolling; or
    multiple spaces can be merged into one tabbed container group to conserve
-   screen real estate while keeping related categories together (whether to
-   offer one or both needs a design decision before building). A tab strip
+   screen real estate while keeping related categories together (D45 offers
+   both; a group's tabs are its members' titles). A tab strip
    drawn on a chosen edge (top, bottom, left, right) switches tabs or pages,
    and its size is set per space. A per-space "Tabs" settings section carries
    the basic options now (enable, orientation, size), with room for advanced
@@ -2045,7 +2065,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-46 | Per-space looks in the settings window (scopes pane, Customize switch, highlight) | M3 | Done; check pending (`TASKS.md` H5, H4) |
 | F-47 | Desktop overview map (monitors, wallpaper, miniature spaces) | M6 | Open; after F-19 and F-12 |
 | F-48 | Item display presets (Match Explorer / Custom; more presets and import/export later) | M3, M6 | Partial: `Match Explorer's display` / `Custom` dropdown (`TASKS.md` C5); named presets (`C6`) decided in D47, sharing through theme files (C10) |
-| F-49 | Tabs in spaces (per-space pagination or tabbed container groups, off by default) | M6 | Partial: Phase 1 (per-space pagination & ByGroup) built per D45; check pending (`TASKS.md` V: J1-J6); Phase 2 (`J8`) next |
+| F-49 | Tabs in spaces (per-space pagination or tabbed container groups, off by default) | M6 | Partial: Phase 1 (per-space pagination & ByGroup) built per D45; check pending (`TASKS.md` V: J1-J6); Phase 2 (titles as tabs) designed in D45 (`TASKS.md` J9-J14) |
 | F-50 | Accept non-file shell drags (Start menu / taskbar apps) as shortcuts | M2 | Done; check pending (`TASKS.md` V: L2; L1 findings) |
 | F-51 | Modern color picker (replace the dated system `ChooseColor` dialog) | M3 | Done, and redesigned after the mockup: acrylic, hue and opacity sliders, hex/RGB/HSL entry, copy and paste, an eyedropper, and recent colors; check pending (`TASKS.md` V: F14) |
 | F-52 | Spaces entries on the desktop background context menu (New space, DeskSpace Settings, ...) | M3 | Done: New space, DeskSpace Settings, and Show spaces (only while hidden) on the desktop background menu, each handing off to the running instance; check pending (`TASKS.md` section V: C9). M8 item 4 may move them into the Windows 11 top-level menu |
@@ -2098,6 +2118,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-99 | Settings import/export (backup & reset): save/load `.deskspace-settings.toml` packs and reset to defaults without touching spaces or stored files | M3, M6 | Open; decided in D50 (`TASKS.md` C57) |
 | F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Built; decided in D51; check pending (`TASKS.md` V: C58) |
 | F-101 | Per-space zoom: focused/hovered Ctrl+scroll across 16–256 px with toggleable Explorer-style view crossing and space-anchored zoom pop-up | M3 | Built; decided in D52; check pending (`TASKS.md` V: C59) |
+| F-102 | Filter tabs: a lens on the same folder showing only matching files (presets or custom patterns), merged as a tab or standing alone, marked with a magnifier | M6 | Open; decided in D45 (`TASKS.md` J15, J16) |
 
 
 ## 8. Open questions

@@ -21,7 +21,7 @@ are collected in section V instead of blocking:
   ranked most severe first, so take one from the top;
 - section B's icon picker tasks: B49 next;
 - the M5-M8 and Workplace feature tracks in section C (C25-C59) and
-  section J (J1-J6, J8): their design decisions are recorded in
+  section J (J9-J16): their design decisions are recorded in
   `ROADMAP.md` section 2, so their one-commit implementation tasks are ready
   to pick up (with C32 deferred until Windows/OneDrive exposes sharing state);
 - anything else not marked **[needs decision]**, "still to design", or in
@@ -904,7 +904,7 @@ on-screen checks in section V).
 
 Gaps found by a review on 2026-12-06, against comparable tools' release of
 2026-11-18, plus graduated Section 8 features (`C46`–`C56`). Merging spaces
-into one tabbed container (ROADMAP M6 item 6) is `J8`.
+into one tabbed container (ROADMAP M6 item 6) is J9-J14.
 
 - [ ] **C33. Select and move several spaces (ROADMAP F-74, D42; core, app).**
   Design in `ROADMAP.md` D42.
@@ -1562,12 +1562,80 @@ visible change; `T40` opens it to users.
 
 Off by default. `ROADMAP.md` D45 ships both modes in two phases: Phase 1
 per-space pagination (`J1`–`J6`) with `TabSettings.paginate: Paginate`, then
-Phase 2 merged tabbed container groups (`J8`).
+Phase 2, groups whose members' titles are the tabs (J9-J16). D45's "Phase 2
+design" is the spec; read it first.
 
-- [ ] **J8 (senior, core, app, platform). Merged tabbed container groups.**
-  After: J1-J6. Allow multiple spaces or lenses to share one window frame and
-  tab strip (drag-tab-to-merge and detach), preserving each member's storage
-  and lens semantics. Design and split into one-commit tasks before coding.
+Rules for Phase 2:
+
+1. **A member stays a whole space.** Its items, folder watch, view, look,
+   and Phase 1 page strip are its own; grouping never moves a file or an
+   `ItemId`.
+2. **Membership is on the space** (`TabMembership`), so undo, save, and
+   delete need nothing new. Commands keep the group whole: one active
+   member, at least two members, the same rect, fold, and lock on each.
+3. **Only the active member's window shows.** Anything that picks a space
+   (hit tests, keys, Peek, takeover, the tray) never picks a hidden one.
+
+- [ ] **J9 (senior, core). Membership and loading.** A
+  `Space.tab: Option<TabMembership { group: GroupId, order: u16, active:
+  bool }>` field (`#[serde(default)]`, skipped when `None`), read through
+  accessors (`Desktop::group_of`, the members in tab order, the active
+  one). Loading repairs a hostile file: a group of fewer than two members
+  dissolves, a group with no active member or several gets its first, and
+  each member takes the active member's rect, fold, and lock. Tests for
+  each repair. No command or UI yet.
+- [ ] **J10 (senior, core). Group commands.** After: J9. `MergeSpaces {
+  source, target, index }` (the source's whole group, or the lone source,
+  joins the target's at `index` and becomes active, taking the target's
+  rect), `DetachTab { id, rect }`, `SelectTab { id }`, and `ReorderTab {
+  id, index }`, each with `touched_by` arms and one test per outcome. Every
+  command that changes a member's rect, fold, or lock changes every
+  member's. `DeleteSpace` of a member passes the active tab to its
+  neighbour and dissolves a group left with one. Locked groups refuse
+  merges and detaches (`Rejected`).
+- [ ] **J11 (senior, app, platform). Only the active tab shows.** After:
+  J10. A per-space hidden flag in the runtime that `set_spaces_visible` and
+  `show_space` respect, set by an `App::sync_groups` after every command
+  that touches a group (copy `App::sync_watches`). `SelectTab` shows the new
+  window at the group's rect just above the old one in z-order, then hides
+  the old, instantly. Rule 3 for every lookup. **[needs human]** check:
+  merge two spaces with a debug control or a hand-edited scratch config,
+  switch tabs, hide and show all spaces, restart, and see one window per
+  group.
+- [ ] **J12 (senior, app, platform, render). Titles as tabs.** After: J11.
+  A `SpaceScene` field for the title bar's tabs (label, icon, active,
+  hovered, rect), filled for a grouped space instead of its title, laid out
+  by a pure function: equal shares, ellipsis down to a minimum width, then a
+  scroll offset that keeps the active tab in view. The painter draws the
+  active tab as a lighter pill in its member's tint. A click selects the tab
+  (not an undo step), the wheel over the bar switches tabs, and inline
+  rename edits the active tab's label in its own rect. A lens's Back button
+  stays at the bar's left. **[needs human]** check: two, five, and twelve
+  tabs at 100 % and 150 %, a folded group, rename, and the wheel.
+- [ ] **J13 (junior, app). Group menu entries.** After: J12. The space
+  menu's "Add to group ▸" (every other space not in this group) and "Detach
+  tab", each one undo entry ("Merge tabs", "Detach tab"); a detached tab
+  lands offset from the group. `README.md` Controls.
+- [ ] **J14 (senior, app, platform). Drag to merge, reorder, and detach.**
+  After: J13. During a title drag, another space's title bar under the
+  pointer highlights as a drop target; release merges at the tab under the
+  pointer. A tab dragged along its bar reorders; dragged past a threshold
+  off it, it detaches and the drag carries on as a move of the new
+  space. One undo entry each. **[needs human]** check: all three gestures,
+  Esc mid-drag, a drop on a locked group, and Ctrl+Z after each.
+- [ ] **J15 (junior, app). Filter tabs.** After: J13. A lens's space menu
+  gets "New filter tab ▸": a `FILTER_PRESETS` table (Pictures, Documents,
+  Videos, Music, Archives, Installers; name and Show only patterns), then
+  "Custom…". Each creates a lens on the same folder with those patterns and
+  that title, merged after the lens and active, as one undo entry. Custom…
+  then opens Settings on the new lens's Folder page; if the settings window
+  cannot focus the Show only box, stop and ask. **[needs human]** check:
+  each preset on a scratch folder of mixed files, and Custom….
+- [ ] **J16 (junior, app). The filter glyph.** After: J15. A lens with Show
+  only patterns and no icon of its own shows a magnifier as its title icon
+  (Segoe Fluent Icons and Segoe MDL2 Assets "Search", `E721`) instead of
+  its folder's icon, alone or as a tab. A deliberate change for existing
+  lenses (D45); `CHANGELOG.md`.
 
 ## K. Split the large files (readability)
 
