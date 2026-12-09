@@ -187,6 +187,9 @@ pub enum Backdrop {
     /// Plain glass: no blur, only the tint at its opacity. At 0 % tint, no
     /// title shading, and no border, only the icons and labels are visible.
     Clear,
+    /// Wallpaper-sampled heavy blur with luminosity stabilization, tinted by
+    /// the theme's tint color and opacity (UI label "Mica").
+    Wallpaper,
 }
 
 /// Whether item labels get a shadow to stay legible over a transparent space.
@@ -618,7 +621,7 @@ impl Theme {
         };
         let tint_alpha = match self.backdrop {
             Backdrop::Solid => 255,
-            Backdrop::Acrylic | Backdrop::Blur | Backdrop::Clear => {
+            Backdrop::Acrylic | Backdrop::Blur | Backdrop::Clear | Backdrop::Wallpaper => {
                 percent_to_alpha(self.tint_opacity)
             }
         };
@@ -768,6 +771,17 @@ mod tests {
         assert_eq!(radius(Backdrop::Blur, 3), corner::SQUARE);
         assert_eq!(radius(Backdrop::Clear, 24), 24);
         assert_eq!(radius(Backdrop::Solid, 13), 13);
+        assert_eq!(radius(Backdrop::Wallpaper, 24), 24);
+    }
+
+    #[test]
+    fn wallpaper_backdrop_uses_configured_tint_opacity() {
+        let theme = Theme {
+            backdrop: Backdrop::Wallpaper,
+            tint_opacity: 25,
+            ..Theme::default()
+        };
+        assert_eq!(theme.palette(true).tint.a, percent_to_alpha(25));
     }
 
     #[test]

@@ -19,6 +19,10 @@ use super::with_state;
 pub(super) struct Frame {
     /// Desktop-hosted windows get no per-pixel alpha; paint them opaque.
     opaque: bool,
+    /// Space backdrop material passed down to the painter.
+    backdrop: Backdrop,
+    /// Resolved dark/light theme mode passed down to the painter.
+    dark: bool,
     /// The radius the painter rounds the body to; 0 where DWM rounds the
     /// window or the corners are square.
     radius: i32,
@@ -71,6 +75,8 @@ impl Frame {
             let dwm_radius = if windows_11 { radius } else { 0 };
             return Self {
                 opaque: false,
+                backdrop: style.backdrop,
+                dark: style.dark,
                 radius: 0,
                 border_width,
                 dwm_radius,
@@ -81,6 +87,8 @@ impl Frame {
         }
         Self {
             opaque: hosted,
+            backdrop: style.backdrop,
+            dark: style.dark,
             radius,
             border_width,
             dwm_radius: 0,
@@ -96,6 +104,8 @@ impl Frame {
         let width = (self.border_width as f32 * scale).round().max(1.0);
         PaintFrame {
             opaque: self.opaque,
+            backdrop: self.backdrop,
+            dark: self.dark,
             radius: self.radius,
             outline_radius: self.outline_radius(scale),
             border: (self.border_width > 0).then_some(BorderStroke { width }),
@@ -285,6 +295,14 @@ mod tests {
         let clear = Frame::for_style(style(deskspace_core::Backdrop::Clear, 12), ACCENT, true);
         let paint = clear.paint(144);
         assert_eq!((paint.radius, edge(&paint)), (12, (12.0, Some(2.0))));
+        let mica = Frame::for_style(style(deskspace_core::Backdrop::Wallpaper, 16), ACCENT, true);
+        let mica_paint = mica.paint(96);
+        assert_eq!(mica_paint.backdrop, deskspace_core::Backdrop::Wallpaper);
+        assert_eq!(
+            (mica_paint.radius, edge(&mica_paint)),
+            (16, (16.0, Some(1.0)))
+        );
+        assert!(mica.shadow(96).is_some());
         let hosted = Frame::for_style(style(deskspace_core::Backdrop::Acrylic, 8), None, true);
         let paint = hosted.paint(96);
         assert!(paint.opaque);

@@ -247,7 +247,7 @@ fn accent_state(backdrop: Backdrop) -> u32 {
         // disabling it makes DWM ignore the client's alpha and the space
         // turns black until it is recreated. A fully transparent gradient
         // keeps per-pixel alpha working with nothing drawn behind it.
-        Backdrop::Clear => ACCENT_ENABLE_TRANSPARENTGRADIENT,
+        Backdrop::Clear | Backdrop::Wallpaper => ACCENT_ENABLE_TRANSPARENTGRADIENT,
         Backdrop::Solid => ACCENT_DISABLED,
     }
 }
@@ -329,6 +329,10 @@ mod tests {
             accent_state(Backdrop::Clear),
             ACCENT_ENABLE_TRANSPARENTGRADIENT
         );
+        assert_eq!(
+            accent_state(Backdrop::Wallpaper),
+            ACCENT_ENABLE_TRANSPARENTGRADIENT
+        );
         let style = |backdrop, corner_radius| SpaceStyle {
             backdrop,
             corner_radius,
@@ -344,6 +348,7 @@ mod tests {
         assert_eq!(accent(style(Backdrop::Acrylic, 0)), DWMWCP_DONOTROUND);
         assert_eq!(accent(style(Backdrop::Acrylic, 12)), DWMWCP_DONOTROUND);
         assert_eq!(accent(style(Backdrop::Clear, 8)), DWMWCP_DONOTROUND);
+        assert_eq!(accent(style(Backdrop::Wallpaper, 8)), DWMWCP_DONOTROUND);
     }
 
     #[test]

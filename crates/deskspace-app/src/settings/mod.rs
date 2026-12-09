@@ -638,11 +638,19 @@ mod tests {
         assert!(!built.field(field::TINT).unwrap().enabled);
         assert!(matches!(
             built.field(field::BACKDROP).unwrap().kind,
-            FieldKind::Choice { selected: 3, .. }
+            FieldKind::Choice { selected: 4, .. }
         ));
         assert!(built.field(field::SHADOW_SIZE).unwrap().enabled);
         assert!(built.field(field::SHADOW_OPACITY).unwrap().enabled);
         assert!(!built.apply_enabled);
+
+        config.theme.backdrop = Backdrop::Wallpaper;
+        let built = form(&config, &session);
+        assert!(built.field(field::TINT_OPACITY).unwrap().enabled);
+        assert!(matches!(
+            built.field(field::BACKDROP).unwrap().kind,
+            FieldKind::Choice { selected: 2, .. }
+        ));
 
         config.theme.show_shadow = false;
         let built = form(&config, &session);

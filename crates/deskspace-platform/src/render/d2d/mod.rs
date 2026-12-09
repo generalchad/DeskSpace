@@ -44,7 +44,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use deskspace_core::geometry::Rect;
-use deskspace_core::theme::{Color, EditColors, LABEL_SIZE_RANGE};
+use deskspace_core::theme::{Backdrop, Color, EditColors, LABEL_SIZE_RANGE};
 use windows::UI::Composition::{CompositionDrawingSurface, CompositionGraphicsDevice};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -708,6 +708,11 @@ impl Painter {
 pub(crate) struct PaintFrame {
     /// Desktop-hosted windows get no per-pixel alpha; paint them opaque.
     pub opaque: bool,
+    /// Space backdrop material, used by the painter for Acrylic grain and Mica
+    /// wallpaper rendering.
+    pub backdrop: Backdrop,
+    /// Resolved dark/light mode for luminosity stabilization on Acrylic/Mica.
+    pub dark: bool,
     /// Corner radius the painter rounds the body to; 0 when DWM rounds the
     /// window or the corners are square.
     pub radius: i32,
@@ -892,6 +897,8 @@ mod tests {
             let prepared = focused_item_scene();
             let frame = PaintFrame {
                 opaque: false,
+                backdrop: Backdrop::Acrylic,
+                dark: true,
                 radius: 8,
                 outline_radius: 8.0,
                 border: None,

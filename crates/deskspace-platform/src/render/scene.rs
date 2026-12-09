@@ -44,7 +44,9 @@ impl SpaceStyle {
     /// window chrome that would show on clear (invisible) spaces. A chrome-less
     /// window has no frame for DWM to draw.
     pub fn dwm_draws_frame(&self) -> bool {
-        self.chrome && self.backdrop != Backdrop::Clear && matches!(self.corner_radius, 0 | 4 | 8)
+        self.chrome
+            && !matches!(self.backdrop, Backdrop::Clear | Backdrop::Wallpaper)
+            && matches!(self.corner_radius, 0 | 4 | 8)
     }
 }
 

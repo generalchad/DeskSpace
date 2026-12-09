@@ -160,7 +160,7 @@ impl LookView<'_> {
                 Field::note(
                     field::CORNERS_NOTE,
                     "Acrylic and blur use Windows 11's own corners, up to 8 px; larger \
-                     radii apply to clear glass and solid.",
+                     radii apply to Mica, clear glass, and solid.",
                 ),
             ],
         )

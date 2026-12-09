@@ -989,14 +989,6 @@ step unless it says it is ready.
 
 - [ ] **C38. Mica-style backdrop & Acrylic/Blur distinction (ROADMAP F-79, D34;
   core, app, platform).**
-  - [ ] **C38b (junior, core, app, platform-stub).** After: D34. Add
-    `Backdrop::Wallpaper` (`"wallpaper"`, keeping `#[serde(alias = "mica")]`
-    on `Blur`) in `deskspace-core/src/theme.rs`, `(Backdrop::Wallpaper, "Mica")`
-    in `settings/tables.rs`, `backdrop` and `dark` on `PaintFrame` in
-    `render/scene.rs`, and exhaustive `Backdrop::Wallpaper` handling in
-    `win32/dwm.rs`, `win32/composition.rs`, and `win32/space_window/frame.rs`.
-    Tests: serde round-trip, legacy `"mica"` alias preserved, corner radius,
-    and settings option coverage.
   - [ ] **C38c (senior, platform, render).** After: C38b. Add pure wallpaper
     placement math (`render/wallpaper.rs`, extracted from
     `own_blur_spike/placement.rs`), shared 1/4-scale Gaussian-blurred monitor

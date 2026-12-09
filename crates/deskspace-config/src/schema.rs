@@ -384,6 +384,19 @@ mod tests {
         assert!(text.contains("backdrop = \"acrylic\""));
         assert!(text.contains("mode = \"system\""));
         assert!(text.contains("corner_radius = 8"));
+
+        let wallpaper: Config =
+            toml::from_str("version = 2\n[theme]\nbackdrop = \"wallpaper\"").unwrap();
+        assert_eq!(wallpaper.theme.backdrop, Backdrop::Wallpaper);
+        assert!(
+            toml::to_string_pretty(&wallpaper)
+                .unwrap()
+                .contains("backdrop = \"wallpaper\"")
+        );
+
+        let wallpaper: Config = toml::from_str("version = 2\n[theme]\nbackdrop = \"wallpaper\"").unwrap();
+        assert_eq!(wallpaper.theme.backdrop, Backdrop::Wallpaper);
+        assert!(toml::to_string_pretty(&wallpaper).unwrap().contains("backdrop = \"wallpaper\""));
     }
 
     #[test]

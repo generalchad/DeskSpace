@@ -9,9 +9,10 @@ pub(super) const MODES: [(ThemeMode, &str); 3] = [
     (ThemeMode::Dark, "Dark"),
     (ThemeMode::Light, "Light"),
 ];
-pub(super) const BACKDROPS: [(Backdrop, &str); 4] = [
+pub(super) const BACKDROPS: [(Backdrop, &str); 5] = [
     (Backdrop::Acrylic, "Acrylic (frosted)"),
     (Backdrop::Blur, "Blur"),
+    (Backdrop::Wallpaper, "Mica"),
     (Backdrop::Clear, "Clear glass (no blur)"),
     (Backdrop::Solid, "Solid"),
 ];
