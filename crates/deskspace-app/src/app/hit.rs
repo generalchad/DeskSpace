@@ -81,7 +81,11 @@ impl App {
     /// The rect a surface's window occupies on screen.
     pub(super) fn surface_window_rect(&self, surface: Surface) -> Option<Rect> {
         match surface {
-            Surface::Space(id) => self.config.desktop.space(id).map(Space::visible_rect),
+            Surface::Space(id) => self
+                .config
+                .desktop
+                .space(id)
+                .map(|space| self.effective_visible_rect(space)),
             Surface::Desktop => Some(virtual_desktop_rect()),
         }
     }
@@ -339,7 +343,7 @@ impl App {
                 .config
                 .desktop
                 .space(id)
-                .is_some_and(|space| space.visible_rect().contains(point)),
+                .is_some_and(|space| self.effective_visible_rect(space).contains(point)),
             Surface::Desktop => self.config.desktop.space_at(point).is_none(),
         }
     }

@@ -327,7 +327,11 @@ impl App {
             let can_fit = self.config.desktop.space(id).is_some_and(Space::can_fit);
             entries.push(menu_item(MenuId::Fit, "Fit to contents").enabled(can_fit));
         }
-        match ui.item_menu(&path, &entries, at) {
+        self.fold.set_menu_open(true);
+        let choice = ui.item_menu(&path, &entries, at);
+        self.fold.set_menu_open(false);
+        self.arm_fold_timer(ui, std::time::Instant::now());
+        match choice {
             Some(ItemMenuChoice::App(choice)) => match MenuId::from_id(choice) {
                 Some(MenuId::RenameItem) => self.begin_item_rename(ui, surface, item),
                 Some(MenuId::Fit) => {
@@ -387,7 +391,11 @@ impl App {
             return;
         };
         let entries = details_header_menu(space.view(), self.is_onedrive_lens(id));
-        let Some(choice) = ui.popup_menu(&entries, at).and_then(MenuId::from_id) else {
+        self.fold.set_menu_open(true);
+        let picked = ui.popup_menu(&entries, at);
+        self.fold.set_menu_open(false);
+        self.arm_fold_timer(ui, std::time::Instant::now());
+        let Some(choice) = picked.and_then(MenuId::from_id) else {
             return;
         };
         if choice == MenuId::SizeColumnsToFit {
@@ -484,7 +492,11 @@ impl App {
         let Some(entries) = self.space_menu_entries(id, can_paste_shortcut) else {
             return;
         };
-        match ui.popup_menu(&entries, at).and_then(MenuId::from_id) {
+        self.fold.set_menu_open(true);
+        let picked = ui.popup_menu(&entries, at);
+        self.fold.set_menu_open(false);
+        self.arm_fold_timer(ui, std::time::Instant::now());
+        match picked.and_then(MenuId::from_id) {
             Some(MenuId::GoToLensFolder) => {
                 if let Some((root, sub)) = self.browse_choice_target(id, MenuId::GoToLensFolder) {
                     self.show_subfolder(ui, id, root, sub);
@@ -492,7 +504,13 @@ impl App {
             }
             Some(MenuId::OpenFolder) => self.open_lens_folder(ui, id),
             Some(MenuId::ChangeFolder) => self.change_lens_folder(ui, id, at),
-            Some(MenuId::Fold) => self.toggle_fold(ui, id),
+            Some(MenuId::Fold) => {
+                if self.fold.is_temp_unfolded(id) {
+                    self.set_temp_unfolded(ui, id, false);
+                } else {
+                    self.toggle_fold(ui, id);
+                }
+            }
             Some(MenuId::Rename) => self.begin_rename(ui, id),
             Some(MenuId::FilterItems) => self.open_filter_bar(ui, id),
             Some(MenuId::Delete) => self.delete_space(ui, id),

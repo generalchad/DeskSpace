@@ -120,6 +120,10 @@ pub enum SpaceEvent {
         y: i32,
     },
     MouseLeave,
+    /// An accepted OLE drag entered the space window.
+    DragEntered,
+    /// An accepted OLE drag left the space window or completed a drop.
+    DragLeft,
     /// Mouse wheel over the space. `delta` is in `WHEEL_DELTA` (120) units
     /// per notch; positive means the wheel was rotated away from the user, and
     /// for a tilt wheel positive is to the right. `ctrl` is true while Ctrl is

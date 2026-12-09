@@ -25,6 +25,7 @@ mod effect;
 mod facts;
 mod files;
 mod filter;
+mod fold;
 mod fonts;
 mod hit;
 mod hotkeys;
@@ -241,6 +242,8 @@ pub struct App {
     edit: EditState,
     /// Session-only per-space inline filter bars (`app/filter.rs`, D33).
     filter: filter::FilterBarState,
+    /// Session-only fold runtime state (`app/fold.rs`, D35).
+    fold: fold::FoldRuntime,
     /// Pending configuration write, debounced by `Timer::Autosave`.
     autosave: Autosave,
     /// Per-space view state that is not persisted: scroll and icon factor.
@@ -311,6 +314,7 @@ impl App {
             pointer: PointerState::default(),
             edit: EditState::default(),
             filter: filter::FilterBarState::default(),
+            fold: fold::FoldRuntime::default(),
             autosave: Autosave::default(),
             view_cache: ViewCache::default(),
             unavailable_lenses: HashMap::new(),
@@ -522,6 +526,7 @@ impl App {
             Timer::IconConsent => self.ask_icon_consent(ui),
             Timer::Notice => self.clear_notices(ui),
             Timer::LensWindow => self.sync_watches(ui),
+            Timer::FoldTick => self.on_fold_tick(ui, std::time::Instant::now()),
         }
     }
 
@@ -616,6 +621,9 @@ impl EventHandler for App {
             Event::Started => self.on_started(ui),
             Event::Space { id, event } => self.on_space_event(ui, SpaceId(id), event),
             Event::EditKey(key) => {
+                if let Some(Surface::Space(id)) = self.selection.surface {
+                    self.record_fold_activity(ui, id);
+                }
                 if !self.apply_filter_key(ui, key) {
                     self.apply_edit_key(ui, key);
                 }
@@ -627,10 +635,28 @@ impl EventHandler for App {
             Event::ClipboardChanged => self.sync_cut_with_clipboard(ui),
             Event::RenameSelection => self.begin_f2_rename(ui),
             Event::ShowProperties => self.show_properties(ui),
-            Event::SelectionKey(key) => self.on_selection_key(ui, key),
-            Event::SelectAll => self.select_all_in_space(ui),
-            Event::Typed(ch) => self.on_typed(ui, ch),
+            Event::SelectionKey(key) => {
+                if let Some(Surface::Space(id)) = self.selection.surface {
+                    self.record_fold_activity(ui, id);
+                }
+                self.on_selection_key(ui, key);
+            }
+            Event::SelectAll => {
+                if let Some(Surface::Space(id)) = self.selection.surface {
+                    self.record_fold_activity(ui, id);
+                }
+                self.select_all_in_space(ui);
+            }
+            Event::Typed(ch) => {
+                if let Some(Surface::Space(id)) = self.selection.surface {
+                    self.record_fold_activity(ui, id);
+                }
+                self.on_typed(ui, ch);
+            }
             Event::Navigate(key) => {
+                if let Some(Surface::Space(id)) = self.selection.surface {
+                    self.record_fold_activity(ui, id);
+                }
                 self.unfocus_filter_bar(ui);
                 self.on_navigate(ui, key);
             }

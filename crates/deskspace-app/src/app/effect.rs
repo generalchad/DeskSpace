@@ -92,14 +92,18 @@ impl App {
                     set_desktop_icon_size(pixels);
                 }
                 Effect::FoldSpace(id) => {
+                    self.fold.clear_space(id);
+                    self.ensure_measured_title(ui, id);
                     if let Some(space) = self.config.desktop.space(id) {
                         if space.folded() {
                             self.filter.remove(id);
                         }
                         let way = if space.folded() { Way::Out } else { Way::In };
+                        let target = self.effective_visible_rect(space);
                         let play = self.play(Kind::Fold, way);
-                        ui.fold_space(id.0, space.visible_rect(), play);
+                        ui.fold_space(id.0, target, play);
                     }
+                    self.arm_fold_timer(ui, std::time::Instant::now());
                 }
                 Effect::QuitAfter(plays) => {
                     let plays = plays.into_iter().map(|(id, play)| (id.0, play)).collect();

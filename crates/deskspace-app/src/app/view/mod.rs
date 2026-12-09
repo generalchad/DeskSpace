@@ -65,13 +65,21 @@ impl App {
                 continue;
             }
             self.refresh_space(ui, *id);
-            arrived.push((*id, rect));
+            let final_rect = self
+                .config
+                .desktop
+                .space(*id)
+                .map_or(rect, |space| self.effective_visible_rect(space));
+            arrived.push((*id, final_rect));
         }
         for (id, play) in self.arrival_plays(&arrived, arrival) {
             ui.show_space(id.0, play);
         }
         let delete = self.play(Kind::Delete, Way::Out);
         for stale in existing.difference(&ids.iter().map(|id| id.0).collect()) {
+            let stale_id = SpaceId(*stale);
+            self.fold.clear_space(stale_id);
+            self.fold.invalidate_title(stale_id);
             ui.destroy_space(*stale, delete);
         }
         self.refresh_tray(ui);
@@ -156,17 +164,23 @@ impl App {
                 Surface::Desktop => None,
             },
             filter_bar: match surface {
-                Surface::Space(id) => self
+                Surface::Space(id) => self.config.desktop.space(id).and_then(|space| {
+                    self.filter
+                        .visual_for(space, self.is_effectively_folded(id), space_dpi(id.0))
+                }),
+                Surface::Desktop => None,
+            },
+            temp_unfolded: matches!(surface, Surface::Space(id) if self.fold.is_temp_unfolded(id)),
+            bar_width: match surface {
+                Surface::Space(id) if self.is_effectively_folded(id) => self
                     .config
                     .desktop
                     .space(id)
-                    .and_then(|space| self.filter.visual_for(space, space_dpi(id.0))),
-                Surface::Desktop => None,
+                    .map(|space| self.effective_visible_rect(space).width),
+                _ => None,
             },
-            temp_unfolded: false,
-            bar_width: None,
-            title_hovered: false,
-            fold_button_hovered: false,
+            title_hovered: matches!(surface, Surface::Space(id) if self.fold.title_hovered == Some(id)),
+            fold_button_hovered: matches!(surface, Surface::Space(id) if self.fold.fold_button_hovered == Some(id)),
         }
     }
 
@@ -304,6 +318,7 @@ impl App {
         let started = Instant::now();
         self.sync_filter(id);
         self.sync_grouping(id);
+        self.ensure_measured_title(ui, id);
         let view = self.view_for(Surface::Space(id));
         let Some(space) = self.config.desktop.space(id) else {
             return;
@@ -330,7 +345,7 @@ impl App {
         let mut scene =
             space_scene_with_details(space, look, view, row_cells, &mut self.icons, title_icon);
         self.icons.end_scene();
-        let rect = space.visible_rect();
+        let rect = self.effective_visible_rect(space);
         self.show_edit(&mut scene, Surface::Space(id));
         let elapsed = started.elapsed();
         let items = scene.items.len();

@@ -979,12 +979,6 @@ step unless it says it is ready.
 
 - [ ] **C37. Fold open modes, compact bar, and title fold button (ROADMAP F-04,
   F-78, D35; core, config, app, platform).**
-  - [ ] **C37d (senior, app, platform).** After: C37c. Add `Timer::FoldTick`,
-    edge-triggered `SpaceEvent::DragEntered`/`DragLeft`, and `app/fold.rs`
-    (`FoldRuntime`): hover/click/drag-over temporary unfold, 400 ms grace
-    re-fold, `idle_fold_secs`, pause guards (menu/rename/filter/drag),
-    chevron & double-click semantics, compact pill drag and inline-rename
-    expansion, `new_space_fold` on creation, and `effective_visible_rect`.
   - [ ] **C37e (junior, app, docs).** After: C37d. Add sequential `field::`
     ids, `settings/fold_fields.rs` for Space > View and All spaces > New spaces
     Fold cards plus Look > Fold button visibility, space menu **Unfold (keep

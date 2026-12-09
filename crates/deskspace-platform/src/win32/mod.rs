@@ -22,6 +22,7 @@ pub(crate) mod display_settings;
 pub(crate) mod dpi;
 mod drag_ghost;
 pub(crate) mod drag_image;
+mod drop_formats;
 mod drop_target;
 mod dwm;
 pub(crate) mod file_move;

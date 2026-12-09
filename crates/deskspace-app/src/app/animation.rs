@@ -115,7 +115,7 @@ impl App {
             .desktop
             .spaces()
             .iter()
-            .map(|space| (space.id, space.visible_rect()))
+            .map(|space| (space.id, self.effective_visible_rect(space)))
             .collect();
         let play = self.play(Kind::Startup, Way::Out);
         let animations = &self.config.window.animations;

@@ -1,5 +1,7 @@
 //! Turns a space window's events into the app's pointer gestures.
 
+use std::time::Instant;
+
 use deskspace_core::SpaceId;
 use deskspace_core::geometry::Point;
 use deskspace_platform::{MouseButton, SpaceEvent, Ui};
@@ -62,6 +64,25 @@ impl App {
             SpaceEvent::DoubleClick { x, y } => self.on_double_click(ui, surface, Point::new(x, y)),
             SpaceEvent::BackButton => self.on_back_button(ui, surface),
             SpaceEvent::MouseLeave => self.on_pointer_leave(ui, surface),
+            SpaceEvent::DragEntered => {
+                if let Surface::Space(id) = surface
+                    && self.is_effectively_folded(id)
+                {
+                    let now = Instant::now();
+                    self.fold.schedule_drag_open(id, now);
+                    self.arm_fold_timer(ui, now);
+                }
+            }
+            SpaceEvent::DragLeft => {
+                if let Surface::Space(id) = surface {
+                    let now = Instant::now();
+                    self.fold.cancel_drag_open(id);
+                    if self.fold.is_temp_unfolded(id) {
+                        self.fold.schedule_leave(id, now);
+                    }
+                    self.arm_fold_timer(ui, now);
+                }
+            }
             SpaceEvent::FilesDropped {
                 x,
                 y,
@@ -71,7 +92,12 @@ impl App {
             SpaceEvent::ShellItemsDropped { x, y, items } => {
                 self.on_shell_items_dropped(ui, surface, Point::new(x, y), items);
             }
-            SpaceEvent::DpiChanged { .. } => self.on_surface_dpi_changed(ui, surface),
+            SpaceEvent::DpiChanged { .. } => {
+                if let Surface::Space(id) = surface {
+                    self.fold.invalidate_title(id);
+                }
+                self.on_surface_dpi_changed(ui, surface);
+            }
             _ => {}
         }
     }
@@ -114,8 +140,9 @@ impl App {
             if surface == Surface::Desktop {
                 self.dismiss_peek(ui, crate::app::visibility::PeekDismiss::OutsideClick);
             }
-            // A new press starts over; one on the Back button sets it again.
+            // A new press starts over; one on the Back or Fold button sets it again.
             self.pointer.back_press = None;
+            self.pointer.fold_press = None;
             self.dismiss_info_tip(ui);
             self.refresh_shell_display(ui);
             ui.on_desktop_click();

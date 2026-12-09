@@ -3,8 +3,9 @@
 mod hover;
 mod space_events;
 
+use deskspace_core::fold::FoldOpenMode;
 use deskspace_core::geometry::{Point, Rect, Size};
-use deskspace_core::{ItemId, ResizeEdges, Space, SpaceId, ViewLayout};
+use deskspace_core::{FoldButtonVisibility, ItemId, ResizeEdges, Space, SpaceId, ViewLayout};
 
 use deskspace_platform::{CheckBoxMode, DragImage, Ui, drag_threshold};
 
@@ -97,6 +98,12 @@ pub(super) struct PointerState {
     /// the double-click that follows finds it here instead of folding the
     /// space.
     pub(super) back_press: Option<SpaceId>,
+    /// The space whose fold button took the last left press, so a rapid second
+    /// click on the chevron does not double-toggle via the title bar.
+    pub(super) fold_press: Option<SpaceId>,
+    /// Folded title bar pressed in Click open mode; unfolds on mouse-up if not
+    /// dragged past the drag threshold.
+    pub(super) pending_fold_click: Option<(SpaceId, Point)>,
 }
 
 impl PointerState {
@@ -123,10 +130,13 @@ type SpacePressTarget = fn(&mut App, &mut Ui, SpaceId, Point) -> bool;
 /// The chrome targets a press on a space may claim, in the order they are
 /// asked. A divider is checked before the header, and the Back button before
 /// the title bar can start a move.
-const SPACE_PRESS_TARGETS: [SpacePressTarget; 6] = [
+const SPACE_PRESS_TARGETS: [SpacePressTarget; 7] = [
     // A click on a browsed lens's Back button shows the parent folder, before
     // the title bar can start a move.
     App::back_button_clicked,
+    // A click on the title-bar fold chevron toggles or collapses the space
+    // before a move starts.
+    App::fold_button_clicked,
     // A click inside an open inline filter bar focuses it or clears it.
     App::filter_bar_clicked,
     // A click on a status-bar view button switches this space's view.
@@ -145,8 +155,68 @@ impl App {
     fn on_capture_lost(&mut self, ui: &mut Ui) {
         self.pointer.right_press = None;
         self.pointer.right_dragged = false;
+        self.pointer.pending_fold_click = None;
         self.cancel_column_gesture(ui);
         self.end_drag(ui);
+    }
+
+    /// Whether the visible fold button on space `id` contains `point` when
+    /// `title_hovered` is the current hover state of the bar.
+    pub(super) fn fold_button_hit_with_title(
+        &self,
+        id: SpaceId,
+        point: Point,
+        title_hovered: bool,
+    ) -> bool {
+        if self.is_renaming_title(id) {
+            return false;
+        }
+        let Some(space) = self.config.desktop.space(id) else {
+            return false;
+        };
+        let eff_folded = self.is_effectively_folded(id);
+        let resize = if eff_folded {
+            ResizeEdges::NONE
+        } else {
+            space.resize_edges_at(point, RESIZE_BORDER)
+        };
+        if resize != ResizeEdges::NONE {
+            return false;
+        }
+        let theme = space.theme(&self.config.theme);
+        let visible_btn = match theme.fold_button {
+            FoldButtonVisibility::Always => true,
+            FoldButtonVisibility::OnHover => {
+                title_hovered || self.fold.fold_button_hovered == Some(id)
+            }
+            FoldButtonVisibility::Hidden => false,
+        };
+        crate::scene::fold_button_at(
+            self.effective_visible_rect(space),
+            space.title_height,
+            space.locked(),
+            visible_btn,
+            point,
+        )
+    }
+
+    /// Whether space `id`'s currently visible fold button contains `point`.
+    pub(super) fn fold_button_hit(&self, id: SpaceId, point: Point) -> bool {
+        self.fold_button_hit_with_title(id, point, self.fold.title_hovered == Some(id))
+    }
+
+    fn fold_button_clicked(&mut self, ui: &mut Ui, id: SpaceId, point: Point) -> bool {
+        if !self.fold_button_hit(id, point) {
+            return false;
+        }
+        self.pointer.fold_press = Some(id);
+        self.pointer.pending_fold_click = None;
+        if self.fold.is_temp_unfolded(id) {
+            self.set_temp_unfolded(ui, id, false);
+        } else {
+            self.toggle_fold(ui, id);
+        }
+        true
     }
 
     /// If `point` is on space `id`'s Back button, makes the lens current,
@@ -201,6 +271,10 @@ impl App {
         ctrl: bool,
         shift: bool,
     ) {
+        if let Surface::Space(id) = surface {
+            self.record_fold_activity(ui, id);
+        }
+        self.pointer.pending_fold_click = None;
         if let Surface::Space(id) = surface
             && SPACE_PRESS_TARGETS
                 .iter()
@@ -243,7 +317,17 @@ impl App {
                 let Some(space) = self.config.desktop.space(id) else {
                     return;
                 };
-                let edges = space.resize_edges_at(point, RESIZE_BORDER);
+                let eff_folded = self.is_effectively_folded(id);
+                let title_bar = self.effective_title_bar(space);
+                let on_title = title_bar.contains(point);
+                if eff_folded && space.fold().open_mode == FoldOpenMode::Click && on_title {
+                    self.pointer.pending_fold_click = Some((id, point));
+                }
+                let edges = if eff_folded {
+                    ResizeEdges::NONE
+                } else {
+                    space.resize_edges_at(point, RESIZE_BORDER)
+                };
                 if edges.any() {
                     self.pointer.drag = Drag::Resize {
                         id,
@@ -260,12 +344,12 @@ impl App {
                         origin: point,
                         active: false,
                     };
-                } else if !space.locked() && space.title_bar().contains(point) {
+                } else if !space.locked() && on_title {
                     self.pointer.drag = Drag::Space {
                         id,
                         grab: Point::new(point.x - space.rect().x, point.y - space.rect().y),
                     };
-                } else if self.space_content_rect(space).contains(point) {
+                } else if !eff_folded && self.space_content_rect(space).contains(point) {
                     // Empty content: start a rubber-band selection.
                     self.pointer.drag = Drag::Marquee {
                         surface,
@@ -319,6 +403,9 @@ impl App {
     }
 
     fn begin_right_press(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
+        if let Surface::Space(id) = surface {
+            self.record_fold_activity(ui, id);
+        }
         self.unfocus_filter_bar(ui);
         self.pointer.right_dragged = false;
         // A row can be scrolled under the header, and a press on the
@@ -406,6 +493,10 @@ impl App {
         if matches!(surface, Surface::Space(id) if self.filter_bar_hit_at(id, point).is_some()) {
             return;
         }
+        if matches!(surface, Surface::Space(id) if self.pointer.fold_press == Some(id) || self.fold_button_hit(id, point))
+        {
+            return;
+        }
         let back = matches!(surface, Surface::Space(id) if self.back_button_clicked(ui, id, point));
         if !back {
             self.double_click(ui, surface, point);
@@ -422,6 +513,7 @@ impl App {
                         .map_or(DoubleClickTarget::Nothing, |space| {
                             double_click_target(
                                 space,
+                                self.effective_title_bar(space),
                                 self.space_content_rect(space),
                                 &layout,
                                 self.surface_scroll(surface),
@@ -439,7 +531,11 @@ impl App {
         match target {
             DoubleClickTarget::TitleBar => {
                 if let Surface::Space(id) = surface {
-                    self.toggle_fold(ui, id);
+                    if self.fold.is_temp_unfolded(id) {
+                        self.set_temp_unfolded(ui, id, false);
+                    } else {
+                        self.toggle_fold(ui, id);
+                    }
                 }
             }
             DoubleClickTarget::Item(item) => self.open_item(ui, item),
@@ -532,12 +628,13 @@ enum DoubleClickTarget {
 
 fn double_click_target(
     space: &Space,
+    title_bar: Rect,
     content: Rect,
     layout: &ViewLayout,
     scroll: i32,
     point: Point,
 ) -> DoubleClickTarget {
-    if space.title_bar().contains(point) {
+    if title_bar.contains(point) {
         DoubleClickTarget::TitleBar
     } else {
         let local =
@@ -690,6 +787,7 @@ mod tests {
         let target = |x, y, scroll| {
             double_click_target(
                 &space,
+                space.title_bar(),
                 space.content_rect(),
                 &layout,
                 scroll,

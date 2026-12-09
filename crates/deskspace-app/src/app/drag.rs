@@ -113,7 +113,19 @@ impl App {
             Drag::Space { id, grab } => {
                 if self.config.desktop.space(id).is_none() {
                     self.pointer.drag = Drag::None;
+                    self.pointer.pending_fold_click = None;
                     return false;
+                }
+                if let Some((pending_id, origin)) = self.pointer.pending_fold_click
+                    && pending_id == id
+                {
+                    let threshold = drag_threshold();
+                    if (point.x - origin.x).abs() < threshold.width
+                        && (point.y - origin.y).abs() < threshold.height
+                    {
+                        return true;
+                    }
+                    self.pointer.pending_fold_click = None;
                 }
                 if let Some(rect) = self.drag_space_to(id, grab, point) {
                     ui.set_space_rect(id.0, rect);
@@ -155,7 +167,12 @@ impl App {
         // Not `commit`: runs on every pointer move; `end_drag` saves once.
         self.dispatch(Command::SetSpaceRect { id, rect }, point)
             .is_applied()
-            .then(|| self.config.desktop.space(id).map(Space::visible_rect))
+            .then(|| {
+                self.config
+                    .desktop
+                    .space(id)
+                    .map(|space| self.effective_visible_rect(space))
+            })
             .flatten()
     }
 
@@ -227,6 +244,7 @@ impl App {
 
     pub(super) fn end_drag(&mut self, ui: &mut Ui) {
         let pending = self.pointer.pending_click.take();
+        let fold_click = self.pointer.pending_fold_click.take();
         match std::mem::replace(&mut self.pointer.drag, Drag::None) {
             Drag::None => {}
             Drag::Item {
@@ -263,6 +281,9 @@ impl App {
             }
             Drag::ColumnResize(resize) => self.finish_column_resize(ui, *resize),
             Drag::HeaderPress(press) => self.finish_header_press(ui, press),
+        }
+        if let Some((id, _)) = fold_click {
+            self.set_temp_unfolded(ui, id, true);
         }
     }
 

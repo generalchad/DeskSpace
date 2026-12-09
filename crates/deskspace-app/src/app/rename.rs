@@ -134,6 +134,7 @@ impl App {
         Self::set_timer(ui, Timer::Caret, CARET_BLINK_MS);
         ui.capture_text_input(true);
         self.refresh_space(ui, id);
+        self.arm_fold_timer(ui, std::time::Instant::now());
     }
 
     /// Handles F2: renames the focused (last-selected) item, or the current
@@ -233,6 +234,7 @@ impl App {
                     return;
                 };
                 if commit {
+                    self.fold.invalidate_title(id);
                     self.rename_space_to(ui, id, session.text.text());
                 }
             }
@@ -246,6 +248,7 @@ impl App {
             }
         }
         self.refresh_surface(ui, surface);
+        self.arm_fold_timer(ui, std::time::Instant::now());
     }
 
     /// The command that gives space `id` the title `typed`: a rename, or for

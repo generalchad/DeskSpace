@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use deskspace_config::NEW_SPACE_SIZE_RANGE;
+use deskspace_core::fold::FoldSettings;
 use deskspace_core::geometry::{Point, Rect, Size};
 use deskspace_core::placement::{DEFAULT_SPACE_GAP, drop_space_origin, new_space_origin};
 use deskspace_core::source::{FolderView, lens_title};
@@ -133,7 +134,13 @@ impl App {
         self.undo.begin("New space");
         // Not `commit`: a new space needs a window (`sync_windows`), not a
         // repaint.
-        let applied = self.dispatch(command, origin).is_applied();
+        let mut applied = self.dispatch(command, origin).is_applied();
+        let fold = self.config.window.new_space_fold;
+        if applied && fold != FoldSettings::default() {
+            applied &= self
+                .dispatch(Command::SetSpaceFold { id, fold }, origin)
+                .is_applied();
+        }
         self.undo.finish(&self.config.desktop);
         applied.then_some(id)
     }
@@ -153,6 +160,10 @@ impl App {
         // Not `commit`: a new space needs a window (`sync_windows`), not a
         // repaint.
         let applied = self.dispatch(command, origin).is_applied();
+        let fold = self.config.window.new_space_fold;
+        if applied && fold != FoldSettings::default() {
+            let _ = self.dispatch(Command::SetSpaceFold { id, fold }, origin);
+        }
         self.undo.finish(&self.config.desktop);
         if !applied {
             return None;
@@ -328,5 +339,27 @@ mod tests {
         let space = app.config.desktop.space(id).unwrap();
         assert_eq!(space.title(), "lens-test");
         assert_eq!(space.folder_view().unwrap().title, LensTitle::Custom);
+    }
+
+    #[test]
+    fn a_new_space_inherits_configured_fold_settings() {
+        use deskspace_core::fold::{FoldAnchor, FoldOpenMode};
+
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut config = Config::new();
+        config.window.new_space_fold = FoldSettings {
+            open_mode: FoldOpenMode::Hover,
+            hover_delay_ms: 150,
+            idle_fold_secs: 60,
+            compact: true,
+            anchor: FoldAnchor::Center,
+        };
+        let expected = config.window.new_space_fold;
+        let mut app = App::new(config, store, false, false);
+        let id = app
+            .create_new_space(Point::new(20, 20), Size::new(240, 120))
+            .expect("created");
+        assert_eq!(app.config.desktop.space(id).unwrap().fold(), expected);
+        assert_eq!(app.undo.undo_label(), Some("New space"));
     }
 }

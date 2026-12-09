@@ -1,5 +1,8 @@
 //! What the pointer is over: its hover, its cursor shape, and its info tip.
 
+use std::time::Instant;
+
+use deskspace_core::fold::FoldOpenMode;
 use deskspace_core::geometry::Point;
 use deskspace_core::{ItemId, ResizeEdges, SpaceId};
 use deskspace_platform::{CursorShape, Ui};
@@ -61,17 +64,20 @@ impl PointerState {
 
 impl App {
     pub(super) fn update_cursor(&self, ui: &mut Ui, id: SpaceId, point: Point) {
-        if self.title_icon_button_at(id, point) {
+        if self.title_icon_button_at(id, point) || self.fold_button_hit(id, point) {
             ui.set_space_cursor(id.0, CursorShape::Hand);
             return;
         }
-        let edges = self
-            .config
-            .desktop
-            .space(id)
-            .map_or(ResizeEdges::NONE, |space| {
-                space.resize_edges_at(point, RESIZE_BORDER)
-            });
+        let edges = if self.is_effectively_folded(id) {
+            ResizeEdges::NONE
+        } else {
+            self.config
+                .desktop
+                .space(id)
+                .map_or(ResizeEdges::NONE, |space| {
+                    space.resize_edges_at(point, RESIZE_BORDER)
+                })
+        };
         let cursor = if !edges.any()
             && self.filter_bar_hit_at(id, point) == Some(FilterBarHit::Clear)
         {
@@ -88,11 +94,46 @@ impl App {
 
     pub(super) fn update_hover(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
         self.update_filter_hover(ui, surface, point);
+        let now = Instant::now();
+        let mut fold_repaint = false;
+        let previous_fold_title = self.fold.title_hovered;
+        if let Surface::Space(id) = surface {
+            self.record_fold_activity(ui, id);
+            let title_hit = self
+                .config
+                .desktop
+                .space(id)
+                .is_some_and(|space| self.effective_title_bar(space).contains(point));
+            let btn_hit = self.fold_button_hit_with_title(id, point, title_hit);
+            let next_title = title_hit.then_some(id);
+            let next_btn = btn_hit.then_some(id);
+            if self.fold.title_hovered != next_title || self.fold.fold_button_hovered != next_btn {
+                self.fold.title_hovered = next_title;
+                self.fold.fold_button_hovered = next_btn;
+                fold_repaint = true;
+            }
+            if let Some(space) = self.config.desktop.space(id) {
+                if self.is_effectively_folded(id) {
+                    if space.fold().open_mode == FoldOpenMode::Hover {
+                        let delay = space.fold().hover_delay_ms;
+                        if self.fold.schedule_hover(id, delay, now) {
+                            self.set_temp_unfolded(ui, id, true);
+                        }
+                        self.arm_fold_timer(ui, now);
+                    }
+                } else if self.fold.is_temp_unfolded(id) {
+                    self.fold.cancel_leave(id);
+                    self.arm_fold_timer(ui, now);
+                }
+            }
+        }
         let hovered = self
             .surface_item_at(surface, point)
             .map(|item| (surface, item));
         let status_cell_hover = match (surface, hovered) {
-            (Surface::Space(id), Some(_)) if self.is_onedrive_lens(id) => {
+            (Surface::Space(id), Some(_))
+                if self.is_onedrive_lens(id) && !self.is_effectively_folded(id) =>
+            {
                 let scroll = self.view_cache.scroll_of(id);
                 self.config
                     .desktop
@@ -127,7 +168,7 @@ impl App {
                 .config
                 .desktop
                 .space(id)
-                .filter(|space| space.is_lens() && space.title_bar().contains(point))
+                .filter(|space| space.is_lens() && self.effective_title_bar(space).contains(point))
                 .filter(|_| self.edit.surface() != Some(surface))
                 .map(|_| id),
             _ => None,
@@ -136,13 +177,17 @@ impl App {
             Surface::Space(id) if self.title_icon_button_at(id, point) => Some(id),
             _ => None,
         };
-        if hovered == self.pointer.hovered
+        if !fold_repaint
+            && hovered == self.pointer.hovered
             && status_cell_hover == self.pointer.status_cell_hover
             && status_hover == self.pointer.status_hover
             && title_hover == self.pointer.title_hover
             && icon_hover == self.pointer.title_icon_hover
         {
             return;
+        }
+        if let Some(prev_id) = previous_fold_title.filter(|prev| Surface::Space(*prev) != surface) {
+            self.refresh_surface(ui, Surface::Space(prev_id));
         }
         let previous = std::mem::replace(&mut self.pointer.hovered, hovered);
         self.pointer.status_cell_hover = status_cell_hover;
@@ -201,10 +246,18 @@ impl App {
         {
             self.pointer.status_cell_hover = None;
         }
-        if let Surface::Space(id) = surface
-            && self.filter.clear_hover_for(id)
-        {
-            repaint = true;
+        if let Surface::Space(id) = surface {
+            if self.filter.clear_hover_for(id) {
+                repaint = true;
+            }
+            if self.fold.clear_hover_for(id) {
+                repaint = true;
+            }
+            let now = Instant::now();
+            if self.fold.is_temp_unfolded(id) {
+                self.fold.schedule_leave(id, now);
+            }
+            self.arm_fold_timer(ui, now);
         }
         if repaint {
             self.refresh_surface(ui, surface);

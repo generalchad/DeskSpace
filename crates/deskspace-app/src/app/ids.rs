@@ -44,10 +44,12 @@ pub(crate) enum Timer {
     Notice = 15,
     /// Moving the lenses' "Modified" windows on (`app/lens.rs`).
     LensWindow = 16,
+    /// Fold auto-open / auto-refold / idle-fold scheduler (`app/fold.rs`).
+    FoldTick = 17,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 16] = [
+    pub(crate) const ALL: [Self; 17] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -64,6 +66,7 @@ impl Timer {
         Self::IconConsent,
         Self::Notice,
         Self::LensWindow,
+        Self::FoldTick,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {

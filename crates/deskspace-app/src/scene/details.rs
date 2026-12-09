@@ -225,7 +225,7 @@ pub(crate) fn status_cell_at(
     scroll: i32,
     point: Point,
 ) -> Option<(ItemId, Rect)> {
-    if space.folded() || space.view().mode != ViewMode::Details {
+    if space.view().mode != ViewMode::Details {
         return None;
     }
     if !content.contains(point) {

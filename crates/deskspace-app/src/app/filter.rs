@@ -53,10 +53,15 @@ pub(crate) fn filter_clear_rect(bar: Rect) -> Rect {
 }
 
 /// `space`'s item content rect in desktop coordinates, shifted below the inline
-/// filter bar when open and unfolded.
-pub(crate) fn filter_content_rect(space: &Space, filter_open: bool, scale: f32) -> Rect {
+/// filter bar when open and visually unfolded.
+pub(crate) fn filter_content_rect(
+    space: &Space,
+    filter_open: bool,
+    folded: bool,
+    scale: f32,
+) -> Rect {
     let raw = space.content_rect();
-    if !filter_open || space.folded() {
+    if !filter_open || folded {
         return raw;
     }
     let inset = filter_top_inset(scale);
@@ -64,8 +69,13 @@ pub(crate) fn filter_content_rect(space: &Space, filter_open: bool, scale: f32) 
 }
 
 /// Hit-tests `point` (desktop coordinates) against `space`'s filter bar.
-pub(crate) fn filter_bar_hit(space: &Space, scale: f32, point: Point) -> Option<FilterBarHit> {
-    if space.folded() {
+pub(crate) fn filter_bar_hit(
+    space: &Space,
+    folded: bool,
+    scale: f32,
+    point: Point,
+) -> Option<FilterBarHit> {
+    if folded {
         return None;
     }
     let local = Point::new(point.x - space.rect().x, point.y - space.rect().y);
@@ -184,8 +194,13 @@ impl FilterBarState {
         }
     }
 
-    pub(crate) fn visual_for(&self, space: &Space, scale: f32) -> Option<FilterBarVisual> {
-        if space.folded() {
+    pub(crate) fn visual_for(
+        &self,
+        space: &Space,
+        folded: bool,
+        scale: f32,
+    ) -> Option<FilterBarVisual> {
+        if folded {
             return None;
         }
         let bar = self.bars.get(&space.id)?;
@@ -213,20 +228,25 @@ impl App {
     /// Content rect for `space` in desktop coordinates, shifted below its inline
     /// filter bar when open.
     pub(super) fn space_content_rect(&self, space: &Space) -> Rect {
-        filter_content_rect(space, self.filter.is_open(space.id), space_dpi(space.id.0))
+        filter_content_rect(
+            space,
+            self.filter.is_open(space.id),
+            self.is_effectively_folded(space.id),
+            space_dpi(space.id.0),
+        )
     }
 
     /// Hit-tests `point` (desktop coordinates) against space `id`'s open
     /// filter bar, yielding to any resize border underneath.
     pub(super) fn filter_bar_hit_at(&self, id: SpaceId, point: Point) -> Option<FilterBarHit> {
-        if !self.filter.is_open(id) {
+        if !self.filter.is_open(id) || self.is_effectively_folded(id) {
             return None;
         }
         let space = self.config.desktop.space(id)?;
         if space.resize_edges_at(point, RESIZE_BORDER) != ResizeEdges::NONE {
             return None;
         }
-        filter_bar_hit(space, space_dpi(id.0), point)
+        filter_bar_hit(space, false, space_dpi(id.0), point)
     }
 
     /// Rebuilds the cached filter projection for `id` if its query, items, or
@@ -382,10 +402,10 @@ impl App {
     /// Updates app state to open or focus space `id`'s filter bar, returning
     /// the previously current surface (wrapped in `Some`) or `None` if skipped.
     fn open_filter_state(&mut self, id: SpaceId) -> Option<Option<Surface>> {
-        let space = self.config.desktop.space(id)?;
-        if space.folded() {
+        if self.is_effectively_folded(id) {
             return None;
         }
+        let space = self.config.desktop.space(id)?;
         let item_count = space.items().len();
         let previous = self.selection.enter(Surface::Space(id));
         self.selection.clear_typed();
@@ -756,7 +776,11 @@ mod tests {
         apply(&mut app.config.desktop, Command::ToggleFold { id });
         assert!(
             app.filter
-                .visual_for(app.config.desktop.space(id).unwrap(), 1.0)
+                .visual_for(
+                    app.config.desktop.space(id).unwrap(),
+                    app.is_effectively_folded(id),
+                    1.0,
+                )
                 .is_none()
         );
         app.filter.remove(id);

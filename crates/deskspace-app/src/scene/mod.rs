@@ -24,8 +24,8 @@ use status::status_bar;
 
 pub(crate) use chrome::title_tip;
 pub use chrome::{
-    back_button_at, back_button_rect, title_icon_at, title_icon_button, title_icon_rect,
-    title_icon_rect_of,
+    back_button_at, back_button_rect, compact_folded_width, fold_button_at, title_icon_at,
+    title_icon_button, title_icon_rect, title_icon_rect_of,
 };
 pub use details::DetailsCellText;
 pub(crate) use details::{

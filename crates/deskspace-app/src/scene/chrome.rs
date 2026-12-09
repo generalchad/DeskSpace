@@ -26,12 +26,9 @@ pub(super) const BACK_BUTTON_GAP: i32 = 2;
 const FOLD_BUTTON_SIZE: i32 = 22;
 const FOLD_BUTTON_MARGIN: i32 = 4;
 const FOLD_LOCK_GAP: i32 = 2;
-#[cfg(test)]
 const TITLE_INSET_PX: i32 = 12;
-#[cfg(test)]
 const TITLE_ICON_GAP_PX: i32 = 6;
 const LOCK_MARGIN_PX: i32 = 4;
-#[cfg(test)]
 const MIN_COMPACT_SCALE: i32 = 2;
 
 /// Where a space's title icon goes in a space `title_height` pixels tall: a
@@ -124,7 +121,6 @@ pub fn fold_button_rect(width: i32, title_height: i32, locked: bool) -> Rect {
 
 /// Whether `point`, in desktop coordinates, hits a visible fold button within
 /// `visible_rect`.
-#[cfg(test)]
 pub fn fold_button_at(
     visible_rect: Rect,
     title_height: i32,
@@ -159,7 +155,6 @@ pub(super) fn fold_button_for(
 
 /// Compact pill width that fits `[Back?] [Icon?] [Title] [Fold?] [Lock?]` with
 /// even horizontal padding for a measured `title_width`.
-#[cfg(test)]
 pub fn compact_folded_width(
     title_width: i32,
     title_height: i32,
