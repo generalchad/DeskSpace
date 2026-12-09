@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use super::{CommandOutcome, cap_to_bounds};
 use crate::desktop::Desktop;
+use crate::fold::FoldSettings;
 use crate::geometry::{Point, Rect};
 use crate::grouping::Grouping;
 use crate::icon::SpaceIcon;
@@ -312,6 +313,24 @@ impl Desktop {
     pub(super) fn apply_toggle_fold(&mut self, id: SpaceId) -> CommandOutcome {
         self.with_space(id, |space| {
             space.folded = !space.folded;
+            CommandOutcome::Applied
+        })
+    }
+
+    pub(super) fn apply_set_folded(&mut self, id: SpaceId, folded: bool) -> CommandOutcome {
+        self.with_space(id, |space| {
+            space.folded = folded;
+            CommandOutcome::Applied
+        })
+    }
+
+    pub(super) fn apply_set_space_fold(
+        &mut self,
+        id: SpaceId,
+        fold: FoldSettings,
+    ) -> CommandOutcome {
+        self.with_space(id, |space| {
+            space.fold = fold.clamped();
             CommandOutcome::Applied
         })
     }

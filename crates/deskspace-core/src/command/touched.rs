@@ -61,6 +61,8 @@ impl Desktop {
             | Command::SetSpaceLook { id, .. }
             | Command::ToggleLock { id }
             | Command::ToggleFold { id }
+            | Command::SetFolded { id, .. }
+            | Command::SetSpaceFold { id, .. }
             | Command::SetLensFolder { id, .. }
             | Command::SetLensTitle { id, .. }
             | Command::SetLensView { id, .. }

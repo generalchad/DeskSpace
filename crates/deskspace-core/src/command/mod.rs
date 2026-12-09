@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::desktop::Desktop;
+use crate::fold::FoldSettings;
 use crate::geometry::{Point, Rect, Size};
 use crate::grouping::Grouping;
 use crate::icon::SpaceIcon;
@@ -184,6 +185,14 @@ pub enum Command {
     ToggleFold {
         id: SpaceId,
     },
+    SetFolded {
+        id: SpaceId,
+        folded: bool,
+    },
+    SetSpaceFold {
+        id: SpaceId,
+        fold: FoldSettings,
+    },
     /// Lists `path` in `space`. The caller reads `facts` from the file
     /// system; core does no IO. A lens is `Rejected`: its items come from its
     /// folder through `SyncLens`.
@@ -292,6 +301,8 @@ impl Command {
             | Self::SetSpaceLook { .. }
             | Self::ToggleLock { .. }
             | Self::ToggleFold { .. }
+            | Self::SetFolded { .. }
+            | Self::SetSpaceFold { .. }
             | Self::SetLensTitle { .. }
             | Self::SetLensView { .. }
             | Self::AutoArrange { .. }
@@ -401,6 +412,8 @@ impl Desktop {
             Command::RestoreSpaces { spaces } => self.apply_restore_spaces(spaces, layout),
             Command::ToggleLock { id } => self.apply_toggle_lock(id),
             Command::ToggleFold { id } => self.apply_toggle_fold(id),
+            Command::SetFolded { id, folded } => self.apply_set_folded(id, folded),
+            Command::SetSpaceFold { id, fold } => self.apply_set_space_fold(id, fold),
             Command::AutoArrange { id } => self.apply_auto_arrange(id, layout, bounds),
             Command::SnapAll => self.apply_snap_all(layout, bounds),
             Command::AddItem { space, path, facts } => {
@@ -1563,6 +1576,41 @@ mod tests {
         assert!(desktop.space(id).unwrap().folded);
         desktop.apply(Command::ToggleFold { id }, bounds());
         assert!(!desktop.space(id).unwrap().folded);
+    }
+
+    #[test]
+    fn set_folded_and_set_space_fold_update_and_clamp() {
+        let mut desktop = Desktop::new();
+        let id = desktop.add_space("A", Rect::new(50, 50, 300, 200));
+        assert_eq!(
+            desktop.apply(Command::SetFolded { id, folded: true }, bounds()),
+            CommandOutcome::Applied
+        );
+        assert!(desktop.space(id).unwrap().folded());
+        let fold = FoldSettings {
+            open_mode: crate::fold::FoldOpenMode::Hover,
+            hover_delay_ms: 9999,
+            idle_fold_secs: 9999,
+            compact: true,
+            anchor: crate::fold::FoldAnchor::Center,
+        };
+        assert_eq!(
+            desktop.apply(Command::SetSpaceFold { id, fold }, bounds()),
+            CommandOutcome::Applied
+        );
+        let space = desktop.space(id).unwrap();
+        assert_eq!(
+            space.fold().hover_delay_ms,
+            crate::fold::FOLD_HOVER_DELAY_RANGE.1
+        );
+        assert_eq!(
+            space.fold().idle_fold_secs,
+            crate::fold::FOLD_IDLE_SECS_RANGE.1
+        );
+        assert_eq!(
+            space.folded_rect_for_width(Some(140)),
+            Rect::new(130, 50, 140, space.title_height)
+        );
     }
 
     #[test]

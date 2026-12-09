@@ -280,6 +280,7 @@ impl Desktop {
     pub fn clamp_looks(&mut self) {
         for space in &mut self.spaces {
             space.look = space.look.take().map(SpaceLook::clamped);
+            space.fold = space.fold.clamped();
         }
     }
 

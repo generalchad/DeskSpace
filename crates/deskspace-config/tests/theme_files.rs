@@ -14,7 +14,8 @@ use deskspace_core::theme::{
     TITLE_SHADING_RANGE, corner,
 };
 use deskspace_core::{
-    Backdrop, BorderSource, Color, LabelShadow, Preset, SpaceLook, Theme, ThemeMode,
+    Backdrop, BorderSource, Color, FoldButtonVisibility, LabelShadow, Preset, SpaceLook, Theme,
+    ThemeMode,
 };
 
 fn reference(name: &str) -> PathBuf {
@@ -71,6 +72,7 @@ fn full_loads_with_exactly_the_values_written() {
                 show_marquee_border: false,
                 preset: Preset::Custom,
                 use_accent: true,
+                fold_button: FoldButtonVisibility::OnHover,
             },
             gap: 4,
             padding: 20,

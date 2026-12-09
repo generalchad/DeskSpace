@@ -3,7 +3,7 @@ use deskspace_core::lenient::known_or_default;
 use deskspace_core::source::LensTitle;
 use deskspace_core::theme::RECENT_COLORS_LIMIT;
 use deskspace_core::typography::Typography;
-use deskspace_core::{Color, Desktop, SpaceIcon, SpaceView, Theme};
+use deskspace_core::{Color, Desktop, FoldSettings, SpaceIcon, SpaceView, Theme};
 use serde::{Deserialize, Serialize};
 
 /// Version 2 replaced the color-key theme with the Windows 11 theme model and
@@ -73,6 +73,8 @@ pub struct WindowSettings {
     /// bar, and sort rule. The default is today's view, so nothing changes
     /// until the user changes it.
     pub new_space_view: SpaceView,
+    /// The fold policy and compact-bar options a new space starts with.
+    pub new_space_fold: FoldSettings,
     /// Check for a newer release in the background, about once a day. Off by
     /// default: no network traffic happens unless the user turns this on or
     /// starts a check from the tray.
@@ -176,6 +178,7 @@ impl Default for WindowSettings {
             icon_downloads: IconDownloads::Ask,
             new_space_icon: NewSpaceIcon::Automatic,
             new_space_view: SpaceView::default(),
+            new_space_fold: FoldSettings::default(),
             check_for_updates: false,
             install_updates: false,
             last_update_check: None,
@@ -195,6 +198,7 @@ impl WindowSettings {
         Self {
             new_space_width: size(self.new_space_width),
             new_space_height: size(self.new_space_height),
+            new_space_fold: self.new_space_fold.clamped(),
             animations: self.animations.clamped(),
             ..self
         }
@@ -394,14 +398,38 @@ mod tests {
                 .contains("backdrop = \"wallpaper\"")
         );
 
-        let wallpaper: Config =
-            toml::from_str("version = 2\n[theme]\nbackdrop = \"wallpaper\"").unwrap();
-        assert_eq!(wallpaper.theme.backdrop, Backdrop::Wallpaper);
-        assert!(
-            toml::to_string_pretty(&wallpaper)
-                .unwrap()
-                .contains("backdrop = \"wallpaper\"")
+        let mut migrated: Config = toml::from_str(
+            "version = 2\n[window.new_space_fold]\nopen_mode = \"hover\"\nhover_delay_ms = 5000\ncompact = true\nanchor = \"right\"",
+        )
+        .unwrap();
+        migrated.migrate();
+        assert_eq!(
+            migrated.window.new_space_fold.open_mode,
+            deskspace_core::FoldOpenMode::Hover
         );
+        assert_eq!(
+            migrated.window.new_space_fold.hover_delay_ms,
+            deskspace_core::FOLD_HOVER_DELAY_RANGE.1
+        );
+        assert!(migrated.window.new_space_fold.compact);
+        assert_eq!(
+            migrated.window.new_space_fold.anchor,
+            deskspace_core::FoldAnchor::Right
+        );
+
+        let unknown_fold: Config = toml::from_str(
+            "version = 2\n[window.new_space_fold]\nopen_mode = \"future\"\nanchor = \"unknown\"\ncompact = true",
+        )
+        .unwrap();
+        assert_eq!(
+            unknown_fold.window.new_space_fold.open_mode,
+            deskspace_core::FoldOpenMode::Manual
+        );
+        assert_eq!(
+            unknown_fold.window.new_space_fold.anchor,
+            deskspace_core::FoldAnchor::Left
+        );
+        assert!(unknown_fold.window.new_space_fold.compact);
     }
 
     #[test]

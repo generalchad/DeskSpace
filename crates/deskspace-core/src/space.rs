@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize, Serializer};
 
+use crate::fold::{FoldSettings, compact_title_rect};
 use crate::geometry::{Point, Rect};
 use crate::icon::SpaceIcon;
 use crate::id::{ItemId, SpaceId};
@@ -113,6 +114,9 @@ pub struct Space {
     /// configs from before the rename load and older versions read new ones.
     #[serde(default, rename = "rolled_up")]
     pub(crate) folded: bool,
+    /// Per-space fold open mode, idle fold, and compact folded bar options.
+    #[serde(default, skip_serializing_if = "FoldSettings::is_default")]
+    pub(crate) fold: FoldSettings,
     /// Whether the space uses its own `look` instead of the global settings.
     #[serde(default)]
     pub(crate) custom: bool,
@@ -181,6 +185,8 @@ struct PersistedSpace<'a> {
     locked: bool,
     #[serde(rename = "rolled_up")]
     folded: bool,
+    #[serde(skip_serializing_if = "FoldSettings::is_default")]
+    fold: FoldSettings,
     custom: bool,
     title_height: i32,
     user_sized: bool,
@@ -206,6 +212,7 @@ impl Serialize for Space {
             rect: self.rect,
             locked: self.locked,
             folded: self.folded,
+            fold: self.fold,
             custom: self.custom,
             title_height: self.title_height,
             user_sized: self.user_sized,
@@ -231,6 +238,7 @@ impl Space {
             locked: false,
             icon: SpaceIcon::None,
             folded: false,
+            fold: FoldSettings::default(),
             custom: false,
             look: None,
             legacy_opacity: default_opacity(),
@@ -307,6 +315,7 @@ impl Space {
             locked,
             icon,
             folded,
+            fold,
             custom,
             look,
             legacy_opacity,
@@ -327,6 +336,7 @@ impl Space {
             locked: other_locked,
             icon: other_icon,
             folded: other_folded,
+            fold: other_fold,
             custom: other_custom,
             look: other_look,
             legacy_opacity: other_legacy_opacity,
@@ -345,6 +355,7 @@ impl Space {
             && locked == other_locked
             && icon == other_icon
             && folded == other_folded
+            && fold == other_fold
             && custom == other_custom
             && look == other_look
             && legacy_opacity == other_legacy_opacity
@@ -374,6 +385,7 @@ impl Space {
             locked: self.locked,
             icon: self.icon.clone(),
             folded: self.folded,
+            fold: self.fold,
             custom: self.custom,
             look: self.look.clone(),
             legacy_opacity: self.legacy_opacity,
@@ -408,6 +420,21 @@ impl Space {
 
     pub fn folded(&self) -> bool {
         self.folded
+    }
+
+    pub fn fold(&self) -> FoldSettings {
+        self.fold
+    }
+
+    /// Returns the folded title-bar rectangle for `self`, shrinking horizontally
+    /// to `desired_width` when `self.fold.compact` is enabled and a width is given.
+    pub fn folded_rect_for_width(&self, desired_width: Option<i32>) -> Rect {
+        match (self.fold.compact, desired_width) {
+            (true, Some(width)) => {
+                compact_title_rect(self.rect, self.title_height, width, self.fold.anchor)
+            }
+            _ => self.title_bar(),
+        }
     }
 
     pub fn custom(&self) -> bool {

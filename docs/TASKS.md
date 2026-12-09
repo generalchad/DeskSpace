@@ -979,12 +979,6 @@ step unless it says it is ready.
 
 - [ ] **C37. Fold open modes, compact bar, and title fold button (ROADMAP F-04,
   F-78, D35; core, config, app, platform).**
-  - [ ] **C37b (junior, core, config).** After: D35. Add `core/src/fold.rs`
-    (`FoldOpenMode`, `FoldAnchor`, `FoldSettings`, `compact_title_rect`),
-    `FoldButtonVisibility` on `Theme`, `Space::fold` + `folded_rect_for_width`,
-    `Command::SetSpaceFold` + `Command::SetFolded`, and
-    `WindowSettings::new_space_fold` clamped on load. Tests: serde defaults,
-    clamping, anchor geometry, and command outcomes.
   - [ ] **C37c (junior, app, platform).** After: C37b. Add `FoldButton` on
     `SpaceScene`, `fold_button_rect`/`at` and `compact_folded_width` in
     `scene/chrome.rs`, chevron drawing in `render/d2d/title.rs` (`TitleLayout`

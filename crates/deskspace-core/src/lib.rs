@@ -5,6 +5,7 @@ pub mod command;
 pub mod desktop;
 pub mod desktop_layer;
 pub mod filter;
+pub mod fold;
 pub mod geometry;
 pub mod icon;
 pub mod icon_match;
@@ -31,6 +32,10 @@ pub use command::{Command, CommandOutcome, Touched};
 pub use desktop::Desktop;
 pub use desktop_layer::DesktopLayer;
 pub use filter::{FilterProjection, FilterQuery};
+pub use fold::{
+    FOLD_HOVER_DELAY_DEFAULT, FOLD_HOVER_DELAY_RANGE, FOLD_IDLE_SECS_RANGE, FoldAnchor,
+    FoldOpenMode, FoldSettings, compact_title_rect,
+};
 pub use geometry::{Point, Rect, Size};
 pub use icon::{IconRef, SpaceIcon};
 pub use icon_set::{Glyph, IconSet};
@@ -44,7 +49,10 @@ pub use source::{
     lens_title,
 };
 pub use space::{ResizeEdges, Space, SpaceLook};
-pub use theme::{Backdrop, BorderSource, Color, LabelShadow, Palette, Preset, Theme, ThemeMode};
+pub use theme::{
+    Backdrop, BorderSource, Color, FoldButtonVisibility, LabelShadow, Palette, Preset, Theme,
+    ThemeMode,
+};
 pub mod grouping;
 pub use view::{COLUMN_WIDTH_RANGE, Column, ColumnSpec, Extensions, GroupBy, SpaceView, ViewMode};
 pub use view_layout::{ScrollAxis, ViewLayout, ViewMetrics};

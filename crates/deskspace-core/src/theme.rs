@@ -203,6 +203,19 @@ pub enum LabelShadow {
     Off,
 }
 
+/// When a space's title bar draws its fold/unfold chevron button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FoldButtonVisibility {
+    /// Show when the pointer is over the space's title bar.
+    #[default]
+    OnHover,
+    /// Always show in the title bar.
+    Always,
+    /// Never draw the title-bar fold button.
+    Hidden,
+}
+
 /// Where a space's border color comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -351,6 +364,9 @@ pub struct Theme {
     pub preset: Preset,
     /// Replace the selection highlight and border with Windows' accent color.
     pub use_accent: bool,
+    /// When the title bar draws the fold/unfold chevron button.
+    #[serde(deserialize_with = "known_or_default")]
+    pub fold_button: FoldButtonVisibility,
 }
 
 impl Default for Theme {
@@ -382,6 +398,7 @@ impl Default for Theme {
             show_marquee_border: true,
             preset: Preset::MatchExplorer,
             use_accent: false,
+            fold_button: FoldButtonVisibility::OnHover,
         }
     }
 }
@@ -782,6 +799,7 @@ mod tests {
             ..Theme::default()
         };
         assert_eq!(theme.palette(true).tint.a, percent_to_alpha(25));
+        assert_eq!(theme.fold_button, FoldButtonVisibility::OnHover);
     }
 
     #[test]
