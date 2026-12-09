@@ -1292,7 +1292,12 @@ exact steps, ranges, edge cases, and the code behind them.
   (`Command::SelectTab`, no undo entry); a press on the shown tab moves the
   group. The wheel over the bar steps one tab per notch and stops at the
   ends; it never scrolls the body. A lens's folder tip arms only over its
-  own tab.
+  own tab. The space menu's "Add to group" lists every space outside the
+  space's group (one `ADD_TO_GROUP_MENU` id each) and merges the whole
+  group the menu belongs to after the chosen space's last tab, in that
+  space's frame ("Merge tabs"); "Detach tab", on a tab only, moves it one
+  title bar down and right of the group ("Detach tab"). Neither is offered
+  on a locked space, nor joins a locked one.
 - Renaming a space (menu or F2) commits on Enter or a click away and cancels
   on Escape. While it is open, the title icon is a button: a click opens the
   icon picker (D16), the picked icon applies at once, and the rename stays open

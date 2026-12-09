@@ -16,15 +16,17 @@ use deskspace_update::InstallMode;
 
 use super::files::ShortcutSource;
 use super::{
-    App, ICON_SIZE_PRESETS, MenuId, NewShortcut, OPACITY_PRESETS, SpaceColor, Surface,
-    delete_needs_confirmation, icon_size_preset_px, tab_page_from_menu_id,
+    ADD_TO_GROUP_MENU, App, ICON_SIZE_PRESETS, MenuId, NewShortcut, OPACITY_PRESETS, SpaceColor,
+    Surface, TAB_PAGE_MENU, delete_needs_confirmation, icon_size_preset_px,
 };
 use entries::{
     column_choice, details_header_menu, group_after, keep_sorted_after, lens_folder_entries,
     lens_view_after, new_entries, new_shortcut_choice, new_shortcut_entries, new_shortcut_menu,
     sort_rule_after, space_appearance_menu, space_group_menu, space_sort_menu, space_tabs_menu,
-    space_view_menu, view_after,
+    space_view_menu, tab_group_entries, view_after,
 };
+
+pub(super) use entries::GroupTarget;
 
 pub(super) use entries::menu_item;
 
@@ -452,6 +454,7 @@ impl App {
             None => (Vec::new(), 0),
         };
         entries.push(space_tabs_menu(space, &tab_labels, tab_page));
+        entries.extend(tab_group_entries(space, &self.group_targets(id)));
         let is_onedrive = self.is_onedrive_lens(id);
         entries.push(space_sort_menu(
             space.view(),
@@ -515,8 +518,13 @@ impl App {
         let Some(raw) = ui.popup_menu(&entries, at) else {
             return;
         };
-        if let Some(page) = tab_page_from_menu_id(raw) {
+        if let Some(page) = TAB_PAGE_MENU.index(raw) {
             self.set_space_page(ui, id, page);
+            return;
+        }
+        if let Some(index) = ADD_TO_GROUP_MENU.index(raw) {
+            let effects = self.join_group(id, index);
+            self.run(ui, effects);
             return;
         }
         match MenuId::from_id(raw) {
@@ -554,6 +562,10 @@ impl App {
                         self.resnapshot_settings(ui, id);
                     }
                 }
+            }
+            Some(MenuId::DetachTab) => {
+                let effects = self.detach_tab(id);
+                self.run(ui, effects);
             }
             Some(MenuId::TabsPrevPage) => {
                 self.step_space_page(ui, id, -1);

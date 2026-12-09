@@ -190,10 +190,12 @@ pub(crate) enum MenuId {
     TabsPrevPage = 99,
     /// The Tabs submenu's "Next page" entry (F-49, D45).
     TabsNextPage = 100,
+    /// A grouped space's "Detach tab" entry (D45).
+    DetachTab = 101,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 81] = [
+    pub(crate) const ALL: [Self; 82] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -275,6 +277,7 @@ impl MenuId {
         Self::TabsToggle,
         Self::TabsPrevPage,
         Self::TabsNextPage,
+        Self::DetachTab,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {
@@ -282,23 +285,40 @@ impl MenuId {
     }
 }
 
-/// First dynamic popup-menu id reserved for individual tab pages (kept well
-/// below `shell_items::SHELL_FIRST_ID`).
-pub(crate) const TAB_PAGE_MENU_BASE: u32 = 2000;
-/// Maximum number of dynamic page entries shown in the Tabs submenu so a huge
-/// lens never creates an oversized Win32 popup menu.
-pub(crate) const TAB_PAGE_MENU_LIMIT: usize = 64;
-
-/// Dynamic menu id for 0-based `page`, or `None` past `TAB_PAGE_MENU_LIMIT`.
-pub(crate) fn tab_page_menu_id(page: usize) -> Option<u32> {
-    (page < TAB_PAGE_MENU_LIMIT).then(|| TAB_PAGE_MENU_BASE + page as u32)
+/// A block of popup-menu ids for entries made one per element of a list,
+/// such as a lens's pages: the entry for element `index` is `base + index`,
+/// for at most `limit` elements, so a long list never makes an oversized
+/// menu. Each block stays below `shell_items::SHELL_FIRST_ID`, and no two
+/// overlap (`menu_ids_stay_below_the_shell_range`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct MenuRange {
+    base: u32,
+    pub(crate) limit: usize,
 }
 
-/// 0-based page index for a dynamic tab page menu id, or `None` otherwise.
-pub(crate) fn tab_page_from_menu_id(id: u32) -> Option<usize> {
-    let page = id.checked_sub(TAB_PAGE_MENU_BASE)? as usize;
-    (page < TAB_PAGE_MENU_LIMIT).then_some(page)
+impl MenuRange {
+    /// The id of element `index`, or `None` past the limit.
+    pub(crate) fn id(self, index: usize) -> Option<u32> {
+        (index < self.limit).then(|| self.base + index as u32)
+    }
+
+    /// The element `id` stands for, or `None` for an id outside the block.
+    pub(crate) fn index(self, id: u32) -> Option<usize> {
+        let index = id.checked_sub(self.base)? as usize;
+        (index < self.limit).then_some(index)
+    }
 }
+
+/// The Tabs submenu's page entries (F-49, D45).
+pub(crate) const TAB_PAGE_MENU: MenuRange = MenuRange {
+    base: 2000,
+    limit: 64,
+};
+/// The "Add to group" submenu's entries, one per other space (D45).
+pub(crate) const ADD_TO_GROUP_MENU: MenuRange = MenuRange {
+    base: 2100,
+    limit: 64,
+};
 
 /// A way to make a new shortcut in a space (F-53, F-54).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -431,13 +451,24 @@ mod tests {
         for menu in MenuId::ALL {
             assert!((menu as u32) < 0x8000, "{menu:?} is in the shell's range");
         }
-        assert!(TAB_PAGE_MENU_BASE + TAB_PAGE_MENU_LIMIT as u32 <= 0x8000);
-        assert_eq!(tab_page_menu_id(0), Some(TAB_PAGE_MENU_BASE));
-        assert_eq!(tab_page_from_menu_id(TAB_PAGE_MENU_BASE + 3), Some(3));
-        assert_eq!(tab_page_menu_id(TAB_PAGE_MENU_LIMIT), None);
-        assert_eq!(
-            tab_page_from_menu_id(TAB_PAGE_MENU_BASE + TAB_PAGE_MENU_LIMIT as u32),
-            None
-        );
+        let ranges = [TAB_PAGE_MENU, ADD_TO_GROUP_MENU];
+        for (index, range) in ranges.iter().enumerate() {
+            let end = range.base + range.limit as u32;
+            assert!(end <= 0x8000, "{range:?} reaches the shell's range");
+            assert!(
+                MenuId::ALL
+                    .iter()
+                    .all(|&menu| range.index(menu as u32).is_none()),
+                "{range:?} holds a fixed id"
+            );
+            for other in &ranges[index + 1..] {
+                assert!(end <= other.base || other.base + other.limit as u32 <= range.base);
+            }
+        }
+        assert_eq!(TAB_PAGE_MENU.id(0), Some(2000));
+        assert_eq!(TAB_PAGE_MENU.index(2003), Some(3));
+        assert_eq!(TAB_PAGE_MENU.id(TAB_PAGE_MENU.limit), None);
+        assert_eq!(TAB_PAGE_MENU.index(2000 + TAB_PAGE_MENU.limit as u32), None);
+        assert_eq!(TAB_PAGE_MENU.index(1999), None);
     }
 }

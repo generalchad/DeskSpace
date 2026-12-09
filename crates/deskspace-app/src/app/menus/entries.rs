@@ -5,9 +5,9 @@ use deskspace_core::{Column, GroupBy, SortKey, SortRule, Space, SpaceView, Theme
 use deskspace_platform::MenuEntry;
 
 use super::super::{
-    COLUMN_MENU_IDS, GROUP_MENU_IDS, ICON_SIZE_PRESETS, MenuId, NEW_SHORTCUT_ENTRIES, NewShortcut,
-    OPACITY_PRESETS, SORT_MENU_IDS, TAB_PAGE_MENU_LIMIT, VIEW_PRESETS, icon_size_preset_px,
-    tab_page_menu_id,
+    ADD_TO_GROUP_MENU, COLUMN_MENU_IDS, GROUP_MENU_IDS, ICON_SIZE_PRESETS, MenuId,
+    NEW_SHORTCUT_ENTRIES, NewShortcut, OPACITY_PRESETS, SORT_MENU_IDS, TAB_PAGE_MENU, VIEW_PRESETS,
+    icon_size_preset_px,
 };
 use crate::settings::{DETAILS_COLUMNS, GROUP_NONE, SORT_KEYS, VIEW_MODES, sort_keys};
 
@@ -104,7 +104,7 @@ pub(super) fn space_view_menu(
 }
 
 /// The "Tabs" submenu: Show tabs toggle, Previous/Next page navigation, and
-/// a checked list of up to `TAB_PAGE_MENU_LIMIT` pages while enabled.
+/// a checked list of up to `TAB_PAGE_MENU`'s limit of pages while enabled.
 pub(super) fn space_tabs_menu(space: &Space, labels: &[String], current_page: usize) -> MenuEntry {
     let enabled = space.tabs().enabled;
     let mut entries = vec![menu_item(MenuId::TabsToggle, "Show tabs").checked(enabled)];
@@ -116,8 +116,8 @@ pub(super) fn space_tabs_menu(space: &Space, labels: &[String], current_page: us
             .push(menu_item(MenuId::TabsNextPage, "Next page").enabled(current_page + 1 < total));
         if !labels.is_empty() {
             entries.push(MenuEntry::Separator);
-            for (index, label) in labels.iter().enumerate().take(TAB_PAGE_MENU_LIMIT) {
-                let Some(id) = tab_page_menu_id(index) else {
+            for (index, label) in labels.iter().enumerate() {
+                let Some(id) = TAB_PAGE_MENU.id(index) else {
                     break;
                 };
                 let text = if label.chars().all(|ch| ch.is_ascii_digit()) {
@@ -130,6 +130,36 @@ pub(super) fn space_tabs_menu(space: &Space, labels: &[String], current_page: us
         }
     }
     MenuEntry::submenu("Tabs", entries)
+}
+
+/// A space that another can join as a tab, for "Add to group".
+pub(in crate::app) struct GroupTarget {
+    pub(in crate::app) title: String,
+    /// A locked space takes no tabs.
+    pub(in crate::app) enabled: bool,
+}
+
+/// The tab group entries of `space`'s menu: "Add to group" with one entry
+/// per `targets` (up to `ADD_TO_GROUP_MENU`'s limit), and "Detach tab" for a
+/// tab of a group. A locked space can do neither.
+pub(super) fn tab_group_entries(space: &Space, targets: &[GroupTarget]) -> Vec<MenuEntry> {
+    let unlocked = !space.locked();
+    let joinable: Vec<MenuEntry> = targets
+        .iter()
+        .enumerate()
+        .map_while(|(index, target)| {
+            let id = ADD_TO_GROUP_MENU.id(index)?;
+            // A `&` in a menu label marks its access key; `&&` shows one.
+            let label = target.title.replace('&', "&&");
+            Some(MenuEntry::item(id, label).enabled(target.enabled))
+        })
+        .collect();
+    let can_join = unlocked && !joinable.is_empty();
+    let mut entries = vec![MenuEntry::submenu("Add to group", joinable).enabled(can_join)];
+    if space.tab().is_some() {
+        entries.push(menu_item(MenuId::DetachTab, "Detach tab").enabled(unlocked));
+    }
+    entries
 }
 
 /// The Details header's menu: a check per column, on for the ones `view` shows,
@@ -1033,5 +1063,77 @@ mod tests {
         assert_eq!(checks[3], (None, false));
         assert_eq!(checks[4], (None, true));
         assert_eq!(checks[5], (None, false));
+    }
+
+    #[test]
+    fn group_entries_offer_other_spaces_and_detach_only_a_tab() {
+        use crate::fixtures::{apply, create_space};
+        use deskspace_core::{Command, Desktop};
+
+        let mut desktop = Desktop::new();
+        let a = create_space(&mut desktop, "A & B", Rect::new(0, 0, 200, 200));
+        let b = create_space(&mut desktop, "Other", Rect::new(300, 0, 200, 200));
+        let targets = [
+            GroupTarget {
+                title: "A & B".to_owned(),
+                enabled: true,
+            },
+            GroupTarget {
+                title: "Locked".to_owned(),
+                enabled: false,
+            },
+        ];
+        let lone = tab_group_entries(desktop.space(b).unwrap(), &targets);
+        let [
+            MenuEntry::Submenu {
+                entries, enabled, ..
+            },
+        ] = lone.as_slice()
+        else {
+            panic!("a lone space has no Detach tab: {lone:?}");
+        };
+        assert!(enabled);
+        let labels: Vec<(u32, &str, bool)> = entries
+            .iter()
+            .filter_map(|entry| match entry {
+                MenuEntry::Item {
+                    id, label, enabled, ..
+                } => Some((*id, label.as_str(), *enabled)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                (ADD_TO_GROUP_MENU.id(0).unwrap(), "A && B", true),
+                (ADD_TO_GROUP_MENU.id(1).unwrap(), "Locked", false),
+            ]
+        );
+
+        apply(
+            &mut desktop,
+            Command::MergeSpaces {
+                source: b,
+                target: a,
+                index: 1,
+            },
+        );
+        let grouped = tab_group_entries(desktop.space(b).unwrap(), &[]);
+        assert!(
+            matches!(&grouped[0], MenuEntry::Submenu { enabled: false, .. }),
+            "nothing to join"
+        );
+        assert_eq!(
+            item_checks(&grouped[1..]),
+            [(Some(MenuId::DetachTab), false)]
+        );
+
+        apply(&mut desktop, Command::ToggleLock { id: b });
+        let locked = tab_group_entries(desktop.space(b).unwrap(), &targets);
+        assert!(matches!(
+            &locked[0],
+            MenuEntry::Submenu { enabled: false, .. }
+        ));
+        assert!(matches!(&locked[1], MenuEntry::Item { enabled: false, .. }));
     }
 }

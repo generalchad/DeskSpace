@@ -14,6 +14,8 @@ use crate::scene::{
     title_tab_at, title_tabs,
 };
 
+use super::effect::Effect;
+use super::menus::GroupTarget;
 use super::{App, RESIZE_BORDER, Surface, WHEEL_DELTA};
 
 /// Where a grouped space's title bar puts its group's tabs.
@@ -52,6 +54,63 @@ impl App {
                 }
             }
         }
+    }
+
+    /// The spaces `id`'s menu offers to join, in the order of the space list:
+    /// every space outside its group.
+    pub(super) fn group_targets(&self, id: SpaceId) -> Vec<GroupTarget> {
+        self.joinable(id)
+            .filter_map(|target| self.config.desktop.space(target))
+            .map(|space| GroupTarget {
+                title: space.title().to_owned(),
+                enabled: !space.locked(),
+            })
+            .collect()
+    }
+
+    /// "Add to group": puts `id`, with any group it is in, after the last tab
+    /// of the group of its menu's `index`th target, as one undo entry.
+    pub(super) fn join_group(&mut self, id: SpaceId, index: usize) -> Vec<Effect> {
+        let Some(target) = self.joinable(id).nth(index) else {
+            return Vec::new();
+        };
+        let command = Command::MergeSpaces {
+            source: id,
+            target,
+            index: usize::MAX,
+        };
+        let at = self.space_center(target);
+        self.record_effects("Merge tabs", command, at, Vec::new())
+    }
+
+    /// "Detach tab": takes `id` out of its group to stand alone, moved one
+    /// title bar down and right of the group so both show, as one undo entry.
+    pub(super) fn detach_tab(&mut self, id: SpaceId) -> Vec<Effect> {
+        let Some(space) = self.config.desktop.space(id) else {
+            return Vec::new();
+        };
+        let step = space.title_height;
+        let rect = space.rect().offset(step, step);
+        let command = Command::DetachTab { id, rect };
+        self.record_effects("Detach tab", command, rect.center(), Vec::new())
+    }
+
+    /// Every space outside `id`'s group, in the order of the space list.
+    fn joinable(&self, id: SpaceId) -> impl Iterator<Item = SpaceId> + '_ {
+        let group = self
+            .config
+            .desktop
+            .space(id)
+            .and_then(Space::tab)
+            .map(|tab| tab.group);
+        self.config
+            .desktop
+            .spaces()
+            .iter()
+            .filter(move |space| {
+                space.id != id && (group.is_none() || space.tab().map(|tab| tab.group) != group)
+            })
+            .map(|space| space.id)
     }
 
     /// The title bar's tabs for `id` when it is a tab of a group, drawn in
@@ -362,6 +421,53 @@ mod tests {
         let labels: Vec<&str> = tabs.tabs.iter().map(|tab| tab.label.as_str()).collect();
         assert_eq!(labels, ["A", "B", "C"]);
         assert_eq!(tabs.active().map(|tab| tab.label.as_str()), Some("C"));
+    }
+
+    #[test]
+    fn the_menu_offers_every_space_outside_the_group() {
+        let (mut app, [a, b, c]) = app_with_group();
+        let d = fixtures::create_space(&mut app.config.desktop, "D", Rect::new(100, 500, 300, 200));
+        let titles = |app: &App, id| -> Vec<String> {
+            app.group_targets(id)
+                .into_iter()
+                .map(|target| target.title)
+                .collect()
+        };
+        assert_eq!(titles(&app, b), ["D"]);
+        assert_eq!(titles(&app, d), ["A", "B", "C"]);
+        assert_eq!(app.joinable(d).collect::<Vec<_>>(), [a, b, c]);
+    }
+
+    #[test]
+    fn joining_a_group_adds_the_space_as_its_last_tab_in_one_undo_entry() {
+        let (mut app, [a, _, c]) = app_with_group();
+        let d = fixtures::create_space(&mut app.config.desktop, "D", Rect::new(100, 500, 300, 200));
+        let effects = app.join_group(d, 0);
+        assert!(!effects.is_empty(), "the merge applied");
+        let group = app.config.desktop.space(a).unwrap().tab().unwrap().group;
+        let members = app.config.desktop.tab_members(group);
+        assert_eq!(members.last(), Some(&d));
+        assert!(app.config.desktop.space(d).unwrap().tab().unwrap().active);
+        assert!(!app.config.desktop.space(c).unwrap().tab().unwrap().active);
+        assert_eq!(app.undo.undo_label(), Some("Merge tabs"));
+        assert!(app.join_group(d, 99).is_empty(), "no such target");
+    }
+
+    #[test]
+    fn a_detached_tab_stands_alone_beside_the_group() {
+        let (mut app, [a, b, c]) = app_with_group();
+        let frame = app.config.desktop.space(c).unwrap().rect();
+        let effects = app.detach_tab(c);
+        assert!(!effects.is_empty(), "the detach applied");
+        let detached = app.config.desktop.space(c).unwrap();
+        assert!(detached.tab().is_none());
+        assert!(detached.rect().x > frame.x && detached.rect().y > frame.y);
+        assert_eq!(app.config.desktop.space(a).unwrap().rect(), frame);
+        assert!(
+            app.config.desktop.space(b).unwrap().tab().unwrap().active,
+            "the tab before shows"
+        );
+        assert_eq!(app.undo.undo_label(), Some("Detach tab"));
     }
 
     #[test]

@@ -21,7 +21,7 @@ are collected in section V instead of blocking:
   ranked most severe first, so take one from the top;
 - section B's icon picker tasks: B49 next;
 - the M5-M8 and Workplace feature tracks in section C (C25-C59) and
-  section J (J13-J16): their design decisions are recorded in
+  section J (J14-J16): their design decisions are recorded in
   `ROADMAP.md` section 2, so their one-commit implementation tasks are ready
   to pick up (with C32 deferred until Windows/OneDrive exposes sharing state);
 - anything else not marked **[needs decision]**, "still to design", or in
@@ -1577,18 +1577,14 @@ Rules for Phase 2:
 3. **Only the active member's window shows.** Anything that picks a space
    (hit tests, keys, Peek, takeover, the tray) never picks a hidden one.
 
-- [ ] **J13 (junior, app). Group menu entries.** The space
-  menu's "Add to group ▸" (every other space not in this group) and "Detach
-  tab", each one undo entry ("Merge tabs", "Detach tab"); a detached tab
-  lands offset from the group. `README.md` Controls.
 - [ ] **J14 (senior, app, platform). Drag to merge, reorder, and detach.**
-  After: J13. During a title drag, another space's title bar under the
+  During a title drag, another space's title bar under the
   pointer highlights as a drop target; release merges at the tab under the
   pointer. A tab dragged along its bar reorders; dragged past a threshold
   off it, it detaches and the drag carries on as a move of the new
   space. One undo entry each. **[needs human]** check: all three gestures,
   Esc mid-drag, a drop on a locked group, and Ctrl+Z after each.
-- [ ] **J15 (junior, app). Filter tabs.** After: J13. A lens's space menu
+- [ ] **J15 (junior, app). Filter tabs.** A lens's space menu
   gets "New filter tab ▸": a `FILTER_PRESETS` table (Pictures, Documents,
   Videos, Music, Archives, Installers; name and Show only patterns), then
   "Custom…". Each creates a lens on the same folder with those patterns and
@@ -2316,8 +2312,9 @@ that has it.
 | C35 (F-76) | On a OneDrive lens in Large icons, List, and Tiles (and Details), open Settings > Folder: toggle "Show sync status" off and on; in Large icons, List, and Tiles the glyphs go and come back live and labels shift/unshift with them, Cancel puts it back, OK keeps it across a restart, Details' Status column stays unchanged, and on a local lens the check box is greyed out. |
 | C58 (D51) | In a lens, a normal space, and on the taken-over desktop (100 % and 150 %, light and dark), open a folder with landscape/portrait JPGs, transparent PNGs, videos, PDFs, `.lnk` shortcuts to images, and subfolders with images; verify thumbnails show in Extra large / Large / Medium / Custom (>= 32 px) / Tiles and fall back to icons in Small / List / Details / Content and < 32 px; verify aspect ratio, bottom-alignment, shortcut arrows, live invalidation on file edit, toggling `"File thumbnails"` in View menu and Settings (with Undo and Cancel), toggling Windows' `"Always show icons, never thumbnails"` under `Automatic`, smooth scrolling over hundreds of photos without UI stalls, and OneDrive `OnlineOnly` placeholders never hydrating. |
 | C59 (D52) | With two normal spaces and a lens at 100 % and 150 % DPI (light and dark), test `Ctrl`+wheel and `Ctrl++` / `Ctrl+-` / `Ctrl+0`: focused space wins over hovered space or empty desktop and clicking empty desktop returns zoom there; verify zooming one space smoothly from 16–256 px (including `D51` thumbnails), crossing past 16 px through Small icons, List, Details, Tiles, and Content and back, toggling **Switch Explorer views when zooming past minimum icon size** off/on in **Settings > DeskSpace > Desktop**, resetting with `Ctrl+0` or bar Reset without detaching `SpaceLook`, and verifying the space-anchored zoom bar placement (above/below/inside fallback, monitor work area clamping, elided title, view name vs. percentage) versus the compact top-center desktop zoom bar. |
-| J11 (D45 Phase 2) | With `./scripts/dev.ps1 -OnTop`, exit the app and give two spaces in `%TEMP%\deskspace-dev\deskspace.toml` the same group, `tab = { group = 1, order = 0, active = true }` on one and `tab = { group = 1, order = 1 }` on the other, then start it: one window shows, at the active member's rect, and `scripts/zorder.ps1` lists the other hidden. Hide and show all spaces from the tray, Peek, and Win+D: the hidden tab never appears. Restart: still one window. With Settings open, select the other member in the scopes pane and edit its title: nothing flashes on screen. (Switching by a click arrives with J12; until then `SelectTab` has no UI.) |
-| J12 (D45 Phase 2) | Group two, five, and twelve spaces as J11's row does (or with J13's "Add to group" once it lands), at 100 % and 150 %, light and dark, over a high-contrast window: each member's icon and title is a tab; the shown one is a lighter pill in its own tint, a hovered one shows the hover fill. Two and five share the bar equally; twelve are cut with an ellipsis at a minimum width and scroll so the shown one stays in view. A press on another tab switches at once, with no flash; a press-drag on the shown tab moves the group; the wheel over the bar steps through the tabs and stops at the ends, and Ctrl+Z does not undo a switch. A locked group keeps its lock glyph at the right; a lens browsed into a subfolder keeps its Back button at the left. Fold and unfold the group: the tabs stay on the folded bar. F2 renames the shown tab in its own tab, its icon button opens the picker, and the other tabs' labels update after Enter. |
+| J11 (D45 Phase 2) | With `./scripts/dev.ps1 -OnTop`, group two spaces with the space menu's **Add to group**: one window shows, at the group's rect, and `scripts/zorder.ps1` lists the other hidden. Switch tabs: the new one appears where the old was, with nothing behind it showing for a frame. Hide and show all spaces from the tray, Peek, and Win+D: the hidden tab never appears. Restart: still one window. With Settings open, select the hidden member in the scopes pane and edit its title: nothing flashes on screen. |
+| J12 (D45 Phase 2) | Group two, five, and twelve spaces with the space menu's **Add to group**, at 100 % and 150 %, light and dark, over a high-contrast window: each member's icon and title is a tab; the shown one is a lighter pill in its own tint, a hovered one shows the hover fill. Two and five share the bar equally; twelve are cut with an ellipsis at a minimum width and scroll so the shown one stays in view. A press on another tab switches at once, with no flash; a press-drag on the shown tab moves the group; the wheel over the bar steps through the tabs and stops at the ends, and Ctrl+Z does not undo a switch. A locked group keeps its lock glyph at the right; a lens browsed into a subfolder keeps its Back button at the left. Fold and unfold the group: the tabs stay on the folded bar. F2 renames the shown tab in its own tab, its icon button opens the picker, and the other tabs' labels update after Enter. |
+| J13 (D45 Phase 2) | Right-click a lone space: **Add to group** lists every other space (a title with `&` shows it), greys a locked one, and choosing one moves this space into that space's frame as the shown tab; Ctrl+Z puts both back where they were. On a group's menu, **Add to group** lists only spaces outside it and brings the whole group along; **Detach tab** takes the shown tab out one title bar down and right, the tab after it (else before) shows in the group, and Ctrl+Z restores the group. On a locked space both are grey. |
 | J1-J6 (D45 Phase 1) | Enable tabs on both a normal space and a grouped lens at 100 % and 150 % DPI (light and dark): test **Top**, **Bottom**, **Left**, and **Right** strip positions and `20–120 px` sizing via **Settings > This space > Tabs** (with Cancel restore) and space menu **Tabs** (`Show tabs`, `Previous page`, `Next page`, page entries); verify palette styling, elided horizontal labels, click & wheel page switching across views (including Details column drag/resize/scroll with `Left`/`Right` tabs and `Ctrl+F` inline filter bar), **Fit to space** vs **By group** tab names and scrolling of overflowing groups, and active page clamping when resizing or changing grouping. |
 
 ## Found while working

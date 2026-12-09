@@ -7220,3 +7220,4 @@ takes an id listed here or used anywhere above
 - **J10.** Tab group commands (`MergeSpaces`, `DetachTab`, `SelectTab`, `ReorderTab`) and one shared frame per group.
 - **J11.** Only the active tab of a group shows (`Ui::hide_tab`, `Ui::show_tab`, `App::sync_groups`).
 - **J12.** Titles as tabs: a grouped space's title bar shows one tab per member; a press or the wheel switches (`SpaceScene::title_tabs`).
+- **J13.** Group menu entries: "Add to group" and "Detach tab", each one undo entry.
