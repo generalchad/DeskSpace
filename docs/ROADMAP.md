@@ -276,6 +276,10 @@ A native, lightweight, offline Windows desktop organizer that:
     and the column, not the row). Under the `Custom` preset it keeps
     changing DeskSpace's own global icon size. A customized space with its
     own `Custom` look keeps its size either way. Done (`TASKS.md` F13).
+    Amended 2026-12-09 (maintainer, D52; C59): Ctrl+wheel and zoom keys over
+    spaces zoom one space at a time across 16–256 px with optional
+    Explorer-style view crossing; desktop-layer Ctrl+wheel keeps driving
+    Explorer's desktop size.
   - *Rust toolchain:* pinned to an exact version in `rust-toolchain.toml`,
     which CI and the release workflow both use, and bumped deliberately in
     its own commit. `rust-version` in `Cargo.toml` stays the minimum
@@ -823,7 +827,9 @@ A native, lightweight, offline Windows desktop organizer that:
     views, Ctrl+wheel and Ctrl+Plus/Minus step through them in the View
     menu's order and stop at the ends; Ctrl+0 returns to "Settings icon
     size". The zoom pop-up does not show for a view step. A space on the
-    default view zooms exactly as D9 says.
+    default view zooms exactly as D9 says. Amended 2026-12-09 (maintainer,
+    D52; C59): unified with per-space 16–256 px zoom behind a toggleable
+    Explorer-style view-crossing setting.
   - *Lens filters:* "Show only" and "Hide" lists of `*` and `?` wildcards,
     separated by `;`, matched without case against names only. "Show
     only" applies to files, so folders stay browsable. "Hide" applies to
@@ -1451,6 +1457,57 @@ A native, lightweight, offline Windows desktop organizer that:
     stay memory-bounded; `icon_now` (drag images) reuses an already-cached
     thumbnail or falls back to the icon without blocking.
 
+- **D52. Per-space zoom and Explorer-style view crossing (2026-12-09,
+  maintainer)** (`F-101`, `C59`; amends `D9` and `D18`):
+  - *Target priority:* Keyboard zoom (`Ctrl+Plus`, `Ctrl+Minus`, `Ctrl+0`) acts
+    on the current (last-clicked) surface (`selection.surface`). Mouse
+    `Ctrl+Scroll` gives precedence to the last-clicked space
+    (`selection.surface` when it is a space); when no space is focused, it zooms
+    the surface under the cursor (the hovered space, or the desktop layer when
+    over empty desktop). Folded spaces ignore zoom.
+  - *Global zoom:* Remains on empty-desktop / desktop-layer `Ctrl+Scroll`
+    (driving Explorer's desktop icon size under `MatchExplorer` or global
+    `Theme.icon_size` under `Custom`, which all spaces without a per-space
+    override inherit) and `Settings > All spaces > Icons & labels`. No extra
+    global scroll modifier over spaces.
+  - *Model (`SpaceView`, never `SpaceLook`):* Per-space icon size lives on
+    `SpaceView` as `icon_size: Option<u16>` in logical 96-DPI pixels
+    (`16..=256`, `#[serde(default, skip_serializing_if = "Option::is_none")]`),
+    with `None` meaning "inherit All spaces / Explorer". Zooming a space never
+    sets `Space.custom = true`, so it keeps following All spaces' colors,
+    backdrop, borders, and shadows. Also fixes right-click `Appearance > Icon
+    size` so it sets the space's view icon size instead of mutating
+    `SpaceLook.theme.icon_size` while leaving `Preset::MatchExplorer` active.
+  - *Range & Explorer-style view crossing:* Matches Explorer's full `16–256 px`
+    range at 96 DPI (`33 %`–`533 %`, with `48 px = 100 %`), supporting large
+    `D51` thumbnails. A `WindowSettings.zoom_switches_views: bool` toggle
+    (default `true`, under `Settings > DeskSpace > Desktop`) controls view
+    crossing:
+    - *On (default, Explorer-window style):* Zooming in any icon view
+      (`Icons`, `ExtraLargeIcons`, `LargeIcons`, `MediumIcons`) scales smoothly
+      across `16–256 px` (transitioning fixed icon views into `Icons` from
+      their pixel size). Scrolling out past `16 px` crosses into `SmallIcons
+      → List → Details → Tiles → Content`; scrolling back in past `SmallIcons`
+      re-enters smooth icon zoom at `16 px`.
+    - *Off:* Icon views zoom smoothly across `16–256 px` and stop at the ends
+      without switching layout; non-icon views (`SmallIcons`..`Content`) step
+      only among themselves.
+    - *Reset (`Ctrl+0` or zoom-bar Reset):* Clears `view.icon_size` to `None`
+      and returns the space to `ViewMode::Icons` (inheriting All spaces /
+      Explorer again).
+  - *Window sizing & bursts:* Keeps `keep_size_on_zoom` (`Command::KeepSize`),
+    so zooming pins a self-sizing space's outer rectangle and reflows
+    columns/scrolls (`Fit to contents` still re-fits it). Rapid wheel/key
+    bursts reflow only the target space, debounce config writes via
+    `schedule_save`, and do not push one undo entry per wheel notch.
+  - *Floating zoom pop-up (`F-57`):* Tracks its target `Surface` so clicking
+    `-`, `+`, or `Reset` acts on that space or the desktop. For a space, anchors
+    centered just above the space (falling back below/inside and clamped to
+    the monitor's work area) and displays the elided space title plus zoom
+    percentage (or view name such as `"Details"` when crossed into a non-icon
+    view). When no space is focused and zooming the desktop, keeps the
+    existing compact bar centered at the top of the monitor.
+
 ## 3. Guiding principles
 
 - **Keep the domain pure.** All new behavior is a `Command` variant in
@@ -1615,6 +1672,9 @@ Remaining:
 7. Settings import/export and reset (F-99, D50, `TASKS.md` C57): export and
    import `.deskspace-settings.toml` packs and reset global settings to
    defaults without touching spaces or stored files.
+8. Per-space zoom and space-anchored zoom pop-up (F-101, D52, `TASKS.md` C59):
+   focused/hovered per-space Ctrl+scroll across 16–256 px, toggleable
+   Explorer-style view crossing, and a space-anchored zoom bar with title.
 
 Exit criteria: every runtime setting can be edited in the UI, and the tray
 menu can show and hide spaces and open settings.
@@ -1956,7 +2016,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-22 | Exclude rules / filters | M7 | Partial: lens filters are done, check pending (`TASKS.md` V: W35); rules for normal spaces are open; decided in D18 |
 | F-23 | Keyboard navigation | M7 | Partial: within one space (`TASKS.md` G1, G3; check pending); between spaces open |
 | F-24 | Appearance: color, translucency, blur | M1, M3 | Done, globally and per space (a customized space has its own copy of every look setting); border thickness and color and drawn shadows (D15) built 2026-10-19, check pending (`TASKS.md` section V, "Border settings", "Drawn shadows") |
-| F-25 | Icon size | M3 | Done (50-200 %, jumbo icons, per-monitor DPI, per space; Ctrl+wheel per D9); check pending (`TASKS.md` V: F13, Display) |
+| F-25 | Icon size | M3 | Done (50-200 %, jumbo icons, per-monitor DPI, per space; Ctrl+wheel per D9, amended by D52 / F-101); check pending (`TASKS.md` V: F13, Display) |
 | F-26 | Grid density | M3 | Done (icon spacing and edge padding) |
 | F-27 | Label style | M3 | Done (lines, size, shadow mode) |
 | F-28 | Title bar style | M5 | Open |
@@ -1988,7 +2048,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-54 | "Paste shortcut" into a space, as in Explorer | M3 | Done; check pending (`TASKS.md` L5) |
 | F-55 | "Add files…": pick files to add to a space | M3 | Done; check pending (`TASKS.md` V: L6) |
 | F-56 | Explorer "Send to" / "Add to a DeskSpace space" entry | M3, M8 | Deferred; needs an instance hand-off and, for the Windows 11 menu, M8 item 4 |
-| F-57 | Zoom pop-up: the icon size as a percentage at the top center of the screen, with zoom out, zoom in, and Reset | M3 | Done; check pending (`TASKS.md` V) |
+| F-57 | Zoom pop-up: the icon size as a percentage at the top center of the screen, with zoom out, zoom in, and Reset | M3 | Done (space-anchored update decided in D52 / F-101); check pending (`TASKS.md` V) |
 | F-58 | Theme files: save, load, and share a look | M3 | Done: the `.deskspace-theme.toml` format, the save/load dialogs, and the Colors page's Save theme, Load theme, and Themes list; check pending (`TASKS.md` section V: C10c) |
 | F-59 | Scripting verbs for the running instance (out-of-process extension point) | M7 | Open; decided in D46 (`TASKS.md` N5, R16) |
 | F-60 | Translation: the UI follows the Windows display language, with a Language override | M9 | Open; format decided in D20, the rest of the design is `TASKS.md` R18 |
@@ -2032,6 +2092,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-98 | Kept out of screen captures: omit spaces from screen shares and screenshots (`WDA_EXCLUDEFROMCAPTURE`) | M5 | Open; decided in D34, approved from idea Y16 (`TASKS.md` C25) |
 | F-99 | Settings import/export (backup & reset): save/load `.deskspace-settings.toml` packs and reset to defaults without touching spaces or stored files | M3, M6 | Open; decided in D50 (`TASKS.md` C57) |
 | F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Built; decided in D51; check pending (`TASKS.md` V: C58) |
+| F-101 | Per-space zoom: focused/hovered Ctrl+scroll across 16–256 px with toggleable Explorer-style view crossing and space-anchored zoom pop-up | M3 | Open; decided in D52 (`TASKS.md` C59) |
 
 
 ## 8. Open questions
