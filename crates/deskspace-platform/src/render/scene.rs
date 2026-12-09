@@ -149,6 +149,10 @@ pub struct SpaceScene {
     pub status: Option<StatusBar>,
     /// Per-space tab strip chrome along an edge of the body, while tabs are enabled.
     pub tab_strip: Option<TabStripVisual>,
+    /// The title bar's tabs, one per member, while the space is a tab of a
+    /// group (D45). The active tab is this space: its icon and label are
+    /// `title_icon` and `title`, placed in its tab, so a rename edits it there.
+    pub title_tabs: Option<TitleTabs>,
     /// Inline search/filter bar below the title bar, while open (D33).
     pub filter_bar: Option<FilterBarVisual>,
     /// While set, the painter draws this text in the title bar instead of
@@ -327,6 +331,45 @@ pub struct TabVisual {
     pub label: String,
     pub active: bool,
     pub hovered: bool,
+}
+
+/// A grouped space's title bar: a tab per member of its group (D45).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TitleTabs {
+    /// The part of the title bar the tabs share, in the space's coordinates.
+    /// Tabs that do not fit run past it and are cut off there.
+    pub bar: Rect,
+    pub tabs: Vec<TitleTab>,
+}
+
+impl TitleTabs {
+    /// The tab this space shows, whose label is the scene's own title.
+    pub fn active(&self) -> Option<&TitleTab> {
+        self.tabs.iter().find(|tab| tab.active)
+    }
+}
+
+/// One tab of a grouped space's title bar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TitleTab {
+    /// The whole tab, in the space's coordinates.
+    pub rect: Rect,
+    /// Where its icon goes.
+    pub icon_rect: Rect,
+    /// Where its label goes.
+    pub text: Rect,
+    /// The member's title. Unused for the active tab, which draws the
+    /// scene's title instead.
+    pub label: String,
+    /// The member's icon. Unused for the active tab, which draws the scene's
+    /// title icon instead.
+    pub icon: Option<Icon>,
+    pub active: bool,
+    pub hovered: bool,
+    /// The pill drawn behind the active tab, in its member's tint.
+    pub fill: Color,
+    /// The label's color.
+    pub text_color: Color,
 }
 
 /// Visual state for a space's tab strip along one edge of the body.

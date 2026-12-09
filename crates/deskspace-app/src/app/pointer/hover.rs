@@ -137,6 +137,11 @@ impl App {
                 .space(id)
                 .filter(|space| space.is_lens() && space.title_bar().contains(point))
                 .filter(|_| self.edit.surface() != Some(surface))
+                // Another tab of a group is not this lens's title.
+                .filter(|_| {
+                    self.title_tab_at_point(id, point)
+                        .is_none_or(|(_, member)| member == id)
+                })
                 .map(|_| id),
             _ => None,
         };
@@ -148,12 +153,19 @@ impl App {
             (Surface::Space(id), None, None) => self.tab_at_point(id, point).map(|idx| (id, idx)),
             _ => None,
         };
+        let title_tab_hover = match surface {
+            Surface::Space(id) => self
+                .title_tab_at_point(id, point)
+                .map(|(index, _)| (id, index)),
+            Surface::Desktop => None,
+        };
         if hovered == self.pointer.hovered
             && status_cell_hover == self.pointer.status_cell_hover
             && status_hover == self.pointer.status_hover
             && title_hover == self.pointer.title_hover
             && icon_hover == self.pointer.title_icon_hover
             && tab_hover == self.pointer.tab_hover
+            && title_tab_hover == self.pointer.title_tab_hover
         {
             return;
         }
@@ -163,6 +175,8 @@ impl App {
         let previous_title = std::mem::replace(&mut self.pointer.title_hover, title_hover);
         self.pointer.title_icon_hover = icon_hover;
         let previous_tab = std::mem::replace(&mut self.pointer.tab_hover, tab_hover);
+        let previous_title_tab =
+            std::mem::replace(&mut self.pointer.title_tab_hover, title_tab_hover);
         // A different item (or none) cancels any shown tip and its delay.
         ui.hide_info_tip();
         Self::clear_timer(ui, Timer::InfoTip);
@@ -178,8 +192,10 @@ impl App {
         if let Some(owner) = previous_title.filter(|owner| Surface::of(*owner) != surface) {
             self.refresh_surface(ui, Surface::of(owner));
         }
-        if let Some((owner, _)) =
-            previous_tab.filter(|(owner, _)| Surface::Space(*owner) != surface)
+        for (owner, _) in [previous_tab, previous_title_tab]
+            .into_iter()
+            .flatten()
+            .filter(|(owner, _)| Surface::Space(*owner) != surface)
         {
             self.refresh_surface(ui, Surface::Space(owner));
         }
@@ -231,6 +247,14 @@ impl App {
             .is_some_and(|(owner, _)| Surface::Space(owner) == surface)
         {
             self.pointer.tab_hover = None;
+            repaint = true;
+        }
+        if self
+            .pointer
+            .title_tab_hover
+            .is_some_and(|(owner, _)| Surface::Space(owner) == surface)
+        {
+            self.pointer.title_tab_hover = None;
             repaint = true;
         }
         if repaint {

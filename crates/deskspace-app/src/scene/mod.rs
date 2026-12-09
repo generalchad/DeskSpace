@@ -3,6 +3,7 @@ mod details;
 mod status;
 mod tabs;
 mod thumbnails;
+mod title_tabs;
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -26,8 +27,7 @@ use status::status_bar;
 
 pub(crate) use chrome::title_tip;
 pub use chrome::{
-    back_button_at, back_button_rect, title_icon_at, title_icon_button, title_icon_rect,
-    title_icon_rect_of,
+    back_button_at, back_button_rect, title_icon_button, title_icon_rect, title_icon_rect_of,
 };
 pub use details::DetailsCellText;
 pub(crate) use details::{
@@ -38,6 +38,9 @@ pub(crate) use status::{status_button_at, status_button_rect, status_tip};
 pub(crate) use tabs::{tab_at, tab_strip_visual};
 #[cfg(test)]
 pub(crate) use thumbnails::thumbnail_mode;
+pub(crate) use title_tabs::{
+    TabMember, TabSlot, tab_bar, tab_slots, title_tab_at, title_tabs, with_title_tabs,
+};
 /// Below this tint alpha the backdrop shows through so much that labels need
 /// a shadow to stay readable on busy wallpapers.
 const TEXT_SHADOW_BELOW_ALPHA: u8 = 64;
@@ -410,6 +413,9 @@ pub fn space_scene_with_details(
         } else {
             view.tab_strip.clone()
         },
+        // The app adds a grouped space's tabs (`with_title_tabs`), since their
+        // icons come from the other members.
+        title_tabs: None,
         filter_bar: view.filter_bar.clone(),
         editing: None,
         editing_item: None,
@@ -542,6 +548,7 @@ pub fn desktop_layer_scene(
         details: None,
         status: None,
         tab_strip: None,
+        title_tabs: None,
         filter_bar: None,
         editing: None,
         editing_item: None,
@@ -1645,6 +1652,42 @@ pub(crate) mod tests {
         assert!(back_button_at(lens, true, on_button));
         assert!(!back_button_at(lens, false, on_button));
         assert!(!back_button_at(lens, true, Point::new(100 + 200, 50 + 10)));
+    }
+
+    #[test]
+    fn grouped_title_tabs_reach_the_scene_with_the_icon_in_the_active_tab() {
+        let theme = Theme::default();
+        let palette = theme.palette(true);
+        let look = surface_look(&theme, &palette);
+        let space = space();
+        let mut scene = space_scene(&space, look, ViewState::default(), &mut IconCache::new());
+        assert!(scene.title_tabs.is_none(), "a lone space has none");
+        scene.title_icon = Some(TitleIcon {
+            rect: title_icon_rect(28),
+            image: None,
+            button: false,
+            hovered: false,
+        });
+        let member = |label: &str| TabMember {
+            label: label.to_owned(),
+            icon: None,
+        };
+        let bar = tab_bar(space.rect().width, space.title_height, false, None);
+        let tabs = title_tabs(
+            bar,
+            vec![member("One"), member("Two")],
+            1,
+            None,
+            palette.tint,
+            palette.title_text,
+        );
+        let active_icon = tabs.tabs[1].icon_rect;
+        with_title_tabs(&mut scene, tabs);
+        assert_eq!(
+            scene.title_tabs.as_ref().map(|tabs| tabs.tabs.len()),
+            Some(2)
+        );
+        assert_eq!(scene.title_icon.map(|icon| icon.rect), Some(active_icon));
     }
 
     #[test]

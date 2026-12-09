@@ -29,6 +29,8 @@ pub struct PreparedScene {
     pub(super) status_segments: Vec<u16>,
     /// Tab labels pre-encoded once for zero paint-path allocations.
     pub(super) tab_labels: Vec<Vec<u16>>,
+    /// The title bar's tab labels, encoded once.
+    pub(super) title_tab_labels: Vec<Vec<u16>>,
     /// `scene.placeholder`, encoded once.
     pub(super) placeholder: Option<Vec<u16>>,
     /// `scene.notice`, encoded once.
@@ -99,6 +101,16 @@ impl PreparedScene {
                     .collect()
             })
             .unwrap_or_default();
+        let title_tab_labels = scene
+            .title_tabs
+            .as_ref()
+            .map(|tabs| {
+                tabs.tabs
+                    .iter()
+                    .map(|tab| tab.label.encode_utf16().collect())
+                    .collect()
+            })
+            .unwrap_or_default();
         let placeholder = scene
             .placeholder
             .as_ref()
@@ -127,6 +139,7 @@ impl PreparedScene {
             group_labels,
             status_segments,
             tab_labels,
+            title_tab_labels,
             placeholder,
             notice,
         }

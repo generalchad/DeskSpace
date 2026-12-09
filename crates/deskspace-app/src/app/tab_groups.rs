@@ -1,12 +1,30 @@
 //! `App` tab groups (D45 Phase 2): keeping each group's windows in line with
-//! the model, so only its shown tab is on screen.
+//! the model, so only its shown tab is on screen, and the title bar's tabs:
+//! what they show, and a press or the wheel on them.
 
 use std::collections::HashSet;
 
-use deskspace_core::{Desktop, Space, SpaceId};
-use deskspace_platform::Ui;
+use deskspace_core::geometry::{Point, Rect};
+use deskspace_core::theme::Palette;
+use deskspace_core::{Command, Desktop, ResizeEdges, Space, SpaceId};
+use deskspace_platform::{TitleTabs, Ui};
 
-use super::{App, Surface};
+use crate::scene::{
+    TabMember, TabSlot, back_button_rect, tab_bar, tab_slots, title_icon_rect, title_icon_rect_of,
+    title_tab_at, title_tabs,
+};
+
+use super::{App, RESIZE_BORDER, Surface, WHEEL_DELTA};
+
+/// Where a grouped space's title bar puts its group's tabs.
+struct TitleTabLayout {
+    bar: Rect,
+    /// Each member's tab, in tab order, in the space's coordinates.
+    slots: Vec<TabSlot>,
+    members: Vec<SpaceId>,
+    /// The space's own tab among them.
+    own: usize,
+}
 
 /// One change to bring the windows in line with which tabs the model shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,6 +52,156 @@ impl App {
                 }
             }
         }
+    }
+
+    /// The title bar's tabs for `id` when it is a tab of a group, drawn in
+    /// `palette`. Call it inside `id`'s icon scene, so the icons the tabs ask
+    /// for load for its window.
+    pub(super) fn title_tabs_for(&mut self, id: SpaceId, palette: &Palette) -> Option<TitleTabs> {
+        let hovered = self
+            .pointer
+            .title_tab_hover
+            .filter(|(owner, _)| *owner == id)
+            .map(|(_, index)| index);
+        let layout = self.title_tab_layout(id)?;
+        let title_height = self.config.desktop.space(id)?.title_height;
+        let size = title_icon_rect(title_height).width;
+        let mut members = Vec::with_capacity(layout.members.len());
+        for &member in &layout.members {
+            let Some(space) = self.config.desktop.space(member) else {
+                continue;
+            };
+            let icon = self
+                .space_icons
+                .space_icon(space, palette.title_text, title_height)
+                .or_else(|| {
+                    let folder = space.folder_view()?;
+                    let unavailable = self.unavailable_lenses.get(&member).copied();
+                    self.icons.folder_icon(&folder.path, size, unavailable)
+                });
+            members.push(TabMember {
+                label: space.title().to_owned(),
+                icon,
+            });
+        }
+        Some(title_tabs(
+            layout.bar,
+            members,
+            layout.own,
+            hovered,
+            palette.tint,
+            palette.title_text,
+        ))
+    }
+
+    /// Where `id`'s title icon goes, in its own coordinates: in its tab when
+    /// it is a tab of a group.
+    pub(super) fn title_icon_rect(&self, id: SpaceId) -> Option<Rect> {
+        match self.title_tab_layout(id) {
+            Some(layout) => layout.slots.get(layout.own).map(|slot| slot.icon),
+            None => self
+                .config
+                .desktop
+                .space(id)
+                .map(|space| title_icon_rect_of(space, self.is_browsed(id))),
+        }
+    }
+
+    /// The tab of `id`'s group at `point` (desktop coordinates), as its index
+    /// and member, yielding to a resize edge there.
+    pub(super) fn title_tab_at_point(&self, id: SpaceId, point: Point) -> Option<(usize, SpaceId)> {
+        let space = self.config.desktop.space(id)?;
+        if space.resize_edges_at(point, RESIZE_BORDER) != ResizeEdges::NONE {
+            return None;
+        }
+        let origin = space.rect().origin();
+        let layout = self.title_tab_layout(id)?;
+        let local = Point::new(point.x - origin.x, point.y - origin.y);
+        let index = title_tab_at(layout.bar, &layout.slots, local)?;
+        Some((index, *layout.members.get(index)?))
+    }
+
+    /// Press handler in `SPACE_PRESS_TARGETS`: a press on another tab of
+    /// `id`'s group shows that tab. A press on its own tab is left to move
+    /// the group.
+    pub(super) fn title_tab_pressed(&mut self, ui: &mut Ui, id: SpaceId, point: Point) -> bool {
+        let Some(member) = self.tab_to_press(id, point) else {
+            return false;
+        };
+        self.select_tab(ui, member);
+        true
+    }
+
+    /// Over `id`'s title bar, when it is a tab of a group, the wheel shows a
+    /// tab before or after its own. Returns whether the pointer was over such
+    /// a bar, which takes the wheel even at its ends.
+    pub(super) fn title_tab_wheel(
+        &mut self,
+        ui: &mut Ui,
+        id: SpaceId,
+        point: Point,
+        delta: i32,
+    ) -> bool {
+        let Some(target) = self.tab_to_wheel(id, point, delta) else {
+            return false;
+        };
+        if let Some(member) = target {
+            self.select_tab(ui, member);
+        }
+        true
+    }
+
+    /// The tab a press at `point` on `id` shows: another tab of its group.
+    fn tab_to_press(&self, id: SpaceId, point: Point) -> Option<SpaceId> {
+        self.title_tab_at_point(id, point)
+            .map(|(_, member)| member)
+            .filter(|&member| member != id)
+    }
+
+    /// What the wheel at `point` on `id` does: `None` off a grouped space's
+    /// title bar, else the tab it shows, `delta`'s notches before (rolled
+    /// away from the user) or after `id`'s own, and `Some(None)` past an end.
+    fn tab_to_wheel(&self, id: SpaceId, point: Point, delta: i32) -> Option<Option<SpaceId>> {
+        let space = self.config.desktop.space(id)?;
+        if !space.title_bar().contains(point) {
+            return None;
+        }
+        let layout = self.title_tab_layout(id)?;
+        let steps = usize::try_from((delta / WHEEL_DELTA).unsigned_abs())
+            .unwrap_or(usize::MAX)
+            .max(1);
+        let last = layout.members.len().saturating_sub(1);
+        let target = if delta > 0 {
+            layout.own.saturating_sub(steps)
+        } else {
+            layout.own.saturating_add(steps).min(last)
+        };
+        Some((delta != 0 && target != layout.own).then(|| layout.members[target]))
+    }
+
+    /// Shows tab `id`. Switching tabs is not an undo step.
+    fn select_tab(&mut self, ui: &mut Ui, id: SpaceId) {
+        let at = self.space_center(id);
+        self.commit(ui, Command::SelectTab { id }, at);
+    }
+
+    /// The layout of `id`'s title tabs, when it is a tab of a group.
+    fn title_tab_layout(&self, id: SpaceId) -> Option<TitleTabLayout> {
+        let space = self.config.desktop.space(id)?;
+        let members = self.config.desktop.tab_members(space.tab()?.group);
+        let own = members.iter().position(|&member| member == id)?;
+        let back = self
+            .is_browsed(id)
+            .then(|| back_button_rect(space.title_height));
+        let bar = tab_bar(space.rect().width, space.title_height, space.locked(), back);
+        // A pill's place does not depend on its icon.
+        let slots = tab_slots(bar, &vec![true; members.len()], own);
+        Some(TitleTabLayout {
+            bar,
+            slots,
+            members,
+            own,
+        })
     }
 
     /// Lets go of tab `id` once it hides: a rename, a focused filter bar, or
@@ -80,8 +248,7 @@ fn tab_changes(desktop: &Desktop, hidden: &HashSet<SpaceId>) -> Vec<TabChange> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use deskspace_core::geometry::Rect;
-    use deskspace_core::{Command, CommandOutcome};
+    use deskspace_core::CommandOutcome;
 
     use crate::fixtures;
 
@@ -109,6 +276,92 @@ mod tests {
 
     fn hidden(ids: &[SpaceId]) -> HashSet<SpaceId> {
         ids.iter().copied().collect()
+    }
+
+    /// An app with three spaces side by side, the last two merged into the
+    /// first's group, which shows the last.
+    fn app_with_group() -> (App, [SpaceId; 3]) {
+        let store = deskspace_config::ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(deskspace_config::Config::new(), store, false, false);
+        let desktop = &mut app.config.desktop;
+        let a = fixtures::create_space(desktop, "A", Rect::new(100, 100, 400, 200));
+        let b = fixtures::create_space(desktop, "B", Rect::new(600, 100, 300, 200));
+        let c = fixtures::create_space(desktop, "C", Rect::new(1000, 100, 300, 200));
+        for (source, index) in [(b, 1), (c, 2)] {
+            apply(
+                desktop,
+                Command::MergeSpaces {
+                    source,
+                    target: a,
+                    index,
+                },
+            );
+        }
+        (app, [a, b, c])
+    }
+
+    /// The center of tab `index` of the group shown by `id`, in desktop
+    /// coordinates.
+    fn tab_center(app: &App, id: SpaceId, index: usize) -> Point {
+        let layout = app.title_tab_layout(id).unwrap();
+        let origin = app.config.desktop.space(id).unwrap().rect().origin();
+        let center = layout.slots[index].rect.center();
+        Point::new(origin.x + center.x, origin.y + center.y)
+    }
+
+    #[test]
+    fn a_press_on_another_tab_shows_it_and_one_on_its_own_moves_the_group() {
+        let (app, [a, b, c]) = app_with_group();
+        assert!(app.config.desktop.space(c).unwrap().tab().unwrap().active);
+        assert_eq!(app.tab_to_press(c, tab_center(&app, c, 0)), Some(a));
+        assert_eq!(app.tab_to_press(c, tab_center(&app, c, 1)), Some(b));
+        assert_eq!(app.tab_to_press(c, tab_center(&app, c, 2)), None);
+        let body = app.config.desktop.space(c).unwrap().rect().center();
+        assert_eq!(app.tab_to_press(c, body), None);
+    }
+
+    #[test]
+    fn the_wheel_on_the_bar_steps_through_the_tabs_and_stops_at_the_ends() {
+        let (app, [a, b, c]) = app_with_group();
+        let bar = tab_center(&app, c, 1);
+        assert_eq!(app.tab_to_wheel(c, bar, WHEEL_DELTA), Some(Some(b)));
+        assert_eq!(app.tab_to_wheel(c, bar, 2 * WHEEL_DELTA), Some(Some(a)));
+        assert_eq!(
+            app.tab_to_wheel(c, bar, -WHEEL_DELTA),
+            Some(None),
+            "at the end"
+        );
+        let body = app.config.desktop.space(c).unwrap().rect().center();
+        assert_eq!(
+            app.tab_to_wheel(c, body, WHEEL_DELTA),
+            None,
+            "the body scrolls"
+        );
+    }
+
+    #[test]
+    fn a_lone_space_has_no_tabs_and_its_icon_stays_at_the_left() {
+        let (mut app, ..) = app_with_group();
+        let lone = fixtures::create_space(
+            &mut app.config.desktop,
+            "Lone",
+            Rect::new(100, 500, 300, 200),
+        );
+        assert!(app.title_tab_layout(lone).is_none());
+        assert_eq!(app.title_icon_rect(lone), Some(title_icon_rect(28)));
+    }
+
+    #[test]
+    fn a_grouped_title_icon_sits_in_its_own_tab() {
+        let (app, [_, b, c]) = app_with_group();
+        let layout = app.title_tab_layout(b).unwrap();
+        assert_eq!(app.title_icon_rect(b), Some(layout.slots[1].icon));
+        let palette = app.palette_for(c);
+        let mut app = app;
+        let tabs = app.title_tabs_for(c, &palette).unwrap();
+        let labels: Vec<&str> = tabs.tabs.iter().map(|tab| tab.label.as_str()).collect();
+        assert_eq!(labels, ["A", "B", "C"]);
+        assert_eq!(tabs.active().map(|tab| tab.label.as_str()), Some("C"));
     }
 
     #[test]

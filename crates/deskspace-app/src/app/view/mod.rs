@@ -340,10 +340,13 @@ impl App {
         self.sync_grouping(id);
         self.clamp_space_page_to_fit(ui, id);
         let view = self.view_for(Surface::Space(id));
+        let palette = self.palette_for(id);
+        self.icons.begin_scene(IconUser::Space(id.0));
+        let title_tabs = self.title_tabs_for(id, &palette);
         let Some(space) = self.config.desktop.space(id) else {
+            self.icons.end_scene();
             return;
         };
-        let palette = self.palette_for(id);
         let look = SurfaceLook {
             theme: space.theme(&self.config.theme),
             palette: &palette,
@@ -361,10 +364,12 @@ impl App {
         let title_icon = self
             .space_icons
             .space_icon(space, palette.title_text, space.title_height);
-        self.icons.begin_scene(IconUser::Space(id.0));
         let mut scene =
             space_scene_with_details(space, look, view, row_cells, &mut self.icons, title_icon);
         self.icons.end_scene();
+        if let Some(tabs) = title_tabs {
+            crate::scene::with_title_tabs(&mut scene, tabs);
+        }
         let rect = space.visible_rect();
         self.show_edit(&mut scene, Surface::Space(id));
         let elapsed = started.elapsed();
@@ -424,10 +429,9 @@ impl App {
         let Surface::Space(id) = surface else {
             return;
         };
-        let Some(space) = self.config.desktop.space(id) else {
+        let Some(rect) = self.title_icon_rect(id) else {
             return;
         };
-        let rect = crate::scene::title_icon_rect_of(space, self.is_browsed(id));
         let image = scene.title_icon.take().and_then(|icon| icon.image);
         scene.title_icon = Some(crate::scene::title_icon_button(
             rect,

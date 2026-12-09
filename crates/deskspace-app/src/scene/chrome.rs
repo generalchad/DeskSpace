@@ -50,15 +50,6 @@ pub fn title_icon_button(rect: Rect, image: Option<Icon>, hovered: bool) -> Titl
     }
 }
 
-/// Whether `point`, in desktop coordinates, is on `space`'s title icon, which
-/// is a button only while its title is renamed.
-pub fn title_icon_at(space: &Space, browsed: bool, point: Point) -> bool {
-    let origin = space.rect().origin();
-    title_icon_rect_of(space, browsed)
-        .offset(origin.x, origin.y)
-        .contains(point)
-}
-
 /// `title_icon_rect`, moved past a Back button at `back` when there is one,
 /// by the same inset it keeps from the edge otherwise.
 pub(super) fn title_icon_rect_after(title_height: i32, back: Option<Rect>) -> Rect {
@@ -284,22 +275,5 @@ mod tests {
     fn a_title_icon_is_a_scaled_square_inside_the_bar() {
         assert_eq!(title_icon_rect(28), Rect::new(10, 6, 16, 16));
         assert_eq!(title_icon_rect(42), Rect::new(15, 9, 24, 24), "scaled");
-    }
-
-    #[test]
-    fn the_title_icon_button_covers_only_the_icon() {
-        let space = space();
-        let rect = title_icon_rect_of(&space, false);
-        let origin = space.rect().origin();
-        assert!(title_icon_at(
-            &space,
-            false,
-            Point::new(origin.x + rect.x + 1, origin.y + rect.y + 1)
-        ));
-        assert!(!title_icon_at(
-            &space,
-            false,
-            Point::new(origin.x + rect.right() + 1, origin.y + rect.y)
-        ));
     }
 }

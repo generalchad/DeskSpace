@@ -1,11 +1,12 @@
-//! The title bar's drawing: the icon, the title text or rename box, and the
-//! lock glyph at the right.
+//! The title bar's drawing: the icon, the title text or rename box, a
+//! grouped space's tabs, and the lock glyph at the right.
 
 use deskspace_core::Rect;
 use deskspace_core::space::DEFAULT_TITLE_HEIGHT;
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ROUNDED_RECT,
+    D2D1_ANTIALIAS_MODE_ALIASED, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+    D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ROUNDED_RECT,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_CLUSTER_METRICS, DWRITE_MEASURING_MODE_NATURAL, IDWriteFactory, IDWriteTextFormat,
@@ -13,7 +14,7 @@ use windows::Win32::Graphics::DirectWrite::{
 };
 
 use super::edit::{EditArea, draw_edit_title};
-use super::geometry::{color_f, draw_text, inset, rect_f};
+use super::geometry::{color_f, draw_text, fill_rounded, inset, rect_f, to_rect_f};
 use super::{DrawContext, Painter, PreparedScene};
 
 /// The ellipsis a title cut from its start begins with.
@@ -172,6 +173,8 @@ const BACK_GLYPH: &[u16] = &[0xE72B];
 /// Segoe Fluent Icons / Segoe MDL2 Assets "Add" glyph, in both fonts: the
 /// placeholder of a space with no icon while its title is renamed.
 const ADD_GLYPH: &[u16] = &[0xE710];
+/// A title tab's pill corners, as a share of its height.
+const TAB_PILL_ROUNDING: f32 = 0.3;
 /// The lock glyph's alpha, and its gap from the title bar's right edge.
 const LOCK_ALPHA: u8 = 170;
 const LOCK_MARGIN: f32 = 4.0;
@@ -206,7 +209,8 @@ impl TitleLayout {
 }
 
 /// Draws the title bar's icon (once its image is ready), the title text or
-/// rename box, and the lock glyph.
+/// rename box, and the lock glyph. A grouped space draws its tabs, with its
+/// own icon and title in the active one.
 ///
 /// # Safety
 /// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
@@ -240,9 +244,15 @@ pub(super) unsafe fn draw_title(
             .or(scene.back_button.map(Rect::right))
             .map(|right| right as f32),
     );
-    let text = layout.text;
+    let tabs = scene.title_tabs.as_ref();
+    let text = tabs
+        .and_then(crate::render::TitleTabs::active)
+        .map_or(layout.text, |tab| to_rect_f(tab.text));
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
+        if let Some(tabs) = tabs {
+            draw_title_tabs(painter, ctx, prepared, tabs);
+        }
         if let (Some(back), Some(format)) = (scene.back_button, &formats.glyph_format) {
             brush.SetColor(&color_f(scene.title_text));
             target.DrawText(
@@ -319,6 +329,66 @@ pub(super) unsafe fn draw_title(
                 DWRITE_MEASURING_MODE_NATURAL,
             );
         }
+    }
+}
+
+/// Draws a grouped space's tabs, cut off at the edges of their part of the
+/// bar: the active one's pill in its member's tint, a hovered one's in the
+/// hover fill, and every other tab's icon and label. The active tab's icon
+/// and label are the title's, drawn after.
+///
+/// # Safety
+/// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
+unsafe fn draw_title_tabs(
+    painter: &mut Painter,
+    ctx: DrawContext,
+    prepared: &PreparedScene,
+    tabs: &crate::render::TitleTabs,
+) {
+    let DrawContext {
+        text: formats,
+        target,
+        brush,
+        ..
+    } = ctx;
+    let scene = &prepared.scene;
+    // SAFETY: caller is inside BeginDraw/EndDraw.
+    unsafe {
+        target.PushAxisAlignedClip(&to_rect_f(tabs.bar), D2D1_ANTIALIAS_MODE_ALIASED);
+        for (tab, label) in tabs.tabs.iter().zip(&prepared.title_tab_labels) {
+            let pill = to_rect_f(tab.rect);
+            let radius = (pill.bottom - pill.top) * TAB_PILL_ROUNDING;
+            if tab.active {
+                fill_rounded(target, brush, pill, radius, tab.fill);
+                continue;
+            }
+            if tab.hovered {
+                fill_rounded(target, brush, pill, radius, scene.hover_fill);
+            }
+            if let Some(bitmap) = tab
+                .icon
+                .as_ref()
+                .and_then(|icon| painter.bitmap_for(target, icon))
+            {
+                target.DrawBitmap(
+                    &bitmap,
+                    Some(&to_rect_f(tab.icon_rect)),
+                    1.0,
+                    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                    None,
+                );
+            }
+            draw_text(
+                target,
+                brush,
+                label,
+                &formats.title_format,
+                to_rect_f(tab.text),
+                tab.text_color,
+                scene.text_shadow,
+            );
+        }
+        target.PopAxisAlignedClip();
     }
 }
 
