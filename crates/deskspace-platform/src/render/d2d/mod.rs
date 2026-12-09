@@ -7,6 +7,7 @@
 //! and the tint is laid on top of it.
 //! https://learn.microsoft.com/en-us/windows/win32/direct2d/supported-pixel-formats-and-alpha-modes
 
+mod backdrop;
 mod badge;
 mod bitmap;
 mod canvas;
@@ -43,7 +44,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use deskspace_core::geometry::Rect;
+use deskspace_core::geometry::{Point, Rect};
 use deskspace_core::theme::{Backdrop, Color, EditColors, LABEL_SIZE_RANGE};
 use windows::UI::Composition::{CompositionDrawingSurface, CompositionGraphicsDevice};
 use windows::Win32::Foundation::{HWND, RECT};
@@ -149,6 +150,7 @@ fn is_device_lost(code: HRESULT) -> bool {
 /// thread-local destructors would otherwise release COM objects after COM is
 /// gone.
 pub(crate) fn release_graphics() {
+    crate::win32::wallpaper::invalidate();
     glyph::release();
     GRAPHICS.with(|cell| cell.borrow_mut().take());
 }
@@ -205,6 +207,7 @@ unsafe fn clear(target: &ID2D1RenderTarget, opaque: bool, tint: Color) {
 #[derive(Default)]
 pub struct Painter {
     canvas: Canvas,
+    backdrop: backdrop::BackdropCache,
     /// GPU copies of `Icon`s, keyed by `Icon::id`.
     icons: HashMap<u64, ID2D1Bitmap>,
     /// What an animation's frames are drawn with.
@@ -450,9 +453,7 @@ impl Painter {
 
         // SAFETY: the caller is inside BeginDraw/EndDraw on `target`.
         unsafe {
-            if !frame.opaque {
-                fill_rounded(target, brush, whole, radius, scene.tint);
-            }
+            self.draw_backdrop(ctx, frame, scene.tint, whole, radius, (width, height));
 
             // The title fill is the body's rounded shape cut at the title's
             // bottom edge, so its top corners follow the space's corners.
@@ -697,6 +698,7 @@ impl Painter {
 
     fn release_device_resources(&mut self, hwnd: HWND) {
         self.canvas.release(hwnd);
+        self.backdrop.release();
         self.icons.clear();
         self.effects.release();
     }
@@ -713,6 +715,10 @@ pub(crate) struct PaintFrame {
     pub backdrop: Backdrop,
     /// Resolved dark/light mode for luminosity stabilization on Acrylic/Mica.
     pub dark: bool,
+    /// Whether the window renders through Windows.UI.Composition.
+    pub composed: bool,
+    /// Window top-left origin in desktop coordinates, for sampling Mica wallpapers.
+    pub screen_origin: Point,
     /// Corner radius the painter rounds the body to; 0 when DWM rounds the
     /// window or the corners are square.
     pub radius: i32,
@@ -899,6 +905,8 @@ mod tests {
                 opaque: false,
                 backdrop: Backdrop::Acrylic,
                 dark: true,
+                composed: true,
+                screen_origin: Point::default(),
                 radius: 8,
                 outline_radius: 8.0,
                 border: None,

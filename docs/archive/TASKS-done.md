@@ -7180,3 +7180,4 @@ takes an id listed here or used anywhere above
 - **B52.** Hover and the caret without a new scene (app, platform).
 - **C38a.** Settle Backdrop (Acrylic vs. Blur) and Mica design decision and record D34 (senior, design).
 - **C38b.** Add Backdrop::Wallpaper (Mica) model and settings (junior, core, app, platform-stub).
+- **C38c.** Add shared wallpaper blur cache and Acrylic frosted grain (senior, platform, render).

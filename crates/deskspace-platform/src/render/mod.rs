@@ -17,6 +17,7 @@ pub mod scene;
 pub mod scroll;
 pub mod shadow;
 pub mod transition;
+pub(crate) mod wallpaper;
 pub mod zoom_bar;
 
 use std::sync::Arc;

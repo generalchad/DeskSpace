@@ -989,13 +989,6 @@ step unless it says it is ready.
 
 - [ ] **C38. Mica-style backdrop & Acrylic/Blur distinction (ROADMAP F-79, D34;
   core, app, platform).**
-  - [ ] **C38c (senior, platform, render).** After: C38b. Add pure wallpaper
-    placement math (`render/wallpaper.rs`, extracted from
-    `own_blur_spike/placement.rs`), shared 1/4-scale Gaussian-blurred monitor
-    wallpaper cache (`win32/wallpaper.rs`), and `render/d2d/backdrop.rs`
-    (cached 256×256 Acrylic frosted noise grain + luminosity veil vs. clean
-    Blur, plus wallpaper-sampled Mica with Transparency-off / solid-color
-    fallback, zero per-paint heap allocations).
   - [ ] **C38d (junior, platform, app, docs).** After: C38c. Wire
     `WM_SETTINGCHANGE` (`SPI_SETDESKWALLPAPER`) and `WM_DISPLAYCHANGE` to
     invalidate the wallpaper cache and emit `Event::WallpaperChanged`, repaint

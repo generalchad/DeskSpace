@@ -61,6 +61,7 @@ mod space_window;
 pub(crate) mod system;
 mod tray;
 pub(crate) mod typography;
+pub(crate) mod wallpaper;
 pub(crate) mod watchdog;
 mod wheel_to_page;
 mod window_class;

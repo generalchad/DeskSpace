@@ -4,10 +4,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use deskspace_core::geometry::Rect;
+use deskspace_core::geometry::{Point, Rect};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::ValidateRect;
-use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
+use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetWindowRect};
 
 use crate::render::d2d::{Snapshot, render_snapshot};
 use crate::render::transition::VisualTransform;
@@ -28,6 +28,8 @@ pub(super) unsafe fn paint(window: HWND) {
         let checked_out = with_state(window, |state| {
             let mut frame = state.frame.paint(window_dpi(window));
             frame.highlight = state.highlight.level();
+            frame.composed = state.visuals.is_some();
+            frame.screen_origin = window_screen_origin(window);
             (
                 state.id,
                 state.painter.take(),
@@ -101,6 +103,8 @@ pub(crate) fn capture_snapshot(window: HWND, rect: Rect) -> Option<Snapshot> {
         with_state(window, |state| {
             let mut frame = state.frame.paint(window_dpi(window));
             frame.highlight = state.highlight.level();
+            frame.composed = state.visuals.is_some();
+            frame.screen_origin = rect.origin();
             (state.scene.take(), frame)
         })
     }?;
@@ -117,6 +121,16 @@ pub(crate) fn capture_snapshot(window: HWND, rect: Rect) -> Option<Snapshot> {
         });
     }
     snapshot
+}
+
+fn window_screen_origin(window: HWND) -> Point {
+    let mut rect = RECT::default();
+    // SAFETY: `window` is a live top-level window on this thread.
+    if unsafe { GetWindowRect(window, &mut rect) }.is_ok() {
+        Point::new(rect.left, rect.top)
+    } else {
+        Point::default()
+    }
 }
 
 /// Whether `window` renders through `Windows.UI.Composition` (required by

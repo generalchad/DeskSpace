@@ -394,9 +394,14 @@ mod tests {
                 .contains("backdrop = \"wallpaper\"")
         );
 
-        let wallpaper: Config = toml::from_str("version = 2\n[theme]\nbackdrop = \"wallpaper\"").unwrap();
+        let wallpaper: Config =
+            toml::from_str("version = 2\n[theme]\nbackdrop = \"wallpaper\"").unwrap();
         assert_eq!(wallpaper.theme.backdrop, Backdrop::Wallpaper);
-        assert!(toml::to_string_pretty(&wallpaper).unwrap().contains("backdrop = \"wallpaper\""));
+        assert!(
+            toml::to_string_pretty(&wallpaper)
+                .unwrap()
+                .contains("backdrop = \"wallpaper\"")
+        );
     }
 
     #[test]

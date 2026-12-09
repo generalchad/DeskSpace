@@ -1,6 +1,7 @@
 //! A space's frame: DWM's corners, the painted border, its window region, and
 //! the shadow it casts.
 
+use deskspace_core::geometry::Point;
 use deskspace_core::theme::Backdrop;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
@@ -106,6 +107,8 @@ impl Frame {
             opaque: self.opaque,
             backdrop: self.backdrop,
             dark: self.dark,
+            composed: false,
+            screen_origin: Point::default(),
             radius: self.radius,
             outline_radius: self.outline_radius(scale),
             border: (self.border_width > 0).then_some(BorderStroke { width }),
