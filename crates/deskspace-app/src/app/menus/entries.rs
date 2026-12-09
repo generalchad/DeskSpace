@@ -70,10 +70,14 @@ pub(super) fn new_shortcut_choice(choice: MenuId) -> Option<NewShortcut> {
 }
 
 /// The "View" submenu: one radio item per icon view, checking the space's
-/// current mode, then the status bar and file-extension checks. The
-/// extension entry checks what the space shows now, which `Automatic`
-/// decides with Explorer's own option.
-pub(super) fn space_view_menu(space: &Space, shows_extensions: bool) -> MenuEntry {
+/// current mode, then the status bar, file-extension, and thumbnail checks.
+/// The extension and thumbnail entries check what the space shows now, which
+/// `Automatic` decides with Explorer's own option.
+pub(super) fn space_view_menu(
+    space: &Space,
+    shows_extensions: bool,
+    shows_thumbnails: bool,
+) -> MenuEntry {
     let mut entries: Vec<MenuEntry> = VIEW_PRESETS
         .iter()
         .map(|(id, mode)| {
@@ -89,6 +93,7 @@ pub(super) fn space_view_menu(space: &Space, shows_extensions: bool) -> MenuEntr
         menu_item(MenuId::CompactView, "Compact view").checked(space.view().compact),
         menu_item(MenuId::StatusBar, "Status bar").checked(space.view().status_bar),
         menu_item(MenuId::FileExtensions, "File name extensions").checked(shows_extensions),
+        menu_item(MenuId::FileThumbnails, "File thumbnails").checked(shows_thumbnails),
     ]);
     MenuEntry::submenu("View", entries)
 }
@@ -369,7 +374,18 @@ mod tests {
     }
 
     fn view_entries(space: &Space, shows_extensions: bool) -> Vec<MenuEntry> {
-        match space_view_menu(space, shows_extensions) {
+        match space_view_menu(space, shows_extensions, false) {
+            MenuEntry::Submenu { entries, .. } => entries,
+            _ => panic!("expected a submenu"),
+        }
+    }
+
+    fn view_entries_with(
+        space: &Space,
+        shows_extensions: bool,
+        shows_thumbnails: bool,
+    ) -> Vec<MenuEntry> {
+        match space_view_menu(space, shows_extensions, shows_thumbnails) {
             MenuEntry::Submenu { entries, .. } => entries,
             _ => panic!("expected a submenu"),
         }
@@ -393,8 +409,8 @@ mod tests {
         let checks = item_checks(&entries);
         assert_eq!(
             checks.len(),
-            VIEW_PRESETS.len() + 3,
-            "the views and the three checks"
+            VIEW_PRESETS.len() + 4,
+            "the views and the four checks"
         );
         assert_eq!(
             checks.iter().filter(|(_, checked)| *checked).count(),
@@ -419,7 +435,29 @@ mod tests {
         expected.push("Compact view");
         expected.push("Status bar");
         expected.push("File name extensions");
+        expected.push("File thumbnails");
         assert_eq!(labels, expected);
+    }
+
+    #[test]
+    fn the_view_menu_thumbnail_check_follows_what_the_space_shows() {
+        use crate::fixtures::create_space;
+        use deskspace_core::Desktop;
+
+        let mut desktop = Desktop::new();
+        let id = create_space(&mut desktop, "A", Rect::new(0, 0, 100, 100));
+        let space = desktop.space(id).unwrap();
+        for (shows, checked) in [(true, true), (false, false)] {
+            let entries = view_entries_with(space, false, shows);
+            assert_eq!(
+                item_checks(&entries)
+                    .into_iter()
+                    .find(|(id, _)| *id == Some(MenuId::FileThumbnails))
+                    .map(|(_, checked)| checked),
+                Some(checked),
+                "the check follows what the space shows now ({shows})"
+            );
+        }
     }
 
     #[test]

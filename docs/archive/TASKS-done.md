@@ -7198,3 +7198,4 @@ takes an id listed here or used anywhere above
 - **C45a.** Settle managed WiX MSI install and deployment guide (`ROADMAP.md` D6).
 - **J7.** Decide pagination vs. tabbed container groups (`ROADMAP.md` D45).
 - **T34.** Decide animation `Recipe` type (`ROADMAP.md` D12).
+- **C58a.** File and folder thumbnails: view setting, Explorer option, menu, and Settings dropdown.

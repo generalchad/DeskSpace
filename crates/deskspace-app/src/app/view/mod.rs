@@ -15,7 +15,7 @@ use deskspace_core::animation::Kind;
 use deskspace_core::geometry::{Point, Rect};
 use deskspace_core::grouping::Grouping;
 use deskspace_core::{
-    Command, Extensions, Item, ItemId, ItemKind, Space, SpaceId, SpaceView, ViewMode,
+    Command, Extensions, Item, ItemId, ItemKind, Space, SpaceId, SpaceView, Thumbnails, ViewMode,
 };
 use deskspace_platform::{
     CheckBoxMode, ITEM_ICON_SIZE, SpaceScene, Ui, Way, local_today, space_dpi, type_name,
@@ -105,6 +105,7 @@ impl App {
             check_boxes_persistent: check_boxes == CheckBoxMode::Independent,
             checked: self.selection.checked.clone(),
             show_extensions: self.shows_extensions(surface),
+            show_thumbnails: self.shows_thumbnails(surface),
             show_compressed_color: self.surface_match_explorer(surface)
                 && self.system.shell().show_compressed_color,
             is_onedrive: matches!(surface, Surface::Space(id) if self.is_onedrive_lens(id)),
@@ -293,6 +294,22 @@ impl App {
             }
         }
         self.surface_match_explorer(surface) && self.system.shell().show_extensions
+    }
+
+    /// Whether a surface shows file and folder thumbnails: the space's own
+    /// choice, or under `Automatic` Explorer's "Always show icons, never
+    /// thumbnails" option across every surface (D51).
+    pub(in crate::app) fn shows_thumbnails(&self, surface: Surface) -> bool {
+        if let Surface::Space(id) = surface
+            && let Some(space) = self.config.desktop.space(id)
+        {
+            match space.view().thumbnails {
+                Thumbnails::Show => return true,
+                Thumbnails::Hide => return false,
+                Thumbnails::Automatic => {}
+            }
+        }
+        !self.system.shell().icons_only
     }
 
     /// Pushes the space's current geometry and draw list to its window.
@@ -851,6 +868,42 @@ mod tests {
                 shown,
                 "{extensions:?} decides over both presets"
             );
+        }
+    }
+
+    #[test]
+    fn each_thumbnail_choice_decides_its_surface_and_automatic_follows_explorer() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false, false);
+        let id = create_space(&mut app.config.desktop, "A", Rect::new(0, 0, 100, 100));
+        let surface = Surface::Space(id);
+
+        assert!(app.shows_thumbnails(surface));
+        assert!(app.shows_thumbnails(Surface::Desktop));
+
+        app.system.set_shell(ShellDisplay {
+            icons_only: true,
+            ..ShellDisplay::default()
+        });
+        assert!(!app.shows_thumbnails(surface));
+        assert!(!app.shows_thumbnails(Surface::Desktop));
+
+        // Automatic follows Explorer even when Preset::Custom is selected.
+        app.config.theme.preset = Preset::Custom;
+        assert!(!app.shows_thumbnails(surface));
+
+        for (thumbnails, shown) in [(Thumbnails::Show, true), (Thumbnails::Hide, false)] {
+            apply(
+                &mut app.config.desktop,
+                Command::SetSpaceView {
+                    id,
+                    view: SpaceView {
+                        thumbnails,
+                        ..SpaceView::default()
+                    },
+                },
+            );
+            assert_eq!(app.shows_thumbnails(surface), shown, "{thumbnails:?}");
         }
     }
 

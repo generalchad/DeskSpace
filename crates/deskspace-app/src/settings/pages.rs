@@ -9,7 +9,7 @@ use super::ids::field;
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, EDGES, EXTENSIONS_OPTIONS, HOTKEY_BINDINGS, HOTKEY_HINT,
     ICON_DOWNLOAD_OPTIONS, LENS_LIMITS, LENS_TITLES, LENS_WINDOWS, MODES, NEW_SPACE_ICON_OPTIONS,
-    STARTUP_ORDERS, limit_label, values_with, window_label,
+    STARTUP_ORDERS, THUMBNAILS_OPTIONS, limit_label, values_with, window_label,
 };
 use super::view_fields::{LENSES_PAGE_IDS, NEW_SPACES_PAGE_IDS, VIEW_PAGE_IDS, view_fields};
 use super::*;
@@ -228,6 +228,15 @@ pub(super) fn view_page(space: Option<&Space>, include_status: bool) -> Settings
             "File name extensions",
             &labels(&EXTENSIONS_OPTIONS),
             index_of(&EXTENSIONS_OPTIONS, view.extensions),
+        ),
+    );
+    fields.insert(
+        after_status + 2,
+        Field::choice(
+            field::VIEW_THUMBNAILS,
+            "Thumbnails",
+            &labels(&THUMBNAILS_OPTIONS),
+            index_of(&THUMBNAILS_OPTIONS, view.thumbnails),
         ),
     );
     let after_keep_sorted = fields

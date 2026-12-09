@@ -78,6 +78,8 @@ pub struct ViewState {
     pub checked: Vec<ItemId>,
     /// Show filename extensions in labels, from Explorer's folder options.
     pub show_extensions: bool,
+    /// Show file and folder thumbnails in supported views (D51).
+    pub show_thumbnails: bool,
     /// Items that were cut; drawn ghosted until they are pasted.
     pub cut: Vec<ItemId>,
     /// Color compressed/encrypted labels, from Explorer's view options.
@@ -231,6 +233,7 @@ pub fn space_scene_with_details(
     .with_filter(view.filter.clone())
     .with_grouping(view.grouping.clone());
     let show_cloud_status = shows_cloud_status(space, view.is_onedrive);
+    let _ = view.show_thumbnails;
     let items = if space.folded() {
         Vec::new()
     } else {

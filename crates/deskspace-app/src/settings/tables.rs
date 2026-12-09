@@ -142,6 +142,14 @@ pub const EXTENSIONS_OPTIONS: [(Extensions, &str); 3] = [
     (Extensions::Hide, "Hide"),
 ];
 
+/// A space's thumbnail choices: Explorer's own option under `Automatic`, or
+/// its own answer (D51).
+pub const THUMBNAILS_OPTIONS: [(Thumbnails, &str); 3] = [
+    (Thumbnails::Automatic, "Automatic"),
+    (Thumbnails::Show, "Show"),
+    (Thumbnails::Hide, "Hide"),
+];
+
 /// Explorer's Sort by keys, in its order and words. `Status` is last so
 /// callers outside a OneDrive lens can slice it off with `sort_keys(false)`.
 pub const SORT_KEYS: [(SortKey, &str); 6] = [

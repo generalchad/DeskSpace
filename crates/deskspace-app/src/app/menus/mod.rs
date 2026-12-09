@@ -9,6 +9,7 @@ use deskspace_core::geometry::Point;
 use deskspace_core::source::{FolderView, lens_title};
 use deskspace_core::{
     Command, Extensions, ItemId, Palette, SortRule, Space, SpaceId, SpaceLook, SpaceView,
+    Thumbnails,
 };
 use deskspace_platform::{DropAction, ItemMenuChoice, MenuEntry, Ui, work_area_at};
 use deskspace_update::InstallMode;
@@ -437,6 +438,7 @@ impl App {
         entries.push(space_view_menu(
             space,
             self.shows_extensions(Surface::Space(space.id)),
+            self.shows_thumbnails(Surface::Space(space.id)),
         ));
         let is_onedrive = self.is_onedrive_lens(id);
         entries.push(space_sort_menu(
@@ -470,6 +472,14 @@ impl App {
         match choice {
             MenuId::GoToLensFolder => Some((self.browsed_root(id)?, PathBuf::new())),
             _ => None,
+        }
+    }
+
+    fn toggled_thumbnails(&self, id: SpaceId) -> Thumbnails {
+        if self.shows_thumbnails(Surface::Space(id)) {
+            Thumbnails::Hide
+        } else {
+            Thumbnails::Show
         }
     }
 
@@ -532,6 +542,10 @@ impl App {
                         Extensions::Show
                     };
                     let next = SpaceView { extensions, ..view };
+                    self.set_space_view(ui, id, next, at);
+                } else if choice == MenuId::FileThumbnails {
+                    let thumbnails = self.toggled_thumbnails(id);
+                    let next = SpaceView { thumbnails, ..view };
                     self.set_space_view(ui, id, next, at);
                 } else if let Some(next) = group_after(&view, choice) {
                     self.set_space_view(ui, id, next, at);
@@ -867,5 +881,33 @@ mod tests {
         assert!(!app.space_menu_entries(lens, false).unwrap().iter().any(|entry| {
             matches!(entry, MenuEntry::Item { id, .. } if MenuId::from_id(*id) == Some(MenuId::GoToLensFolder))
         }));
+    }
+
+    #[test]
+    fn toggling_file_thumbnails_records_undo_and_flips_explicit_choice() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false, false);
+        let id = fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
+        let at = Point::new(10, 10);
+
+        let view = app.config.desktop.space(id).unwrap().view().clone();
+        let next = SpaceView {
+            thumbnails: app.toggled_thumbnails(id),
+            ..view
+        };
+        assert_eq!(next.thumbnails, Thumbnails::Hide);
+        let (applied, _) = app.change_view(id, next, at, "Change view");
+        assert!(applied);
+        assert_eq!(
+            app.config.desktop.space(id).unwrap().view().thumbnails,
+            Thumbnails::Hide
+        );
+        assert_eq!(app.toggled_thumbnails(id), Thumbnails::Show);
+
+        app.apply_undo();
+        assert_eq!(
+            app.config.desktop.space(id).unwrap().view().thumbnails,
+            Thumbnails::Automatic
+        );
     }
 }

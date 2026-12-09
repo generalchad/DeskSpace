@@ -50,7 +50,7 @@ use deskspace_core::theme::{
 use deskspace_core::{
     Backdrop, BorderSource, Color, Column, Command, Extensions, GridSpec, GroupBy, LabelShadow,
     LensTitle, Palette, Preset, SortKey, Space, SpaceId, SpaceLook, SpaceView, Theme, ThemeMode,
-    ViewMode,
+    Thumbnails, ViewMode,
 };
 use deskspace_platform::{
     ColumnAlign, Field, FieldValue, HeaderIcon, ScopeIcon, SettingsBanner, SettingsButton,

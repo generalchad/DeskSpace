@@ -46,5 +46,7 @@ pub use source::{
 pub use space::{ResizeEdges, Space, SpaceLook};
 pub use theme::{Backdrop, BorderSource, Color, LabelShadow, Palette, Preset, Theme, ThemeMode};
 pub mod grouping;
-pub use view::{COLUMN_WIDTH_RANGE, Column, ColumnSpec, Extensions, GroupBy, SpaceView, ViewMode};
+pub use view::{
+    COLUMN_WIDTH_RANGE, Column, ColumnSpec, Extensions, GroupBy, SpaceView, Thumbnails, ViewMode,
+};
 pub use view_layout::{ScrollAxis, ViewLayout, ViewMetrics};

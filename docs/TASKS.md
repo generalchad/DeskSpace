@@ -1067,24 +1067,7 @@ into one tabbed container (ROADMAP M6 item 6) is `J8`.
 
 - [ ] **C58. File and folder thumbnails (core, platform, app, render).**
   Design in `ROADMAP.md` D51.
-  - [ ] **C58a (junior, core, platform, app).** Add `Thumbnails` enum
-    (`Automatic`, `Show`, `Hide`, `#[serde(rename_all = "snake_case")]`,
-    default `Automatic`) and `SpaceView.thumbnails` in
-    `deskspace-core/src/view.rs` (omitted when default, `known_or_default`,
-    mirroring `Extensions`), read Explorer's `"Always show icons, never
-    thumbnails"` (`SSF_ICONSONLY` via `SHGetSetSettings`) into
-    `ShellDisplay::icons_only` (`win32/display_settings.rs`), add
-    `App::shows_thumbnails(surface)` (`app/view/mod.rs`) and
-    `ViewState::show_thumbnails` (`scene/mod.rs`), add
-    `MenuId::FileThumbnails` (`"File thumbnails"` check item in `View ▸`
-    menu via `Command::SetSpaceView` as `"Change view"`), and add a
-    `"Thumbnails"` dropdown (`Automatic` / `Show` / `Hide`) on
-    `This space > View` in Settings (`settings/{ids,tables,pages,apply}.rs`;
-    keep `settings/pages.rs` within `file_size.rs` or build after `R14a`).
-    Unit tests for serde round-trip/default/hostile values, `Automatic` /
-    `Show` / `Hide` resolution on spaces and `Surface::Desktop`, menu toggle
-    + undo, and settings apply/cancel.
-  - [ ] **C58b (senior, platform).** After: C58a. Add `is_thumbnail: bool`
+  - [ ] **C58b (senior, platform).** Add `is_thumbnail: bool`
     to `Icon` (`render/mod.rs`, default `false` on `Icon::new`, preparing
     for `C39` Icon tint in `D37`). Extend `decode_bitmap`
     (`render/d2d/bitmap.rs`) so opaque 32-bit DIB thumbnails with all-zero

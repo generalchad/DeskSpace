@@ -146,6 +146,7 @@ pub mod field {
     pub const VIEW_FOLDERS_FIRST: u32 = 125;
     pub const VIEW_KEEP_SORTED: u32 = 126;
     pub const VIEW_EXTENSIONS: u32 = 152;
+    pub const VIEW_THUMBNAILS: u32 = 248;
     pub const VIEW_COMPACT: u32 = 153;
     pub const VIEW_GROUP: u32 = 154;
     pub const VIEW_GROUP_ORDER: u32 = 155;

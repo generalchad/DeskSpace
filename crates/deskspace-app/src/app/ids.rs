@@ -182,10 +182,12 @@ pub(crate) enum MenuId {
     FilterItems = 95,
     /// A browsed lens's "Go to lens folder" entry (F-75).
     GoToLensFolder = 96,
+    /// The View submenu's "File thumbnails" check (F-100, D51).
+    FileThumbnails = 97,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 77] = [
+    pub(crate) const ALL: [Self; 78] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -263,6 +265,7 @@ impl MenuId {
         Self::Peek,
         Self::FilterItems,
         Self::GoToLensFolder,
+        Self::FileThumbnails,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {

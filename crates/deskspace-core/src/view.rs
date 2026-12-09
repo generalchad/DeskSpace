@@ -28,6 +28,26 @@ impl Extensions {
     }
 }
 
+/// Whether a space shows file and folder thumbnails in supported views (D51).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Thumbnails {
+    /// Follow Explorer's "Always show icons, never thumbnails" setting.
+    #[default]
+    Automatic,
+    /// Always show thumbnails where the view supports them.
+    Show,
+    /// Always show file-type icons instead of thumbnails.
+    Hide,
+}
+
+impl Thumbnails {
+    /// Whether this is the default, which old files leave out.
+    fn is_default(&self) -> bool {
+        *self == Self::Automatic
+    }
+}
+
 /// How a space groups its items, as Explorer's Group by does (D18).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GroupBy {
@@ -185,6 +205,12 @@ pub struct SpaceView {
         deserialize_with = "known_or_default"
     )]
     pub extensions: Extensions,
+    /// Whether the space shows file and folder thumbnails (D51).
+    #[serde(
+        skip_serializing_if = "Thumbnails::is_default",
+        deserialize_with = "known_or_default"
+    )]
+    pub thumbnails: Thumbnails,
     /// Whether the views that place items by order use Explorer's tighter
     /// rows. The icon views keep the look's spacing (D18).
     pub compact: bool,
@@ -211,6 +237,7 @@ impl Default for SpaceView {
             keep_sorted: false,
             status_bar: false,
             extensions: Extensions::default(),
+            thumbnails: Thumbnails::default(),
             compact: false,
             group: None,
             columns: default_columns(),
@@ -437,6 +464,32 @@ mod tests {
         assert_eq!(
             toml::from_str::<SpaceView>(&toml::to_string(&shown).unwrap()).unwrap(),
             shown
+        );
+    }
+
+    #[test]
+    fn a_thumbnail_choice_round_trips_and_unknown_falls_back_to_automatic() {
+        let default = toml::to_string(&SpaceView::default()).unwrap();
+        assert!(!default.contains("thumbnails"), "{default}");
+        assert_eq!(
+            toml::from_str::<SpaceView>("").unwrap().thumbnails,
+            Thumbnails::Automatic,
+        );
+        for choice in [Thumbnails::Show, Thumbnails::Hide] {
+            let view = SpaceView {
+                thumbnails: choice,
+                ..SpaceView::default()
+            };
+            assert_eq!(
+                toml::from_str::<SpaceView>(&toml::to_string(&view).unwrap()).unwrap(),
+                view
+            );
+        }
+        assert_eq!(
+            toml::from_str::<SpaceView>("thumbnails = 'future_mode'")
+                .unwrap()
+                .thumbnails,
+            Thumbnails::Automatic
         );
     }
 
@@ -752,6 +805,7 @@ mod tests {
             keep_sorted: false,
             status_bar: true,
             extensions: Extensions::Hide,
+            thumbnails: Thumbnails::Show,
             compact: true,
             group: Some(GroupBy {
                 key: SortKey::Kind,

@@ -7,7 +7,7 @@ use super::session::Session;
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, BACKDROPS, BORDER_SOURCES, EDGES, EXTENSIONS_OPTIONS,
     HOTKEY_BINDINGS, ICON_DOWNLOAD_OPTIONS, LABEL_LINES_OPTIONS, LABEL_SHADOW_OPTIONS, LENS_TITLES,
-    MODES, NEW_SPACE_ICON_OPTIONS, PRESETS, STARTUP_ORDERS, is_hotkey_field,
+    MODES, NEW_SPACE_ICON_OPTIONS, PRESETS, STARTUP_ORDERS, THUMBNAILS_OPTIONS, is_hotkey_field,
 };
 use super::tables::{LENS_LIMITS, LENS_WINDOWS, values_with};
 use super::tables::{group_from_choice, group_with_order, sort_keys};
@@ -564,6 +564,9 @@ fn view_edit(
         }
         (field::VIEW_EXTENSIONS, FieldValue::Choice(index)) => {
             view.extensions = EXTENSIONS_OPTIONS.get(*index)?.0;
+        }
+        (field::VIEW_THUMBNAILS, FieldValue::Choice(index)) => {
+            view.thumbnails = THUMBNAILS_OPTIONS.get(*index)?.0;
         }
         (field::VIEW_SORT_KEY, FieldValue::Choice(index)) => {
             view.sort.key = sort_keys(include_status).get(*index)?.0;
@@ -1917,5 +1920,61 @@ mod tests {
         );
 
         assert_eq!(look_to_save(&config, Some(id)), Some(sunset()));
+    }
+
+    #[test]
+    fn view_thumbnails_choice_applies_and_cancel_restores() {
+        let (mut config, id) = config_with_space("Work");
+        let mut session = Session::new(&config);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
+
+        for (index, expected) in [
+            (1, Thumbnails::Show),
+            (2, Thumbnails::Hide),
+            (0, Thumbnails::Automatic),
+        ] {
+            let (space, command, effect) = space_edit(
+                &config,
+                &mut session,
+                field::VIEW_THUMBNAILS,
+                FieldValue::Choice(index),
+                true,
+                Path::new(""),
+            )
+            .unwrap();
+            assert_eq!(space, id);
+            assert_eq!(effect, FieldEffect::Layout);
+            assert!(
+                config.desktop.apply(command, Rect::default()).is_applied(),
+                "{expected:?}"
+            );
+            assert_eq!(
+                config.desktop.space(id).unwrap().view().thumbnails,
+                expected
+            );
+        }
+
+        let (space, command, _) = space_edit(
+            &config,
+            &mut session,
+            field::VIEW_THUMBNAILS,
+            FieldValue::Choice(2),
+            true,
+            Path::new(""),
+        )
+        .unwrap();
+        assert_eq!(space, id);
+        assert!(config.desktop.apply(command, Rect::default()).is_applied());
+        assert_eq!(
+            config.desktop.space(id).unwrap().view().thumbnails,
+            Thumbnails::Hide
+        );
+
+        session.revert(&mut config);
+        apply(&mut config.desktop, session.saved_spaces[0].restore_view());
+        assert_eq!(
+            config.desktop.space(id).unwrap().view().thumbnails,
+            Thumbnails::Automatic
+        );
     }
 }
