@@ -7178,3 +7178,4 @@ takes an id listed here or used anywhere above
 - **P47b.** List a browsed lens only when its own folder changes (perf; thread).
 - **P47.** List a browsed lens only when its own folder changes (perf; thread).
 - **B52.** Hover and the caret without a new scene (app, platform).
+- **C38a.** Settle Backdrop (Acrylic vs. Blur) and Mica design decision and record D34 (senior, design).

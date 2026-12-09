@@ -987,25 +987,29 @@ step unless it says it is ready.
     Y14 (peek into a folded space), and that it plays D12's Fold. Record it
     in `ROADMAP.md` section 2, then split it into tasks here.
 
-- [ ] **C38. Mica-style backdrop (ROADMAP F-79; core, platform).**
-  - [ ] **C38a (senior, design).** **[needs decision]** Settle these and
-    record them in `ROADMAP.md` section 2:
-    1. *The look:* Mica is the wallpaper, blurred hard and tinted by the
-       theme, and never shows other windows. DWM's own Mica renders only on
-       active windows (D2), so DeskSpace draws it: on the composition path
-       (T12), a surface holding the wallpaper under the space, blurred,
-       under the tint. Windows 10 and the accent path fall back to Blur.
-    2. *The source:* each monitor's wallpaper and its placement through
-       `IDesktopWallpaper` (T22's spike reads them), a slideshow, and a
-       solid color; read again on a wallpaper change, while a move or a
-       resize samples again with no file IO.
-    3. *The name:* `Backdrop` already loads `"mica"` as `Blur`, from early
-       v2 configs, so the new variant needs another word (for example
-       `wallpaper`) shown as "Mica" in Settings; no saved config changes its
-       look on upgrade.
-    4. *The cost:* memory per monitor and per space, measured before it
-       lands.
-  - Then split it into tasks here. Its sampler is shared with C39 and Y7.
+- [ ] **C38. Mica-style backdrop & Acrylic/Blur distinction (ROADMAP F-79, D34;
+  core, app, platform).**
+  - [ ] **C38b (junior, core, app, platform-stub).** After: D34. Add
+    `Backdrop::Wallpaper` (`"wallpaper"`, keeping `#[serde(alias = "mica")]`
+    on `Blur`) in `deskspace-core/src/theme.rs`, `(Backdrop::Wallpaper, "Mica")`
+    in `settings/tables.rs`, `backdrop` and `dark` on `PaintFrame` in
+    `render/scene.rs`, and exhaustive `Backdrop::Wallpaper` handling in
+    `win32/dwm.rs`, `win32/composition.rs`, and `win32/space_window/frame.rs`.
+    Tests: serde round-trip, legacy `"mica"` alias preserved, corner radius,
+    and settings option coverage.
+  - [ ] **C38c (senior, platform, render).** After: C38b. Add pure wallpaper
+    placement math (`render/wallpaper.rs`, extracted from
+    `own_blur_spike/placement.rs`), shared 1/4-scale Gaussian-blurred monitor
+    wallpaper cache (`win32/wallpaper.rs`), and `render/d2d/backdrop.rs`
+    (cached 256×256 Acrylic frosted noise grain + luminosity veil vs. clean
+    Blur, plus wallpaper-sampled Mica with Transparency-off / solid-color
+    fallback, zero per-paint heap allocations).
+  - [ ] **C38d (junior, platform, app, docs).** After: C38c. Wire
+    `WM_SETTINGCHANGE` (`SPI_SETDESKWALLPAPER`) and `WM_DISPLAYCHANGE` to
+    invalidate the wallpaper cache and emit `Event::WallpaperChanged`, repaint
+    Mica spaces on wallpaper/position changes with zero disk I/O, update
+    `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, `CHANGELOG.md`, and add
+    the section V on-screen check row.
 
 - [ ] **C39. Icon tint (ROADMAP F-80; core, platform, render).**
   - [ ] **C39a (senior, design).** **[needs decision]** Settle these and

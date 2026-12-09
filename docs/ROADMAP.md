@@ -1135,6 +1135,26 @@ A native, lightweight, offline Windows desktop organizer that:
     clears a non-empty query first and closes the bar when empty; `Ctrl+F`
     while focused selects all query text (while `Ctrl+F` in other apps is
     untouched); `Alt` or `Win` unfocuses without clearing and passes through.
+- **D34. Acrylic vs. Blur and Mica backdrop (2026-12-09, maintainer).** Decides
+  F-79 (`C38`).
+  - *Acrylic vs. Blur:* On Windows 11 Composition, `Backdrop::Acrylic` layers
+    Windows 11-style subtle frosted noise grain and a light/dark luminosity veil
+    over the live host backdrop blur, while `Backdrop::Blur` remains clean,
+    smooth, grain-free blur (keeping their existing distinction on the Accent
+    fallback path).
+  - *Mica (`Backdrop::Wallpaper`):* Serializes as `"wallpaper"` and displays as
+    **Mica** in Settings, preserving the legacy `#[serde(alias = "mica")]` on
+    `Backdrop::Blur` so older v2 configs keep their look. Renders a
+    wallpaper-sampled heavy Gaussian blur plus luminosity blend modulated by the
+    space's Tint color and opacity slider on both Windows 11 and Windows 10;
+    degrades cleanly to solid theme tint when Windows' *Transparency effects* is
+    off or the desktop background is a solid color.
+  - *Shared wallpaper sampler:* Monitor wallpapers are decoded and blurred once
+    at 1/4 resolution (~2 MB VRAM per 4K monitor) in a shared cache
+    (`win32/wallpaper.rs` + `render/wallpaper.rs`), reloaded on
+    `WM_SETTINGCHANGE`/`SPI_SETDESKWALLPAPER` and `WM_DISPLAYCHANGE`, with zero
+    disk I/O during space move/resize. Reusable by `C39` (Icon tint) and `Y7`
+    (Tint from wallpaper).
 
 ## 3. Guiding principles
 
@@ -1686,7 +1706,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-76 | "Show sync status" per lens: hide a OneDrive lens's status glyphs outside Details | M4 | Built; check pending (`TASKS.md` V: C35) |
 | F-77 | Quick-hide options: keep loose icons visible, and spaces that never hide (with F-10, F-11) | M5 | Open; needs design (`TASKS.md` C36) |
 | F-78 | Fold open modes: open on click or after a pause, beside F-04's open on hover | M5 | Open; needs design (`TASKS.md` C37) |
-| F-79 | Mica-style backdrop: the wallpaper under the space, blurred and tinted, never other windows | M5 | Open; needs design (`TASKS.md` C38) |
+| F-79 | Mica-style backdrop: the wallpaper under the space, blurred and tinted, never other windows | M5 | Design decided (D34); `TASKS.md` C38b–C38d |
 | F-80 | Icon tint: every icon drawn in one color, chosen or taken from the wallpaper, globally or per space | M5 | Open; needs design (`TASKS.md` C39) |
 | F-81 | Single-click to open, following Explorer's "Single-click to open an item" by default | M3 | Open; needs design (`TASKS.md` C40) |
 | F-82 | Windows on ARM: native ARM64 builds, installer, and update feed | M8 | Open; needs design (`TASKS.md` C41) |
