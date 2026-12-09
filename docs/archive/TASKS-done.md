@@ -7212,3 +7212,4 @@ takes an id listed here or used anywhere above
 - **J2.** Core rule-free per-space pagination (`Paginate::Fit`), saved `current_page`, and `Command::SetSpacePage`.
 - **J3.** Render per-space tab strip, hit-test clicks/wheel, and draw/hit-test current page items only.
 - **J4.** Dedicated per-space Tabs settings page with live preview and Cancel restore.
+- **J5.** Tabs submenu on space context menu (Show tabs, Previous/Next page, page list).

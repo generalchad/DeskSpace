@@ -1503,8 +1503,6 @@ Off by default. `ROADMAP.md` D45 ships both modes in two phases: Phase 1
 per-space pagination (`J1`–`J6`) with `TabSettings.paginate: Paginate`, then
 Phase 2 merged tabbed container groups (`J8`).
 
-- [ ] **J5 (junior, app). Space menu.** After: J2. Enable/disable tabs,
-  previous/next page, and a page list.
 - [ ] **J6 (junior, core, app). Pages by group.** After: J2 (with `Paginate`)
   and J5. `Paginate::ByGroup`: one page per group of the space's grouping
   (`deskspace-core/src/grouping.rs`), labelled with the group's name. A space

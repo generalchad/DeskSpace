@@ -184,10 +184,16 @@ pub(crate) enum MenuId {
     GoToLensFolder = 96,
     /// The View submenu's "File thumbnails" check (F-100, D51).
     FileThumbnails = 97,
+    /// The Tabs submenu's "Show tabs" toggle (F-49, D45).
+    TabsToggle = 98,
+    /// The Tabs submenu's "Previous page" entry (F-49, D45).
+    TabsPrevPage = 99,
+    /// The Tabs submenu's "Next page" entry (F-49, D45).
+    TabsNextPage = 100,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 78] = [
+    pub(crate) const ALL: [Self; 81] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -266,11 +272,32 @@ impl MenuId {
         Self::FilterItems,
         Self::GoToLensFolder,
         Self::FileThumbnails,
+        Self::TabsToggle,
+        Self::TabsPrevPage,
+        Self::TabsNextPage,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {
         Self::ALL.into_iter().find(|menu| *menu as u32 == id)
     }
+}
+
+/// First dynamic popup-menu id reserved for individual tab pages (kept well
+/// below `shell_items::SHELL_FIRST_ID`).
+pub(crate) const TAB_PAGE_MENU_BASE: u32 = 2000;
+/// Maximum number of dynamic page entries shown in the Tabs submenu so a huge
+/// lens never creates an oversized Win32 popup menu.
+pub(crate) const TAB_PAGE_MENU_LIMIT: usize = 64;
+
+/// Dynamic menu id for 0-based `page`, or `None` past `TAB_PAGE_MENU_LIMIT`.
+pub(crate) fn tab_page_menu_id(page: usize) -> Option<u32> {
+    (page < TAB_PAGE_MENU_LIMIT).then(|| TAB_PAGE_MENU_BASE + page as u32)
+}
+
+/// 0-based page index for a dynamic tab page menu id, or `None` otherwise.
+pub(crate) fn tab_page_from_menu_id(id: u32) -> Option<usize> {
+    let page = id.checked_sub(TAB_PAGE_MENU_BASE)? as usize;
+    (page < TAB_PAGE_MENU_LIMIT).then_some(page)
 }
 
 /// A way to make a new shortcut in a space (F-53, F-54).
@@ -404,5 +431,13 @@ mod tests {
         for menu in MenuId::ALL {
             assert!((menu as u32) < 0x8000, "{menu:?} is in the shell's range");
         }
+        assert!(TAB_PAGE_MENU_BASE + TAB_PAGE_MENU_LIMIT as u32 <= 0x8000);
+        assert_eq!(tab_page_menu_id(0), Some(TAB_PAGE_MENU_BASE));
+        assert_eq!(tab_page_from_menu_id(TAB_PAGE_MENU_BASE + 3), Some(3));
+        assert_eq!(tab_page_menu_id(TAB_PAGE_MENU_LIMIT), None);
+        assert_eq!(
+            tab_page_from_menu_id(TAB_PAGE_MENU_BASE + TAB_PAGE_MENU_LIMIT as u32),
+            None
+        );
     }
 }

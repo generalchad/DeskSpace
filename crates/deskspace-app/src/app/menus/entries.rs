@@ -6,7 +6,8 @@ use deskspace_platform::MenuEntry;
 
 use super::super::{
     COLUMN_MENU_IDS, GROUP_MENU_IDS, ICON_SIZE_PRESETS, MenuId, NEW_SHORTCUT_ENTRIES, NewShortcut,
-    OPACITY_PRESETS, SORT_MENU_IDS, VIEW_PRESETS, icon_size_preset_px,
+    OPACITY_PRESETS, SORT_MENU_IDS, TAB_PAGE_MENU_LIMIT, VIEW_PRESETS, icon_size_preset_px,
+    tab_page_menu_id,
 };
 use crate::settings::{DETAILS_COLUMNS, GROUP_NONE, SORT_KEYS, VIEW_MODES, sort_keys};
 
@@ -100,6 +101,35 @@ pub(super) fn space_view_menu(
         menu_item(MenuId::FileThumbnails, "File thumbnails").checked(shows_thumbnails),
     ]);
     MenuEntry::submenu("View", entries)
+}
+
+/// The "Tabs" submenu: Show tabs toggle, Previous/Next page navigation, and
+/// a checked list of up to `TAB_PAGE_MENU_LIMIT` pages while enabled.
+pub(super) fn space_tabs_menu(space: &Space, labels: &[String], current_page: usize) -> MenuEntry {
+    let enabled = space.tabs().enabled;
+    let mut entries = vec![menu_item(MenuId::TabsToggle, "Show tabs").checked(enabled)];
+    if enabled {
+        let total = labels.len().max(1);
+        entries.push(MenuEntry::Separator);
+        entries.push(menu_item(MenuId::TabsPrevPage, "Previous page").enabled(current_page > 0));
+        entries
+            .push(menu_item(MenuId::TabsNextPage, "Next page").enabled(current_page + 1 < total));
+        if !labels.is_empty() {
+            entries.push(MenuEntry::Separator);
+            for (index, label) in labels.iter().enumerate().take(TAB_PAGE_MENU_LIMIT) {
+                let Some(id) = tab_page_menu_id(index) else {
+                    break;
+                };
+                let text = if label.chars().all(|ch| ch.is_ascii_digit()) {
+                    format!("Page {label}")
+                } else {
+                    label.clone()
+                };
+                entries.push(MenuEntry::item(id, text).checked(index == current_page));
+            }
+        }
+    }
+    MenuEntry::submenu("Tabs", entries)
 }
 
 /// The Details header's menu: a check per column, on for the ones `view` shows,
@@ -963,5 +993,45 @@ mod tests {
                 (Some(MenuId::IconSizeXLarge), false),
             ]
         );
+    }
+
+    #[test]
+    fn tabs_submenu_lists_toggle_and_page_navigation_only_when_enabled() {
+        use crate::fixtures::{apply, create_space};
+        use deskspace_core::{Command, Desktop, TabSettings};
+
+        let mut desktop = Desktop::new();
+        let id = create_space(&mut desktop, "Work", Rect::new(0, 0, 200, 200));
+
+        let MenuEntry::Submenu { entries, .. } =
+            space_tabs_menu(desktop.space(id).unwrap(), &[], 0)
+        else {
+            panic!("expected submenu");
+        };
+        assert_eq!(item_checks(&entries), [(Some(MenuId::TabsToggle), false)]);
+
+        apply(
+            &mut desktop,
+            Command::SetSpaceTabs {
+                id,
+                tabs: TabSettings {
+                    enabled: true,
+                    ..TabSettings::default()
+                },
+            },
+        );
+        let labels = vec!["1".into(), "2".into(), "3".into()];
+        let MenuEntry::Submenu { entries, .. } =
+            space_tabs_menu(desktop.space(id).unwrap(), &labels, 1)
+        else {
+            panic!("expected submenu");
+        };
+        let checks = item_checks(&entries);
+        assert_eq!(checks[0], (Some(MenuId::TabsToggle), true));
+        assert_eq!(checks[1], (Some(MenuId::TabsPrevPage), false));
+        assert_eq!(checks[2], (Some(MenuId::TabsNextPage), false));
+        assert_eq!(checks[3], (None, false));
+        assert_eq!(checks[4], (None, true));
+        assert_eq!(checks[5], (None, false));
     }
 }
