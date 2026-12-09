@@ -403,18 +403,19 @@ A native, lightweight, offline Windows desktop organizer that:
       travels toward the edge (Automatic is the top) and grows as it
       winds, so it reads as 3D; in, it unrolls. The rect shrinks as Roll's
       does, so the blur follows it.
-    - **Magic lamp:** a genie returning to its lamp. A spout forms on the
-      space's own title, and the body narrows along curved sides and
-      pours up into it (amended 2026-10-29, maintainer). In Fold, the
-      spout then settles back into the title, which stays. On Delete and
-      Startup's Out (exit and hide), the title, now holding the space,
-      flies into DeskSpace's tray icon. If the icon is hidden in the
-      overflow or on another monitor, it flies to the notification area
-      on the primary monitor, else to the middle of the bottom edge of the
-      space's work area. Startup's In plays it backwards, out of the tray.
-      It warps the shape, which the rect-wide blur cannot follow, so it is
-      drawn on a click-through overlay (as Burn's flames are) while the
-      space's own window is hidden (T21).
+    - **Magic lamp:** a genie returning to its lamp (amended 2026-12-09,
+      maintainer). Drawn with bilinear resampling and subpixel edge
+      anti-aliasing on a click-through overlay while the space's own window is
+      hidden (`T21`, `T49`). On Fold: when compact-when-folded is enabled, the
+      title bar smoothly shrinks to its compact pill (honoring its Left,
+      Center, or Right anchor) while the body's edges follow classic Genie
+      S-curves into the pill; when full-width, the title bar stays put while
+      the body pinches into a narrow central genie waist entering the bar's
+      center. On Delete and Startup's Out (exit and hide), the entire space
+      streams along one continuous curved Genie funnel straight into DeskSpace's
+      tray icon (falling back to the primary monitor's notification area, then
+      the middle of the bottom edge of the space's work area). Startup's In
+      plays it backwards, out of the tray.
 
     A kind can limit the list: Fold offers only None, Roll, Scroll, and
     Magic lamp.
@@ -1155,6 +1156,32 @@ A native, lightweight, offline Windows desktop organizer that:
     `WM_SETTINGCHANGE`/`SPI_SETDESKWALLPAPER` and `WM_DISPLAYCHANGE`, with zero
     disk I/O during space move/resize. Reusable by `C39` (Icon tint) and `Y7`
     (Tint from wallpaper).
+- **D35. Fold open modes, compact folded bars, and title fold button (2026-12-09,
+  maintainer).** Decides F-04 and F-78 (`C37`).
+  - *Per-space policy:* `FoldSettings` lives on `Space` (with new-space defaults
+    in `WindowSettings.new_space_fold`): `open_mode` (`Manual`, `Hover`, or
+    `Click`), `hover_delay_ms` (`0..=2000`, default `250`, where `0` is instant),
+    `idle_fold_secs` (`0..=3600`, default `0` = off), `compact` (default
+    `false`), and `anchor` (`Left` default, `Center`, or `Right`).
+  - *Title-bar fold button:* `Theme::fold_button` (`FoldButtonVisibility`:
+    `OnHover` default, `Always`, or `Hidden`) lets users show or hide the
+    chevron button on the right of the title bar (left of the lock glyph when
+    locked) globally or per space.
+  - *Temporary auto-unfold & safety:* Opening via `Hover`, `Click`, or an OLE
+    drag held over a folded space (~400 ms) is session-only (no config save or
+    undo entry). Leaving the space re-folds it after a 400 ms grace delay;
+    open context menus, inline rename, open filter bars, and active drags pause
+    mouse-out and idle folding. Clicking the fold chevron (`^`) or double-clicking
+    the title bar while temporarily unfolded folds immediately; the space menu
+    offers **Unfold (keep open)** to pin it open via `Command::SetFolded`.
+  - *Compact folded bar:* When `compact` is on and the space is folded, its
+    title bar shrinks horizontally to fit its Back button (if any), icon,
+    measured title, fold button, and lock glyph, anchored `Left`, `Center`, or
+    `Right` inside `Space.rect`. Dragging the compact pill translates
+    `Space.rect` by the same delta, and starting inline rename (`F2`)
+    temporarily expands the bar to fit.
+  - *Supersedes Y14:* Hover-unfold covers peeking into a folded space without
+    moving neighbours, so Y14 is retired.
 
 ## 3. Guiding principles
 
@@ -1631,7 +1658,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-01 | Spaces / icon groups | M2 | Done; the desktop takeover is opt-in and its on-screen checks are pending |
 | F-02 | Create / rename / delete space | M2 | Done; undo of a delete awaits its on-screen check (U5) |
 | F-03 | Resize space | M2, M4 | Done (edges/corners, scroll, fit to contents); whole-column and whole-row fit checked 2026-10-12, gated by the General page's "Snap resized spaces" (`GridSpec.fit_to_grid`), and since D22 it fits the current view's cells (Details and Content rows only); Fit to contents is also on an item's menu and capped to the work area (D23) |
-| F-04 | Fold spaces (formerly roll-up) | M2 (manual), M5 (policy) | Manual done; policy open |
+| F-04 | Fold spaces (formerly roll-up) | M2 (manual), M5 (policy) | Manual done; policy decided (D35; `TASKS.md` C37b–C37e) |
 | F-05 | Lock space | M2 | Done |
 | F-06 | Drag icons in / out / between spaces | M2 | Done for spaces and for loose items on the takeover layer (opt-in); a drop on the takeover desktop opens a new space (D7, amended 2026-10-17); checks pending for the layer |
 | F-07 | Lenses (folder portals) | M4 | Done: lenses work end to end and phase 4 added the views, sort rules, status bar, and lens settings (M4 phases 1-4, W1-W23, 2026-10-24); on-screen checks in `TASKS.md` section V |
@@ -1705,7 +1732,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-75 | Lens breadcrumbs: back to the lens's own folder in one step, and a click on any part of `Title › Sub › Sub2` goes there | M4 | Partial: "Go to lens folder" menu entry built (check pending, `TASKS.md` V: C34a); clickable title breadcrumbs open (`TASKS.md` C34b) |
 | F-76 | "Show sync status" per lens: hide a OneDrive lens's status glyphs outside Details | M4 | Built; check pending (`TASKS.md` V: C35) |
 | F-77 | Quick-hide options: keep loose icons visible, and spaces that never hide (with F-10, F-11) | M5 | Open; needs design (`TASKS.md` C36) |
-| F-78 | Fold open modes: open on click or after a pause, beside F-04's open on hover | M5 | Open; needs design (`TASKS.md` C37) |
+| F-78 | Fold open modes: open on click or after a pause, beside F-04's open on hover | M5 | Design decided (D35); `TASKS.md` C37b–C37e |
 | F-79 | Mica-style backdrop: the wallpaper under the space, blurred and tinted, never other windows | M5 | Built (D34); check pending (`TASKS.md` V: C38) |
 | F-80 | Icon tint: every icon drawn in one color, chosen or taken from the wallpaper, globally or per space | M5 | Open; needs design (`TASKS.md` C39) |
 | F-81 | Single-click to open, following Explorer's "Single-click to open an item" by default | M3 | Open; needs design (`TASKS.md` C40) |
@@ -1822,11 +1849,6 @@ commit.
   while dragging it, and it arranges itself (the Arrange the menu runs),
   with one undo entry. Fit: a pure gesture check over the drag's recent
   points in `app/pointer/`, then the existing `arrange_space`. Small.
-- **Y14. Peek into a folded space.** **[needs decision]** Holding the pointer
-  over a folded space's title shows its items in a pop-up below it, without
-  unfolding it or moving its neighbours. Fit: a pop-up window drawing the
-  space's own scene. Medium; it overlaps F-04's unfold on hover, so decide
-  them together.
 
 ## 9. Risks
 

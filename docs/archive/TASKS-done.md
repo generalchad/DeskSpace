@@ -7183,3 +7183,4 @@ takes an id listed here or used anywhere above
 - **C38c.** Add shared wallpaper blur cache and Acrylic frosted grain (senior, platform, render).
 - **C38d.** Wire live wallpaper updates and document Mica backdrop (junior, platform, app, docs).
 - **C38.** Mica-style backdrop & Acrylic/Blur distinction (ROADMAP F-79, D34; core, app, platform).
+- **C37a.** Settle Fold open modes, compact folded bar, title fold button, and Magic Lamp design and record D35 (senior, design).

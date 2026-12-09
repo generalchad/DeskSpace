@@ -977,15 +977,29 @@ step unless it says it is ready.
        its own.
   - Then split it into one-commit tasks here.
 
-- [ ] **C37. Fold open modes (ROADMAP F-04, F-78; core, app).**
-  - [ ] **C37a (senior, design).** **[needs decision]** A space's fold
-    policy (`Space`, not `SpaceLook`; ROADMAP M5 item 1): manual (today),
-    open on hover, open on click, or open after a pause, and fold again on
-    mouse-out or after idle. Settle the pause's default and range, the
-    per-space fold button in the title bar, the keyboard path, whether a
-    drag held over a folded space opens it for the drop, how it meets
-    Y14 (peek into a folded space), and that it plays D12's Fold. Record it
-    in `ROADMAP.md` section 2, then split it into tasks here.
+- [ ] **C37. Fold open modes, compact bar, and title fold button (ROADMAP F-04,
+  F-78, D35; core, config, app, platform).**
+  - [ ] **C37b (junior, core, config).** After: D35. Add `core/src/fold.rs`
+    (`FoldOpenMode`, `FoldAnchor`, `FoldSettings`, `compact_title_rect`),
+    `FoldButtonVisibility` on `Theme`, `Space::fold` + `folded_rect_for_width`,
+    `Command::SetSpaceFold` + `Command::SetFolded`, and
+    `WindowSettings::new_space_fold` clamped on load. Tests: serde defaults,
+    clamping, anchor geometry, and command outcomes.
+  - [ ] **C37c (junior, app, platform).** After: C37b. Add `FoldButton` on
+    `SpaceScene`, `fold_button_rect`/`at` and `compact_folded_width` in
+    `scene/chrome.rs`, chevron drawing in `render/d2d/title.rs` (`TitleLayout`
+    reserving space left of lock), and `Ui::measure_title_width`. Unit tests.
+  - [ ] **C37d (senior, app, platform).** After: C37c. Add `Timer::FoldTick`,
+    edge-triggered `SpaceEvent::DragEntered`/`DragLeft`, and `app/fold.rs`
+    (`FoldRuntime`): hover/click/drag-over temporary unfold, 400 ms grace
+    re-fold, `idle_fold_secs`, pause guards (menu/rename/filter/drag),
+    chevron & double-click semantics, compact pill drag and inline-rename
+    expansion, `new_space_fold` on creation, and `effective_visible_rect`.
+  - [ ] **C37e (junior, app, docs).** After: C37d. Add sequential `field::`
+    ids, `settings/fold_fields.rs` for Space > View and All spaces > New spaces
+    Fold cards plus Look > Fold button visibility, space menu **Unfold (keep
+    open)** when temporarily unfolded, update `CONTEXT.md`, `README.md`,
+    `ROADMAP.md` section 7, `CHANGELOG.md`, and add section V check row.
 
 - [ ] **C39. Icon tint (ROADMAP F-80; core, platform, render).**
   - [ ] **C39a (senior, design).** **[needs decision]** Settle these and
@@ -1380,6 +1394,17 @@ Rules for these, on top of section T's:
   plumes as tinted columns, smoke that outruns its front, the contents riding
   the current, and the hand-back without a frame's gap. Its check is the
   branch's T22 row, rewritten for `main`.
+
+- [ ] **T49. Redesign Magic lamp with Genie S-curves, compact fold, and bilinear
+  AA (platform, render).** After: C37d. Replace `LampEnd::Title` with
+  `LampEnd::Fold(Rect)` across `overlay.rs`, `space_animation.rs` (keeping
+  `<= 800` non-test lines), and `lamp_overlay.rs`. Upgrade `render/lamp.rs` to
+  premultiplied-alpha bilinear resampling with subpixel edge AA: compact fold
+  smoothly shrinks the title bar to its anchored pill while the body streams
+  into it; full-width fold pinches the body into a central genie waist entering
+  the title bar; Hide/Show/Delete streams continuously along a curved Genie
+  funnel straight into the tray icon. Update tests, `TASKS.md` section V
+  (`T21` row), and `CHANGELOG.md`.
 
 ### Burn, upgraded (D12, amended 2026-10-22)
 
