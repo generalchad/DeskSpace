@@ -31,6 +31,7 @@ impl PointerState {
         self.hovered = None;
         self.status_cell_hover = None;
         self.tab_hover = None;
+        self.title_tab_hover = None;
     }
 
     /// Forgets the hover when it is on `surface`.
@@ -49,6 +50,12 @@ impl PointerState {
             .is_some_and(|(id, _)| Surface::Space(id) == surface)
         {
             self.tab_hover = None;
+        }
+        if self
+            .title_tab_hover
+            .is_some_and(|(id, _)| Surface::Space(id) == surface)
+        {
+            self.title_tab_hover = None;
         }
     }
 
@@ -302,5 +309,22 @@ mod tests {
             cursor_for(edges(false, true, true, false)),
             CursorShape::SizeNorthEastSouthWest
         );
+    }
+
+    #[test]
+    fn clear_hover_resets_title_tab_hover() {
+        let mut state = PointerState {
+            title_tab_hover: Some((SpaceId(1), 2)),
+            ..PointerState::default()
+        };
+        state.clear_hover_on(Surface::Space(SpaceId(2)));
+        assert_eq!(state.title_tab_hover, Some((SpaceId(1), 2)));
+
+        state.clear_hover_on(Surface::Space(SpaceId(1)));
+        assert_eq!(state.title_tab_hover, None);
+
+        state.title_tab_hover = Some((SpaceId(3), 0));
+        state.clear_hover();
+        assert_eq!(state.title_tab_hover, None);
     }
 }

@@ -392,6 +392,9 @@ pub struct TitleTab {
     pub hovered: bool,
     /// The pill drawn behind the active tab, in its member's tint.
     pub fill: Color,
+    /// Subtle border around the active tab's pill (`Color::TRANSPARENT` for
+    /// inactive tabs).
+    pub border: Color,
     /// The label's color.
     pub text_color: Color,
 }

@@ -38,19 +38,27 @@ pub(crate) use system_look::SystemLook;
 impl App {
     /// Creates windows for new spaces and destroys windows of removed ones.
     pub(super) fn sync_windows(&mut self, ui: &mut Ui) {
-        self.sync_windows_as(ui, Arrival::New);
+        let delete = self.play(Kind::Delete, Way::Out);
+        self.sync_windows_as(ui, Arrival::New, delete);
+    }
+
+    /// Like `sync_windows`, with an explicit delete play (e.g. instant
+    /// removal when a tab of a group is deleted).
+    pub(super) fn sync_windows_with_delete(&mut self, ui: &mut Ui, delete: Play) {
+        self.sync_windows_as(ui, Arrival::New, delete);
     }
 
     /// `sync_windows` at startup, when every space appears in the startup
     /// order (ROADMAP D12).
     pub(super) fn sync_windows_at_startup(&mut self, ui: &mut Ui) {
-        self.sync_windows_as(ui, Arrival::Startup);
+        let delete = self.play(Kind::Delete, Way::Out);
+        self.sync_windows_as(ui, Arrival::Startup, delete);
     }
 
     /// Creates a window for every space that has none, brings each in with
     /// the Startup animation once its scene is pushed, and destroys the
     /// windows of spaces that are gone.
-    fn sync_windows_as(&mut self, ui: &mut Ui, arrival: Arrival) {
+    fn sync_windows_as(&mut self, ui: &mut Ui, arrival: Arrival, delete: Play) {
         let existing: HashSet<u64> = ui.space_ids().into_iter().collect();
         let ids: Vec<SpaceId> = self.config.desktop.spaces().iter().map(|f| f.id).collect();
         let mut arrived = Vec::new();
@@ -90,7 +98,6 @@ impl App {
         // After the new windows show, so a group is never left empty; a
         // hidden tab's window was never shown (`arrived` leaves it out).
         self.sync_groups(ui);
-        let delete = self.play(Kind::Delete, Way::Out);
         for stale in existing.difference(&ids.iter().map(|id| id.0).collect()) {
             ui.destroy_space(*stale, delete);
         }

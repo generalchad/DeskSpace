@@ -183,6 +183,7 @@ impl App {
             .desktop
             .spaces()
             .iter()
+            .filter(|space| !space.is_hidden_tab())
             .map(Space::rect)
             .collect()
     }
@@ -328,5 +329,23 @@ mod tests {
         let space = app.config.desktop.space(id).unwrap();
         assert_eq!(space.title(), "lens-test");
         assert_eq!(space.folder_view().unwrap().title, LensTitle::Custom);
+    }
+
+    #[test]
+    fn space_rects_excludes_hidden_tabs() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false, false);
+        let a = fixtures::create_space(&mut app.config.desktop, "A", Rect::new(0, 0, 200, 120));
+        let b = fixtures::create_space(&mut app.config.desktop, "B", Rect::new(300, 0, 200, 120));
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::MergeSpaces {
+                source: b,
+                target: a,
+                index: 1,
+            },
+        );
+        assert!(app.config.desktop.space(a).unwrap().is_hidden_tab());
+        assert_eq!(app.space_rects(), vec![Rect::new(0, 0, 200, 120)]);
     }
 }

@@ -160,21 +160,28 @@ pub(crate) fn title_tabs(
 ) -> TitleTabs {
     let has_icon: Vec<bool> = members.iter().map(|member| member.icon.is_some()).collect();
     let slots = tab_slots(bar, &has_icon, in_view);
+    let (active_fill, active_border) = pill_colors(tint);
     let tabs = members
         .into_iter()
         .zip(slots)
         .enumerate()
         .map(|(index, (member, slot))| {
             let hovered = hovered == Some(index);
+            let active = index == active;
             TitleTab {
                 rect: slot.rect,
                 icon_rect: slot.icon,
                 text: slot.text,
                 label: member.label,
                 icon: member.icon,
-                active: index == active,
+                active,
                 hovered,
-                fill: pill_fill(tint),
+                fill: active_fill,
+                border: if active {
+                    active_border
+                } else {
+                    Color::TRANSPARENT
+                },
                 text_color: title_text.fade(if hovered {
                     HOVERED_LABEL_ALPHA
                 } else {
@@ -195,19 +202,42 @@ pub(crate) fn with_title_tabs(scene: &mut SpaceScene, tabs: TitleTabs) {
     scene.title_tabs = Some(tabs);
 }
 
-/// The active tab's pill: `tint` moved toward white, and at least
-/// `PILL_MIN_ALPHA` opaque.
-fn pill_fill(tint: Color) -> Color {
+/// The active tab's pill fill and border colors. Dark tints lighten toward
+/// white; light tints use a crisp white (or slightly darkened) pill with a
+/// subtle dark border so the active tab stands out in light mode too.
+fn pill_colors(tint: Color) -> (Color, Color) {
+    if tint.luminance() > 0.5 {
+        let near_white = tint.r >= 245 && tint.g >= 245 && tint.b >= 245 && tint.a >= 230;
+        let fill = if near_white {
+            Color::rgba(
+                tint.r.saturating_sub(18),
+                tint.g.saturating_sub(18),
+                tint.b.saturating_sub(18),
+                255,
+            )
+        } else {
+            Color::rgba(255, 255, 255, tint.a.max(215))
+        };
+        let border = if near_white {
+            Color::rgba(0, 0, 0, 42)
+        } else {
+            Color::rgba(0, 0, 0, 32)
+        };
+        return (fill, border);
+    }
     let lighten = |channel: u8| {
         let channel = u16::from(channel);
         let lighter = channel + (255 - channel) * PILL_LIGHTEN / 255;
         u8::try_from(lighter).unwrap_or(u8::MAX)
     };
-    Color::rgba(
-        lighten(tint.r),
-        lighten(tint.g),
-        lighten(tint.b),
-        tint.a.max(PILL_MIN_ALPHA),
+    (
+        Color::rgba(
+            lighten(tint.r),
+            lighten(tint.g),
+            lighten(tint.b),
+            tint.a.max(PILL_MIN_ALPHA),
+        ),
+        Color::rgba(255, 255, 255, 38),
     )
 }
 
@@ -359,10 +389,36 @@ mod tests {
         assert!(two.active && !one.active);
         assert!(one.hovered && !two.hovered);
         assert!(two.fill.r > 20 && two.fill.a == PILL_MIN_ALPHA);
+        assert!(two.border.a > 0);
+        assert_eq!(one.border, Color::TRANSPARENT);
         assert_eq!(
             one.text_color,
             Color::rgb(255, 255, 255).fade(HOVERED_LABEL_ALPHA)
         );
         assert_eq!(tabs.active(), Some(two));
+    }
+
+    #[test]
+    fn light_mode_active_pill_has_contrast_and_subtle_border() {
+        let light_acrylic = Color::rgba(0xF3, 0xF3, 0xF3, 180);
+        let (fill, border) = pill_colors(light_acrylic);
+        assert_eq!((fill.r, fill.g, fill.b), (255, 255, 255));
+        assert!(fill.a >= 215);
+        assert_eq!((border.r, border.g, border.b), (0, 0, 0));
+        assert!(border.a > 0);
+
+        let solid_white = Color::rgba(255, 255, 255, 255);
+        let (white_fill, white_border) = pill_colors(solid_white);
+        assert!(white_fill.r < 255 && white_fill.r >= 230);
+        assert_eq!(white_fill.a, 255);
+        assert!(white_border.a > 0);
+
+        let dark = Color::rgba(32, 32, 32, 180);
+        let (dark_fill, dark_border) = pill_colors(dark);
+        assert!(dark_fill.r > 32);
+        assert_eq!(
+            (dark_border.r, dark_border.g, dark_border.b),
+            (255, 255, 255)
+        );
     }
 }

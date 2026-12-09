@@ -257,9 +257,6 @@ pub(super) unsafe fn draw_title(
             brush.SetColor(&color_f(scene.hover_fill));
             target.FillRectangle(&rect_f(0.0, 0.0, width, title_height), brush);
         }
-        if let Some(tabs) = tabs {
-            draw_title_tabs(painter, ctx, prepared, tabs);
-        }
         if let (Some(back), Some(format)) = (scene.back_button, &formats.glyph_format) {
             brush.SetColor(&color_f(scene.title_text));
             target.DrawText(
@@ -275,6 +272,10 @@ pub(super) unsafe fn draw_title(
                 D2D1_DRAW_TEXT_OPTIONS_NONE,
                 DWRITE_MEASURING_MODE_NATURAL,
             );
+        }
+        if let Some(tabs) = tabs {
+            target.PushAxisAlignedClip(&to_rect_f(tabs.bar), D2D1_ANTIALIAS_MODE_ALIASED);
+            draw_title_tabs(painter, ctx, prepared, tabs);
         }
         if let Some(title) = title_icon {
             draw_picture(
@@ -318,6 +319,9 @@ pub(super) unsafe fn draw_title(
                 scene.title_text,
                 scene.text_shadow,
             );
+        }
+        if tabs.is_some() {
+            target.PopAxisAlignedClip();
         }
         if let (Some(lock), Some(format)) = (layout.lock, &formats.glyph_format) {
             brush.SetColor(&color_f(scene.title_text.fade(LOCK_ALPHA)));
@@ -396,13 +400,14 @@ unsafe fn draw_picture(
     }
 }
 
-/// Draws a grouped space's tabs, cut off at the edges of their part of the
-/// bar: the active one's pill in its member's tint, a hovered one's in the
-/// hover fill, and every other tab's icon and label. The active tab's icon
-/// and label are the title's, drawn after.
+/// Draws a grouped space's tabs: the active one's pill in its member's tint,
+/// a hovered one's in the hover fill, and every other tab's icon and label.
+/// The active tab's icon and label are the title's, drawn after under the
+/// same `tabs.bar` clip.
 ///
 /// # Safety
-/// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
+/// Call between `BeginDraw` and `EndDraw` on `ctx.target`, with `tabs.bar`
+/// clipped by the caller.
 unsafe fn draw_title_tabs(
     painter: &mut Painter,
     ctx: DrawContext,
@@ -416,14 +421,26 @@ unsafe fn draw_title_tabs(
         ..
     } = ctx;
     let scene = &prepared.scene;
-    // SAFETY: caller is inside BeginDraw/EndDraw.
+    // SAFETY: caller is inside BeginDraw/EndDraw and clipped to `tabs.bar`.
     unsafe {
-        target.PushAxisAlignedClip(&to_rect_f(tabs.bar), D2D1_ANTIALIAS_MODE_ALIASED);
         for (tab, label) in tabs.tabs.iter().zip(&prepared.title_tab_labels) {
             let pill = to_rect_f(tab.rect);
             let radius = (pill.bottom - pill.top) * TAB_PILL_ROUNDING;
             if tab.active {
                 fill_rounded(target, brush, pill, radius, tab.fill);
+                if tab.border.a > 0 {
+                    brush.SetColor(&color_f(tab.border));
+                    target.DrawRoundedRectangle(
+                        &D2D1_ROUNDED_RECT {
+                            rect: inset(pill, 0.5),
+                            radiusX: (radius - 0.5).max(0.0),
+                            radiusY: (radius - 0.5).max(0.0),
+                        },
+                        brush,
+                        1.0,
+                        None,
+                    );
+                }
                 continue;
             }
             if tab.hovered {
@@ -446,7 +463,6 @@ unsafe fn draw_title_tabs(
                 scene.text_shadow,
             );
         }
-        target.PopAxisAlignedClip();
     }
 }
 
