@@ -1067,15 +1067,6 @@ into one tabbed container (ROADMAP M6 item 6) is `J8`.
 
 - [ ] **C59. Per-space zoom and Explorer-style view crossing (core, config, app,
   platform, render).** Design in `ROADMAP.md` D52.
-  - [ ] **C59c (senior, app).** After: C59b. Refactor `app/zoom.rs`,
-    `app/wheel.rs`, and `app/effect.rs` for per-space zoom: focused-space
-    precedence over hovered surface for `Ctrl+Scroll`, keyboard zoom on
-    `selection.surface`, empty-desktop fallback, ignoring folded spaces, smooth
-    `16..=256 px` stepping with toggleable `SmallIcons <-> Content` crossing
-    (`zoom_switches_views`), `Ctrl+0` / Reset returning to `icon_size = None` +
-    `ViewMode::Icons`, single-space reflow (`Effect::ReflowSpace`), debounced
-    save without per-notch undo spam, and `zoom_target: Option<Surface>`
-    tracking for zoom-bar actions; add thorough pure unit tests.
   - [ ] **C59d (senior, platform, app, render).** After: C59c. Extend
     `ZoomBar` (`render/zoom_bar.rs`, `render/d2d/zoom_bar.rs`,
     `win32/zoom_bar.rs`, `win32/runtime/ui_chrome.rs`, `app/zoom.rs`) with

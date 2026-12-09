@@ -241,6 +241,9 @@ pub struct App {
     edit: EditState,
     /// Session-only per-space inline filter bars (`app/filter.rs`, D33).
     filter: filter::FilterBarState,
+    /// Target surface of the active zoom pop-up, so its buttons act on the
+    /// space or desktop being zoomed (D52).
+    zoom_target: Option<Surface>,
     /// Pending configuration write, debounced by `Timer::Autosave`.
     autosave: Autosave,
     /// Per-space view state that is not persisted: scroll and icon factor.
@@ -311,6 +314,7 @@ impl App {
             pointer: PointerState::default(),
             edit: EditState::default(),
             filter: filter::FilterBarState::default(),
+            zoom_target: None,
             autosave: Autosave::default(),
             view_cache: ViewCache::default(),
             unavailable_lenses: HashMap::new(),

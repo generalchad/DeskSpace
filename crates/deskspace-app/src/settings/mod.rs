@@ -29,7 +29,7 @@ pub use session::{Session, SpaceSnapshot, needs_relayout, needs_restyle};
 pub use tables::{
     AnimationCard, DETAILS_COLUMNS, EDGES, GROUP_NONE, HOTKEY_BINDINGS, HotkeyAction,
     NAME_MIN_WIDTH, SORT_KEYS, STARTUP_ORDERS, STATUS_BUTTONS, VIEW_MODES, shown_details_columns,
-    sort_keys, step_view, view_for_digit, windows_animation_settings_uri,
+    sort_keys, view_for_digit, windows_animation_settings_uri,
 };
 
 use std::path::Path;

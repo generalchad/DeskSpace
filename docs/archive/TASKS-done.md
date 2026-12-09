@@ -7205,3 +7205,4 @@ takes an id listed here or used anywhere above
 - **C58.** File and folder thumbnails (ROADMAP M5, F-100, D51).
 - **C59a.** Per-space icon size field and zoom_switches_views setting.
 - **C59b.** Honor per-space icon size in view layout, Settings toggle, and Appearance > Icon size menu.
+- **C59c.** Implement per-space zoom target priority, 16-256 px stepping, and Explorer-style view crossing.
