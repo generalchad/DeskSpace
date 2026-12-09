@@ -64,6 +64,7 @@ impl Desktop {
             | Command::SetSpaceIcon { id, .. }
             | Command::MoveSpace { id, .. }
             | Command::SetSpaceRect { id, .. }
+            | Command::PlaceSpace { id, .. }
             | Command::ResizeSpace { id, .. }
             | Command::FitToContents { id, .. }
             | Command::KeepSize { id }

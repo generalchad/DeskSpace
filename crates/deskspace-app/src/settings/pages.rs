@@ -107,6 +107,15 @@ pub(super) fn desktop_page(config: &Config) -> SettingsPage {
                 "Snap resized spaces to whole columns and rows",
                 layout.fit_to_grid,
             ),
+            Field::toggle(
+                field::SNAP_TO_SPACES,
+                "Snap spaces to align and match gaps",
+                config.window.snap_to_spaces,
+            ),
+            Field::note(
+                field::SNAP_TO_SPACES_NOTE,
+                "Hold Alt while dragging or resizing to bypass snapping.",
+            ),
             Field::heading(field::ZOOM_HEADING, "Zoom"),
             Field::toggle(
                 field::ZOOM_SWITCHES_VIEWS,

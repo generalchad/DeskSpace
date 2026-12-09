@@ -96,6 +96,9 @@ pub struct WindowSettings {
     /// (`SmallIcons`..`Content`) and zooming in past `SmallIcons` re-enters
     /// smooth icon zoom (D52).
     pub zoom_switches_views: bool,
+    /// Whether dragging or resizing spaces snaps edges and centers to sibling
+    /// spaces and matches inferred gutters.
+    pub snap_to_spaces: bool,
 }
 
 /// The defaults a new lens starts with: its view, and what its folder view
@@ -187,6 +190,7 @@ impl Default for WindowSettings {
             animations: Animations::default(),
             new_lens: NewLens::default(),
             zoom_switches_views: true,
+            snap_to_spaces: true,
         }
     }
 }
@@ -1129,6 +1133,18 @@ show_border = true
         let text = toml::to_string_pretty(&config).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
         assert!(!back.window.zoom_switches_views);
+    }
+
+    #[test]
+    fn snap_to_spaces_defaults_true_and_round_trips() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert!(parsed.window.snap_to_spaces);
+
+        let mut config = Config::new();
+        config.window.snap_to_spaces = false;
+        let text = toml::to_string_pretty(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert!(!back.window.snap_to_spaces);
     }
 
     #[test]

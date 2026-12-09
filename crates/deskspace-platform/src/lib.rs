@@ -69,7 +69,7 @@ pub use win32::names::{is_inside, same_name_ignoring_case, upper_name};
 pub use win32::shell_items::{DragEffect, DragResult, ItemMenuChoice};
 pub use win32::shortcuts::{create_custom_shortcut, create_shortcut, resolve_path};
 pub use win32::system::{
-    cursor_pos, drag_threshold, idle_time, system_accent_color, system_animations,
+    alt_key_down, cursor_pos, drag_threshold, idle_time, system_accent_color, system_animations,
     system_uses_dark_mode, transparency_enabled, user_is_presenting, virtual_desktop_rect,
     windows_build, work_area_at,
 };

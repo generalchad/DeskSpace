@@ -124,6 +124,14 @@ pub enum Command {
         id: SpaceId,
         rect: Rect,
     },
+    /// Places an unlocked space's rect directly inside `bounds` without
+    /// re-snapping to the uniform grid (used for space-to-space magnetic
+    /// placement and free Alt-drag placement).
+    PlaceSpace {
+        id: SpaceId,
+        rect: Rect,
+        resized: bool,
+    },
     /// Drags the grabbed `edges` of a space to `to` (desktop coordinates).
     /// The space becomes user-sized and its items reflow to the new width.
     /// `metrics` are the cells its view draws, which only the app can work
@@ -328,6 +336,7 @@ impl Command {
             | Self::SetSpaceIcon { .. }
             | Self::MoveSpace { .. }
             | Self::SetSpaceRect { .. }
+            | Self::PlaceSpace { .. }
             | Self::ResizeSpace { .. }
             | Self::FitToContents { .. }
             | Self::KeepSize { .. }
@@ -432,6 +441,9 @@ impl Desktop {
             Command::MoveSpace { id, delta } => self.apply_move_space(id, delta, layout, bounds),
             Command::SetSpaceRect { id, rect } => {
                 self.apply_set_space_rect(id, rect, layout, bounds)
+            }
+            Command::PlaceSpace { id, rect, resized } => {
+                self.apply_place_space(id, rect, resized, layout, bounds)
             }
             Command::ResizeSpace {
                 id,
@@ -3263,5 +3275,39 @@ mod tests {
             ),
             CommandOutcome::NotFound
         );
+    }
+
+    #[test]
+    fn place_space_preserves_non_grid_coordinates_and_updates_user_sized_only_on_resize() {
+        let (mut desktop, id) = space_with_items(vec![]);
+        assert_eq!(
+            desktop.apply(
+                Command::PlaceSpace {
+                    id,
+                    rect: Rect::new(37, 41, 250, 175),
+                    resized: false,
+                },
+                bounds()
+            ),
+            CommandOutcome::Applied
+        );
+        let space = desktop.space(id).unwrap();
+        assert_eq!(space.rect(), Rect::new(37, 41, 250, 175));
+        assert!(!space.user_sized());
+
+        assert_eq!(
+            desktop.apply(
+                Command::PlaceSpace {
+                    id,
+                    rect: Rect::new(37, 41, 311, 193),
+                    resized: true,
+                },
+                bounds()
+            ),
+            CommandOutcome::Applied
+        );
+        let space = desktop.space(id).unwrap();
+        assert_eq!(space.rect(), Rect::new(37, 41, 311, 193));
+        assert!(space.user_sized());
     }
 }

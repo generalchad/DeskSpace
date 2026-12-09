@@ -38,6 +38,7 @@ mod pointer;
 mod rename;
 mod selection;
 mod settings_session;
+mod snap;
 mod space_icons;
 mod tab_drag;
 mod tab_groups;

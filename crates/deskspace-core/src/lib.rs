@@ -16,6 +16,7 @@ pub mod layout;
 pub mod lenient;
 pub mod lens_build;
 pub mod placement;
+pub mod snap;
 pub mod source;
 pub mod space;
 pub mod tabs;
@@ -40,6 +41,10 @@ pub use id::{GroupId, ItemId, SpaceId};
 pub use item::{CloudStatus, Item, ItemFacts, ItemKind, SortKey};
 pub use layout::GridSpec;
 pub use lens_build::{ItemIdBlock, LensBuilder, LensList, LensRules};
+pub use snap::{
+    AlignmentGuide, GapGuide, GuideAxis, SnapGuides, SnapOptions, SnapResult, auto_gap_axes,
+    fit_resized_rect, measure_guides, resize_min_size, snap_move, snap_resize,
+};
 pub use sort::SortRule;
 pub use source::{
     FolderEntry, FolderView, LensTitle, MODIFIED_WINDOW_STEP_SECS, SpaceSource, UnavailableReason,

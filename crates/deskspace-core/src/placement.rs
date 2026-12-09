@@ -136,7 +136,7 @@ fn typical_gap(spaces: &[Rect], size: Size) -> Option<i32> {
 
 /// For each space, the gap to its nearest neighbour on the left that shares
 /// some of its height, when that gap is below `limit`.
-fn horizontal_gaps(spaces: &[Rect], limit: i32) -> Vec<i32> {
+pub(crate) fn horizontal_gaps(spaces: &[Rect], limit: i32) -> Vec<i32> {
     spaces
         .iter()
         .filter_map(|space| {
@@ -152,7 +152,7 @@ fn horizontal_gaps(spaces: &[Rect], limit: i32) -> Vec<i32> {
 
 /// For each space, the gap to its nearest neighbour above that shares some of
 /// its width, when that gap is below `limit`.
-fn vertical_gaps(spaces: &[Rect], limit: i32) -> Vec<i32> {
+pub(crate) fn vertical_gaps(spaces: &[Rect], limit: i32) -> Vec<i32> {
     spaces
         .iter()
         .filter_map(|space| {
@@ -166,11 +166,11 @@ fn vertical_gaps(spaces: &[Rect], limit: i32) -> Vec<i32> {
         .collect()
 }
 
-fn spans_overlap(start: i32, end: i32, other_start: i32, other_end: i32) -> bool {
+pub(crate) fn spans_overlap(start: i32, end: i32, other_start: i32, other_end: i32) -> bool {
     start < other_end && other_start < end
 }
 
-fn median(mut values: Vec<i32>) -> Option<i32> {
+pub(crate) fn median(mut values: Vec<i32>) -> Option<i32> {
     if values.is_empty() {
         return None;
     }

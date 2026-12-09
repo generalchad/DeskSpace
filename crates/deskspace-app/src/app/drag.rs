@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use deskspace_core::geometry::{Point, Rect};
 use deskspace_core::{Command, ItemId, ResizeEdges, Space, SpaceId};
 
-use deskspace_platform::{DragImage, Ui, drag_threshold, space_dpi, virtual_desktop_rect};
+use deskspace_platform::{
+    DragImage, Ui, alt_key_down, drag_threshold, space_dpi, virtual_desktop_rect,
+};
 
 use crate::scene::{SurfaceLook, desktop_layer_drag_scene, drag_scene};
 
@@ -164,19 +166,20 @@ impl App {
     }
 
     pub(super) fn drag_space_to(&mut self, id: SpaceId, grab: Point, point: Point) -> Option<Rect> {
-        let space = self.config.desktop.space(id)?;
-        let rect = Rect::new(
-            point.x - grab.x,
-            point.y - grab.y,
-            space.rect().width,
-            space.rect().height,
-        );
+        let snapped = self.snap_drag_space(id, grab, point, alt_key_down())?;
         self.undo.begin_if_none("Move space");
         // Not `commit`: runs on every pointer move; `end_drag` saves once.
-        self.dispatch(Command::SetSpaceRect { id, rect }, point)
-            .is_applied()
-            .then(|| self.config.desktop.space(id).map(Space::visible_rect))
-            .flatten()
+        self.dispatch(
+            Command::PlaceSpace {
+                id,
+                rect: snapped.rect,
+                resized: false,
+            },
+            point,
+        )
+        .is_applied()
+        .then(|| self.config.desktop.space(id).map(Space::visible_rect))
+        .flatten()
     }
 
     pub(super) fn resize_space_to(
@@ -210,15 +213,22 @@ impl App {
             return false;
         }
         let before = self.config.desktop.space(id).map(Space::rect);
-        let command = Command::ResizeSpace {
-            id,
-            edges: active_edges,
-            to: point,
-            metrics,
+        let Some(snapped) =
+            self.snap_resize_space(id, active_edges, point, metrics, alt_key_down())
+        else {
+            return false;
         };
         self.undo.begin_if_none("Resize space");
         // Not `commit`: runs on every pointer move; `end_drag` saves once.
-        self.dispatch(command, point).is_applied()
+        self.dispatch(
+            Command::PlaceSpace {
+                id,
+                rect: snapped.rect,
+                resized: true,
+            },
+            point,
+        )
+        .is_applied()
             && self.config.desktop.space(id).map(Space::rect) != before
     }
 

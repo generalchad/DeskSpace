@@ -219,4 +219,7 @@ pub mod field {
     pub const TABS_SIZE: u32 = 255;
     pub const TABS_NOTE: u32 = 256;
     pub const TABS_PAGINATE: u32 = 257;
+
+    pub const SNAP_TO_SPACES: u32 = 258;
+    pub const SNAP_TO_SPACES_NOTE: u32 = 259;
 }

@@ -194,6 +194,32 @@ impl Desktop {
         })
     }
 
+    pub(super) fn apply_place_space(
+        &mut self,
+        id: SpaceId,
+        rect: Rect,
+        resized: bool,
+        layout: GridSpec,
+        bounds: Rect,
+    ) -> CommandOutcome {
+        self.with_space(id, |space| {
+            if space.locked || (resized && space.folded) {
+                return CommandOutcome::Rejected;
+            }
+            let valid = if resized {
+                Rect::new(rect.x, rect.y, rect.width.max(1), rect.height.max(1))
+            } else {
+                rect
+            };
+            space.rect = clamp_to_bounds(valid, bounds);
+            if resized {
+                space.user_sized = true;
+                position_items(space, layout);
+            }
+            CommandOutcome::Applied
+        })
+    }
+
     pub(super) fn apply_resize_space(
         &mut self,
         id: SpaceId,
@@ -207,26 +233,10 @@ impl Desktop {
             if space.locked || space.folded || !edges.any() {
                 return CommandOutcome::Rejected;
             }
-            let unfolded = space.unfolded_chrome();
-            let chrome = unfolded.height + metrics.header;
-            let fit_columns = !space.view().mode.rows_fill_width();
-            let tab_w = unfolded.width;
-            let mut min = metrics.min_size(chrome, fit_columns, layout.min_space_size().width);
-            min.width += tab_w;
+            let min = crate::snap::resize_min_size(space, metrics, layout);
             let resized = resize_rect(space.rect, edges, to, min, layout.snap, bounds);
             space.rect = if layout.fit_to_grid {
-                let content_resized = Rect::new(
-                    resized.x,
-                    resized.y,
-                    (resized.width - tab_w).max(1),
-                    resized.height,
-                );
-                let mut fitted = metrics.fit_rect(content_resized, edges, chrome, fit_columns);
-                fitted.width += tab_w;
-                if edges.left {
-                    fitted.x = resized.right() - fitted.width;
-                }
-                clamp_to_bounds(fitted, bounds)
+                crate::snap::fit_resized_rect(space, resized, edges, metrics, bounds)
             } else {
                 resized
             };
