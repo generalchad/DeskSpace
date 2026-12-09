@@ -263,11 +263,13 @@ impl Desktop {
         self.spaces.iter().map(Space::item_count).sum()
     }
 
+    /// The space on screen at `point`, the last one listed where several
+    /// overlap. A tab its group does not show is never there.
     pub fn space_at(&self, point: crate::geometry::Point) -> Option<SpaceId> {
         self.spaces
             .iter()
             .rev()
-            .find(|space| space.visible_rect().contains(point))
+            .find(|space| !space.is_hidden_tab() && space.visible_rect().contains(point))
             .map(|space| space.id)
     }
 

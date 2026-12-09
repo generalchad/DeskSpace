@@ -192,8 +192,8 @@ impl Desktop {
 
 impl Space {
     /// Whether the space is a tab its group does not show, so it is not on
-    /// screen.
-    pub(crate) fn is_hidden_tab(&self) -> bool {
+    /// screen and nothing that picks a space picks it.
+    pub fn is_hidden_tab(&self) -> bool {
         self.tab.is_some_and(|tab| !tab.active)
     }
 }

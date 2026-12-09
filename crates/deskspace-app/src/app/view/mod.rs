@@ -58,16 +58,21 @@ impl App {
             if existing.contains(&id.0) {
                 continue;
             }
-            let Some(rect) = self.config.desktop.space(*id).map(Space::visible_rect) else {
+            let Some(space) = self.config.desktop.space(*id) else {
                 continue;
             };
+            let (rect, hidden_tab) = (space.visible_rect(), space.is_hidden_tab());
             if let Err(error) = ui.create_space(id.0, rect, self.style_for(*id)) {
                 tracing::error!(%error, space = id.0, "could not create space window");
                 continue;
             }
             self.refresh_space(ui, *id);
-            arrived.push((*id, rect));
+            if !hidden_tab {
+                arrived.push((*id, rect));
+            }
         }
+        // Before the new windows show, so a hidden tab's never does.
+        self.sync_groups(ui);
         for (id, play) in self.arrival_plays(&arrived, arrival) {
             ui.show_space(id.0, play);
         }

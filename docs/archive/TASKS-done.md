@@ -7218,3 +7218,4 @@ takes an id listed here or used anywhere above
 - **J8.** Design merged tab groups (titles as tabs) and filter tabs; split into J9-J16 (`ROADMAP.md` D45).
 - **J9.** Tab group membership on `Space` (`TabMembership`, `GroupId`) and its repair on load.
 - **J10.** Tab group commands (`MergeSpaces`, `DetachTab`, `SelectTab`, `ReorderTab`) and one shared frame per group.
+- **J11.** Only the active tab of a group shows (`Ui::hide_tab`, `Ui::show_tab`, `App::sync_groups`).

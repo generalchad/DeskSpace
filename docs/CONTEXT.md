@@ -845,6 +845,15 @@ one arm in `App::on_event`, whose match is exhaustive.
     nothing on the layer. A drop on the layer opens a new space at the drop
     point and drops into it (`App::drop_onto`; ROADMAP D7, amended
     2026-10-17); a drop that adds nothing closes that space again.
+- **Tab groups** (D45) keep one window per member, and only the shown
+  tab's is on screen. The runtime holds the hidden tabs (`Ui::hide_tab`,
+  `Ui::show_tab`); `set_spaces_visible`, `show_space`, and Peek pass them
+  over, so they stay hidden whatever shows the spaces. `App::sync_groups`
+  (`app/tab_groups.rs`) brings the windows in line after each repaint of a
+  command, an undo, and a window sync. A switch shows the new tab in the
+  old one's z-order slot (`zorder::place_above`) before hiding the old, both
+  at once; a tab that hides ends any rename, focused filter bar, or
+  selection in it. `Desktop::space_at` never finds a hidden tab.
 - Everything else about a space window lives where it happens: `dwm.rs` owns
   the material, corners, and border; `composition.rs` the visual tree and
   the startup choice; `space_animation.rs` and `frame_clock.rs` the frames;

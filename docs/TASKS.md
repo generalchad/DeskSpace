@@ -21,7 +21,7 @@ are collected in section V instead of blocking:
   ranked most severe first, so take one from the top;
 - section B's icon picker tasks: B49 next;
 - the M5-M8 and Workplace feature tracks in section C (C25-C59) and
-  section J (J11-J16): their design decisions are recorded in
+  section J (J12-J16): their design decisions are recorded in
   `ROADMAP.md` section 2, so their one-commit implementation tasks are ready
   to pick up (with C32 deferred until Windows/OneDrive exposes sharing state);
 - anything else not marked **[needs decision]**, "still to design", or in
@@ -1577,18 +1577,7 @@ Rules for Phase 2:
 3. **Only the active member's window shows.** Anything that picks a space
    (hit tests, keys, Peek, takeover, the tray) never picks a hidden one.
 
-- [ ] **J11 (senior, app, platform). Only the active tab shows.** The
-  model is J9-J10's (`tab_group.rs`, `command/tab_ops.rs`;
-  `Space::is_hidden_tab` is crate-private until this needs it). A
-  per-space hidden flag in the runtime that `set_spaces_visible` and
-  `show_space` respect, set by an `App::sync_groups` after every command
-  that touches a group (copy `App::sync_watches`). `SelectTab` shows the new
-  window at the group's rect just above the old one in z-order, then hides
-  the old, instantly. Rule 3 for every lookup. **[needs human]** check:
-  merge two spaces with a debug control or a hand-edited scratch config,
-  switch tabs, hide and show all spaces, restart, and see one window per
-  group.
-- [ ] **J12 (senior, app, platform, render). Titles as tabs.** After: J11.
+- [ ] **J12 (senior, app, platform, render). Titles as tabs.**
   A `SpaceScene` field for the title bar's tabs (label, icon, active,
   hovered, rect), filled for a grouped space instead of its title, laid out
   by a pure function: equal shares, ellipsis down to a minimum width, then a
@@ -2337,6 +2326,7 @@ that has it.
 | C35 (F-76) | On a OneDrive lens in Large icons, List, and Tiles (and Details), open Settings > Folder: toggle "Show sync status" off and on; in Large icons, List, and Tiles the glyphs go and come back live and labels shift/unshift with them, Cancel puts it back, OK keeps it across a restart, Details' Status column stays unchanged, and on a local lens the check box is greyed out. |
 | C58 (D51) | In a lens, a normal space, and on the taken-over desktop (100 % and 150 %, light and dark), open a folder with landscape/portrait JPGs, transparent PNGs, videos, PDFs, `.lnk` shortcuts to images, and subfolders with images; verify thumbnails show in Extra large / Large / Medium / Custom (>= 32 px) / Tiles and fall back to icons in Small / List / Details / Content and < 32 px; verify aspect ratio, bottom-alignment, shortcut arrows, live invalidation on file edit, toggling `"File thumbnails"` in View menu and Settings (with Undo and Cancel), toggling Windows' `"Always show icons, never thumbnails"` under `Automatic`, smooth scrolling over hundreds of photos without UI stalls, and OneDrive `OnlineOnly` placeholders never hydrating. |
 | C59 (D52) | With two normal spaces and a lens at 100 % and 150 % DPI (light and dark), test `Ctrl`+wheel and `Ctrl++` / `Ctrl+-` / `Ctrl+0`: focused space wins over hovered space or empty desktop and clicking empty desktop returns zoom there; verify zooming one space smoothly from 16–256 px (including `D51` thumbnails), crossing past 16 px through Small icons, List, Details, Tiles, and Content and back, toggling **Switch Explorer views when zooming past minimum icon size** off/on in **Settings > DeskSpace > Desktop**, resetting with `Ctrl+0` or bar Reset without detaching `SpaceLook`, and verifying the space-anchored zoom bar placement (above/below/inside fallback, monitor work area clamping, elided title, view name vs. percentage) versus the compact top-center desktop zoom bar. |
+| J11 (D45 Phase 2) | With `./scripts/dev.ps1 -OnTop`, exit the app and give two spaces in `%TEMP%\deskspace-dev\deskspace.toml` the same group, `tab = { group = 1, order = 0, active = true }` on one and `tab = { group = 1, order = 1 }` on the other, then start it: one window shows, at the active member's rect, and `scripts/zorder.ps1` lists the other hidden. Hide and show all spaces from the tray, Peek, and Win+D: the hidden tab never appears. Restart: still one window. With Settings open, select the other member in the scopes pane and edit its title: nothing flashes on screen. (Switching by a click arrives with J12; until then `SelectTab` has no UI.) |
 | J1-J6 (D45 Phase 1) | Enable tabs on both a normal space and a grouped lens at 100 % and 150 % DPI (light and dark): test **Top**, **Bottom**, **Left**, and **Right** strip positions and `20–120 px` sizing via **Settings > This space > Tabs** (with Cancel restore) and space menu **Tabs** (`Show tabs`, `Previous page`, `Next page`, page entries); verify palette styling, elided horizontal labels, click & wheel page switching across views (including Details column drag/resize/scroll with `Left`/`Right` tabs and `Ctrl+F` inline filter bar), **Fit to space** vs **By group** tab names and scrolling of overflowing groups, and active page clamping when resizing or changing grouping. |
 
 ## Found while working

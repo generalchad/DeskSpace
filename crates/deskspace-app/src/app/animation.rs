@@ -115,6 +115,7 @@ impl App {
             .desktop
             .spaces()
             .iter()
+            .filter(|space| !space.is_hidden_tab())
             .map(|space| (space.id, space.visible_rect()))
             .collect();
         let play = self.play(Kind::Startup, Way::Out);

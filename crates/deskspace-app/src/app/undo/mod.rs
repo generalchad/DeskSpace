@@ -290,6 +290,7 @@ impl App {
         if windows_changed {
             self.sync_windows(ui);
         }
+        self.sync_groups(ui);
         for id in folded {
             self.run(ui, vec![Effect::FoldSpace(id)]);
         }

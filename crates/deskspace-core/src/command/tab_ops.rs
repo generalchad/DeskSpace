@@ -192,6 +192,17 @@ mod tests {
     }
 
     #[test]
+    fn only_the_shown_tab_is_found_at_a_point() {
+        let (mut desktop, ids) = spaces(2);
+        merge(&mut desktop, ids[0], ids[1], 0);
+        let inside = desktop.space(ids[1]).unwrap().rect().center();
+        assert!(desktop.space(ids[1]).unwrap().is_hidden_tab());
+        assert_eq!(desktop.space_at(inside), Some(ids[0]));
+        apply(&mut desktop, Command::SelectTab { id: ids[1] });
+        assert_eq!(desktop.space_at(inside), Some(ids[1]));
+    }
+
+    #[test]
     fn a_merge_inserts_at_its_index_and_past_the_end_appends() {
         let (mut desktop, ids) = spaces(4);
         merge(&mut desktop, ids[1], ids[0], 0);

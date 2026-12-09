@@ -82,6 +82,7 @@ impl App {
                     if touched.layer {
                         self.refresh_desktop_layer(ui);
                     }
+                    self.sync_groups(ui);
                 }
                 Effect::ReflowSpace(id) => self.reflow_space(ui, id),
                 Effect::ResnapshotSettings(id) => self.resnapshot_settings(ui, id),

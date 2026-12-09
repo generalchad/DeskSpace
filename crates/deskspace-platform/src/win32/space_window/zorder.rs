@@ -749,6 +749,31 @@ fn is_already_seated(z_order: &[TopWindow], stack: &[HWND], desktop_pos: usize) 
         .any(|w| w.visible && !w.owned_overlay && !stack.contains(&w.hwnd))
 }
 
+/// Puts `window` directly above `below` in the z-order, outside the pin
+/// `on_window_pos_changing` keeps: a tab shown in place of another takes its
+/// slot among the spaces, which `reanchor_desktop_stack` then keeps, since
+/// it preserves the spaces' order.
+pub(crate) fn place_above(window: HWND, below: HWND) {
+    let after = window_above(below).unwrap_or(HWND_TOP);
+    if after == window {
+        return;
+    }
+    let _guard = ReanchoringGuard::enter();
+    // SAFETY: both are live windows of this thread; the WM_WINDOWPOSCHANGING
+    // this sends returns at once while the guard is held.
+    unsafe {
+        let _ = SetWindowPos(
+            window,
+            Some(after),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
+    }
+}
+
 /// The window directly above `window` in the z-order, unless it is topmost.
 /// Then `HWND_TOP` names the same slot for a non-topmost window, without
 /// positioning it relative to a topmost one.
