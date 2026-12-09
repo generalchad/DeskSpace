@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::desktop_layer::DesktopLayer;
 use crate::geometry::Rect;
-use crate::id::{ItemId, SpaceId};
+use crate::id::{GroupId, ItemId, SpaceId};
 use crate::item::Item;
 use crate::layout::{GridSpec, position_items};
 use crate::lens_build::{ITEM_ID_BLOCK, ItemIdBlock};
@@ -29,6 +29,9 @@ pub struct Desktop {
     /// The highest item id handed out this session, in a space or the layer.
     #[serde(skip)]
     item_high_water: HighWater,
+    /// The highest tab group id handed out this session.
+    #[serde(skip)]
+    group_high_water: HighWater,
     /// Item lists a command replaced, for the app to free off the UI thread.
     #[serde(skip)]
     retired: Retired,
@@ -113,6 +116,21 @@ impl Desktop {
         id
     }
 
+    /// The id for a new tab group: above every group present and every one
+    /// handed out this session, so undo never brings back a group whose id a
+    /// newer one took.
+    pub(crate) fn take_group_id(&mut self) -> GroupId {
+        let present = self
+            .spaces
+            .iter()
+            .filter_map(|space| space.tab.map(|tab| tab.group.0))
+            .max()
+            .unwrap_or(0);
+        let id = GroupId(present.max(self.group_high_water.0) + 1);
+        self.group_high_water.0 = id.0;
+        id
+    }
+
     pub(crate) fn take_item_id(&mut self) -> ItemId {
         let id = self.next_item_id();
         self.item_high_water.0 = id.0;
@@ -145,6 +163,9 @@ impl Desktop {
     /// not free their ids.
     pub(crate) fn note_ids(&mut self, space: &Space) {
         self.space_high_water.0 = self.space_high_water.0.max(space.id.0);
+        if let Some(tab) = space.tab {
+            self.group_high_water.0 = self.group_high_water.0.max(tab.group.0);
+        }
         let items = space.items.iter().map(|item| item.id.0);
         self.item_high_water.0 = items.fold(self.item_high_water.0, u64::max);
     }

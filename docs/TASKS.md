@@ -21,7 +21,7 @@ are collected in section V instead of blocking:
   ranked most severe first, so take one from the top;
 - section B's icon picker tasks: B49 next;
 - the M5-M8 and Workplace feature tracks in section C (C25-C59) and
-  section J (J10-J16): their design decisions are recorded in
+  section J (J11-J16): their design decisions are recorded in
   `ROADMAP.md` section 2, so their one-commit implementation tasks are ready
   to pick up (with C32 deferred until Windows/OneDrive exposes sharing state);
 - anything else not marked **[needs decision]**, "still to design", or in
@@ -95,7 +95,8 @@ Where each kind of code lives. Paths are under `crates/`.
 | The model (spaces, items, views, the desktop layer) | `deskspace-core/src/{space,view,item,desktop,desktop_layer}.rs` |
 | A lens's list: filter, sort, ids, built on the watch worker | `deskspace-core/src/lens_build.rs` (`LensBuilder`, `LensRules`), `App::sync_watches` in `app/lens.rs` |
 | Item ordering, both kinds | `deskspace-core/src/sort.rs` (`SortRule`) |
-| A model mutation | `deskspace-core/src/command/` (`Command` and the dispatch in `mod.rs`; one `apply_<variant>` method each in `space_ops.rs`, `item_ops.rs`, `lens_ops.rs`, `layer_ops.rs`) |
+| A model mutation | `deskspace-core/src/command/` (`Command` and the dispatch in `mod.rs`; one `apply_<variant>` method each in `space_ops.rs`, `item_ops.rs`, `lens_ops.rs`, `layer_ops.rs`, `tab_ops.rs`) |
+| Tab groups: membership and what keeps a group whole | `deskspace-core/src/tab_group.rs`, `tabs.rs` (`TabMembership`) |
 | A lens's folder view and entries | `deskspace-core/src/source.rs` (`SpaceSource`, `FolderView`, `FolderEntry`) |
 | Grid, sizes, snapping | `deskspace-core/src/layout.rs` (`GridSpec`, `arrange_space`) |
 | Where each item sits in the current view, the scroll extent, and hit rects | `deskspace-core/src/view_layout.rs` (`ViewLayout`, `ViewMetrics`) |
@@ -202,7 +203,7 @@ through `theme_for(id)`, `grid_for(id)`, and `palette_for(id)`, never
 
 1. `deskspace-core/src/command/mod.rs`: a variant with a `///` doc and a
    one-line arm in `apply_with_layout` calling `self.apply_<variant>(..)`,
-   written in `space_ops.rs`, `item_ops.rs`, or `layer_ops.rs` (using
+   written in `space_ops.rs`, `item_ops.rs`, `layer_ops.rs`, or `tab_ops.rs` (using
    `with_space` for a single space). Return `NotFound` for a missing id,
    `Rejected` when not allowed (for example a locked space), else `Applied`,
    also when the model already holds what was asked (`CommandOutcome`'s doc;
@@ -1576,18 +1577,10 @@ Rules for Phase 2:
 3. **Only the active member's window shows.** Anything that picks a space
    (hit tests, keys, Peek, takeover, the tray) never picks a hidden one.
 
-- [ ] **J10 (senior, core). Group commands.** Membership is
-  `Space::tab` and `tab_group.rs` (J9). `MergeSpaces {
-  source, target, index }` (the source's whole group, or the lone source,
-  joins the target's at `index` and becomes active, taking the target's
-  rect), `DetachTab { id, rect }`, `SelectTab { id }`, and `ReorderTab {
-  id, index }`, each with `touched_by` arms and one test per outcome. Every
-  command that changes a member's rect, fold, or lock changes every
-  member's. `DeleteSpace` of a member passes the active tab to its
-  neighbour and dissolves a group left with one. Locked groups refuse
-  merges and detaches (`Rejected`).
-- [ ] **J11 (senior, app, platform). Only the active tab shows.** After:
-  J10. A per-space hidden flag in the runtime that `set_spaces_visible` and
+- [ ] **J11 (senior, app, platform). Only the active tab shows.** The
+  model is J9-J10's (`tab_group.rs`, `command/tab_ops.rs`;
+  `Space::is_hidden_tab` is crate-private until this needs it). A
+  per-space hidden flag in the runtime that `set_spaces_visible` and
   `show_space` respect, set by an `App::sync_groups` after every command
   that touches a group (copy `App::sync_watches`). `SelectTab` shows the new
   window at the group's rect just above the old one in z-order, then hides

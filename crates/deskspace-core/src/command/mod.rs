@@ -9,6 +9,7 @@ mod item_ops;
 mod layer_ops;
 mod lens_ops;
 mod space_ops;
+mod tab_ops;
 mod touched;
 
 use std::path::PathBuf;
@@ -196,6 +197,35 @@ pub enum Command {
     ToggleFold {
         id: SpaceId,
     },
+    /// Makes `source` a tab of `target`'s group (D45), at tab `index` among
+    /// the target group's tabs (past the end appends), shown. A source that
+    /// is itself a tab brings its whole group, in its order. Every tab takes
+    /// the target's frame and keeps its size from then on. Starts a group
+    /// when `target` is alone. `Rejected` for the same space or group, or a
+    /// locked side.
+    MergeSpaces {
+        source: SpaceId,
+        target: SpaceId,
+        index: usize,
+    },
+    /// Takes tab `id` out of its group to stand alone at `rect`, snapped and
+    /// kept inside the bounds. A shown tab hands its place to a neighbour; a
+    /// group left with one member dissolves. `Rejected` for a space that is
+    /// no tab, or a locked group.
+    DetachTab {
+        id: SpaceId,
+        rect: Rect,
+    },
+    /// Shows tab `id` in its group. `Rejected` for a space that is no tab.
+    SelectTab {
+        id: SpaceId,
+    },
+    /// Moves tab `id` to tab `index` in its group (past the end moves it
+    /// last). `Rejected` for a space that is no tab, or a locked group.
+    ReorderTab {
+        id: SpaceId,
+        index: usize,
+    },
     /// Lists `path` in `space`. The caller reads `facts` from the file
     /// system; core does no IO. A lens is `Rejected`: its items come from its
     /// folder through `SyncLens`.
@@ -306,6 +336,10 @@ impl Command {
             | Self::SetSpaceLook { .. }
             | Self::ToggleLock { .. }
             | Self::ToggleFold { .. }
+            | Self::MergeSpaces { .. }
+            | Self::DetachTab { .. }
+            | Self::SelectTab { .. }
+            | Self::ReorderTab { .. }
             | Self::SetLensTitle { .. }
             | Self::SetLensView { .. }
             | Self::AutoArrange { .. }
@@ -348,7 +382,10 @@ impl Desktop {
         layout: GridSpec,
         bounds: Rect,
     ) -> CommandOutcome {
-        let touched = command.mutates_items().then(|| self.touched_by(&command));
+        let touched = command
+            .mutates_items()
+            .then(|| self.touched_directly(&command));
+        let frames = self.group_frames();
         let outcome = match command {
             Command::SetSpaceView { id, view } => self.apply_set_space_view(id, view, layout),
             Command::SetSpaceTabs { id, tabs } => self.apply_set_space_tabs(id, tabs),
@@ -417,6 +454,14 @@ impl Desktop {
             Command::RestoreSpaces { spaces } => self.apply_restore_spaces(spaces, layout),
             Command::ToggleLock { id } => self.apply_toggle_lock(id),
             Command::ToggleFold { id } => self.apply_toggle_fold(id),
+            Command::MergeSpaces {
+                source,
+                target,
+                index,
+            } => self.apply_merge_spaces(source, target, index, layout),
+            Command::DetachTab { id, rect } => self.apply_detach_tab(id, rect, layout, bounds),
+            Command::SelectTab { id } => self.apply_select_tab(id),
+            Command::ReorderTab { id, index } => self.apply_reorder_tab(id, index),
             Command::AutoArrange { id } => self.apply_auto_arrange(id, layout, bounds),
             Command::SnapAll => self.apply_snap_all(layout, bounds),
             Command::AddItem { space, path, facts } => {
@@ -438,9 +483,11 @@ impl Desktop {
                 self.apply_set_desktop_item_position(item, position)
             }
         };
-        if outcome.is_applied()
-            && let Some(touched) = touched
-        {
+        if !outcome.is_applied() {
+            return outcome;
+        }
+        self.keep_groups_whole(&frames, layout);
+        if let Some(touched) = touched {
             for id in touched.spaces {
                 self.bump_items_revision(id);
             }

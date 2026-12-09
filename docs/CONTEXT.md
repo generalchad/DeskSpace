@@ -440,7 +440,8 @@ bounds) -> CommandOutcome` (`Applied | NotFound | Rejected`;
 `bounds` the work area of the monitor nearest the action (`work_area_at`).
 `command/mod.rs` holds the types and a dispatch `match` whose every arm calls
 a private `Desktop::apply_<variant>`; `space_ops.rs`, `item_ops.rs`,
-`lens_ops.rs`, and `layer_ops.rs` hold those by what they change, and `mod.rs`
+`lens_ops.rs`, `layer_ops.rs`, and `tab_ops.rs` hold those by what they
+change, and `mod.rs`
 the shared helpers `with_space` (run a
 change on a space or report `NotFound`), `rearrange`, and `close_gap`. The
 variants and their fields are documented on `Command`; the rules below are the
@@ -467,6 +468,13 @@ ones a variant's doc cannot show.
   (`Session::pinned`). `AddItem`, `MoveItem`, and `AutoArrange` stop a space
   at its work area's width and height too, pinning it and scrolling its items
   (C12, D23).
+- Tab groups (D45) change together. After every applied command,
+  `keep_groups_whole` (`tab_group.rs`) gives each group the frame (rect,
+  fold, lock, user size, title height) of the member the command changed,
+  the shown one first, and dissolves a group of one; `touched_by` names
+  every member, so the repaint and the undo entry cover the group. A hidden
+  tab takes no part in `SnapAll`'s collisions, and a deleted shown tab hands
+  its place to the tab after it.
 - `SortSpace { id, rule: SortRule }` sorts by the rule's key (name, type,
   size, or modified), direction, and folders-first, and keeps the rule as the
   space's own; a lens uses the same rule in `SyncLens`.

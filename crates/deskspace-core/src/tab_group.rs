@@ -6,7 +6,9 @@
 use std::collections::BTreeSet;
 
 use crate::desktop::Desktop;
+use crate::geometry::Rect;
 use crate::id::{GroupId, SpaceId};
+use crate::layout::{GridSpec, position_items};
 use crate::space::Space;
 use crate::tabs::TabMembership;
 
@@ -39,53 +41,142 @@ impl Desktop {
             .map(|space| space.id)
     }
 
+    /// `id` and, when it is a tab, the rest of its group in tab order after
+    /// it. What one member changes, every member shares.
+    pub(crate) fn with_group(&self, id: SpaceId) -> Vec<SpaceId> {
+        let mut spaces = vec![id];
+        if let Some(tab) = self.space(id).and_then(Space::tab) {
+            spaces.extend(
+                self.tab_members(tab.group)
+                    .into_iter()
+                    .filter(|&member| member != id),
+            );
+        }
+        spaces
+    }
+
     /// Makes every tab group whole, for a config read from disk, which may
     /// have been edited by hand. A group of one dissolves. The first active
     /// member in tab order stays active, or the first member when none is.
     /// Orders are renumbered from 0, and every member takes the active
-    /// member's rect, fold, and lock, since they share one frame.
+    /// member's frame.
     pub fn repair_tab_groups(&mut self) {
-        let groups: BTreeSet<GroupId> = self
-            .spaces
+        for group in self.groups() {
+            self.settle_group(group, None, None);
+        }
+    }
+
+    /// The frame of every grouped space, taken before a command runs, so
+    /// `keep_groups_whole` can tell which member it changed.
+    pub(crate) fn group_frames(&self) -> Vec<(SpaceId, Frame)> {
+        self.spaces
             .iter()
-            .filter_map(|space| space.tab.map(|tab| tab.group))
-            .collect();
-        for group in groups {
+            .filter(|space| space.tab.is_some())
+            .map(|space| (space.id, Frame::of(space)))
+            .collect()
+    }
+
+    /// After a command, gives every member of each group the frame of the
+    /// member the command changed (the active one first), and settles
+    /// membership as `repair_tab_groups` does. A member whose size changed
+    /// places its items again for `layout`.
+    pub(crate) fn keep_groups_whole(&mut self, before: &[(SpaceId, Frame)], layout: GridSpec) {
+        for group in self.groups() {
+            let changed = |space: &Space| {
+                before
+                    .iter()
+                    .find(|(id, _)| *id == space.id)
+                    .is_some_and(|(_, frame)| *frame != Frame::of(space))
+            };
             let members = self.tab_members(group);
-            if members.len() < 2 {
-                self.set_tab(&members, |_, _| None);
-                continue;
-            }
-            let active = members
+            let changed: Vec<SpaceId> = members
                 .iter()
                 .copied()
-                .find(|&id| {
-                    self.space(id)
-                        .and_then(Space::tab)
-                        .is_some_and(|tab| tab.active)
-                })
-                .unwrap_or(members[0]);
-            let Some(frame) = self.space(active).map(Frame::of) else {
-                continue;
-            };
-            self.set_tab(&members, |order, id| {
-                Some(TabMembership {
-                    group,
-                    order,
-                    active: id == active,
-                })
-            });
-            for &id in &members {
-                if let Some(space) = self.space_mut(id) {
-                    frame.apply_to(space);
-                }
+                .filter(|&id| self.space(id).is_some_and(changed))
+                .collect();
+            let leader = self
+                .active_tab(group)
+                .filter(|active| changed.contains(active))
+                .or_else(|| changed.first().copied());
+            self.settle_group(group, leader, Some(layout));
+        }
+    }
+
+    /// Before space `id` is deleted: if it is the shown tab, shows the tab
+    /// after it, or the one before when it is last.
+    pub(crate) fn hand_off_active_tab(&mut self, id: SpaceId) {
+        let Some(tab) = self.space(id).and_then(Space::tab).filter(|tab| tab.active) else {
+            return;
+        };
+        let members = self.tab_members(tab.group);
+        let Some(position) = members.iter().position(|&member| member == id) else {
+            return;
+        };
+        let neighbour = members.get(position + 1).or_else(|| {
+            position
+                .checked_sub(1)
+                .and_then(|before| members.get(before))
+        });
+        if let Some(&neighbour) = neighbour {
+            self.show_tab(tab.group, neighbour);
+        }
+    }
+
+    /// Makes `id` the shown tab of `group`.
+    pub(crate) fn show_tab(&mut self, group: GroupId, id: SpaceId) {
+        for space in &mut self.spaces {
+            if let Some(tab) = space.tab.as_mut().filter(|tab| tab.group == group) {
+                tab.active = space.id == id;
+            }
+        }
+    }
+
+    /// Every group some space names.
+    fn groups(&self) -> BTreeSet<GroupId> {
+        self.spaces
+            .iter()
+            .filter_map(|space| space.tab.map(|tab| tab.group))
+            .collect()
+    }
+
+    /// Makes `group` whole: dissolved if it has fewer than two members, else
+    /// one active member, orders from 0, and every member in `leader`'s frame
+    /// (the active member's when `None`).
+    fn settle_group(&mut self, group: GroupId, leader: Option<SpaceId>, layout: Option<GridSpec>) {
+        let members = self.tab_members(group);
+        if members.len() < 2 {
+            self.set_tab(&members, |_, _| None);
+            return;
+        }
+        let active = members
+            .iter()
+            .copied()
+            .find(|&id| {
+                self.space(id)
+                    .and_then(Space::tab)
+                    .is_some_and(|tab| tab.active)
+            })
+            .unwrap_or(members[0]);
+        self.set_tab(&members, |order, id| {
+            Some(TabMembership {
+                group,
+                order,
+                active: id == active,
+            })
+        });
+        let Some(frame) = self.space(leader.unwrap_or(active)).map(Frame::of) else {
+            return;
+        };
+        for &id in &members {
+            if let Some(space) = self.space_mut(id) {
+                frame.apply_to(space, layout);
             }
         }
     }
 
     /// Sets each of `members`' membership to what `tab` returns for its
     /// position and id.
-    fn set_tab(
+    pub(crate) fn set_tab(
         &mut self,
         members: &[SpaceId],
         tab: impl Fn(u16, SpaceId) -> Option<TabMembership>,
@@ -99,34 +190,65 @@ impl Desktop {
     }
 }
 
-/// What the members of a group share: one window frame.
-#[derive(Clone, Copy)]
-struct Frame {
-    rect: crate::geometry::Rect,
+impl Space {
+    /// Whether the space is a tab its group does not show, so it is not on
+    /// screen.
+    pub(crate) fn is_hidden_tab(&self) -> bool {
+        self.tab.is_some_and(|tab| !tab.active)
+    }
+}
+
+/// What the members of a group share: one window frame, so switching tabs
+/// never moves, resizes, unfolds, or unlocks it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Frame {
+    rect: Rect,
     folded: bool,
     locked: bool,
+    user_sized: bool,
+    title_height: i32,
 }
 
 impl Frame {
-    fn of(space: &Space) -> Self {
+    pub(crate) fn of(space: &Space) -> Self {
         Self {
             rect: space.rect,
             folded: space.folded,
             locked: space.locked,
+            user_sized: space.user_sized,
+            title_height: space.title_height,
         }
     }
 
-    fn apply_to(self, space: &mut Space) {
+    /// This frame, kept at its size from now on, as a space the user sized.
+    pub(crate) fn keeping_size(self) -> Self {
+        Self {
+            user_sized: true,
+            ..self
+        }
+    }
+
+    /// Puts `space` in this frame. With a `layout`, a space whose size
+    /// changed places its items again, since its columns follow its width.
+    pub(crate) fn apply_to(self, space: &mut Space, layout: Option<GridSpec>) {
+        if Self::of(space) == self {
+            return;
+        }
+        let resized = space.rect.size() != self.rect.size();
         space.rect = self.rect;
         space.folded = self.folded;
         space.locked = self.locked;
+        space.user_sized = self.user_sized;
+        space.title_height = self.title_height;
+        if let (true, Some(layout)) = (resized, layout) {
+            position_items(space, layout);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::Rect;
 
     fn membership(group: u64, order: u16, active: bool) -> Option<TabMembership> {
         Some(TabMembership {

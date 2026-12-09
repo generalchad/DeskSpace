@@ -36,8 +36,18 @@ impl Touched {
 impl Desktop {
     /// What `command` will change. Call it before applying the command, while
     /// an item still names the space that holds it. A space or item that does
-    /// not exist touches nothing.
+    /// not exist touches nothing. A tab brings the rest of its group, which
+    /// shares its frame (`keep_groups_whole`), so a repaint and an undo entry
+    /// cover every member.
     pub fn touched_by(&self, command: &Command) -> Touched {
+        let direct = self.touched_directly(command);
+        let mut touched = Touched::spaces(direct.spaces.iter().flat_map(|&id| self.with_group(id)));
+        touched.layer = direct.layer;
+        touched
+    }
+
+    /// What `command` itself changes, before its group follows.
+    pub(crate) fn touched_directly(&self, command: &Command) -> Touched {
         let holder = |item: ItemId| self.space_containing(item);
         // No `_` arm: a new variant does not compile until someone decides
         // what it touches.
@@ -63,11 +73,15 @@ impl Desktop {
             | Command::SetSpaceLook { id, .. }
             | Command::ToggleLock { id }
             | Command::ToggleFold { id }
+            | Command::DetachTab { id, .. }
+            | Command::SelectTab { id }
+            | Command::ReorderTab { id, .. }
             | Command::SetLensFolder { id, .. }
             | Command::SetLensTitle { id, .. }
             | Command::SetLensView { id, .. }
             | Command::SyncLens { id, .. }
             | Command::AutoArrange { id } => Touched::spaces([*id]),
+            Command::MergeSpaces { source, target, .. } => Touched::spaces([*target, *source]),
             Command::RestoreSpaces { spaces } => Touched::spaces(spaces.iter().map(|(id, _)| *id)),
             Command::AddItem { space, .. } => Touched::spaces([*space]),
             Command::RefreshItemFacts { space, .. } => Touched::spaces([*space]),

@@ -42,6 +42,7 @@ impl Desktop {
     }
 
     pub(super) fn apply_delete_space(&mut self, id: SpaceId) -> CommandOutcome {
+        self.hand_off_active_tab(id);
         match self.remove_space(id) {
             Some(_) => CommandOutcome::Applied,
             None => CommandOutcome::NotFound,
