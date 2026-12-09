@@ -30,7 +30,7 @@ mod title;
 mod zoom_bar;
 
 pub(crate) use badge::debug_badge;
-pub(crate) use bitmap::{decode_bitmap, decode_icon};
+pub(crate) use bitmap::{decode_bitmap, decode_icon, decode_thumbnail_bitmap};
 pub(crate) use color_picker::ColorPickerPainter;
 pub(crate) use drag_image::render_items;
 pub(crate) use glyph::rasterize;
@@ -79,9 +79,9 @@ use windows::Win32::Graphics::Gdi::{
     BeginPaint, EndPaint, HBITMAP, HPALETTE, InvalidateRect, PAINTSTRUCT,
 };
 use windows::Win32::Graphics::Imaging::{
-    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICBitmap, IWICImagingFactory,
-    WICBitmapCacheOnLoad, WICBitmapDitherTypeNone, WICBitmapPaletteTypeMedianCut,
-    WICBitmapUseAlpha,
+    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppBGRA, GUID_WICPixelFormat32bppPBGRA,
+    IWICBitmap, IWICImagingFactory, WICBitmapCacheOnLoad, WICBitmapDitherTypeNone,
+    WICBitmapPaletteTypeMedianCut, WICBitmapUseAlpha,
 };
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::UI::WindowsAndMessaging::GetClientRect;

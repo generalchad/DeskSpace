@@ -1067,20 +1067,7 @@ into one tabbed container (ROADMAP M6 item 6) is `J8`.
 
 - [ ] **C58. File and folder thumbnails (core, platform, app, render).**
   Design in `ROADMAP.md` D51.
-  - [ ] **C58b (senior, platform).** Add `is_thumbnail: bool`
-    to `Icon` (`render/mod.rs`, default `false` on `Icon::new`, preparing
-    for `C39` Icon tint in `D37`). Extend `decode_bitmap`
-    (`render/d2d/bitmap.rs`) so opaque 32-bit DIB thumbnails with all-zero
-    alpha bytes decode as opaque while preserving true alpha on transparent
-    PNGs/SVGs/folder previews. Add pure aspect-preserving
-    `resample_fit(icon, max_size)` and `load_thumbnail(path, size,
-    overlay_size, cache_only)` in `win32/icons/load.rs` calling
-    `IShellItemImageFactory::GetImage` with `SIIGBF_THUMBNAILONLY |
-    SIIGBF_RESIZETOFIT` (plus `SIIGBF_INCACHEONLY` when `cache_only`),
-    compositing any shell overlay onto the fitted thumbnail bounds. Unit
-    tests for opaque all-zero-alpha vs. true-alpha decode, aspect-ratio
-    fitting (landscape, portrait, square, small), and overlay placement.
-  - [ ] **C58c (senior, platform).** After: C58b. Extend `IconCache` and
+  - [ ] **C58c (senior, platform).** Extend `IconCache` and
     `IconKind::Item` (`win32/icons/`) with `ThumbnailMode { IconOnly,
     CacheOnly, Full }` (keeping icon-only and thumbnail cache entries
     separate) and a soft byte budget (`DEFAULT_MAX_BYTES`, 64 MiB, floored

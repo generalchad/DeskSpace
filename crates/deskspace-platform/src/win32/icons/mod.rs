@@ -16,6 +16,7 @@ use crate::win32::runtime;
 mod load;
 mod worker;
 
+pub use load::load_thumbnail;
 use load::{
     load_generic_file_icon, load_generic_folder_icon, load_icon, load_missing_folder_icon,
     load_network_folder_icon,

@@ -16,13 +16,13 @@ use windows::Win32::UI::Shell::{
     SHGFI_USEFILEATTRIBUTES, SHGSI_ICON, SHGSI_LARGEICON, SHGSI_SYSICONINDEX, SHGetFileInfoW,
     SHGetImageList, SHGetStockIconInfo, SHIL_EXTRALARGE, SHIL_JUMBO, SHIL_LARGE, SHIL_SMALL,
     SHSTOCKICONID, SHSTOCKICONINFO, SIID_DRIVENETDISABLED, SIID_FOLDER, SIID_WARNING,
-    SIIGBF_ICONONLY,
+    SIIGBF_ICONONLY, SIIGBF_INCACHEONLY, SIIGBF_RESIZETOFIT, SIIGBF_THUMBNAILONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
 use windows::core::{Interface, PCWSTR};
 
 use crate::render::Icon;
-use crate::render::d2d::{decode_bitmap, decode_icon};
+use crate::render::d2d::{decode_bitmap, decode_icon, decode_thumbnail_bitmap};
 use crate::win32::shell_items::shell_path;
 
 /// Renders `path` as an icon `size` pixels square, with the shell's overlay
@@ -38,6 +38,48 @@ pub(super) fn load_icon(path: &Path, size: i32, overlay_size: u8) -> Option<Icon
         Some(overlay) => Some(composite_overlay(&base, &overlay)),
         None => Some(base),
     }
+}
+
+/// Extracts an Explorer-style thumbnail for `path` fitting within `size`
+/// pixels while preserving aspect ratio, with any shell overlay anchored to
+/// the fitted thumbnail's bottom-left corner. When `cache_only` is true, only
+/// already-cached shell thumbnails are returned (`SIIGBF_INCACHEONLY`).
+pub fn load_thumbnail(path: &Path, size: i32, overlay_size: u8, cache_only: bool) -> Option<Icon> {
+    let size = size.clamp(1, 1024) as u32;
+    let wide = shell_path(path);
+    // SAFETY: `wide` is NUL-terminated and outlives the parse; `factory` is a
+    // live shell image factory and `bitmap` is deleted right after decoding.
+    let raw = unsafe {
+        let item: IShellItem = SHCreateItemFromParsingName(PCWSTR(wide.as_ptr()), None).ok()?;
+        let factory: IShellItemImageFactory = item.cast().ok()?;
+        let mut flags = SIIGBF_THUMBNAILONLY | SIIGBF_RESIZETOFIT;
+        if cache_only {
+            flags |= SIIGBF_INCACHEONLY;
+        }
+        let bitmap: HBITMAP = factory
+            .GetImage(
+                SIZE {
+                    cx: size as i32,
+                    cy: size as i32,
+                },
+                flags,
+            )
+            .ok()?;
+        let thumb = decode_thumbnail_bitmap(bitmap);
+        let _ = DeleteObject(bitmap.into());
+        thumb
+    }?;
+    let fitted = resample_fit(&raw, size);
+    let Some(overlay) = overlay_index(path).and_then(|index| load_raw_overlay_image(index, size))
+    else {
+        return Some(fitted);
+    };
+    let target_side = (size * u32::from(overlay_size) / 100).max(1);
+    Some(composite_overlay_bottom_left(
+        &fitted,
+        &overlay,
+        target_side,
+    ))
 }
 
 /// A lens title's folder icon when the folder can be listed: its own shell
@@ -253,17 +295,21 @@ fn overlay_index(path: &Path) -> Option<i32> {
 /// placed flush to that corner of a `size`-square transparent canvas. The
 /// returned image is full `size` square, ready to composite over the base.
 /// https://learn.microsoft.com/en-us/windows/win32/api/commoncontrols/nf-commoncontrols-iimagelist-getoverlayimage
-fn load_overlay_image(overlay: i32, size: u32, overlay_size: u8) -> Option<Icon> {
+fn load_raw_overlay_image(overlay: i32, size: u32) -> Option<Icon> {
     let list = system_image_list(size)?;
     // SAFETY: `list` is a live image list; the HICON `GetIcon` creates is ours
     // and destroyed after its pixels are copied out.
-    let icon = unsafe {
+    unsafe {
         let index = list.GetOverlayImage(overlay).ok()?;
         let hicon = list.GetIcon(index, ILD_TRANSPARENT.0).ok()?;
         let icon = decode_icon(hicon);
         let _ = DestroyIcon(hicon);
         icon
-    }?;
+    }
+}
+
+fn load_overlay_image(overlay: i32, size: u32, overlay_size: u8) -> Option<Icon> {
+    let icon = load_raw_overlay_image(overlay, size)?;
     Some(scale_overlay_to_corner(&icon, size, overlay_size))
 }
 
@@ -271,18 +317,31 @@ fn load_overlay_image(overlay: i32, size: u32, overlay_size: u8) -> Option<Icon>
 /// `size` and placed in the bottom-left corner of a `size`-square transparent
 /// canvas, where Explorer draws overlays.
 fn scale_overlay_to_corner(icon: &Icon, size: u32, overlay_size: u8) -> Icon {
-    let scaled = resample(icon, (size * overlay_size as u32 / 100).max(1));
+    let side = (size * u32::from(overlay_size) / 100).max(1);
+    place_overlay_bottom_left(icon, size, size, side)
+}
+
+fn place_overlay_bottom_left(overlay: &Icon, canvas_w: u32, canvas_h: u32, side: u32) -> Icon {
+    let scaled = resample(overlay, side.max(1));
     let (width, height) = (scaled.width(), scaled.height());
-    let mut canvas = vec![0u8; (size * size * 4) as usize];
-    let top = size.saturating_sub(height);
-    for y in 0..height.min(size) {
-        for x in 0..width.min(size) {
+    let mut canvas = vec![0u8; (canvas_w * canvas_h * 4) as usize];
+    let top = canvas_h.saturating_sub(height);
+    for y in 0..height.min(canvas_h) {
+        for x in 0..width.min(canvas_w) {
             let from = ((y * width + x) * 4) as usize;
-            let to = (((top + y) * size + x) * 4) as usize;
+            let to = (((top + y) * canvas_w + x) * 4) as usize;
             canvas[to..to + 4].copy_from_slice(&scaled.pixels()[from..from + 4]);
         }
     }
-    Icon::new(size, size, canvas.into_boxed_slice())
+    Icon::new(canvas_w, canvas_h, canvas.into_boxed_slice())
+}
+
+/// Composites `overlay` into the bottom-left corner of `base` (which may be
+/// non-square), clamping the overlay badge so it stays inside `base`.
+fn composite_overlay_bottom_left(base: &Icon, overlay: &Icon, target_side: u32) -> Icon {
+    let side = target_side.min(base.width()).min(base.height()).max(1);
+    let placed = place_overlay_bottom_left(overlay, base.width(), base.height(), side);
+    composite_overlay(base, &placed)
 }
 
 /// `icon` scaled to `badge_percent` of `size` and placed in the bottom-right
@@ -335,16 +394,41 @@ fn system_image_list(size: u32) -> Option<IImageList> {
 /// glyph's thin outline instead of dropping rows as nearest-neighbor does.
 /// Returns `icon` itself when it is already that size.
 pub(crate) fn resample(icon: &Icon, size: u32) -> Icon {
+    resample_to(icon, size, size)
+}
+
+/// Scales `icon` proportionally to fit within `max_size` on its longest side
+/// without upscaling smaller images.
+pub(super) fn resample_fit(icon: &Icon, max_size: u32) -> Icon {
     let (width, height) = (icon.width(), icon.height());
-    if (width, height) == (size, size) || width == 0 || height == 0 {
+    if width == 0 || height == 0 || max_size == 0 || (width <= max_size && height <= max_size) {
+        return icon.clone();
+    }
+    let scale = max_size as f32 / width.max(height) as f32;
+    let target_w = ((width as f32 * scale).round() as u32).clamp(1, max_size);
+    let target_h = ((height as f32 * scale).round() as u32).clamp(1, max_size);
+    resample_to(icon, target_w, target_h)
+}
+
+fn resample_to(icon: &Icon, target_w: u32, target_h: u32) -> Icon {
+    let (width, height) = (icon.width(), icon.height());
+    if (width, height) == (target_w, target_h)
+        || width == 0
+        || height == 0
+        || target_w == 0
+        || target_h == 0
+    {
         return icon.clone();
     }
     let source = icon.pixels();
-    let (scale_x, scale_y) = (width as f32 / size as f32, height as f32 / size as f32);
-    let mut out = vec![0u8; (size * size * 4) as usize];
-    for y in 0..size {
+    let (scale_x, scale_y) = (
+        width as f32 / target_w as f32,
+        height as f32 / target_h as f32,
+    );
+    let mut out = vec![0u8; (target_w * target_h * 4) as usize];
+    for y in 0..target_h {
         let (top, bottom) = (y as f32 * scale_y, (y + 1) as f32 * scale_y);
-        for x in 0..size {
+        for x in 0..target_w {
             let (left, right) = (x as f32 * scale_x, (x + 1) as f32 * scale_x);
             let mut sum = [0f32; 4];
             let mut area = 0f32;
@@ -361,14 +445,18 @@ pub(crate) fn resample(icon: &Icon, size: u32) -> Icon {
                 }
             }
             if area > 0.0 {
-                let to = ((y * size + x) * 4) as usize;
+                let to = ((y * target_w + x) * 4) as usize;
                 for (channel, total) in sum.iter().enumerate() {
                     out[to + channel] = (total / area).round().min(255.0) as u8;
                 }
             }
         }
     }
-    Icon::new(size, size, out.into_boxed_slice())
+    if icon.is_thumbnail() {
+        Icon::new_thumbnail(target_w, target_h, out.into_boxed_slice())
+    } else {
+        Icon::new(target_w, target_h, out.into_boxed_slice())
+    }
 }
 
 /// Draws `overlay` over `base`, source-over. Both are premultiplied BGRA and
@@ -391,7 +479,11 @@ fn composite_overlay(base: &Icon, overlay: &Icon) -> Icon {
                 (source[channel] as u16 + (under * (255 - alpha) + 127) / 255).min(255) as u8;
         }
     }
-    Icon::new(base.width(), base.height(), out.into_boxed_slice())
+    if base.is_thumbnail() {
+        Icon::new_thumbnail(base.width(), base.height(), out.into_boxed_slice())
+    } else {
+        Icon::new(base.width(), base.height(), out.into_boxed_slice())
+    }
 }
 
 #[cfg(test)]
@@ -540,5 +632,70 @@ mod tests {
                 .any(|px| px[3] > 0)
         );
         assert_ne!(missing.pixels(), network.pixels());
+    }
+
+    #[test]
+    fn resample_fit_preserves_aspect_ratio_and_thumbnail_flag() {
+        let thumb = |w: u32, h: u32| {
+            Icon::new_thumbnail(w, h, vec![255u8; (w * h * 4) as usize].into_boxed_slice())
+        };
+        let landscape = resample_fit(&thumb(200, 100), 100);
+        assert_eq!((landscape.width(), landscape.height()), (100, 50));
+        assert!(landscape.is_thumbnail());
+
+        let portrait = resample_fit(&thumb(100, 200), 100);
+        assert_eq!((portrait.width(), portrait.height()), (50, 100));
+        assert!(portrait.is_thumbnail());
+
+        let square = resample_fit(&thumb(200, 200), 100);
+        assert_eq!((square.width(), square.height()), (100, 100));
+
+        let small = resample_fit(&thumb(32, 24), 100);
+        assert_eq!((small.width(), small.height()), (32, 24));
+    }
+
+    #[test]
+    fn composite_overlay_bottom_left_clamps_to_thumbnail_bounds() {
+        let base = Icon::new_thumbnail(12, 6, [10, 20, 30, 255].repeat(12 * 6).into());
+        let overlay = Icon::new(8, 8, [0, 0, 200, 255].repeat(8 * 8).into());
+        let combined = composite_overlay_bottom_left(&base, &overlay, 10);
+        assert_eq!((combined.width(), combined.height()), (12, 6));
+        assert!(combined.is_thumbnail());
+        let px = |x: u32, y: u32| {
+            let i = ((y * 12 + x) * 4) as usize;
+            &combined.pixels()[i..i + 4]
+        };
+        assert_eq!(
+            px(0, 5),
+            [0, 0, 200, 255],
+            "bottom-left covered by 6x6 badge"
+        );
+        assert_eq!(px(5, 0), [0, 0, 200, 255]);
+        assert_eq!(
+            px(6, 0),
+            [10, 20, 30, 255],
+            "right of clamped badge stays base"
+        );
+        assert_eq!(px(11, 5), [10, 20, 30, 255]);
+    }
+
+    #[test]
+    fn load_thumbnail_returns_none_for_missing_file() {
+        // SAFETY: `SHCreateItemFromParsingName` uses COM on this thread.
+        let _ = unsafe {
+            windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
+            )
+        };
+        assert!(
+            load_thumbnail(
+                Path::new(r"C:\nowhere\deskspace_missing_thumb.png"),
+                96,
+                80,
+                false
+            )
+            .is_none()
+        );
     }
 }
