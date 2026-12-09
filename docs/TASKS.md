@@ -1063,23 +1063,6 @@ into one tabbed container (ROADMAP M6 item 6) is `J8`.
     keeping `start_with_windows` / `take_over_desktop` unchanged unless
     explicitly requested).
 
-### Per-space zoom (ROADMAP M3, F-101, D52)
-
-- [ ] **C59. Per-space zoom and Explorer-style view crossing (core, config, app,
-  platform, render).** Design in `ROADMAP.md` D52.
-  - [ ] **C59d (senior, platform, app, render).** After: C59c. Extend
-    `ZoomBar` (`render/zoom_bar.rs`, `render/d2d/zoom_bar.rs`,
-    `win32/zoom_bar.rs`, `win32/runtime/ui_chrome.rs`, `app/zoom.rs`) with
-    optional space anchor rect, elided space title, and percentage or view-mode
-    label; center above the zoomed space (falling back below/inside, clamped to
-    the monitor work area) for spaces and keep the existing compact top-center
-    bar for desktop zoom, with zero paint-path allocations. Update
-    `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and `CHANGELOG.md`.
-    **[needs human]** check: verify focused vs. hovered precedence,
-    `16–256 px` zoom with `D51` thumbnails, view crossing on/off, `Ctrl+0`
-    reset without detaching `SpaceLook`, space-anchored zoom bar placement and
-    title elision at 100 % and 150 % DPI, and empty-desktop global zoom.
-
 ### Workplace (ROADMAP M10)
 
 Read M10 and `ROADMAP.md` D48 / D6 first. C43 and C44 wait for the tasks they
@@ -2295,6 +2278,7 @@ that has it.
 | Settings pane refresh | In Settings (light and dark, 100 % and 150 %), click between DeskSpace, All spaces, normal spaces, and lenses in the left scopes pane: verify the second categories pane, header title/icon/banner, and page content all update immediately with no leftover rows below shorter lists, no click needed in the second pane, and smooth page switches; also switch categories with the mouse and keyboard (including opening a collapsed group with arrow keys). |
 | C35 (F-76) | On a OneDrive lens in Large icons, List, and Tiles (and Details), open Settings > Folder: toggle "Show sync status" off and on; in Large icons, List, and Tiles the glyphs go and come back live and labels shift/unshift with them, Cancel puts it back, OK keeps it across a restart, Details' Status column stays unchanged, and on a local lens the check box is greyed out. |
 | C58 (D51) | In a lens, a normal space, and on the taken-over desktop (100 % and 150 %, light and dark), open a folder with landscape/portrait JPGs, transparent PNGs, videos, PDFs, `.lnk` shortcuts to images, and subfolders with images; verify thumbnails show in Extra large / Large / Medium / Custom (>= 32 px) / Tiles and fall back to icons in Small / List / Details / Content and < 32 px; verify aspect ratio, bottom-alignment, shortcut arrows, live invalidation on file edit, toggling `"File thumbnails"` in View menu and Settings (with Undo and Cancel), toggling Windows' `"Always show icons, never thumbnails"` under `Automatic`, smooth scrolling over hundreds of photos without UI stalls, and OneDrive `OnlineOnly` placeholders never hydrating. |
+| C59 (D52) | With two normal spaces and a lens at 100 % and 150 % DPI (light and dark), test `Ctrl`+wheel and `Ctrl++` / `Ctrl+-` / `Ctrl+0`: focused space wins over hovered space or empty desktop and clicking empty desktop returns zoom there; verify zooming one space smoothly from 16–256 px (including `D51` thumbnails), crossing past 16 px through Small icons, List, Details, Tiles, and Content and back, toggling **Switch Explorer views when zooming past minimum icon size** off/on in **Settings > DeskSpace > Desktop**, resetting with `Ctrl+0` or bar Reset without detaching `SpaceLook`, and verifying the space-anchored zoom bar placement (above/below/inside fallback, monitor work area clamping, elided title, view name vs. percentage) versus the compact top-center desktop zoom bar. |
 
 ## Found while working
 

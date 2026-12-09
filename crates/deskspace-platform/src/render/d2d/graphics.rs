@@ -30,7 +30,8 @@ pub(super) struct Graphics {
     base_text: Rc<TextFormats>,
     /// The 96-DPI glyph format, for painters that scale what they draw.
     pub(super) glyph_format: Option<IDWriteTextFormat>,
-    /// The zoom pop-up's percentage, and its button text (centered both ways).
+    /// The zoom pop-up's title, percentage/view readout, and button text.
+    pub(super) zoom_title_format: IDWriteTextFormat,
     pub(super) zoom_percent_format: IDWriteTextFormat,
     pub(super) zoom_label_format: IDWriteTextFormat,
     /// A dotted stroke for the keyboard focus rectangle.
@@ -135,7 +136,12 @@ impl Graphics {
             let base_text = Rc::new(TextFormats::new(&dwrite, families, BASE_DPI)?);
             let glyph_format = glyph_format(&dwrite, families, 1.0)?;
 
+            let zoom_title_format =
+                elided_leading_role_format(&dwrite, Role::Body, default_family)?;
+
             let zoom_percent_format = centered_role_format(&dwrite, Role::Zoom, default_family)?;
+            let ellipsis = dwrite.CreateEllipsisTrimmingSign(&zoom_percent_format)?;
+            zoom_percent_format.SetTrimming(&character_trimming(), Some(&ellipsis))?;
 
             let zoom_label_format = centered_role_format(&dwrite, Role::Body, default_family)?;
 
@@ -154,6 +160,7 @@ impl Graphics {
                 text: RefCell::new(HashMap::new()),
                 base_text,
                 glyph_format,
+                zoom_title_format,
                 zoom_percent_format,
                 zoom_label_format,
                 focus_stroke,
@@ -287,6 +294,38 @@ unsafe fn centered_format(
         format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
         format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
         format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+        Ok(format)
+    }
+}
+
+/// `role`'s format, leading-aligned, vertically centered, single-line with
+/// ellipsis trimming.
+fn elided_leading_role_format(
+    dwrite: &IDWriteFactory,
+    role: Role,
+    default_family: &str,
+) -> Result<IDWriteTextFormat, PlatformError> {
+    let typography = typography::current();
+    let font = typography.font(role);
+    let family = wide(if font.family.is_empty() {
+        default_family
+    } else {
+        font.family.as_str()
+    });
+    // SAFETY: `family` outlives the call and DirectWrite resources are owned by
+    // the live factory.
+    unsafe {
+        let format = make_format(
+            dwrite,
+            PCWSTR(family.as_ptr()),
+            DWRITE_FONT_WEIGHT(i32::from(font.weight)),
+            font.size,
+        )?;
+        format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
+        format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING)?;
+        format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+        let ellipsis = dwrite.CreateEllipsisTrimmingSign(&format)?;
+        format.SetTrimming(&character_trimming(), Some(&ellipsis))?;
         Ok(format)
     }
 }

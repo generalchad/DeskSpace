@@ -27,7 +27,7 @@ use crate::error::PlatformError;
 use crate::input::{Event, ZoomAction};
 use crate::render::SpaceStyle;
 use crate::render::d2d::ZoomBarPainter;
-use crate::render::zoom_bar::{ZOOM_BAR_MARGIN, ZoomBar, ZoomBarLayout, zoom_bar_origin};
+use crate::render::zoom_bar::{ZOOM_BAR_MARGIN, ZoomBar, ZoomBarLayout, zoom_bar_origin_for};
 use crate::win32::system::{cursor_pos, hiword, loword, work_area_at};
 use crate::win32::window_class::{self, WindowClass};
 use crate::win32::{dpi, dwm, runtime, window_state};
@@ -37,6 +37,8 @@ const CLASS_NAME: PCWSTR = w!("DeskSpaceZoomBar");
 struct ZoomBarState {
     /// `None` until the first `show`.
     bar: Option<ZoomBar>,
+    /// `bar.title` as UTF-16, pre-encoded so painting allocates nothing.
+    title: Vec<u16>,
     /// `bar.label()` as UTF-16, so painting does not format.
     label: Vec<u16>,
     /// The DPI factor of the monitor the bar was last shown on.
@@ -58,6 +60,7 @@ pub(crate) fn create() -> Result<HWND, PlatformError> {
     window_class::register(WindowClass::new(CLASS_NAME, Some(wndproc)).arrow_cursor())?;
     let state = Box::into_raw(Box::new(ZoomBarState {
         bar: None,
+        title: Vec::new(),
         label: Vec::new(),
         scale: 1.0,
         hovered: None,
@@ -88,31 +91,40 @@ pub(crate) fn create() -> Result<HWND, PlatformError> {
     Ok(hwnd)
 }
 
-/// Shows `bar` at the top center of the monitor under the pointer, above
-/// other windows, without activating it.
+/// Shows `bar` centered above its anchored space (or at the top center of the
+/// monitor under the pointer when `bar.anchor` is `None`), without activating.
 pub(crate) fn show(hwnd: HWND, bar: ZoomBar) {
-    let cursor = cursor_pos();
-    let scale = dpi::scale_for(dpi::monitor_dpi_at(cursor));
-    let layout = ZoomBarLayout::new();
+    let anchor_point = bar
+        .anchor
+        .map_or_else(cursor_pos, deskspace_core::Rect::center);
+    let scale = dpi::scale_for(dpi::monitor_dpi_at(anchor_point));
+    let layout = ZoomBarLayout::for_bar(bar.title.is_some());
     let scaled = |value: i32| (value as f32 * scale).round() as i32;
     let (width, height) = (scaled(layout.width), scaled(layout.height));
-    let origin = zoom_bar_origin(work_area_at(cursor), width, scaled(ZOOM_BAR_MARGIN));
+    let origin = zoom_bar_origin_for(
+        bar.anchor,
+        work_area_at(anchor_point),
+        width,
+        height,
+        scaled(ZOOM_BAR_MARGIN),
+    );
+    let style = bar.style;
     // SAFETY: `hwnd` is the live pop-up; the borrow does not re-enter.
     let restyle = unsafe {
         with_state(hwnd, |state| {
+            state.title = bar
+                .title
+                .as_deref()
+                .map(|title| title.encode_utf16().collect())
+                .unwrap_or_default();
             state.label = bar.label().encode_utf16().collect();
             state.scale = scale;
             state.bar = Some(bar);
-            state.applied_style.replace(bar.style) != Some(bar.style)
+            state.applied_style.replace(style) != Some(style)
         })
     };
     if restyle == Some(true) {
-        dwm::apply_style(
-            hwnd,
-            bar.style,
-            dwm::Material::Accent,
-            dwm::BorderOwner::Dwm,
-        );
+        dwm::apply_style(hwnd, style, dwm::Material::Accent, dwm::BorderOwner::Dwm);
     }
     // SAFETY: `hwnd` is live. The messages SetWindowPos sends go to
     // DefWindowProcW, which does not touch the runtime.
@@ -168,12 +180,12 @@ unsafe fn button_at(window: HWND, lparam: LPARAM) -> Option<ZoomAction> {
     // SAFETY: the caller's contract.
     unsafe {
         with_state(window, |state| {
-            let bar = state.bar?;
+            let bar = state.bar.as_ref()?;
             let point = Point::new(
                 (loword(lparam.0) as f32 / state.scale) as i32,
                 (hiword(lparam.0) as f32 / state.scale) as i32,
             );
-            ZoomBarLayout::new()
+            ZoomBarLayout::for_bar(bar.title.is_some())
                 .hit(point)
                 .filter(|action| bar.enabled(*action))
         })
@@ -186,26 +198,33 @@ unsafe fn paint(window: HWND) {
     // label are checked out so the paint itself holds no borrow.
     unsafe {
         let checked_out = with_state(window, |state| {
-            let bar = state.bar?;
+            let bar = state.bar.take()?;
             let painter = state.painter.take()?;
             Some((
                 painter,
                 bar,
+                std::mem::take(&mut state.title),
                 std::mem::take(&mut state.label),
                 state.hovered,
                 state.scale,
             ))
         })
         .flatten();
-        let Some((mut painter, bar, label, hovered, scale)) = checked_out else {
+        let Some((mut painter, bar, title, label, hovered, scale)) = checked_out else {
             let _ = ValidateRect(Some(window), None);
             return;
         };
-        if let Err(error) = painter.paint(window, &bar, &label, hovered, scale) {
+        if let Err(error) = painter.paint(window, &bar, &title, &label, hovered, scale) {
             tracing::error!(%error, "zoom pop-up paint failed");
         }
         with_state(window, |state| {
             state.painter = Some(painter);
+            if state.bar.is_none() {
+                state.bar = Some(bar);
+            }
+            if state.title.is_empty() {
+                state.title = title;
+            }
             if state.label.is_empty() {
                 state.label = label;
             }

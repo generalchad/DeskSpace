@@ -262,7 +262,10 @@ check flips what the space currently shows (undoable), and the View page
 offers all three. `scene/thumbnails.rs` enables extraction only in
 icon views and Tiles at or above `THUMBNAIL_MIN_LOGICAL_PX` (32 px scaled
 by display DPI), downgrading `OnlineOnly` cloud placeholders to
-`ThumbnailMode::CacheOnly` so thumbnails never hydrate files. Hit tests, the marquee, keyboard
+`ThumbnailMode::CacheOnly` so thumbnails never hydrate files. `SpaceView.icon_size`
+(D52, `Option<u16>`, clamped to `SPACE_ICON_SIZE_RANGE` `16..=256`) gives each
+space its own logical icon size override when `ViewMode::Icons` is active without
+detaching `SpaceLook`, while fixed icon presets and order-placed views clear it. Hit tests, the marquee, keyboard
 navigation, the drag drop index, and the scroll indicator all read the same
 layout. `FolderEntry` is what the platform reads from the folder.
 A lens's items are a live cache, built off the UI thread, because filtering and
@@ -942,7 +945,11 @@ one arm in `App::on_event`, whose match is exhaustive.
   effect looks the same on a 150 % display, only bigger. `TASKS.md` section T
   has the recipe.
 - The zoom pop-up is its own topmost, never-activated window using the space
-  material; `win32/zoom_bar.rs` and `render/zoom_bar.rs` own it.
+  material; `win32/zoom_bar.rs` and `render/zoom_bar.rs` own it. When a space is
+  zoomed, it shows an elided title row above the readout (percentage or view
+  name) and centers above the target space's rect (falling back below/inside
+  and clamped to that monitor's work area); desktop zoom shows the compact
+  top-center percentage bar.
 
 ### Native UI (`ui.rs`, `win32/menu.rs`, `win32/settings_window/`)
 
@@ -1222,19 +1229,24 @@ exact steps, ranges, edge cases, and the code behind them.
   and name move with Name's column (`DetailsView::row_contents`, which the
   painter and the check-box hit test share), and rows and header are clipped
   at the padding. Starting a rename scrolls back to the first column.
-- Ctrl+wheel: under the default "Match Explorer's display" preset it sets
-  the desktop's own icon size, 8 px a notch between 16 and 256, and matching
-  spaces follow (ROADMAP D9); under Custom it changes the global size 10 % a
-  notch. A space with its own Custom look or a fixed icon view keeps its
-  size. Every space re-flows its icons into more or fewer columns;
-  "Fit to contents" sizes it to its items again.
-- On a space set to one of Explorer's views, Ctrl+wheel, Ctrl+Plus, and
-  Ctrl+Minus step through the View menu's order, stop at the ends, and each
-  step is one "Change view" undo entry; no zoom pop-up shows for it (W39).
-  Ctrl+0 returns to "Custom icon size".
-- The zoom pop-up (F-57) shows the size as a percentage (the desktop's
-  48 px "Medium icons" is 100 %), greys its buttons at the range ends and
-  Reset at 100 %, and hides 2 s after the last zoom or when the pointer
+- Ctrl+wheel / `Ctrl++` / `Ctrl+-` / `Ctrl+0`: a focused (last-interacted,
+  unfolded) space takes priority over a hovered space or desktop, and clicking the
+  empty desktop returns focus there; empty-desktop zoom keeps D9's global
+  sizing (`Desktop`, 8 px a notch between 16 and 256, or `Custom` 10 % a notch).
+  When targeting a space, zooming scales its `SpaceView.icon_size` across
+  16–256 px (by 8 px wheel notches without per-notch undo entries or
+  detaching `SpaceLook`) and, while `WindowSettings.zoom_switches_views` is
+  on (default), crosses Explorer's views past 16 px (`SmallIcons`, `List`,
+  `Details`, `Tiles`, `Content`) and back cleanly; `Ctrl+0` resets the space's
+  custom size (or clears `icon_size` / fixed view). Space zoom reflows only that
+  space; global desktop zoom re-flows every space following it and lets "Fit to
+  contents" resize spaces to their items again.
+- The zoom pop-up (F-57) displays the zoomed space's title (elided on one line)
+  anchored above that space alongside either the icon percentage (matching
+  Windows 11's 48 px = 100 %) or the non-icon view name, or the compact
+  top-center percentage bar when zooming the desktop. It greys its buttons at
+  the range ends (including at 16 px / Small icons when view crossing is off)
+  and Reset at default, and hides 2 s after the last zoom or when the pointer
   leaves it.
 - Renaming a space (menu or F2) commits on Enter or a click away and cancels
   on Escape. While it is open, the title icon is a button: a click opens the

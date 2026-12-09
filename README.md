@@ -103,7 +103,7 @@ Download the latest release from the [Releases page](https://github.com/generalc
 | Mouse wheel | Scroll items vertically |
 | `Shift` + wheel (or tilt wheel) | Scroll Details columns sideways |
 | Click, drag, or right-click a Details header | Sort by a column, reorder or resize columns, size to fit, or choose shown columns (OneDrive lenses add **Status**) |
-| `Ctrl` + wheel | Scale icons (or step through Explorer views on a fixed-view space) |
+| `Ctrl` + wheel | Scale the focused or hovered space (16–256 px, optionally crossing into Explorer's Small icons, List, Details, Tiles, and Content views), or scale the desktop when no space is active |
 | Drag files onto a space | Move into space (`Shift` leaves in place; `Alt` creates a shortcut; right-drag chooses) |
 | Double-click folder in a lens | Browse subfolder in place (use title-bar Back button, `Backspace`, or space menu **Go to lens folder** to return) |
 | Left-click / right-click tray icon | Open Settings (left-click) or access Undo, Redo, Show/Hide, Peek spaces, New space, New lens, Update check, and Exit |
@@ -123,7 +123,7 @@ Shortcuts apply while a space or the desktop is active.
 | `Ctrl+Z` / `Ctrl+Y` | Undo and redo layout, view, and file actions |
 | `Ctrl+A` / `F5` / `Shift+F10` | Select all / refresh / open context menu |
 | `Ctrl+F` | Filter items in the current space (also via the space menu's "Filter items…") |
-| `Ctrl++` / `Ctrl+-` / `Ctrl+0` | Zoom icons in, out, or reset to 100 % |
+| `Ctrl++` / `Ctrl+-` / `Ctrl+0` | Zoom icons in or out on the focused space (or desktop), or reset to the default icon size |
 | `Ctrl+Shift+1` .. `Ctrl+Shift+8` | Switch between Extra large, Large, Medium, Small icons, List, Details, Tiles, and Content |
 | Arrow keys / typing / `Home` / `End` | Navigate selection, jump by name, or scroll |
 

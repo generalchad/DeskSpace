@@ -2,7 +2,9 @@
 //! plus empty-desktop global zoom (D9) and the zoom pop-up (F-57).
 
 use deskspace_core::theme::{ICON_SIZE_DEFAULT, ICON_SIZE_RANGE, Palette, Theme};
-use deskspace_core::{Backdrop, Command, SPACE_ICON_SIZE_RANGE, SpaceId, SpaceView, ViewMode};
+use deskspace_core::{
+    Backdrop, Command, Rect, SPACE_ICON_SIZE_RANGE, SpaceId, SpaceView, ViewMode,
+};
 use deskspace_platform::{
     DESKTOP_ICON_RANGE, DESKTOP_ICON_STEP, ITEM_ICON_SIZE, Ui, ZoomAction, ZoomBar,
     next_desktop_icon_size, space_dpi, work_area_at,
@@ -158,15 +160,39 @@ pub(super) fn step_space_view(
     view.with_mode(NON_ICON_VIEWS[idx])
 }
 
-/// The pop-up for `level`, in `theme` and `palette`. A clear backdrop would
-/// leave nothing behind the text, so the pop-up uses acrylic instead.
-fn zoom_bar(level: ZoomLevel, theme: &Theme, palette: &Palette, system_dark: bool) -> ZoomBar {
+/// Formats `level` as an Explorer view label for non-icon modes or a
+/// percentage string for icon sizes.
+fn zoom_readout(level: ZoomLevel) -> String {
+    if let ZoomLevel::Space { mode, .. } = level
+        && mode.places_by_order()
+        && let Some(&(_, label, _)) = crate::settings::VIEW_MODES
+            .iter()
+            .find(|&&(entry_mode, _, _)| entry_mode == mode)
+    {
+        return label.to_owned();
+    }
+    format!("{} %", level.percent())
+}
+
+/// The pop-up for `level`, optionally anchored above a target space, in
+/// `theme` and `palette`. A clear backdrop would leave nothing behind the text,
+/// so the pop-up uses acrylic instead.
+fn zoom_bar(
+    level: ZoomLevel,
+    title: Option<String>,
+    anchor: Option<Rect>,
+    theme: &Theme,
+    palette: &Palette,
+    system_dark: bool,
+) -> ZoomBar {
     let mut look = theme.clone();
     if look.backdrop == Backdrop::Clear {
         look.backdrop = Backdrop::Acrylic;
     }
     ZoomBar {
-        percent: level.percent(),
+        title,
+        readout: zoom_readout(level),
+        anchor,
         can_zoom_out: level.can_zoom_out(),
         can_zoom_in: level.can_zoom_in(),
         can_reset: !level.is_default(),
@@ -446,27 +472,37 @@ impl App {
         ]
     }
 
-    /// Shows the pop-up with the current size of `zoom_target` (or desktop).
-    pub(super) fn show_zoom_bar(&self, ui: &mut Ui) {
+    /// Builds the zoom pop-up state for `zoom_target` (space-anchored when a
+    /// space is targeted, compact top-center for the desktop).
+    pub(super) fn build_zoom_bar(&self) -> ZoomBar {
         if let Some(Surface::Space(id)) = self.zoom_target
+            && let Some(space) = self.config.desktop.space(id)
             && let Some(level) = self.space_zoom_level(id)
         {
             let palette = self.palette_for(id);
-            ui.show_zoom_bar(zoom_bar(
+            return zoom_bar(
                 level,
+                Some(space.title().to_owned()),
+                Some(space.visible_rect()),
                 self.theme_for(id),
                 &palette,
                 self.system.dark(),
-            ));
-            return;
+            );
         }
         let palette = self.surface_palette(Surface::Desktop);
-        ui.show_zoom_bar(zoom_bar(
+        zoom_bar(
             self.zoom_level(),
+            None,
+            None,
             &self.config.theme,
             &palette,
             self.system.dark(),
-        ));
+        )
+    }
+
+    /// Shows the pop-up with the current size of `zoom_target` (or desktop).
+    pub(super) fn show_zoom_bar(&self, ui: &mut Ui) {
+        ui.show_zoom_bar(self.build_zoom_bar());
     }
 }
 
@@ -686,9 +722,16 @@ mod tests {
         assert!(!ZoomLevel::Desktop(64).is_default());
         assert!(ZoomLevel::Custom(ICON_SIZE_DEFAULT).is_default());
         let theme = Theme::default();
-        let bar = zoom_bar(ZoomLevel::Custom(120), &theme, &theme.palette(false), false);
+        let bar = zoom_bar(
+            ZoomLevel::Custom(120),
+            None,
+            None,
+            &theme,
+            &theme.palette(false),
+            false,
+        );
         assert!(bar.can_reset);
-        assert_eq!(bar.percent, 120);
+        assert_eq!(bar.readout, "120 %");
     }
 
     #[test]
@@ -699,7 +742,7 @@ mod tests {
         };
         let mut palette = theme.palette(false);
         palette.tint = palette.tint.with_alpha(20);
-        let bar = zoom_bar(ZoomLevel::Custom(100), &theme, &palette, false);
+        let bar = zoom_bar(ZoomLevel::Custom(100), None, None, &theme, &palette, false);
         assert_eq!(bar.style.backdrop, Backdrop::Acrylic);
         assert_eq!(bar.tint.a, ZOOM_BAR_MIN_TINT_ALPHA);
     }
@@ -943,5 +986,48 @@ mod tests {
             ViewMode::Tiles
         );
         assert_eq!(app.view_cache.scroll_x_of(id), 0);
+    }
+
+    #[test]
+    fn build_zoom_bar_anchors_to_target_space_and_formats_view_readouts() {
+        let mut app = zoom_app(Preset::MatchExplorer, ICON_SIZE_DEFAULT, Some(48));
+        let id = space_in_app(&mut app, "Work", ViewMode::Icons);
+
+        // Compact top-center desktop zoom bar when no space is targeted.
+        let desktop_bar = app.build_zoom_bar();
+        assert_eq!(desktop_bar.title, None);
+        assert_eq!(desktop_bar.anchor, None);
+        assert_eq!(desktop_bar.readout, "100 %");
+
+        // Space-anchored bar carries title, visible_rect anchor, and percentage.
+        app.zoom_effects_on(Surface::Space(id), ZoomAction::In);
+        let space_bar = app.build_zoom_bar();
+        assert_eq!(space_bar.title.as_deref(), Some("Work"));
+        assert_eq!(
+            space_bar.anchor,
+            Some(app.config.desktop.space(id).unwrap().visible_rect())
+        );
+        assert_eq!(space_bar.readout, "117 %");
+        assert!(space_bar.can_reset);
+
+        // Non-icon views show their menu name and respect zoom_switches_views on buttons.
+        crate::fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetSpaceView {
+                id,
+                view: SpaceView::default().with_mode(ViewMode::SmallIcons),
+            },
+        );
+        app.config.window.zoom_switches_views = true;
+        let small_bar = app.build_zoom_bar();
+        assert_eq!(small_bar.readout, "Small icons");
+        assert!(small_bar.can_zoom_in);
+        assert!(small_bar.can_zoom_out);
+
+        app.config.window.zoom_switches_views = false;
+        let locked_bar = app.build_zoom_bar();
+        assert_eq!(locked_bar.readout, "Small icons");
+        assert!(!locked_bar.can_zoom_in);
+        assert!(locked_bar.can_zoom_out);
     }
 }
