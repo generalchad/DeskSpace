@@ -7,41 +7,103 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
+### Known issues
+
+- The builds are not code-signed yet, so Windows SmartScreen warns before the
+  first run.
+
 ### Added
 
-- **Space alignment, auto-gap snapping, and live measuring guides**: dragging or resizing spaces now snaps magnetically to sibling edges, centers, workspace margins, and the median gutter inferred from existing spaces on the same monitor (falling back to the DPI-scaled desktop grid), draws live click-through alignment lines and `N px` / `= N px` gap badges, and lets holding `Alt` bypass snapping freely. Both behaviors can be toggled under **Settings > DeskSpace > Desktop**.
-- **Tab groups**: drop a space's title onto another space's title bar, or right-click a space and choose **Add to group**, to join them; the group shares one frame, and each member's icon and title become a tab in its title bar. Click a tab or scroll the wheel over the bar to switch at once; the shown tab is a lighter pill in its own color. Drag the shown tab along the bar to reorder it or off the bar to detach it (or choose **Detach tab**), and drag the free bar beside the tabs to move the group. Each member keeps its own items, folder, view, and look. Merging, reordering, and detaching are undoable, and Esc cancels a drag; switching is not undoable.
-- **Filter tabs**: right-click a lens and choose **New filter tab** to add a tab on the same folder that shows only Pictures, Documents, Videos, Music, Archives, or Installers, or choose **Custom…** to type your own **Show only** patterns on its Folder page. A filtered lens shows a magnifier in its title bar.
-- **Per-space tabs (Phase 1)**: spaces and lenses can now enable a per-space tab strip (off by default) along the **Top**, **Bottom**, **Left**, or **Right** edge (`20–120 px`) via **Settings > This space > Tabs** or the space menu's **Tabs** submenu, splitting items cleanly across pages (**Fit to space** or one tab per group under **By group**) with palette-matched tab labels, click and wheel page switching, saved active pages, and `Ctrl+F` filter compatibility without moving files.
-- **Per-space zoom and Explorer-style view crossing**: `Ctrl`+wheel, `Ctrl++`, `Ctrl+-`, and `Ctrl+0` now zoom the focused space (falling back to hovered space or empty desktop) independently across `16–256 px` without detaching its shared look, optionally cross smoothly past `16 px` into Small icons, List, Details, Tiles, and Content views (toggleable in **Settings > DeskSpace > Desktop > Zoom**), and display a space-anchored zoom pop-up above the zoomed space showing its elided title alongside the zoom percentage or view name.
-- **File and folder thumbnails**: Explorer-style inline thumbnails across lenses, normal spaces, and the taken-over desktop in Extra large, Large, Medium, custom (>= 32 px), and Tiles views via the shell thumbnail cache and factory, with aspect-fit bottom-aligned layout, subtle framing on opaque images, live file invalidation, OneDrive online-only placeholder protection, per-space **View ▸ File thumbnails**, and **Settings > This space > View > Thumbnails** (**Automatic** follows Windows Explorer's *"Always show icons, never thumbnails"* option).
-- **Show sync status per lens**: OneDrive lenses now have a **Show sync status** toggle on Settings > Folder (on by default) to hide or show inline cloud availability glyphs outside Details while leaving Details' **Status** column unchanged.
-- **Go to lens folder**: when a lens is browsed into a subfolder, right-clicking it offers **Go to lens folder** above **Open folder** to return directly to the lens's own folder in one step.
-- **Inline search/filter bar**: press `Ctrl+F` on a current space (or choose **Filter items…** from its space menu) to open a session-only search bar below the title bar; filters displayed item labels live (including across 50,000-file lenses) without moving hand-arranged items or editing disk files, updates the status bar to `"M of N items"`, shows `"No items match \"...\""` when empty, hands focus between typing and item arrow/Enter navigation, and restores items and scroll when cleared (`Esc` or `×`).
-- **Peek overlay**: bind a hotkey in Settings > Hotkeys or click **Peek spaces** in the tray menu to temporarily raise spaces above maximized apps (below taskbars), launch items or drag files out, and dismiss with the hotkey, `Esc`, an outside click, opening an item, or completing a drag out (temporarily showing hidden spaces and restoring them on dismiss).
-
-- OneDrive availability status icons across views in OneDrive lenses: in addition to Details' **Status** column, Extra large / Large / Medium / Small icons, List, Tiles, and Content views now draw the item's cloud availability glyph inline before its label.
-- OneDrive **Status** column in lenses: lenses whose folder lies under a OneDrive root (Personal or Business, including synced SharePoint libraries under `Tenants`) read steady-state file attributes without opening placeholders, offer **Status** in the Details header menu, **Sort by**, **Group by**, and Settings > View, draw cloud availability icons with Explorer-matching tooltips, and automatically show **Status** right after **Name** on new OneDrive lenses.
-- Smart lenses: a lens's Folder settings can show only items modified in the last day, week, 30 days, or year, and at most 10 to 500 items in the lens's order, so sorting by Date modified makes a "newest 20 in Downloads" lens. Items age out within the hour even when the folder does not change.
-- Unavailable lenses now distinguish missing folders and disconnected network locations from other failures with stock Explorer icons (`SIID_FOLDER` + `SIID_WARNING`, `SIID_DRIVENETDISABLED`) in the title bar, Settings scopes pane, and page header, and with `"Folder not found"` / `"Network location not available"` messages in the lens body, tooltip, and Folder settings page.
-- Added the **Magic lamp** animation effect to Startup/Exit, Delete, and Fold: the space body pours cleanly into a smoothstep spout at its title bar, settling into the title on Fold or shrinking and arcing into DeskSpace's tray icon (with primary-taskbar and bottom-edge fallbacks) on Delete and Startup/Exit.
-- Added the **Black hole** animation effect to Startup/Exit and Delete: opens a dark event-horizon disk with a swirling accretion rim over the space center while rotating and shrinking the composition visual (falling back to Fade on Windows 10 and the accent path).
+- **Tab groups**: Merge multiple spaces into a single shared frame by dragging
+  a title bar onto another space's title bar, or by choosing **Add to group**
+  from the space menu. Click tabs or scroll the mouse wheel over the tab bar to
+  switch views, drag a tab along the bar to reorder it or pull it off to detach
+  it (or choose **Detach tab**), and undo merges, reorders, or detaches with
+  `Ctrl+Z`.
+- **Filter tabs**: Right-click a folder lens and choose **New filter tab** to
+  add a preset tab for Pictures, Documents, Videos, Music, Archives, or
+  Installers, or choose **Custom…** to enter your own **Show only** filename
+  patterns.
+- **Per-space pagination tabs**: Enable an optional tab strip along the
+  **Top**, **Bottom**, **Left**, or **Right** edge of any space or lens
+  (**Settings > This space > Tabs** or **Tabs** in the space menu) to split
+  items across pages automatically or one tab per group without moving files.
+- **Smart alignment, auto-gap spacing, and live measuring guides**: Dragging or
+  resizing spaces now snaps edges and centers to neighboring spaces, workspace
+  margins, and the spacing rhythm already established on your monitor, with live
+  alignment lines and pixel gap badges (highlighting matched gaps). Hold `Alt`
+  while dragging or resizing to place freely, and toggle snapping or guides in
+  **Settings > DeskSpace > Desktop**.
+- **Per-space zoom and Explorer view switching**: `Ctrl`+wheel, `Ctrl++`,
+  `Ctrl+-`, and `Ctrl+0` zoom the focused space independently from 16 px to
+  256 px, can cross smoothly past 16 px through Small icons, List, Details,
+  Tiles, and Content views (toggleable under **Settings > DeskSpace > Desktop >
+  Zoom**), and display a compact zoom bar anchored above the space.
+- **File and folder thumbnails**: Inline Explorer-style previews for images,
+  videos, documents, and folders across lenses, normal spaces, and desktop
+  takeover in icon views and Tiles. By default this follows Windows Explorer's
+  *"Always show icons, never thumbnails"* setting and can also be switched on or
+  off per space under **View ▸ File thumbnails** or **Settings > This space >
+  View > Thumbnails**.
+- **Peek overlay**: Bind a hotkey under **Settings > Hotkeys** (or click
+  **Peek spaces** in the tray menu) to bring all spaces above open windows so
+  you can launch items or drag files out, then press the hotkey, `Esc`, or click
+  outside to return them behind normal windows.
+- **Inline search and filter (`Ctrl+F`)**: Press `Ctrl+F` (or choose **Filter
+  items…** from the space menu) to filter a space or lens live from a compact
+  search bar below the title bar without moving files or altering saved
+  arrangements, with arrow-key navigation and `Esc` to restore everything.
+- **OneDrive sync status across all views**: Lenses inside a OneDrive folder now
+  offer a **Status** column in Details (shown automatically on new OneDrive
+  lenses) as well as inline cloud availability icons next to item labels in all
+  other views, without downloading online-only files. Inline icons can be
+  toggled per lens under **Settings > Folder > Show sync status**.
+- **Smart lenses**: Filter a lens to show only items modified within the last
+  day, week, 30 days, or year and optionally limit it to the top 10–500 items,
+  making it easy to keep a "newest downloads" lens that updates automatically.
+- **Go to lens folder**: When browsed into a subfolder inside a lens,
+  right-click the space and choose **Go to lens folder** to jump straight back to
+  the lens's root folder.
+- **Clearer missing and offline folder states**: Lenses pointing at deleted
+  folders or disconnected network shares now display distinct Explorer warning
+  icons and clearer `"Folder not found"` / `"Network location not available"`
+  messages.
+- **Magic lamp and Black hole animations**: Added two new effects for
+  Startup/Exit, Delete, and (for Magic lamp) Fold.
 
 ### Changed
 
-- A lens with **Show only** patterns and no icon of its own now shows a magnifier in its title bar instead of its folder's icon, so a filtered lens is easy to tell apart. A missing or offline folder still shows the picture that says so.
+- Lenses with **Show only** filter patterns and no custom icon now display a
+  magnifier icon in the title bar so filtered views are easy to tell apart from
+  regular folder lenses (missing or offline folders still show their warning
+  icon).
 
 ### Fixed
 
-- Desktop window snap steps now scale consistently by monitor DPI alone so spaces with different icon sizes or views align on the same grid.
-- Deleting a tab in a tab group now refreshes surviving group members immediately without playing a delete animation over the promoted tab, active tab icons and labels clip cleanly inside scrolling tab bars, active tab pills keep a contrasting fill and subtle border in light mode, and hidden tabs no longer affect new-space placement or retain stale hover state.
-- Clicking a scope in Settings (such as switching between DeskSpace, All spaces, spaces, or lenses) now repaints the categories pane, header title, and banner immediately without requiring a click inside the second pane.
-- OneDrive folders set to **Free up space** (or containing online-only files without `FILE_ATTRIBUTE_RECALL_ON_OPEN`) now report online-only (blue cloud) instead of available on this device in lenses, reading `FILE_ATTRIBUTE_UNPINNED` and `System.StorageProviderState` off the UI thread without hydrating placeholders.
-- Drop-downs in the Debug and Settings windows no longer close unexpectedly during periodic refreshes, mouse-wheel jitter outside the list, or focus-reveal scrolling, and long Settings and icon-picker drop-down lists now show a vertical scrollbar.
-- Eliminated the brief flicker on top-level spaces when pressing `Win+D` by pre-empting Show Desktop with a brief bottom-of-topmost shield until the desktop finishes rising, watching Explorer's desktop thread for reorder events, and disabling OS DWM transitions on spaces and shadows.
-- Re-anchor spaces, shadows, and the takeover layer and re-hide Explorer's desktop icons immediately on resume from sleep (`WM_POWERBROADCAST`), with a Simulate button in the debug window.
-- Show the "no" drop cursor when Shift-dragging files over a folder lens (`DropDescription` now switches to `DROPIMAGE_INVALID` whenever the resolved effect is `DROPEFFECT_NONE`, and toggles back when Shift is released).
-- Task dialogs (including `"DeskSpace is up to date"`) no longer treat a minimized Settings window or the hidden `0x0` controller window as `hwndParent`, and re-center after cross-DPI monitor moves so they always open centered.
+- Window grid snapping now scales consistently by monitor DPI rather than
+  per-space icon size, so spaces with different views or zoom levels align cleanly
+  on the same desktop grid.
+- Deleting a tab inside a tab group now updates the surviving tabs immediately
+  without playing a delete animation over the group, active tab icons and labels
+  stay clipped cleanly inside scrolling tab bars, active tabs have sharper
+  contrast and borders in light mode, and hidden tabs no longer affect new-space
+  placement or keep stale hover highlights.
+- Clicking a scope in Settings now refreshes the categories rail, page header,
+  and banners immediately without requiring an extra click.
+- OneDrive folders set to **Free up space** now reliably report as online-only
+  rather than available on this device, without triggering file downloads.
+- Drop-down lists in Settings and the Debug window stay open reliably during
+  refreshes and wheel scrolling, and long drop-down lists now include a vertical
+  scrollbar.
+- Eliminated brief flickering on spaces during `Win+D` (Show Desktop) and
+  ensured spaces, shadows, and desktop takeover re-anchor cleanly when waking
+  from sleep.
+- Holding `Shift` while dragging files over a folder lens now accurately switches
+  to the "not allowed" drop cursor.
+- Update prompts and confirmation dialogs now stay centered on the active monitor
+  even when Settings is closed or minimized, or after moving across displays.
 
 ## [0.3.2] - 2026-12-01
 
@@ -556,7 +618,8 @@ The first public release (preceded by `0.2.0-alpha.1` the same day).
   settings window with live preview.
 - A portable zip and an NSIS installer.
 
-[Unreleased]: https://github.com/generalchad/DeskSpace/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/generalchad/DeskSpace/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/generalchad/DeskSpace/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/generalchad/DeskSpace/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/generalchad/DeskSpace/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/generalchad/DeskSpace/compare/v0.2.4...v0.3.0
