@@ -977,14 +977,6 @@ step unless it says it is ready.
        its own.
   - Then split it into one-commit tasks here.
 
-- [ ] **C37. Fold open modes, compact bar, and title fold button (ROADMAP F-04,
-  F-78, D35; core, config, app, platform).**
-  - [ ] **C37e (junior, app, docs).** After: C37d. Add sequential `field::`
-    ids, `settings/fold_fields.rs` for Space > View and All spaces > New spaces
-    Fold cards plus Look > Fold button visibility, space menu **Unfold (keep
-    open)** when temporarily unfolded, update `CONTEXT.md`, `README.md`,
-    `ROADMAP.md` section 7, `CHANGELOG.md`, and add section V check row.
-
 - [ ] **C39. Icon tint (ROADMAP F-80; core, platform, render).**
   - [ ] **C39a (senior, design).** **[needs decision]** Settle these and
     record them in `ROADMAP.md` section 2:
@@ -2305,6 +2297,7 @@ that has it.
 | Settings pane refresh | In Settings (light and dark, 100 % and 150 %), click between DeskSpace, All spaces, normal spaces, and lenses in the left scopes pane: verify the second categories pane, header title/icon/banner, and page content all update immediately with no leftover rows below shorter lists, no click needed in the second pane, and smooth page switches; also switch categories with the mouse and keyboard (including opening a collapsed group with arrow keys). |
 | C35 (F-76) | On a OneDrive lens in Large icons, List, and Tiles (and Details), open Settings > Folder: toggle "Show sync status" off and on; in Large icons, List, and Tiles the glyphs go and come back live and labels shift/unshift with them, Cancel puts it back, OK keeps it across a restart, Details' Status column stays unchanged, and on a local lens the check box is greyed out. |
 | C38 (D34) | Place an **Acrylic (frosted)** space beside a **Blur** space and a **Mica** space over a colorful high-contrast window and over the desktop at 100 % and 150 %, light and dark: Acrylic shows subtle frosted grain and luminosity over live behind-window blur, Blur stays smooth and grain-free, and Mica shows only the blurred desktop wallpaper (never the window behind it), shifting smoothly while dragged/resized, updating on wallpaper change (`Fill`, `Fit`, `Stretch`, `Tile`, `Span`, and solid-color background) and across multi-monitor boundaries, supporting 16/24 px rounded corners and drawn shadows, falling back to solid tint when Windows' Transparency effects are off, and animating cleanly on Startup, Delete, and Fold. |
+| C37 (D35) | On folded spaces at 100 % and 150 %, test **Manual**, **Hover** (delay slider), and **Single click** open modes plus **Auto-fold after idle**: Hover/Click unfold without recording an undo entry, moving out re-folds smoothly after the 400 ms grace delay, dragging files over any folded space unfolds it after ~400 ms, and an open space menu, inline title rename, open filter bar, or active drag pauses auto-refold while **Unfold (keep open)** pins it permanently open. Toggle **Compact when folded** with **Left**, **Center**, and **Right** anchors (drag keeps anchor delta, inline rename expands to full bar and shrinks back), check Look > **Fold button** (`On hover` / `Always` / `Hidden`) before lock glyph, and verify clicking the chevron (`^` / `v`) or double-clicking while temporarily open folds immediately. |
 
 ## Found while working
 

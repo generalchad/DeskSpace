@@ -5,6 +5,7 @@ use deskspace_config::ICON_SETS;
 use deskspace_core::UnavailableReason;
 use deskspace_core::source::FolderView;
 
+use super::fold_fields::{NEW_SPACE_FOLD_IDS, SPACE_FOLD_IDS, fold_fields};
 use super::ids::field;
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, EDGES, EXTENSIONS_OPTIONS, HOTKEY_BINDINGS, HOTKEY_HINT,
@@ -197,6 +198,7 @@ pub(super) fn new_spaces_page(config: &Config) -> SettingsPage {
             false,
             false,
         ))
+        .chain(fold_fields(window.new_space_fold, &NEW_SPACE_FOLD_IDS))
         .collect(),
     }
 }
@@ -245,6 +247,10 @@ pub(super) fn view_page(space: Option<&Space>, include_status: bool) -> Settings
             },
         ),
     );
+    fields.extend(fold_fields(
+        space.map_or_else(deskspace_core::fold::FoldSettings::default, Space::fold),
+        &SPACE_FOLD_IDS,
+    ));
     // Fitting is geometry, not a look, so it does not wait for the space to be
     // customized. It applies only where `Space::can_fit` says.
     fields.extend([

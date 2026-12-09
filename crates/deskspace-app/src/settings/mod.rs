@@ -9,6 +9,7 @@
 //! `Desktop` is only changed through them.
 
 mod apply;
+mod fold_fields;
 mod fonts;
 mod ids;
 mod look_pages;
@@ -41,6 +42,7 @@ use deskspace_core::animation::{
     Animations, DETAIL_RANGE, DURATION_MS_RANGE, Edge, Effect as AnimationEffect, EffectChoice,
     EffectOption, Kind, STAGGER_MS_RANGE, StartupOrder,
 };
+use deskspace_core::fold::{FoldAnchor, FoldOpenMode};
 use deskspace_core::layout::{GAP_RANGE, SNAP_RANGE};
 use deskspace_core::theme::{
     BORDER_OPACITY_RANGE, BORDER_WIDTH_RANGE, ICON_SIZE_RANGE, LABEL_SIZE_RANGE,
@@ -48,9 +50,9 @@ use deskspace_core::theme::{
     TINT_OPACITY_RANGE, TITLE_SHADING_RANGE, corner,
 };
 use deskspace_core::{
-    Backdrop, BorderSource, Color, Column, Command, Extensions, GridSpec, GroupBy, LabelShadow,
-    LensTitle, Palette, Preset, SortKey, Space, SpaceId, SpaceLook, SpaceView, Theme, ThemeMode,
-    ViewMode,
+    Backdrop, BorderSource, Color, Column, Command, Extensions, FoldButtonVisibility, GridSpec,
+    GroupBy, LabelShadow, LensTitle, Palette, Preset, SortKey, Space, SpaceId, SpaceLook,
+    SpaceView, Theme, ThemeMode, ViewMode,
 };
 use deskspace_platform::{
     ColumnAlign, Field, FieldValue, HeaderIcon, ScopeIcon, SettingsBanner, SettingsButton,
@@ -741,9 +743,9 @@ mod tests {
             ),
             (
                 "New spaces",
-                vec!["Defaults for new spaces", "View", "Sort"],
+                vec!["Defaults for new spaces", "View", "Sort", "Fold"],
             ),
-            ("View", vec!["View", "Sort", "Size"]),
+            ("View", vec!["View", "Sort", "Fold", "Size"]),
         ] {
             assert_eq!(headings(page_named(&built, page)), groups, "{page}");
         }

@@ -16,6 +16,21 @@ pub(super) const BACKDROPS: [(Backdrop, &str); 5] = [
     (Backdrop::Clear, "Clear glass (no blur)"),
     (Backdrop::Solid, "Solid"),
 ];
+pub(super) const FOLD_OPEN_MODES: [(FoldOpenMode, &str); 3] = [
+    (FoldOpenMode::Manual, "Double-click or button"),
+    (FoldOpenMode::Hover, "Hover"),
+    (FoldOpenMode::Click, "Single click"),
+];
+pub(super) const FOLD_ANCHORS: [(FoldAnchor, &str); 3] = [
+    (FoldAnchor::Left, "Left"),
+    (FoldAnchor::Center, "Center"),
+    (FoldAnchor::Right, "Right"),
+];
+pub(super) const FOLD_BUTTON_VISIBILITIES: [(FoldButtonVisibility, &str); 3] = [
+    (FoldButtonVisibility::OnHover, "On hover"),
+    (FoldButtonVisibility::Always, "Always"),
+    (FoldButtonVisibility::Hidden, "Hidden"),
+];
 pub(super) const LABEL_LINES_OPTIONS: [(u8, &str); 2] = [(1, "One line"), (2, "Two lines")];
 pub(super) const LABEL_SHADOW_OPTIONS: [(LabelShadow, &str); 3] = [
     (LabelShadow::Auto, "Automatic (when nearly transparent)"),

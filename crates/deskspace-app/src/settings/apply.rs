@@ -1,13 +1,15 @@
 //! Applying form edits to the configuration: global edits write it
 //! directly, and a space's edits become Commands.
 
+use super::fold_fields::{NEW_SPACE_FOLD_IDS, SPACE_FOLD_IDS, apply_fold_field};
 use super::ids::field;
 use super::pages::parse_patterns;
 use super::session::Session;
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, BACKDROPS, BORDER_SOURCES, EDGES, EXTENSIONS_OPTIONS,
-    HOTKEY_BINDINGS, ICON_DOWNLOAD_OPTIONS, LABEL_LINES_OPTIONS, LABEL_SHADOW_OPTIONS, LENS_TITLES,
-    MODES, NEW_SPACE_ICON_OPTIONS, PRESETS, STARTUP_ORDERS, is_hotkey_field,
+    FOLD_BUTTON_VISIBILITIES, HOTKEY_BINDINGS, ICON_DOWNLOAD_OPTIONS, LABEL_LINES_OPTIONS,
+    LABEL_SHADOW_OPTIONS, LENS_TITLES, MODES, NEW_SPACE_ICON_OPTIONS, PRESETS, STARTUP_ORDERS,
+    is_hotkey_field,
 };
 use super::tables::{LENS_LIMITS, LENS_WINDOWS, values_with};
 use super::tables::{group_from_choice, group_with_order, sort_keys};
@@ -149,6 +151,12 @@ fn apply_look_field(
             theme.show_marquee_border = *on;
             FieldEffect::Appearance
         }
+        (field::THEME_FOLD_BUTTON, FieldValue::Choice(index)) => {
+            theme.fold_button = FOLD_BUTTON_VISIBILITIES
+                .get(*index)
+                .map_or(theme.fold_button, |entry| entry.0);
+            FieldEffect::Appearance
+        }
         _ => return None,
     })
 }
@@ -285,6 +293,16 @@ pub fn apply_field(
                 config.window.icon_downloads = ICON_DOWNLOAD_OPTIONS
                     .get(index)
                     .map_or(config.window.icon_downloads, |entry| entry.0);
+                FieldEffect::Pending
+            }
+            (id, value)
+                if apply_fold_field(
+                    &mut config.window.new_space_fold,
+                    &NEW_SPACE_FOLD_IDS,
+                    id,
+                    &value,
+                ) =>
+            {
                 FieldEffect::Pending
             }
             // The Lenses page's defaults apply to the next new lens.
@@ -590,6 +608,25 @@ fn view_edit(
     ))
 }
 
+fn fold_edit(
+    config: &Config,
+    session: &mut Session,
+    id: u32,
+    value: &FieldValue,
+) -> Option<(SpaceId, Command, FieldEffect)> {
+    let space = scope_space(config, session)?;
+    let mut fold = space.fold();
+    if !apply_fold_field(&mut fold, &SPACE_FOLD_IDS, id, value) {
+        return None;
+    }
+    session.dirty = true;
+    Some((
+        space.id,
+        Command::SetSpaceFold { id: space.id, fold },
+        FieldEffect::Appearance,
+    ))
+}
+
 /// The command for an edit on a space's page: its View page, a look field on
 /// a customized space, or a lens page's view or title field. `None` when the
 /// selected scope does not fit the field.
@@ -602,6 +639,9 @@ pub fn space_edit(
     profile: &Path,
 ) -> Option<(SpaceId, Command, FieldEffect)> {
     if let Some(edit) = view_edit(config, session, id, &value) {
+        return Some(edit);
+    }
+    if let Some(edit) = fold_edit(config, session, id, &value) {
         return Some(edit);
     }
     if let Some(edit) = lens_edit(config, session, id, &value, profile) {
@@ -1917,5 +1957,77 @@ mod tests {
         );
 
         assert_eq!(look_to_save(&config, Some(id)), Some(sunset()));
+    }
+
+    #[test]
+    fn fold_settings_fields_update_theme_new_spaces_and_space_commands() {
+        let (mut config, id) = config_with_space("Work");
+        let mut session = Session::new(&config);
+
+        assert_eq!(
+            apply_field(
+                &mut config,
+                &mut session,
+                field::THEME_FOLD_BUTTON,
+                FieldValue::Choice(1),
+                true,
+            ),
+            FieldEffect::Appearance
+        );
+        assert_eq!(config.theme.fold_button, FoldButtonVisibility::Always);
+
+        assert_eq!(
+            apply_field(
+                &mut config,
+                &mut session,
+                field::NEW_SPACE_FOLD_OPEN_MODE,
+                FieldValue::Choice(1),
+                true,
+            ),
+            FieldEffect::Pending
+        );
+        assert_eq!(config.window.new_space_fold.open_mode, FoldOpenMode::Hover);
+
+        assert_eq!(
+            apply_field(
+                &mut config,
+                &mut session,
+                field::NEW_SPACE_FOLD_COMPACT,
+                FieldValue::Toggle(true),
+                true,
+            ),
+            FieldEffect::Pending
+        );
+        assert!(config.window.new_space_fold.compact);
+
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
+        let (target_id, cmd, effect) = space_edit(
+            &config,
+            &mut session,
+            field::SPACE_FOLD_ANCHOR,
+            FieldValue::Choice(2),
+            true,
+            Path::new(""),
+        )
+        .unwrap();
+        assert_eq!(target_id, id);
+        assert_eq!(effect, FieldEffect::Appearance);
+        assert_eq!(
+            cmd,
+            Command::SetSpaceFold {
+                id,
+                fold: deskspace_core::fold::FoldSettings {
+                    anchor: FoldAnchor::Right,
+                    ..Default::default()
+                },
+            }
+        );
+
+        let fields = super::super::fold_fields::fold_fields(
+            deskspace_core::fold::FoldSettings::default(),
+            &SPACE_FOLD_IDS,
+        );
+        assert!(!fields[2].enabled, "hover delay disabled unless Hover mode");
+        assert!(!fields[5].enabled, "anchor disabled unless compact");
     }
 }

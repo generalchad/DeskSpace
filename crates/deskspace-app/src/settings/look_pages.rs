@@ -4,8 +4,8 @@
 
 use super::ids::field;
 use super::tables::{
-    BACKDROPS, BORDER_SOURCES, LABEL_LINES_OPTIONS, LABEL_SHADOW_OPTIONS, MODES, PRESETS,
-    corner_marks,
+    BACKDROPS, BORDER_SOURCES, FOLD_BUTTON_VISIBILITIES, LABEL_LINES_OPTIONS, LABEL_SHADOW_OPTIONS,
+    MODES, PRESETS, corner_marks,
 };
 use super::*;
 
@@ -147,6 +147,12 @@ impl LookView<'_> {
                         .title_shading
                         .clamp(TITLE_SHADING_RANGE.0, TITLE_SHADING_RANGE.1)
                         as i32,
+                ),
+                Field::choice(
+                    field::THEME_FOLD_BUTTON,
+                    "Fold button",
+                    &labels(&FOLD_BUTTON_VISIBILITIES),
+                    index_of(&FOLD_BUTTON_VISIBILITIES, theme.fold_button),
                 ),
                 Field::heading(field::CORNERS_HEADING, "Corners"),
                 Field::slider(

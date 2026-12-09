@@ -185,10 +185,12 @@ pub(crate) enum MenuId {
     FilterItems = 95,
     /// A browsed lens's "Go to lens folder" entry (F-75).
     GoToLensFolder = 96,
+    /// Keeps a temporarily unfolded space permanently open (D35).
+    PinUnfolded = 97,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 77] = [
+    pub(crate) const ALL: [Self; 78] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -266,6 +268,7 @@ impl MenuId {
         Self::Peek,
         Self::FilterItems,
         Self::GoToLensFolder,
+        Self::PinUnfolded,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {

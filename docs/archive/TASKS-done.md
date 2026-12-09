@@ -7187,3 +7187,5 @@ takes an id listed here or used anywhere above
 - **C37b.** Add FoldSettings model, commands, and compact folded geometry (junior, core, config).
 - **C37c.** Add title-bar fold button and title width measurement (junior, app, platform).
 - **C37d.** Implement Fold open modes, compact pill, and drag-over unfold (senior, app, platform).
+- **C37e.** Add Fold settings UI and documentation (junior, app, docs).
+- **C37.** Fold open modes, compact bar, and title fold button (ROADMAP F-04, F-78, D35; core, config, app, platform).

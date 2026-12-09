@@ -95,6 +95,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `drag` | `Drag`, drag-to-rearrange, the drag image, and drag out |
   | `columns` | a Details header: a click sorts on release, a drag reorders, a divider drag resizes |
   | `filter` | `FilterBarState`, per-space session-only inline search/filter bar, live matching, and viewport inset (D33) |
+  | `fold` | `FoldRuntime`, hover/click/drag-over temporary unfolding, 400 ms leave grace, idle auto-fold, and compact pill sizing (D35) |
   | `rename` | `EditState`, inline rename of titles and items |
   | `files` | drops, delete, prune, `resync_desktop_layer` |
   | `facts` | reading a normal space's item facts again at startup, and applying what the icon worker hands back |
@@ -175,11 +176,14 @@ Files from before `look` stored per-space `opacity`, `tint`, `text`, and
 opacity becomes the tint opacity it produced, and a tint or text color turns
 on custom colors, taking the other color from the palette shown at the time.
 
-Helpers: `title_bar()`, `visible_rect()` (the title bar when folded, else
-`rect`; used for window size and hit-testing), `content_rect()` (empty when
-folded), `resize_edges_at(point, border) -> ResizeEdges` (none when locked or
-folded; corners twice as wide as edges), item lookup/insert/remove, and
-`set_position`. Item geometry (hit rects, the scroll extent, and the visible
+Helpers: `title_bar()`, `visible_rect()` (the full-width title bar when folded,
+else `rect`), `folded_rect_for_width(desired_width)` (anchored pill rect when
+compact-folded, D35), `content_rect()` (empty when folded),
+`resize_edges_at(point, border) -> ResizeEdges` (none when locked or folded;
+corners twice as wide as edges), item lookup/insert/remove, and `set_position`.
+Per-space `FoldSettings` (`fold.rs`: `open_mode`, `hover_delay_ms`,
+`idle_fold_secs`, `compact`, `anchor`) drives hover/click/idle/compact fold
+policy alongside `Theme.fold_button` (`FoldButtonVisibility`). Item geometry (hit rects, the scroll extent, and the visible
 range) comes from `ViewLayout`, not the space.
 
 `Space.source` (`source.rs`) says what fills the space. `SpaceSource::Items`
@@ -691,7 +695,7 @@ app imports only from here), `input.rs` (`Event`, `SpaceEvent`,
 `ZoomAction`), `ui.rs` (`MenuEntry`, `SettingsForm` and its parts,
 `CursorShape`), `edit.rs` (`TextEdit`), and `error.rs` (`PlatformError`).
 `render/`: `mod.rs` (`Icon`, `ItemMetrics`, check-box geometry), `scene.rs`
-(`SpaceScene`, `SpaceStyle`, `FilterBarVisual`), `zoom_bar.rs` (`ZoomBar`, the zoom pop-up's
+(`SpaceScene`, `SpaceStyle`, `FilterBarVisual`, `FoldButton`), `zoom_bar.rs` (`ZoomBar`, the zoom pop-up's
 pure layout and hit test), `glyph.rs` (an icon-set glyph as an SVG
 document), and `d2d/` (the painters, including the glyph rasterizer).
 Everything with `unsafe` is under `win32/`:
@@ -700,7 +704,7 @@ Everything with `unsafe` is under `win32/`:
 |------|---------|
 | Runtime and controller | `runtime`, `controller`, `tray`, `console`, `hotkey`, `outside_click`, `desktop_watch` |
 | Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
-| Input | `keyboard` (the low-level hook), `key_modes` (what the hook is on for), `hook_thread` (the thread both hooks run on), `drop_target` |
+| Input | `keyboard` (the low-level hook), `key_modes` (what the hook is on for), `hook_thread` (the thread both hooks run on), `drop_target`, `drop_formats` |
 | Shell | `desktop_items`, `icons`, `glyphs`, `shell_items`, `shell_view`, `shell_selection`, `display_settings`, `clipboard`, `file_op`, `drag_image`, `folder_watch`, `shortcuts` |
 | Desktop takeover | `desktop_shell`, `desktop_icons`, `watchdog`, `desktop_entry` |
 | System | `system`, `dpi`, `autostart`, `file_move` (a move that never replaces a file) |

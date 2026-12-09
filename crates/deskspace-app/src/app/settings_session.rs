@@ -495,11 +495,15 @@ impl App {
         // Not `commit`: the edit is previewed now and saved by Apply.
         if let Some((id, command, effect)) = edit {
             let view_changed = matches!(&command, Command::SetSpaceView { .. });
+            let fold_changed = matches!(&command, Command::SetSpaceFold { .. });
             if self.dispatch(command, self.space_center(id)).is_applied() {
                 if view_changed && self.config.desktop.space(id).is_some_and(Space::is_lens) {
                     // A lens's worker sorts its list, so it needs the new
                     // rule.
                     self.sync_watches(ui);
+                }
+                if fold_changed {
+                    self.record_fold_activity(ui, id);
                 }
                 match effect {
                     FieldEffect::Layout => self.schedule_preview(ui, Preview::relayout(id)),

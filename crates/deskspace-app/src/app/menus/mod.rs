@@ -416,16 +416,27 @@ impl App {
     fn space_menu_entries(&self, id: SpaceId, can_paste_shortcut: bool) -> Option<Vec<MenuEntry>> {
         let space = self.config.desktop.space(id)?;
         let [undo, redo] = self.undo_entries();
-        let fold = if space.folded() { "Unfold" } else { "Fold" };
+        let temp_open = self.fold.is_temp_unfolded(id);
+        let fold = if !temp_open && space.folded() {
+            "Unfold"
+        } else {
+            "Fold"
+        };
         let mut entries = vec![
             undo,
             redo,
             MenuEntry::Separator,
             menu_item(MenuId::Fold, fold),
-            menu_item(MenuId::Rename, "Rename"),
-            menu_item(MenuId::FilterItems, "Filter items\u{2026}").enabled(!space.folded()),
-            menu_item(MenuId::Lock, "Lock position").checked(space.locked()),
         ];
+        if temp_open {
+            entries.push(menu_item(MenuId::PinUnfolded, "Unfold (keep open)"));
+        }
+        entries.extend([
+            menu_item(MenuId::Rename, "Rename"),
+            menu_item(MenuId::FilterItems, "Filter items\u{2026}")
+                .enabled(!self.is_effectively_folded(id)),
+            menu_item(MenuId::Lock, "Lock position").checked(space.locked()),
+        ]);
         if space.can_fit() {
             entries.push(menu_item(MenuId::Fit, "Fit to contents"));
         }
@@ -511,6 +522,7 @@ impl App {
                     self.toggle_fold(ui, id);
                 }
             }
+            Some(MenuId::PinUnfolded) => self.set_folded_persisted(ui, id, false),
             Some(MenuId::Rename) => self.begin_rename(ui, id),
             Some(MenuId::FilterItems) => self.open_filter_bar(ui, id),
             Some(MenuId::Delete) => self.delete_space(ui, id),

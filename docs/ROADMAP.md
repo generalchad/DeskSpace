@@ -1658,7 +1658,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-01 | Spaces / icon groups | M2 | Done; the desktop takeover is opt-in and its on-screen checks are pending |
 | F-02 | Create / rename / delete space | M2 | Done; undo of a delete awaits its on-screen check (U5) |
 | F-03 | Resize space | M2, M4 | Done (edges/corners, scroll, fit to contents); whole-column and whole-row fit checked 2026-10-12, gated by the General page's "Snap resized spaces" (`GridSpec.fit_to_grid`), and since D22 it fits the current view's cells (Details and Content rows only); Fit to contents is also on an item's menu and capped to the work area (D23) |
-| F-04 | Fold spaces (formerly roll-up) | M2 (manual), M5 (policy) | Manual done; policy decided (D35; `TASKS.md` C37b–C37e) |
+| F-04 | Fold spaces (formerly roll-up) | M2 (manual), M5 (policy) | Built (D35); checks pending (`TASKS.md` V: C37) |
 | F-05 | Lock space | M2 | Done |
 | F-06 | Drag icons in / out / between spaces | M2 | Done for spaces and for loose items on the takeover layer (opt-in); a drop on the takeover desktop opens a new space (D7, amended 2026-10-17); checks pending for the layer |
 | F-07 | Lenses (folder portals) | M4 | Done: lenses work end to end and phase 4 added the views, sort rules, status bar, and lens settings (M4 phases 1-4, W1-W23, 2026-10-24); on-screen checks in `TASKS.md` section V |
@@ -1732,7 +1732,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-75 | Lens breadcrumbs: back to the lens's own folder in one step, and a click on any part of `Title › Sub › Sub2` goes there | M4 | Partial: "Go to lens folder" menu entry built (check pending, `TASKS.md` V: C34a); clickable title breadcrumbs open (`TASKS.md` C34b) |
 | F-76 | "Show sync status" per lens: hide a OneDrive lens's status glyphs outside Details | M4 | Built; check pending (`TASKS.md` V: C35) |
 | F-77 | Quick-hide options: keep loose icons visible, and spaces that never hide (with F-10, F-11) | M5 | Open; needs design (`TASKS.md` C36) |
-| F-78 | Fold open modes: open on click or after a pause, beside F-04's open on hover | M5 | Design decided (D35); `TASKS.md` C37b–C37e |
+| F-78 | Fold open modes: open on click or after a pause, beside F-04's open on hover | M5 | Built (D35); checks pending (`TASKS.md` V: C37) |
 | F-79 | Mica-style backdrop: the wallpaper under the space, blurred and tinted, never other windows | M5 | Built (D34); check pending (`TASKS.md` V: C38) |
 | F-80 | Icon tint: every icon drawn in one color, chosen or taken from the wallpaper, globally or per space | M5 | Open; needs design (`TASKS.md` C39) |
 | F-81 | Single-click to open, following Explorer's "Single-click to open an item" by default | M3 | Open; needs design (`TASKS.md` C40) |

@@ -35,7 +35,7 @@ DeskSpace groups desktop icons into movable, frosted-glass **spaces** and mirror
 
 ### Spaces
 
-Organize shortcuts, files, and folders into clean containers anywhere on your desktop. Drag title bars to move, drag edges to resize, lock a layout in place, or double-click a title bar to fold a space out of the way.
+Organize shortcuts, files, and folders into clean containers anywhere on your desktop. Drag title bars to move, drag edges to resize, lock a layout in place, or fold spaces into full-width bars or compact title pills—unfolding temporarily on hover, click, or file drag-over, or permanently with **Unfold (keep open)**.
 
 - **Real file storage.** Dropping a file into a space moves it into a shared local store with no duplication; hold `Shift` to leave it where it is or `Alt` to add a shortcut.
 - **Space icons and per-space looks.** Match Fluent UI icons automatically from space names or pick your own while renaming. Customize colors, acrylic/blur/Mica/solid/clear backdrops, borders, shadows, and fonts globally or per space.
@@ -97,7 +97,7 @@ Download the latest release from the [Releases page](https://github.com/generalc
 | Action | Result |
 |--------|--------|
 | Drag title bar / edge | Move or resize a space |
-| Double-click title bar | Fold or unfold a space |
+| Double-click title bar or click fold chevron | Fold or unfold a space (temporarily open spaces fold right back closed) |
 | Right-click a space | Undo/redo, fold, rename, lock, fit to contents, add shortcuts or files, view/sort/group, create space or lens, or open Settings |
 | Mouse wheel | Scroll items vertically |
 | `Shift` + wheel (or tilt wheel) | Scroll Details columns sideways |

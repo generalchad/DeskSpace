@@ -207,4 +207,19 @@ pub mod field {
     pub const LENS_RESIZE_NOTE: u32 = 238;
     pub const LENSES_RESIZE_TO_FIT: u32 = 239;
     pub const LENSES_RESIZE_NOTE: u32 = 240;
+
+    // Fold open modes, compact bar, and title fold button (D35).
+    pub const THEME_FOLD_BUTTON: u32 = 248;
+    pub const SPACE_FOLD_HEADING: u32 = 249;
+    pub const SPACE_FOLD_OPEN_MODE: u32 = 250;
+    pub const SPACE_FOLD_HOVER_DELAY: u32 = 251;
+    pub const SPACE_FOLD_IDLE_SECS: u32 = 252;
+    pub const SPACE_FOLD_COMPACT: u32 = 253;
+    pub const SPACE_FOLD_ANCHOR: u32 = 254;
+    pub const NEW_SPACE_FOLD_HEADING: u32 = 255;
+    pub const NEW_SPACE_FOLD_OPEN_MODE: u32 = 256;
+    pub const NEW_SPACE_FOLD_HOVER_DELAY: u32 = 257;
+    pub const NEW_SPACE_FOLD_IDLE_SECS: u32 = 258;
+    pub const NEW_SPACE_FOLD_COMPACT: u32 = 259;
+    pub const NEW_SPACE_FOLD_ANCHOR: u32 = 260;
 }
