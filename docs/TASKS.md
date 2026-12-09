@@ -20,7 +20,7 @@ are collected in section V instead of blocking:
 - section P's "Juniors and interns" list, the best place for a first task,
   ranked most severe first, so take one from the top;
 - section B's icon picker tasks: B49 next;
-- the M5-M8 and Workplace feature tracks in section C (C25-C57) and
+- the M5-M8 and Workplace feature tracks in section C (C25-C58) and
   section J (J1-J6, J8): their design decisions are recorded in
   `ROADMAP.md` section 2, so their one-commit implementation tasks are ready
   to pick up (with C32 deferred until Windows/OneDrive exposes sharing state);
@@ -37,9 +37,9 @@ are collected in section V instead of blocking:
    and C21 (pure shortcut model for normal spaces, D3 — ahead of C29).
 3. **v0.4 "Flow" (M5) flagships:** C25b-C25d (Privacy mode & capture
    exclusion, D34), C37b-C37c (Fold open modes, D36), C36b-C36c (Quick-hide &
-   shared Explorer mouse hook, D35), and C38b followed by C38c / C39 / C50
+   shared Explorer mouse hook, D35), C38b followed by C38c / C39 / C50
    (shared wallpaper sampler for Mica backdrop, Icon tint, and Wallpaper tint,
-   D37).
+   D37), and C58a-C58d (File and folder thumbnails, D51).
 4. **Stability alongside:** P52 (dropped UNC share hang on a lens) is the
    top-priority open bug in Section P.
 
@@ -1062,6 +1062,80 @@ into one tabbed container (ROADMAP M6 item 6) is `J8`.
     (`N5`) calling `App`'s backup paths (writing `.bak` before import and
     keeping `start_with_windows` / `take_over_desktop` unchanged unless
     explicitly requested).
+
+### File and folder thumbnails (ROADMAP M5, F-100, D51)
+
+- [ ] **C58. File and folder thumbnails (core, platform, app, render).**
+  Design in `ROADMAP.md` D51.
+  - [ ] **C58a (junior, core, platform, app).** Add `Thumbnails` enum
+    (`Automatic`, `Show`, `Hide`, `#[serde(rename_all = "snake_case")]`,
+    default `Automatic`) and `SpaceView.thumbnails` in
+    `deskspace-core/src/view.rs` (omitted when default, `known_or_default`,
+    mirroring `Extensions`), read Explorer's `"Always show icons, never
+    thumbnails"` (`SSF_ICONSONLY` via `SHGetSetSettings`) into
+    `ShellDisplay::icons_only` (`win32/display_settings.rs`), add
+    `App::shows_thumbnails(surface)` (`app/view/mod.rs`) and
+    `ViewState::show_thumbnails` (`scene/mod.rs`), add
+    `MenuId::FileThumbnails` (`"File thumbnails"` check item in `View ▸`
+    menu via `Command::SetSpaceView` as `"Change view"`), and add a
+    `"Thumbnails"` dropdown (`Automatic` / `Show` / `Hide`) on
+    `This space > View` in Settings (`settings/{ids,tables,pages,apply}.rs`;
+    keep `settings/pages.rs` within `file_size.rs` or build after `R14a`).
+    Unit tests for serde round-trip/default/hostile values, `Automatic` /
+    `Show` / `Hide` resolution on spaces and `Surface::Desktop`, menu toggle
+    + undo, and settings apply/cancel.
+  - [ ] **C58b (senior, platform).** After: C58a. Add `is_thumbnail: bool`
+    to `Icon` (`render/mod.rs`, default `false` on `Icon::new`, preparing
+    for `C39` Icon tint in `D37`). Extend `decode_bitmap`
+    (`render/d2d/bitmap.rs`) so opaque 32-bit DIB thumbnails with all-zero
+    alpha bytes decode as opaque while preserving true alpha on transparent
+    PNGs/SVGs/folder previews. Add pure aspect-preserving
+    `resample_fit(icon, max_size)` and `load_thumbnail(path, size,
+    overlay_size, cache_only)` in `win32/icons/load.rs` calling
+    `IShellItemImageFactory::GetImage` with `SIIGBF_THUMBNAILONLY |
+    SIIGBF_RESIZETOFIT` (plus `SIIGBF_INCACHEONLY` when `cache_only`),
+    compositing any shell overlay onto the fitted thumbnail bounds. Unit
+    tests for opaque all-zero-alpha vs. true-alpha decode, aspect-ratio
+    fitting (landscape, portrait, square, small), and overlay placement.
+  - [ ] **C58c (senior, platform).** After: C58b. Extend `IconCache` and
+    `IconKind::Item` (`win32/icons/`) with `ThumbnailMode { IconOnly,
+    CacheOnly, Full }` (keeping icon-only and thumbnail cache entries
+    separate) and a soft byte budget (`DEFAULT_MAX_BYTES`, 64 MiB, floored
+    by active on-screen demand). Run fast icons and `SIIGBF_INCACHEONLY`
+    thumbnails on `deskspace-icons`, and dispatch uncached `Full` thumbnail
+    extraction to a dedicated `deskspace-thumbs` STA worker sharing
+    `IconQueue` (dropping scrolled-out requests, batching `ICONS_LOADED`,
+    and stopping without waiting on drop so slow codecs or dead UNC shares
+    never stall icons or exit). Keep `icon_now` (drag images) non-blocking:
+    return a cached thumbnail if ready, else the fast icon. Pure unit tests
+    for byte-budget eviction, demand floor, stale invalidation across modes,
+    and `CacheOnly` never queueing uncached extraction.
+  - [ ] **C58d (senior, app, render).** After: C58c. Define
+    `THUMBNAIL_MIN_LOGICAL_PX = 32` (scaled by display DPI) and pass
+    `ThumbnailMode` from `space_scene_with_details` and
+    `desktop_layer_scene` (`scene/mod.rs`) based on `view.show_thumbnails`,
+    view mode (`Grid` / `Tiles` at or above threshold; `IconOnly` for
+    `SmallIcons`, `List`, `Details`, `Content`, and sizes below threshold),
+    and `item.cloud_status == CloudStatus::OnlineOnly` (`CacheOnly`). Add a
+    pure `fit_icon_rect` helper in `render/d2d/item.rs` so non-square
+    thumbnails preserve aspect ratio, centered horizontally and
+    bottom-aligned in `ItemLayout::Grid` and centered in
+    `ItemLayout::Tiles`, with a subtle 1 px translucent frame on opaque
+    thumbnails and zero per-paint allocations. Unit tests for
+    `fit_icon_rect`, view/threshold gating, and `OnlineOnly` -> `CacheOnly`
+    wiring. Update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
+    `CHANGELOG.md`. **[needs human]** check: in a lens, a normal space, and
+    on the taken-over desktop (100 % and 150 %, light and dark), open a
+    folder with landscape/portrait JPGs, transparent PNGs, videos, PDFs,
+    `.lnk` shortcuts to images, and subfolders with images; verify
+    thumbnails show in Extra large / Large / Medium / Custom (>= 32 px) /
+    Tiles and fall back to icons in Small / List / Details / Content and
+    < 32 px; verify aspect ratio, bottom-alignment, shortcut arrows, live
+    invalidation on file edit, toggling `"File thumbnails"` in View menu and
+    Settings (with Undo and Cancel), toggling Windows' `"Always show icons,
+    never thumbnails"` under `Automatic`, smooth scrolling over hundreds of
+    photos without UI stalls, and OneDrive `OnlineOnly` placeholders never
+    hydrating.
 
 ### Workplace (ROADMAP M10)
 

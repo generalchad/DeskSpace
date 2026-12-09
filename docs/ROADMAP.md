@@ -1401,6 +1401,56 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Scripting:* Adds `export-settings <path>` and `import-settings <path>` CLI
     verbs once `N5` lands.
 
+- **D51. File and folder thumbnails (2026-12-09, maintainer)** (`F-100`,
+  `C58`):
+  - *Scope & surfaces:* Inline Explorer-style thumbnails only (a larger
+    hover/Spacebar preview pop-up is left as a separate future feature).
+    Applies across every surface — lenses, normal spaces, and the taken-over
+    desktop layer — matching Explorer.
+  - *Source & folders:* Uses Windows Shell's `IShellItemImageFactory::GetImage`
+    (`SIIGBF_THUMBNAILONLY | SIIGBF_RESIZETOFIT`, falling back to
+    `SIIGBF_ICONONLY`) for files and folders alike (images, videos, PDFs,
+    Office docs, folder-cover previews, and any installed shell thumbnail
+    handler), sharing Windows' system thumbnail cache with zero new crate
+    dependencies.
+  - *Views & size threshold:* Shown in grid icon views (`ExtraLargeIcons`,
+    `LargeIcons`, `MediumIcons`, and `Icons` when the effective icon size is
+    at least `32` logical px at 96 DPI) and `Tiles`. `SmallIcons`, `List`,
+    `Details`, `Content` (16 px), and zoomed `Icons` below `32` logical px
+    stay plain icons.
+  - *Per-space setting & Explorer parity:* Adds `SpaceView.thumbnails:
+    Thumbnails` (`Automatic` default, `Show`, `Hide`,
+    `#[serde(skip_serializing_if = "Thumbnails::is_default",
+    deserialize_with = "known_or_default")]`), mirroring `Extensions` (`D18`).
+    `Automatic` follows Windows Explorer's `"Always show icons, never
+    thumbnails"` setting (`SSF_ICONSONLY` via `SHGetSetSettings` into
+    `ShellDisplay::icons_only`) on every surface, including the taken-over
+    desktop layer. Exposed as a `"File thumbnails"` check item in the space
+    `View ▸` menu (undoable `"Change view"`) and a `"Thumbnails"` dropdown
+    (`Automatic` / `Show` / `Hide`) on `This space > View` in Settings.
+  - *Rendering, alpha, & `D37` compatibility:* `Icon` carries an
+    `is_thumbnail: bool` flag so `C39` (Icon tint, `D37`) leaves thumbnails
+    untinted. Non-square thumbnails preserve their natural aspect ratio inside
+    the icon box — centered horizontally and bottom-aligned in
+    `ItemLayout::Grid` (resting cleanly above the label baseline like
+    Explorer) and centered in `ItemLayout::Tiles` — with a subtle 1 px
+    translucent frame on opaque thumbnails and shortcut/shell overlays
+    anchored to the fitted thumbnail bounds. `decode_bitmap` handles opaque
+    32-bit DIBs with all-zero alpha bytes (common from JPEG/video handlers)
+    while preserving true alpha for transparent PNGs/SVGs/folder covers.
+  - *Async pipeline, OneDrive safety, & memory budget:* Two-phase loading off
+    the UI thread: `deskspace-icons` serves fast icons and already-cached
+    thumbnails (`SIIGBF_INCACHEONLY`) immediately, while uncached thumbnail
+    extraction runs on a dedicated `deskspace-thumbs` STA worker sharing
+    `IconQueue` (dropping scrolled-out paths and stopping without blocking
+    exit so slow video/PDF codecs or dead UNC shares never stall icons or
+    shutdown). `CloudStatus::OnlineOnly` placeholders always pass
+    `SIIGBF_INCACHEONLY` and never hydrate cloud files. `IconCache` keys
+    icon-only and thumbnail entries separately and adds a byte budget (default
+    64 MiB soft cap, floored by active on-screen demand) so 256 px thumbnails
+    stay memory-bounded; `icon_now` (drag images) reuses an already-cached
+    thumbnail or falls back to the icon without blocking.
+
 ## 3. Guiding principles
 
 - **Keep the domain pure.** All new behavior is a `Command` variant in
@@ -1618,6 +1668,11 @@ Remaining:
    protecting sensitive items during screen shares or in shared workspaces.
    Complements hover opacity (F-32) and Y5; needs a design decision before
    building.
+9. File and folder thumbnails (F-100, D51, `TASKS.md` C58): inline
+   Explorer-style thumbnails via `IShellItemImageFactory` across lenses,
+   normal spaces, and the taken-over desktop layer, with per-space
+   `Automatic` / `Show` / `Hide` control following Explorer's `"Always show
+   icons, never thumbnails"` setting.
 
 Exit criteria: hide-all and peek are instant and reversible, and the fold
 policy can be set per space.
@@ -1976,6 +2031,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-97 | Pre-release update channel: opt-in second feed for pre-release updates | M8 | Open; decided in D6, approved from idea Y15 (`TASKS.md` C55) |
 | F-98 | Kept out of screen captures: omit spaces from screen shares and screenshots (`WDA_EXCLUDEFROMCAPTURE`) | M5 | Open; decided in D34, approved from idea Y16 (`TASKS.md` C25) |
 | F-99 | Settings import/export (backup & reset): save/load `.deskspace-settings.toml` packs and reset to defaults without touching spaces or stored files | M3, M6 | Open; decided in D50 (`TASKS.md` C57) |
+| F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Open; decided in D51 (`TASKS.md` C58) |
 
 
 ## 8. Open questions
