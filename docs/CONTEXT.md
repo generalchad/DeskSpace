@@ -253,7 +253,16 @@ decides whether a space's labels show filename extensions: `Show` and
 Explorer's option on a space that mirrors Explorer's display
 (`App::shows_extensions`, the one reader). The View ▸ menu's "File name
 extensions" check shows what the space shows now and flips to the
-opposite; the View page offers all three. Hit tests, the marquee, keyboard
+opposite; the View page offers all three. `SpaceView.thumbnails` (D51)
+similarly uses `Thumbnails` (`Automatic`, `Show`, `Hide`), resolved by
+`App::shows_thumbnails` across normal spaces, lenses, and the taken-over
+desktop (`Automatic` follows Windows' *"Always show icons, never
+thumbnails"* option on every surface). The View ▸ menu's "File thumbnails"
+check flips what the space currently shows (undoable), and the View page
+offers all three. `scene/thumbnails.rs` enables extraction only in
+icon views and Tiles at or above `THUMBNAIL_MIN_LOGICAL_PX` (32 px scaled
+by display DPI), downgrading `OnlineOnly` cloud placeholders to
+`ThumbnailMode::CacheOnly` so thumbnails never hydrate files. Hit tests, the marquee, keyboard
 navigation, the drag drop index, and the scroll indicator all read the same
 layout. `FolderEntry` is what the platform reads from the folder.
 A lens's items are a live cache, built off the UI thread, because filtering and
@@ -858,7 +867,8 @@ one arm in `App::on_event`, whose match is exhaustive.
   window is left alone. The shell view is cached and released before
   `OleUninitialize` (`win32/shell_view.rs`).
 - **Explorer display settings** (`win32/display_settings.rs`) are read into
-  `ShellDisplay` from the desktop's `IShellView` and `SHGetSetSettings`, then
+  `ShellDisplay` from the desktop's `IShellView` and `SHGetSetSettings`
+  (including `icons_only` via `SSF_ICONSONLY`), then
   re-read at startup, on `Event::SystemThemeChanged`, and on every space
   click; a change repaints every space. Under `Theme::match_explorer()`, the
   app overlays them: icon size and spacing drive the grid, the jumbo icon
@@ -917,7 +927,10 @@ one arm in `App::on_event`, whose match is exhaustive.
 - `Icon` is an owned bitmap shared by a never-reused id. `d2d/` holds the
   painters, their per-target caches, and the shared Direct2D and DirectWrite
   factories; canvas, text, glyph, and title-bar details belong to the module
-  that owns them. A lost device is replaced once and every space repaints
+  that owns them (`d2d/item.rs` uses `fit_icon_rect` to preserve non-square
+  thumbnail aspect ratios centered horizontally and bottom-aligned in grid
+  cells or centered in Tiles, drawing a subtle 1 px translucent border on
+  opaque thumbnails without allocating). A lost device is replaced once and every space repaints
   (`runtime::invalidate_spaces`).
 - Animations are pure frame math in `render/`; the window applies each frame,
   and an effect that draws past the window gets an overlay
@@ -1018,7 +1031,8 @@ in `ui.rs`. What spans them:
   writing `Config::typography` and previewed through `App::sync_typography`.
   A space's look pages show its values (from All spaces until customized),
   greyed until the banner's Customize button is pressed. Its View
-  page (the view mode, the status bar, the extension choice, and the sort
+  page (the view mode, the status bar, the extension choice, the thumbnail
+  choice, and the sort
   rule, which preview through `SetSpaceView`, and Fit to contents) and its
   Items page are always enabled. The Items page's preview asks the icon
   worker for its first page of icons and draws generic ones for the rest, so
@@ -1117,7 +1131,10 @@ in `ui.rs`. What spans them:
   module doc owns its rules, and the takeover as a whole is D8's.
 - `desktop_items.rs`, `icons.rs`, and `info_tip.rs` read the shell without
   blocking the UI thread; their module docs own the enumeration, the icon
-  cache and its worker (`icon_queue.rs`, and `fact_jobs.rs` for the item
+  cache (`IconCache`, byte-bounded by `DEFAULT_MAX_BYTES`) and its
+  two-phase workers (`win32/icons/`: `"deskspace-icons"` serves icons and
+  cached shell thumbnails ahead of `"deskspace-thumbs"` generating uncached
+  `IShellItemImageFactory` thumbnails without blocking), and `fact_jobs.rs` for the item
   facts it reads behind the icons), and the tracking tooltip.
 - `shell_items.rs` is Explorer behavior for an item: open, the item menu,
   and drag out. Its module doc and `drag_out` own the foreground hand-off,

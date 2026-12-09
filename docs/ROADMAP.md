@@ -2031,7 +2031,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-97 | Pre-release update channel: opt-in second feed for pre-release updates | M8 | Open; decided in D6, approved from idea Y15 (`TASKS.md` C55) |
 | F-98 | Kept out of screen captures: omit spaces from screen shares and screenshots (`WDA_EXCLUDEFROMCAPTURE`) | M5 | Open; decided in D34, approved from idea Y16 (`TASKS.md` C25) |
 | F-99 | Settings import/export (backup & reset): save/load `.deskspace-settings.toml` packs and reset to defaults without touching spaces or stored files | M3, M6 | Open; decided in D50 (`TASKS.md` C57) |
-| F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Open; decided in D51 (`TASKS.md` C58) |
+| F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Built; decided in D51; check pending (`TASKS.md` V: C58) |
 
 
 ## 8. Open questions

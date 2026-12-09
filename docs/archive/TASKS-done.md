@@ -7201,3 +7201,5 @@ takes an id listed here or used anywhere above
 - **C58a.** File and folder thumbnails: view setting, Explorer option, menu, and Settings dropdown.
 - **C58b.** File and folder thumbnails: Icon metadata, alpha-safe decode, aspect-fit resize, and shell loader.
 - **C58c.** File and folder thumbnails: two-phase async thumbnail worker and byte-bounded IconCache.
+- **C58d.** Scene thumbnail gating, aspect-fit Direct2D rendering, and docs (ROADMAP M5, F-100, D51).
+- **C58.** File and folder thumbnails (ROADMAP M5, F-100, D51).

@@ -20,7 +20,7 @@ are collected in section V instead of blocking:
 - section P's "Juniors and interns" list, the best place for a first task,
   ranked most severe first, so take one from the top;
 - section B's icon picker tasks: B49 next;
-- the M5-M8 and Workplace feature tracks in section C (C25-C58) and
+- the M5-M8 and Workplace feature tracks in section C (C25-C57) and
   section J (J1-J6, J8): their design decisions are recorded in
   `ROADMAP.md` section 2, so their one-commit implementation tasks are ready
   to pick up (with C32 deferred until Windows/OneDrive exposes sharing state);
@@ -39,7 +39,7 @@ are collected in section V instead of blocking:
    exclusion, D34), C37b-C37c (Fold open modes, D36), C36b-C36c (Quick-hide &
    shared Explorer mouse hook, D35), C38b followed by C38c / C39 / C50
    (shared wallpaper sampler for Mica backdrop, Icon tint, and Wallpaper tint,
-   D37), and C58a-C58d (File and folder thumbnails, D51).
+   D37).
 4. **Stability alongside:** P52 (dropped UNC share hang on a lens) is the
    top-priority open bug in Section P.
 
@@ -128,7 +128,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | Settings pages, fields, `field::` ids (pure) | `deskspace-app/src/settings/` (`mod.rs`, `ids.rs`, `tables.rs`, `nav_groups.rs` (`Page`), `look_pages.rs`, `pages.rs`, `apply.rs`, `session.rs`) |
 | Show/hide, desktop verb, start with Windows | `deskspace-app/src/app/visibility.rs` |
 | Update checks, downloads, automatic installs | `deskspace-app/src/app/update.rs`, `deskspace-update/src/lib.rs` |
-| Model → `SpaceScene` (pure) | `deskspace-app/src/scene/` (`mod.rs`, `details.rs`, `status.rs`, `chrome.rs`) |
+| Model → `SpaceScene` (pure) | `deskspace-app/src/scene/` (`mod.rs`, `details.rs`, `status.rs`, `chrome.rs`, `thumbnails.rs`) |
 | Test fixtures that build the model through `Command`s | `deskspace-app/src/fixtures.rs` |
 | Managed store for dropped files | `deskspace-app/src/storage.rs` |
 | Events the platform raises | `deskspace-platform/src/input.rs` |
@@ -1062,37 +1062,6 @@ into one tabbed container (ROADMAP M6 item 6) is `J8`.
     (`N5`) calling `App`'s backup paths (writing `.bak` before import and
     keeping `start_with_windows` / `take_over_desktop` unchanged unless
     explicitly requested).
-
-### File and folder thumbnails (ROADMAP M5, F-100, D51)
-
-- [ ] **C58. File and folder thumbnails (core, platform, app, render).**
-  Design in `ROADMAP.md` D51.
-  - [ ] **C58d (senior, app, render).** Define
-    `THUMBNAIL_MIN_LOGICAL_PX = 32` (scaled by display DPI) and pass
-    `ThumbnailMode` from `space_scene_with_details` and
-    `desktop_layer_scene` (`scene/mod.rs`) based on `view.show_thumbnails`,
-    view mode (`Grid` / `Tiles` at or above threshold; `IconOnly` for
-    `SmallIcons`, `List`, `Details`, `Content`, and sizes below threshold),
-    and `item.cloud_status == CloudStatus::OnlineOnly` (`CacheOnly`). Add a
-    pure `fit_icon_rect` helper in `render/d2d/item.rs` so non-square
-    thumbnails preserve aspect ratio, centered horizontally and
-    bottom-aligned in `ItemLayout::Grid` and centered in
-    `ItemLayout::Tiles`, with a subtle 1 px translucent frame on opaque
-    thumbnails and zero per-paint allocations. Unit tests for
-    `fit_icon_rect`, view/threshold gating, and `OnlineOnly` -> `CacheOnly`
-    wiring. Update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
-    `CHANGELOG.md`. **[needs human]** check: in a lens, a normal space, and
-    on the taken-over desktop (100 % and 150 %, light and dark), open a
-    folder with landscape/portrait JPGs, transparent PNGs, videos, PDFs,
-    `.lnk` shortcuts to images, and subfolders with images; verify
-    thumbnails show in Extra large / Large / Medium / Custom (>= 32 px) /
-    Tiles and fall back to icons in Small / List / Details / Content and
-    < 32 px; verify aspect ratio, bottom-alignment, shortcut arrows, live
-    invalidation on file edit, toggling `"File thumbnails"` in View menu and
-    Settings (with Undo and Cancel), toggling Windows' `"Always show icons,
-    never thumbnails"` under `Automatic`, smooth scrolling over hundreds of
-    photos without UI stalls, and OneDrive `OnlineOnly` placeholders never
-    hydrating.
 
 ### Workplace (ROADMAP M10)
 
@@ -2308,6 +2277,7 @@ that has it.
 | C34a (F-75) | In a lens, browse three levels down into nested subfolders, right-click the lens, and confirm **Go to lens folder** appears above **Open folder**; choose it and verify the lens returns directly to its own folder with its own title, clears the Back button, and no longer lists **Go to lens folder** in its space menu. |
 | Settings pane refresh | In Settings (light and dark, 100 % and 150 %), click between DeskSpace, All spaces, normal spaces, and lenses in the left scopes pane: verify the second categories pane, header title/icon/banner, and page content all update immediately with no leftover rows below shorter lists, no click needed in the second pane, and smooth page switches; also switch categories with the mouse and keyboard (including opening a collapsed group with arrow keys). |
 | C35 (F-76) | On a OneDrive lens in Large icons, List, and Tiles (and Details), open Settings > Folder: toggle "Show sync status" off and on; in Large icons, List, and Tiles the glyphs go and come back live and labels shift/unshift with them, Cancel puts it back, OK keeps it across a restart, Details' Status column stays unchanged, and on a local lens the check box is greyed out. |
+| C58 (D51) | In a lens, a normal space, and on the taken-over desktop (100 % and 150 %, light and dark), open a folder with landscape/portrait JPGs, transparent PNGs, videos, PDFs, `.lnk` shortcuts to images, and subfolders with images; verify thumbnails show in Extra large / Large / Medium / Custom (>= 32 px) / Tiles and fall back to icons in Small / List / Details / Content and < 32 px; verify aspect ratio, bottom-alignment, shortcut arrows, live invalidation on file edit, toggling `"File thumbnails"` in View menu and Settings (with Undo and Cancel), toggling Windows' `"Always show icons, never thumbnails"` under `Automatic`, smooth scrolling over hundreds of photos without UI stalls, and OneDrive `OnlineOnly` placeholders never hydrating. |
 
 ## Found while working
 

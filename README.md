@@ -46,6 +46,7 @@ Organize shortcuts, files, and folders into clean containers anywhere on your de
 Create a **lens** from any folder to mirror its live contents directly on your desktop without moving a single file. Browse subfolders in place, filter files with include/exclude patterns, make a smart lens that shows only the newest items or those changed recently, and switch views at any time while keeping your sort order and status bar.
 
 - Supports Explorer's eight views: **Extra large**, **Large**, **Medium**, and **Small icons**, **List**, **Details** (with resizable, reorderable columns, plus OneDrive **Status** on OneDrive lenses), **Tiles**, and **Content**, with inline OneDrive availability icons across views on OneDrive lenses.
+- Shows Explorer-style thumbnails for images, videos, documents, and folders across lenses, normal spaces, and the taken-over desktop in icon views and Tiles; toggle per space from **View ▸ File thumbnails** or **Settings > This space > View > Thumbnails** (**Automatic** follows Windows' *"Always show icons, never thumbnails"* setting).
 - Sort by Name, Date modified, Type, Size, or Date created; group items under collapsible headers; or tighten rows with Compact view.
 
 <p align="center">

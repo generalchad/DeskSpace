@@ -1,6 +1,7 @@
 mod chrome;
 mod details;
 mod status;
+mod thumbnails;
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -14,8 +15,8 @@ use deskspace_core::{
 };
 use deskspace_platform::{
     DropInto, FilterBarVisual, GroupHeaderVisual, Icon, IconCache, ItemLayout, ItemMetrics,
-    ItemState, ItemVisual, ShadowStyle, SpaceScene, SpaceStyle, ThumbnailMode, TitleIcon,
-    format_date, format_kb, type_name,
+    ItemState, ItemVisual, ShadowStyle, SpaceScene, SpaceStyle, TitleIcon, format_date, format_kb,
+    type_name,
 };
 
 use chrome::{scroll_thumb, title_icon_request};
@@ -233,7 +234,6 @@ pub fn space_scene_with_details(
     .with_filter(view.filter.clone())
     .with_grouping(view.grouping.clone());
     let show_cloud_status = shows_cloud_status(space, view.is_onedrive);
-    let _ = view.show_thumbnails;
     let items = if space.folded() {
         Vec::new()
     } else {
@@ -260,7 +260,7 @@ pub fn space_scene_with_details(
                     item.kind,
                     metrics.icon_size,
                     theme.overlay_size,
-                    ThumbnailMode::IconOnly,
+                    thumbnails::mode_for(&view, space.view().mode, metrics, item.cloud_status),
                 ),
                 state: if view.dragged.contains(&item.id) {
                     ItemState::Dragged
@@ -466,7 +466,7 @@ pub fn desktop_layer_scene(
                 item.kind,
                 metrics.icon_size,
                 theme.overlay_size,
-                ThumbnailMode::IconOnly,
+                thumbnails::mode_for(&view, ViewMode::Icons, metrics, item.cloud_status),
             ),
             state: if view.dragged.contains(&item.id) {
                 ItemState::Dragged
