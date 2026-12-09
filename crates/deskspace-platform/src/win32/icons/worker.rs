@@ -17,12 +17,31 @@ use crate::render::Icon;
 use crate::win32::desktop_items::file_state;
 use crate::win32::messages;
 
-use super::load::{load_folder_icon, load_icon};
-use super::{IconKind, Key};
+use super::load::{load_folder_icon, load_icon, load_thumbnail};
+use super::{IconKind, Key, ThumbnailMode};
 
 /// How often a busy worker reports what it loaded, so a page of icons fills
 /// in a few steps rather than one repaint per icon.
 const LOADED_REPORT_INTERVAL: Duration = Duration::from_millis(33);
+
+/// Which background thread is servicing `IconQueue` requests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum WorkerRole {
+    /// Fast icons, folder icons, cache-only thumbnail checks, and item facts.
+    Icons,
+    /// Uncached shell thumbnail extraction (`IShellItemImageFactory` without
+    /// `SIIGBF_INCACHEONLY`).
+    Thumbs,
+}
+
+/// One finished request from a worker.
+#[derive(Clone, Debug)]
+pub(super) struct LoadedIcon {
+    pub(super) icon: Option<Icon>,
+    /// True when Phase 1 (`Icons`) served an icon fallback because no cached
+    /// thumbnail existed and Phase 2 (`Thumbs`) should extract the thumbnail.
+    pub(super) thumb_pending: bool,
+}
 
 /// What the UI thread and the load worker share.
 pub(super) struct Worker {
@@ -32,7 +51,7 @@ pub(super) struct Worker {
 
 pub(super) struct WorkerState {
     pub(super) queue: IconQueue<Key, super::IconUser>,
-    pub(super) loaded: Vec<(Key, Option<Icon>)>,
+    pub(super) loaded: Vec<(Key, LoadedIcon)>,
     /// A report is on its way to the UI thread, which takes everything loaded
     /// by then, so another would be wasted.
     pub(super) reported: bool,
@@ -69,22 +88,30 @@ impl Worker {
 }
 
 pub(super) fn start_worker(target: HWND) -> Option<Arc<Worker>> {
+    spawn_worker(target, "deskspace-icons", WorkerRole::Icons)
+}
+
+pub(super) fn start_thumb_worker(target: HWND) -> Option<Arc<Worker>> {
+    spawn_worker(target, "deskspace-thumbs", WorkerRole::Thumbs)
+}
+
+fn spawn_worker(target: HWND, name: &str, role: WorkerRole) -> Option<Arc<Worker>> {
     let worker = Arc::new(Worker::new());
     let shared = worker.clone();
     let target = target.0 as isize;
     let spawned = std::thread::Builder::new()
-        .name("deskspace-icons".into())
-        .spawn(move || run_worker(&shared, target));
+        .name(name.into())
+        .spawn(move || run_worker(&shared, target, role));
     match spawned {
         Ok(_) => Some(worker),
         Err(error) => {
-            tracing::warn!(%error, "could not start loading icons");
+            tracing::warn!(%error, worker = name, "could not start loading icons");
             None
         }
     }
 }
 
-fn run_worker(worker: &Worker, target: isize) {
+fn run_worker(worker: &Worker, target: isize, role: WorkerRole) {
     // SAFETY: this thread enters its own single-threaded apartment, as the
     // image factory needs. It is never left: the thread-local `Graphics` holds
     // COM objects and is dropped after this function returns, when releasing
@@ -96,18 +123,16 @@ fn run_worker(worker: &Worker, target: isize) {
     while let Some(request) = next_request(
         worker,
         target,
+        role,
         &mut last_report,
         &mut served,
         &mut idle_logged,
     ) {
         match request {
             Request::Icon(key) => {
-                let icon = match key.2 {
-                    IconKind::Item { overlay_size } => load_icon(&key.0, key.1, overlay_size),
-                    IconKind::Folder => load_folder_icon(&key.0, key.1.clamp(1, 1024) as u32),
-                };
+                let loaded = service_icon_request(role, &key);
                 let mut state = worker.lock();
-                state.loaded.push((key, icon));
+                state.loaded.push((key, loaded));
                 served = true;
                 if should_report(&state, last_report.elapsed()) {
                     report_loaded(&mut state, target, &mut last_report);
@@ -123,11 +148,61 @@ fn run_worker(worker: &Worker, target: isize) {
     }
 }
 
+fn service_icon_request(role: WorkerRole, key: &Key) -> LoadedIcon {
+    match role {
+        WorkerRole::Icons => match key.2 {
+            IconKind::Item {
+                overlay_size,
+                mode: ThumbnailMode::IconOnly,
+            } => LoadedIcon {
+                icon: load_icon(&key.0, key.1, overlay_size),
+                thumb_pending: false,
+            },
+            IconKind::Item {
+                overlay_size,
+                mode: ThumbnailMode::CacheOnly,
+            } => LoadedIcon {
+                icon: load_thumbnail(&key.0, key.1, overlay_size, true)
+                    .or_else(|| load_icon(&key.0, key.1, overlay_size)),
+                thumb_pending: false,
+            },
+            IconKind::Item {
+                overlay_size,
+                mode: ThumbnailMode::Full,
+            } => match load_thumbnail(&key.0, key.1, overlay_size, true) {
+                Some(thumb) => LoadedIcon {
+                    icon: Some(thumb),
+                    thumb_pending: false,
+                },
+                None => LoadedIcon {
+                    icon: load_icon(&key.0, key.1, overlay_size),
+                    thumb_pending: true,
+                },
+            },
+            IconKind::Folder => LoadedIcon {
+                icon: load_folder_icon(&key.0, key.1.clamp(1, 1024) as u32),
+                thumb_pending: false,
+            },
+        },
+        WorkerRole::Thumbs => match key.2 {
+            IconKind::Item { overlay_size, .. } => LoadedIcon {
+                icon: load_thumbnail(&key.0, key.1, overlay_size, false),
+                thumb_pending: false,
+            },
+            IconKind::Folder => LoadedIcon {
+                icon: None,
+                thumb_pending: false,
+            },
+        },
+    }
+}
+
 /// Blocks until the UI thread asks for something, reporting what is left to
 /// report first. `None` means stop.
 fn next_request(
     worker: &Worker,
     target: isize,
+    role: WorkerRole,
     last_report: &mut Instant,
     served: &mut bool,
     idle_logged: &mut bool,
@@ -146,7 +221,7 @@ fn next_request(
         }
         // Idle once it has served something and the UI thread has taken
         // everything loaded, which is the end of the startup batch.
-        if *served && !*idle_logged && state.loaded.is_empty() {
+        if role == WorkerRole::Icons && *served && !*idle_logged && state.loaded.is_empty() {
             *idle_logged = true;
             tracing::debug!(
                 elapsed_ms = crate::startup_millis(),
@@ -212,7 +287,14 @@ mod tests {
     const SPACE: IconUser = IconUser::Space(1);
 
     fn key(path: &str) -> Key {
-        (PathBuf::from(path), 32, IconKind::Item { overlay_size: 80 })
+        (
+            PathBuf::from(path),
+            32,
+            IconKind::Item {
+                overlay_size: 80,
+                mode: ThumbnailMode::IconOnly,
+            },
+        )
     }
 
     #[test]

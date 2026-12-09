@@ -63,7 +63,7 @@ pub use win32::file_move::move_no_replace;
 pub use win32::file_op::OnCollision;
 pub use win32::glyphs::GlyphCache;
 pub use win32::hotkey::{Hotkey, HotkeySpec, hotkey_id, parse as parse_hotkey};
-pub use win32::icons::{IconCache, IconUser, load_thumbnail};
+pub use win32::icons::{IconCache, IconUser, ThumbnailMode};
 pub use win32::instance::{InstanceGuard, claim as claim_instance, instance_key};
 pub use win32::names::{is_inside, same_name_ignoring_case, upper_name};
 pub use win32::shell_items::{DragEffect, DragResult, ItemMenuChoice};

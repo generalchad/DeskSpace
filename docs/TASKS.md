@@ -1067,20 +1067,7 @@ into one tabbed container (ROADMAP M6 item 6) is `J8`.
 
 - [ ] **C58. File and folder thumbnails (core, platform, app, render).**
   Design in `ROADMAP.md` D51.
-  - [ ] **C58c (senior, platform).** Extend `IconCache` and
-    `IconKind::Item` (`win32/icons/`) with `ThumbnailMode { IconOnly,
-    CacheOnly, Full }` (keeping icon-only and thumbnail cache entries
-    separate) and a soft byte budget (`DEFAULT_MAX_BYTES`, 64 MiB, floored
-    by active on-screen demand). Run fast icons and `SIIGBF_INCACHEONLY`
-    thumbnails on `deskspace-icons`, and dispatch uncached `Full` thumbnail
-    extraction to a dedicated `deskspace-thumbs` STA worker sharing
-    `IconQueue` (dropping scrolled-out requests, batching `ICONS_LOADED`,
-    and stopping without waiting on drop so slow codecs or dead UNC shares
-    never stall icons or exit). Keep `icon_now` (drag images) non-blocking:
-    return a cached thumbnail if ready, else the fast icon. Pure unit tests
-    for byte-budget eviction, demand floor, stale invalidation across modes,
-    and `CacheOnly` never queueing uncached extraction.
-  - [ ] **C58d (senior, app, render).** After: C58c. Define
+  - [ ] **C58d (senior, app, render).** Define
     `THUMBNAIL_MIN_LOGICAL_PX = 32` (scaled by display DPI) and pass
     `ThumbnailMode` from `space_scene_with_details` and
     `desktop_layer_scene` (`scene/mod.rs`) based on `view.show_thumbnails`,

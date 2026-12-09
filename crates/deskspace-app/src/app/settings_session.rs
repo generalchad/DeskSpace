@@ -6,7 +6,8 @@ use deskspace_config::{IconDownloads, ThemeFile};
 use deskspace_core::geometry::{Point, Rect};
 use deskspace_core::{Command, ItemKind, Space, SpaceId, SpaceLook, UnavailableReason};
 use deskspace_platform::{
-    FieldValue, IconUser, PreviewItem, SettingsEvent, SpacePreview, Ui, windows_build,
+    FieldValue, IconUser, PreviewItem, SettingsEvent, SpacePreview, ThumbnailMode, Ui,
+    windows_build,
 };
 
 use crate::scene::item_label;
@@ -167,8 +168,13 @@ impl App {
             .enumerate()
             .map(|(index, (path, kind, label))| {
                 let icon = if index < PREVIEW_ICON_LIMIT {
-                    self.icons
-                        .icon_for(&path, kind, PREVIEW_ICON_SIZE, overlay_size)
+                    self.icons.icon_for(
+                        &path,
+                        kind,
+                        PREVIEW_ICON_SIZE,
+                        overlay_size,
+                        ThumbnailMode::IconOnly,
+                    )
                 } else {
                     self.icons
                         .icon_ready(&path, kind, PREVIEW_ICON_SIZE, overlay_size)

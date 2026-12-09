@@ -14,8 +14,8 @@ use deskspace_core::{
 };
 use deskspace_platform::{
     DropInto, FilterBarVisual, GroupHeaderVisual, Icon, IconCache, ItemLayout, ItemMetrics,
-    ItemState, ItemVisual, ShadowStyle, SpaceScene, SpaceStyle, TitleIcon, format_date, format_kb,
-    type_name,
+    ItemState, ItemVisual, ShadowStyle, SpaceScene, SpaceStyle, ThumbnailMode, TitleIcon,
+    format_date, format_kb, type_name,
 };
 
 use chrome::{scroll_thumb, title_icon_request};
@@ -255,7 +255,13 @@ pub fn space_scene_with_details(
                 id: item.id.0,
                 rect,
                 label: item_label(item, view.show_extensions),
-                icon: icons.icon_for(&item.path, item.kind, metrics.icon_size, theme.overlay_size),
+                icon: icons.icon_for(
+                    &item.path,
+                    item.kind,
+                    metrics.icon_size,
+                    theme.overlay_size,
+                    ThumbnailMode::IconOnly,
+                ),
                 state: if view.dragged.contains(&item.id) {
                     ItemState::Dragged
                 } else if view.selected.contains(&item.id) {
@@ -455,7 +461,13 @@ pub fn desktop_layer_scene(
                 cell.height,
             ),
             label: item_label(item, view.show_extensions),
-            icon: icons.icon_for(&item.path, item.kind, metrics.icon_size, theme.overlay_size),
+            icon: icons.icon_for(
+                &item.path,
+                item.kind,
+                metrics.icon_size,
+                theme.overlay_size,
+                ThumbnailMode::IconOnly,
+            ),
             state: if view.dragged.contains(&item.id) {
                 ItemState::Dragged
             } else if view.selected.contains(&item.id) {

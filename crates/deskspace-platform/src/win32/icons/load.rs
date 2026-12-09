@@ -44,7 +44,12 @@ pub(super) fn load_icon(path: &Path, size: i32, overlay_size: u8) -> Option<Icon
 /// pixels while preserving aspect ratio, with any shell overlay anchored to
 /// the fitted thumbnail's bottom-left corner. When `cache_only` is true, only
 /// already-cached shell thumbnails are returned (`SIIGBF_INCACHEONLY`).
-pub fn load_thumbnail(path: &Path, size: i32, overlay_size: u8, cache_only: bool) -> Option<Icon> {
+pub(super) fn load_thumbnail(
+    path: &Path,
+    size: i32,
+    overlay_size: u8,
+    cache_only: bool,
+) -> Option<Icon> {
     let size = size.clamp(1, 1024) as u32;
     let wide = shell_path(path);
     // SAFETY: `wide` is NUL-terminated and outlives the parse; `factory` is a
