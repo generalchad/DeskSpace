@@ -92,6 +92,10 @@ pub struct WindowSettings {
     pub animations: Animations,
     /// The defaults a new lens starts with (D17).
     pub new_lens: NewLens,
+    /// Whether zooming out past 16 px crosses into Explorer's non-icon views
+    /// (`SmallIcons`..`Content`) and zooming in past `SmallIcons` re-enters
+    /// smooth icon zoom (D52).
+    pub zoom_switches_views: bool,
 }
 
 /// The defaults a new lens starts with: its view, and what its folder view
@@ -182,6 +186,7 @@ impl Default for WindowSettings {
             skipped_version: None,
             animations: Animations::default(),
             new_lens: NewLens::default(),
+            zoom_switches_views: true,
         }
     }
 }
@@ -192,9 +197,13 @@ impl WindowSettings {
     /// hand-edited file loads in range.
     pub fn clamped(self) -> Self {
         let size = |value: i32| value.clamp(NEW_SPACE_SIZE_RANGE.0, NEW_SPACE_SIZE_RANGE.1);
+        let mut new_lens = self.new_lens;
+        new_lens.view = new_lens.view.clamped();
         Self {
             new_space_width: size(self.new_space_width),
             new_space_height: size(self.new_space_height),
+            new_space_view: self.new_space_view.clamped(),
+            new_lens,
             animations: self.animations.clamped(),
             ..self
         }
@@ -241,6 +250,7 @@ impl Config {
         self.window = self.window.clone().clamped();
         self.desktop.layout = self.desktop.layout.clamped();
         self.desktop.clamp_looks();
+        self.desktop.clamp_space_views();
         self.desktop.clamp_lens_views();
         // A lens's items are a live view of its folder, never saved; drop any
         // a hand-edited file listed so the next sync fills them again.
@@ -1105,5 +1115,36 @@ show_border = true
         let sort = parsed.desktop.spaces()[0].view().sort;
         assert_eq!(sort.key, SortKey::Modified);
         assert!(sort.descending && sort.folders_first);
+    }
+
+    #[test]
+    fn zoom_switches_views_defaults_true_and_round_trips() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert!(parsed.window.zoom_switches_views);
+
+        let mut config = Config::new();
+        config.window.zoom_switches_views = false;
+        let text = toml::to_string_pretty(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert!(!back.window.zoom_switches_views);
+    }
+
+    #[test]
+    fn migrate_clamps_space_view_icon_sizes() {
+        let text = r#"
+            version = 2
+
+            [[desktop.spaces]]
+            id = 1
+            title = "Work"
+            rect = { x = 0, y = 0, width = 240, height = 120 }
+            view = { icon_size = 9999 }
+        "#;
+        let mut parsed: Config = toml::from_str(text).unwrap();
+        parsed.migrate();
+        assert_eq!(
+            parsed.desktop.spaces()[0].view().icon_size,
+            Some(deskspace_core::SPACE_ICON_SIZE_RANGE.1)
+        );
     }
 }

@@ -35,7 +35,7 @@ impl Desktop {
         if let Some(space) = self.space_mut(id) {
             space.locked = locked;
             space.icon = icon;
-            space.view = view;
+            space.view = view.clamped();
         }
         CommandOutcome::Applied
     }
@@ -119,6 +119,7 @@ impl Desktop {
         layout: GridSpec,
     ) -> CommandOutcome {
         self.with_space(id, |space| {
+            let view = view.clamped();
             let kept = space.keeps_sorted();
             let previous = space.view.sort;
             space.view = view;

@@ -1067,13 +1067,6 @@ into one tabbed container (ROADMAP M6 item 6) is `J8`.
 
 - [ ] **C59. Per-space zoom and Explorer-style view crossing (core, config, app,
   platform, render).** Design in `ROADMAP.md` D52.
-  - [ ] **C59a (junior, core, config).** Add `SpaceView.icon_size: Option<u16>`
-    (`#[serde(default, skip_serializing_if = "Option::is_none")]`, logical
-    96-DPI px clamped to `16..=256`, `None` = inherit look/Explorer) with
-    lenient hostile-value deserialization and clamping in
-    `Command::SetSpaceView`; add `WindowSettings.zoom_switches_views: bool`
-    (default `true`, `#[serde(default)]`); add unit tests for serde
-    round-trips, defaults, clamping, and hostile inputs.
   - [ ] **C59b (junior, app).** After: C59a. Update `app/view/look.rs` and
     `app/view/mod.rs` (`metrics_for`, `layout_for`, `space_scale`,
     `keep_size_on_zoom`) to honor `SpaceView.icon_size` (preserving DPI-only

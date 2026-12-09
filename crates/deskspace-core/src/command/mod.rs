@@ -3094,4 +3094,39 @@ mod tests {
         );
         assert!(rev(&desktop, lens) > lens_synced);
     }
+
+    #[test]
+    fn set_space_view_clamps_per_space_icon_size() {
+        let (mut desktop, id) = space_with_items(vec![]);
+        let (min_px, max_px) = crate::SPACE_ICON_SIZE_RANGE;
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpaceView {
+                    id,
+                    view: SpaceView {
+                        icon_size: Some(4),
+                        ..SpaceView::default()
+                    },
+                },
+                bounds()
+            ),
+            CommandOutcome::Applied
+        );
+        assert_eq!(desktop.space(id).unwrap().view().icon_size, Some(min_px));
+
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpaceView {
+                    id,
+                    view: SpaceView {
+                        icon_size: Some(900),
+                        ..SpaceView::default()
+                    },
+                },
+                bounds()
+            ),
+            CommandOutcome::Applied
+        );
+        assert_eq!(desktop.space(id).unwrap().view().icon_size, Some(max_px));
+    }
 }
