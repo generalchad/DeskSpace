@@ -1,7 +1,7 @@
-use deskspace_core::CloudStatus;
 use deskspace_core::geometry::Rect;
 use deskspace_core::theme::{Backdrop, Color, EditColors};
 use deskspace_core::view::ViewMode;
+use deskspace_core::{CloudStatus, TabOrientation};
 
 use crate::edit::TextEdit;
 
@@ -147,6 +147,8 @@ pub struct SpaceScene {
     pub details: Option<DetailsView>,
     /// Explorer's status bar along the bottom edge, while the space shows one.
     pub status: Option<StatusBar>,
+    /// Per-space tab strip chrome along an edge of the body, while tabs are enabled.
+    pub tab_strip: Option<TabStripVisual>,
     /// Inline search/filter bar below the title bar, while open (D33).
     pub filter_bar: Option<FilterBarVisual>,
     /// While set, the painter draws this text in the title bar instead of
@@ -316,6 +318,47 @@ pub struct FilterBarVisual {
     pub text: TextEdit,
     pub focused: bool,
     pub clear_hovered: bool,
+}
+
+/// One tab button in a space's tab strip, in window-local coordinates.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TabVisual {
+    pub rect: Rect,
+    pub label: String,
+    pub active: bool,
+    pub hovered: bool,
+}
+
+/// Visual state for a space's tab strip along one edge of the body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TabStripVisual {
+    pub rect: Rect,
+    pub orientation: TabOrientation,
+    pub tabs: Vec<TabVisual>,
+}
+
+impl SpaceScene {
+    /// Window-local left edge of the content area (`> 0` when a `Left` tab
+    /// strip occupies that edge).
+    pub(crate) fn content_left(&self) -> f32 {
+        self.tab_strip
+            .as_ref()
+            .filter(|strip| strip.orientation == TabOrientation::Left)
+            .map_or(0.0, |strip| strip.rect.right() as f32)
+    }
+
+    /// Window-local horizontal content bounds `(left, right)` after subtracting
+    /// any `Left` or `Right` tab strip.
+    pub(crate) fn content_x_bounds(&self, window_width: f32) -> (f32, f32) {
+        let Some(strip) = &self.tab_strip else {
+            return (0.0, window_width);
+        };
+        match strip.orientation {
+            TabOrientation::Left => (strip.rect.right() as f32, window_width),
+            TabOrientation::Right => (0.0, strip.rect.x as f32),
+            TabOrientation::Top | TabOrientation::Bottom => (0.0, window_width),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

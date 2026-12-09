@@ -30,6 +30,7 @@ impl PointerState {
     pub(in crate::app) fn clear_hover(&mut self) {
         self.hovered = None;
         self.status_cell_hover = None;
+        self.tab_hover = None;
     }
 
     /// Forgets the hover when it is on `surface`.
@@ -42,6 +43,12 @@ impl PointerState {
             .is_some_and(|(id, ..)| Surface::Space(id) == surface)
         {
             self.status_cell_hover = None;
+        }
+        if self
+            .tab_hover
+            .is_some_and(|(id, _)| Surface::Space(id) == surface)
+        {
+            self.tab_hover = None;
         }
     }
 
@@ -73,7 +80,8 @@ impl App {
                 space.resize_edges_at(point, RESIZE_BORDER)
             });
         let cursor = if !edges.any()
-            && self.filter_bar_hit_at(id, point) == Some(FilterBarHit::Clear)
+            && (self.filter_bar_hit_at(id, point) == Some(FilterBarHit::Clear)
+                || self.tab_at_point(id, point).is_some())
         {
             CursorShape::Hand
         } else if !edges.any() && self.filter_bar_hit_at(id, point) == Some(FilterBarHit::Input) {
@@ -136,11 +144,16 @@ impl App {
             Surface::Space(id) if self.title_icon_button_at(id, point) => Some(id),
             _ => None,
         };
+        let tab_hover = match (surface, hovered, status_hover) {
+            (Surface::Space(id), None, None) => self.tab_at_point(id, point).map(|idx| (id, idx)),
+            _ => None,
+        };
         if hovered == self.pointer.hovered
             && status_cell_hover == self.pointer.status_cell_hover
             && status_hover == self.pointer.status_hover
             && title_hover == self.pointer.title_hover
             && icon_hover == self.pointer.title_icon_hover
+            && tab_hover == self.pointer.tab_hover
         {
             return;
         }
@@ -149,6 +162,7 @@ impl App {
         let previous_status = std::mem::replace(&mut self.pointer.status_hover, status_hover);
         let previous_title = std::mem::replace(&mut self.pointer.title_hover, title_hover);
         self.pointer.title_icon_hover = icon_hover;
+        let previous_tab = std::mem::replace(&mut self.pointer.tab_hover, tab_hover);
         // A different item (or none) cancels any shown tip and its delay.
         ui.hide_info_tip();
         Self::clear_timer(ui, Timer::InfoTip);
@@ -163,6 +177,11 @@ impl App {
         }
         if let Some(owner) = previous_title.filter(|owner| Surface::of(*owner) != surface) {
             self.refresh_surface(ui, Surface::of(owner));
+        }
+        if let Some((owner, _)) =
+            previous_tab.filter(|(owner, _)| Surface::Space(*owner) != surface)
+        {
+            self.refresh_surface(ui, Surface::Space(owner));
         }
         self.refresh_surface(ui, surface);
     }
@@ -204,6 +223,14 @@ impl App {
         if let Surface::Space(id) = surface
             && self.filter.clear_hover_for(id)
         {
+            repaint = true;
+        }
+        if self
+            .pointer
+            .tab_hover
+            .is_some_and(|(owner, _)| Surface::Space(owner) == surface)
+        {
+            self.pointer.tab_hover = None;
             repaint = true;
         }
         if repaint {

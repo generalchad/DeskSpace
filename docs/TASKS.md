@@ -1503,14 +1503,6 @@ Off by default. `ROADMAP.md` D45 ships both modes in two phases: Phase 1
 per-space pagination (`J1`–`J6`) with `TabSettings.paginate: Paginate`, then
 Phase 2 merged tabbed container groups (`J8`).
 
-- [ ] **J3 (senior, platform, app). Render the strip.** After: J2.
-  `SpaceScene`/`SpaceStyle` carry the strip (edge, size, page count, current
-  page, labels); the painter draws it and the window hit-tests a click to a
-  page. Only the current page's cells are drawn and hit-tested.
-  - The strip's colours come from the space's `Palette`, as the header and
-    status bar do, so themes and colour schemes (section N) restyle it with
-    no work here. Add a strip-style field to `Theme` only when a second style
-    (dots, numbers) is designed, never ahead of it.
 - [ ] **J4 (junior, app). Per-space Tabs settings section.** After: J1. Enable,
   orientation, and size, through the per-space settings path.
 - [ ] **J5 (junior, app). Space menu.** After: J2. Enable/disable tabs,

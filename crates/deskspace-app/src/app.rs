@@ -38,6 +38,7 @@ mod rename;
 mod selection;
 mod settings_session;
 mod space_icons;
+mod tabs;
 mod title_icon;
 mod undo;
 mod update;

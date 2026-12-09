@@ -32,16 +32,19 @@ pub(crate) fn filter_top_inset(scale: f32) -> i32 {
     gap + height + gap
 }
 
-/// Filter bar box in window-local coordinates directly below `space`'s title
-/// bar.
+/// Filter bar box in window-local coordinates directly inside the top of
+/// `space`'s body (below any title bar / Top tab strip, beside any Left/Right
+/// tab strip).
 pub(crate) fn filter_bar_rect(space: &Space, scale: f32) -> Rect {
     let height = (FILTER_BAR_HEIGHT as f32 * scale).round().max(1.0) as i32;
     let gap = (FILTER_BAR_GAP as f32 * scale).round().max(1.0) as i32;
     let margin = (FILTER_BAR_MARGIN_X as f32 * scale).round().max(1.0) as i32;
+    let content = space.content_rect();
+    let origin = space.rect().origin();
     Rect::new(
-        margin,
-        space.title_height + gap,
-        (space.rect().width - margin * 2).max(1),
+        (content.x - origin.x) + margin,
+        (content.y - origin.y) + gap,
+        (content.width - margin * 2).max(1),
         height,
     )
 }
@@ -193,7 +196,7 @@ impl FilterBarState {
         Some(FilterBarVisual {
             rect,
             clear_rect: filter_clear_rect(rect),
-            content_top: space.title_height + filter_top_inset(scale),
+            content_top: (space.content_rect().y - space.rect().y) + filter_top_inset(scale),
             text: bar.edit.clone(),
             focused: self.focused == Some(space.id),
             clear_hovered: self.clear_hovered == Some(space.id),

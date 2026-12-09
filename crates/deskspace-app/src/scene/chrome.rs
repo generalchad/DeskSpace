@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use deskspace_core::space::DEFAULT_TITLE_HEIGHT;
 use deskspace_core::view_layout::{ScrollAxis, ViewLayout};
 use deskspace_core::{Point, Rect, Space, UnavailableReason};
-use deskspace_platform::{Icon, TitleIcon};
+use deskspace_platform::{GroupHeaderVisual, Icon, TitleIcon};
 
 use super::subfolder_path;
 
@@ -159,7 +159,7 @@ pub(super) fn scroll_thumb(
             let (offset, thumb_height) =
                 thumb_span(track_height, viewport, extent, scroll, max_scroll);
             Some(Rect::new(
-                space.rect().width - SCROLL_THUMB_MARGIN - SCROLL_THUMB_WIDTH,
+                (content.right() - space.rect().x) - SCROLL_THUMB_MARGIN - SCROLL_THUMB_WIDTH,
                 track_top + offset,
                 SCROLL_THUMB_WIDTH,
                 thumb_height,
@@ -173,7 +173,7 @@ pub(super) fn scroll_thumb(
             let (offset, thumb_width) =
                 thumb_span(track_width, viewport, extent, scroll, max_scroll);
             Some(Rect::new(
-                SCROLL_THUMB_MARGIN + offset,
+                (content.x - space.rect().x) + SCROLL_THUMB_MARGIN + offset,
                 content_bottom - SCROLL_THUMB_MARGIN - SCROLL_THUMB_WIDTH,
                 thumb_width,
                 SCROLL_THUMB_WIDTH,
@@ -196,6 +196,38 @@ pub(super) fn thumb_span(
         .min(track);
     let offset = (track - length) * scroll.clamp(0, max_scroll) / max_scroll;
     (offset, length)
+}
+
+/// The header rows of `grouping`'s groups in the scroll window, as Explorer
+/// labels them: the name, then the count.
+pub(super) fn group_headers(
+    space: &Space,
+    layout: &ViewLayout,
+    grouping: Option<&deskspace_core::grouping::Grouping>,
+    scroll: i32,
+    content_area: Rect,
+) -> Vec<GroupHeaderVisual> {
+    let Some(grouping) = grouping.filter(|_| !space.folded()) else {
+        return Vec::new();
+    };
+    layout
+        .visible_groups(scroll, content_area.size())
+        .filter_map(|index| {
+            let group = grouping.groups().get(index)?;
+            let cell = layout.group_rect(index)?;
+            let rect = Rect::new(
+                content_area.x + cell.x,
+                content_area.y + cell.y - scroll,
+                cell.width,
+                cell.height,
+            );
+            rect.intersects(content_area).then(|| GroupHeaderVisual {
+                rect,
+                label: format!("{} ({})", group.name, group.len),
+                folded: group.folded,
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -316,13 +316,14 @@ unsafe fn draw_details_cells(
         return;
     };
     let pad = details_view.cell_pad as f32;
+    let content_left = scene.content_left();
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
         for (column, text) in details_view.columns.iter().skip(1).zip(cells) {
             let cell_rect = rect_f(
-                column.rect.x as f32 + pad,
+                content_left + column.rect.x as f32 + pad,
                 cell.top,
-                column.rect.right() as f32 - pad,
+                content_left + column.rect.right() as f32 - pad,
                 cell.bottom,
             );
             match column.kind {

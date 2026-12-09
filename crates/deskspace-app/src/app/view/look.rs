@@ -254,10 +254,14 @@ impl App {
         let space = self.config.desktop.space(id)?;
         let metrics = self.metrics_of(id);
         let content = self.space_content_rect(space).size();
+        let (filter, grouping) = match self.space_page_info(id) {
+            Some(info) => (Some(info.projection), info.grouping),
+            None => (self.filter.projection(id), self.shown_grouping(space)),
+        };
         Some(
             ViewLayout::new(space.view().mode, content, space.items().len(), metrics)
-                .with_filter(self.filter.projection(id))
-                .with_grouping(self.shown_grouping(space)),
+                .with_filter(filter)
+                .with_grouping(grouping),
         )
     }
 

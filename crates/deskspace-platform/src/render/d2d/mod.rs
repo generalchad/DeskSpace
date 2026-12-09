@@ -467,15 +467,42 @@ impl Painter {
                 title::draw_title(self, ctx, prepared, width, title_height);
             }
 
+            let (content_left, content_right) = if scene.folded {
+                (0.0, width)
+            } else {
+                scene.content_x_bounds(width)
+            };
+            let strip_top = if !scene.chrome || scene.folded {
+                title_height
+            } else if let Some(strip) = scene
+                .tab_strip
+                .as_ref()
+                .filter(|strip| strip.orientation == deskspace_core::TabOrientation::Top)
+            {
+                strip.rect.bottom() as f32
+            } else {
+                title_height
+            };
+            let strip_bottom = if scene.chrome
+                && !scene.folded
+                && let Some(strip) = scene
+                    .tab_strip
+                    .as_ref()
+                    .filter(|strip| strip.orientation == deskspace_core::TabOrientation::Bottom)
+            {
+                strip.rect.y as f32
+            } else {
+                height
+            };
             // A chrome-less layer (the desktop layer) draws its items from the
-            // top; a space leaves room for the title bar. Details leaves the
-            // fixed header row above the items.
+            // top; a space leaves room for the title bar and any Top tab strip.
+            // Details leaves the fixed header row above the items.
             let content_top = if !scene.chrome {
                 0.0
             } else if let Some(bar) = &scene.filter_bar {
                 bar.content_top as f32
             } else {
-                title_height
+                strip_top
             };
             let header_height = scene
                 .details
@@ -486,17 +513,22 @@ impl Painter {
                 .as_ref()
                 .map_or(0.0, |status| status.height as f32);
             let items_top = content_top + header_height;
-            let content_bottom = (height - status_height).max(items_top);
-            if !scene.folded && content_bottom > items_top {
+            let content_bottom = strip_bottom.min(height - status_height).max(items_top);
+            if !scene.folded && content_bottom > items_top && content_right > content_left {
                 target.PushAxisAlignedClip(
-                    &rect_f(0.0, items_top, width, content_bottom),
+                    &rect_f(content_left, items_top, content_right, content_bottom),
                     D2D1_ANTIALIAS_MODE_ALIASED,
                 );
                 // Details rows stop where their columns do, so a row scrolled
                 // sideways never runs into the padding.
                 let columns_clip = scene.details.as_ref().map(|details| {
                     let (left, right) = details.visible;
-                    rect_f(left as f32, items_top, right as f32, content_bottom)
+                    rect_f(
+                        content_left + left as f32,
+                        items_top,
+                        content_left + right as f32,
+                        content_bottom,
+                    )
                 });
                 if let Some(clip) = &columns_clip {
                     target.PushAxisAlignedClip(clip, D2D1_ANTIALIAS_MODE_ALIASED);
@@ -505,7 +537,7 @@ impl Painter {
                 if columns_clip.is_some() {
                     target.PopAxisAlignedClip();
                 }
-                self.draw_group_headers(ctx, prepared, width);
+                self.draw_group_headers(ctx, prepared, content_right);
                 if let Some(text) = &prepared.placeholder {
                     draw_text(
                         target,
@@ -513,7 +545,7 @@ impl Painter {
                         text,
                         &ctx.text.placeholder_format,
                         inset(
-                            rect_f(0.0, items_top, width, content_bottom),
+                            rect_f(content_left, items_top, content_right, content_bottom),
                             PLACEHOLDER_INSET,
                         ),
                         scene.item_text.fade(PLACEHOLDER_ALPHA),
@@ -523,7 +555,7 @@ impl Painter {
                     );
                 }
                 if let Some(text) = &prepared.notice {
-                    let area = rect_f(0.0, items_top, width, content_bottom);
+                    let area = rect_f(content_left, items_top, content_right, content_bottom);
                     draw_text(
                         target,
                         brush,
@@ -547,7 +579,13 @@ impl Painter {
                 }
                 target.PopAxisAlignedClip();
                 if scene.details.is_some() {
-                    self.draw_details_header(ctx, prepared, width, content_top);
+                    self.draw_details_header(
+                        ctx,
+                        prepared,
+                        content_left,
+                        content_right,
+                        content_top,
+                    );
                 }
                 if scene.chrome {
                     for thumb in [scene.scroll_thumb, scene.scroll_thumb_x]
@@ -572,6 +610,12 @@ impl Painter {
                 && let Some(bar) = &scene.filter_bar
             {
                 self.draw_filter_bar(ctx, prepared, bar);
+            }
+
+            if !scene.folded
+                && let Some(strip) = &scene.tab_strip
+            {
+                self.draw_tab_strip(ctx, prepared, strip);
             }
 
             if let Some(status) = &scene.status {
@@ -792,6 +836,7 @@ mod tests {
             focused_item: Some(1),
             details: None,
             status: None,
+            tab_strip: None,
             filter_bar: None,
             editing: None,
             editing_item: None,

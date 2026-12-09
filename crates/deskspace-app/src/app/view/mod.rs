@@ -79,15 +79,25 @@ impl App {
 
     pub(super) fn view_for(&self, surface: Surface) -> ViewState {
         let check_boxes = self.surface_check_box_mode(surface);
-        ViewState {
-            grouping: match surface {
-                Surface::Space(id) => self
-                    .config
+        let page_info = match surface {
+            Surface::Space(id) => self.space_page_info(id),
+            Surface::Desktop => None,
+        };
+        let (grouping, filter) = match (surface, &page_info) {
+            (Surface::Space(_), Some(info)) => {
+                (info.grouping.clone(), Some(Arc::clone(&info.projection)))
+            }
+            (Surface::Space(id), None) => (
+                self.config
                     .desktop
                     .space(id)
                     .and_then(|space| self.shown_grouping(space)),
-                Surface::Desktop => None,
-            },
+                self.filter.projection(id),
+            ),
+            (Surface::Desktop, _) => (None, None),
+        };
+        ViewState {
+            grouping,
             column_drop: self.column_drop_on(surface),
             hovered: self.pointer.hovered_item_on(surface),
             selected: if self.selection.surface == Some(surface) {
@@ -148,10 +158,7 @@ impl App {
                 Surface::Space(id) => self.notices.get(&id).cloned(),
                 Surface::Desktop => None,
             },
-            filter: match surface {
-                Surface::Space(id) => self.filter.projection(id),
-                Surface::Desktop => None,
-            },
+            filter,
             filter_query: match surface {
                 Surface::Space(id) => self.filter.active_query(id).map(str::to_owned),
                 Surface::Desktop => None,
@@ -164,11 +171,15 @@ impl App {
                     .and_then(|space| self.filter.visual_for(space, space_dpi(id.0))),
                 Surface::Desktop => None,
             },
+            tab_strip: match surface {
+                Surface::Space(id) => self.tab_strip_for(id),
+                Surface::Desktop => None,
+            },
         }
     }
 
     /// The display order `space` is drawn in, if it groups its items.
-    fn shown_grouping(&self, space: &Space) -> Option<Arc<Grouping>> {
+    pub(in crate::app) fn shown_grouping(&self, space: &Space) -> Option<Arc<Grouping>> {
         space.view().group?;
         self.view_cache.grouping(space.id)
     }
@@ -317,6 +328,7 @@ impl App {
         let started = Instant::now();
         self.sync_filter(id);
         self.sync_grouping(id);
+        self.clamp_space_page_to_fit(ui, id);
         let view = self.view_for(Surface::Space(id));
         let Some(space) = self.config.desktop.space(id) else {
             return;

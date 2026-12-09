@@ -1,6 +1,7 @@
 mod chrome;
 mod details;
 mod status;
+mod tabs;
 mod thumbnails;
 
 use std::ffi::OsStr;
@@ -14,12 +15,12 @@ use deskspace_core::{
     LabelShadow, Palette, Point, Rect, Space, SpaceView, Theme, UnavailableReason, ViewMode,
 };
 use deskspace_platform::{
-    DropInto, FilterBarVisual, GroupHeaderVisual, Icon, IconCache, ItemLayout, ItemMetrics,
-    ItemState, ItemVisual, ShadowStyle, SpaceScene, SpaceStyle, TitleIcon, format_date, format_kb,
+    DropInto, FilterBarVisual, Icon, IconCache, ItemLayout, ItemMetrics, ItemState, ItemVisual,
+    ShadowStyle, SpaceScene, SpaceStyle, TabStripVisual, TitleIcon, format_date, format_kb,
     type_name,
 };
 
-use chrome::{scroll_thumb, title_icon_request};
+use chrome::{group_headers, scroll_thumb, title_icon_request};
 use details::details_scroll_thumb;
 use status::status_bar;
 
@@ -34,6 +35,7 @@ pub(crate) use details::{
     details_rule_after, details_view, drop_mark_x, status_cell_at,
 };
 pub(crate) use status::{status_button_at, status_button_rect, status_tip};
+pub(crate) use tabs::{tab_at, tab_strip_visual};
 #[cfg(test)]
 pub(crate) use thumbnails::thumbnail_mode;
 /// Below this tint alpha the backdrop shows through so much that labels need
@@ -120,6 +122,8 @@ pub struct ViewState {
     pub filter_query: Option<String>,
     /// Inline search/filter bar visual state when open on this space.
     pub filter_bar: Option<FilterBarVisual>,
+    /// Per-space tab strip visual state when tabs are enabled on this space.
+    pub tab_strip: Option<TabStripVisual>,
 }
 
 /// What a lens whose filters hide every entry shows in place of items.
@@ -209,22 +213,21 @@ pub fn space_scene_with_details(
         metrics,
         scale,
     } = look;
+    let raw = space.content_rect();
+    let origin = space.rect().origin();
+    let raw_local = Rect::new(raw.x - origin.x, raw.y - origin.y, raw.width, raw.height);
     let (content_top, content_area) = match &view.filter_bar {
         Some(bar) if !space.folded() => {
-            let bottom = (space.content_rect().bottom() - space.rect().y).max(bar.content_top);
+            let bottom = raw_local.bottom().max(bar.content_top);
             let area = Rect::new(
-                0,
+                raw_local.x,
                 bar.content_top,
-                space.rect().width,
+                raw_local.width,
                 (bottom - bar.content_top).max(0),
             );
             (bar.content_top, area)
         }
-        _ => {
-            let content = space.content_rect();
-            let top = space.title_height;
-            (top, Rect::new(0, top, content.width, content.height))
-        }
+        _ => (raw_local.y, raw_local),
     };
     let content = content_area;
     let view_layout = ViewLayout::new(
@@ -245,7 +248,12 @@ pub fn space_scene_with_details(
                 continue;
             };
             let cell = view_layout.scrolled(index, view.scroll);
-            let rect = Rect::new(cell.x, content_top + cell.y, cell.width, cell.height);
+            let rect = Rect::new(
+                content_area.x + cell.x,
+                content_top + cell.y,
+                cell.width,
+                cell.height,
+            );
             if !rect.intersects(content_area) {
                 continue;
             }
@@ -397,6 +405,11 @@ pub fn space_scene_with_details(
             details
         }),
         status: status_bar(space, &view),
+        tab_strip: if space.folded() {
+            None
+        } else {
+            view.tab_strip.clone()
+        },
         filter_bar: view.filter_bar.clone(),
         editing: None,
         editing_item: None,
@@ -528,6 +541,7 @@ pub fn desktop_layer_scene(
         focused_item: view.focused.map(|id| id.0),
         details: None,
         status: None,
+        tab_strip: None,
         filter_bar: None,
         editing: None,
         editing_item: None,
@@ -606,7 +620,9 @@ pub fn drag_scene(
         ViewMetrics::for_view(space.view(), look.layout, look.scale, look.theme.label_size),
     );
     let mut scene = space_scene(space, look, view, icons);
-    let content_top = space.title_height;
+    let raw = space.content_rect();
+    let origin = space.rect().origin();
+    let (content_left, content_top) = (raw.x - origin.x, raw.y - origin.y);
     scene.items = ids
         .iter()
         .filter_map(|id| {
@@ -615,7 +631,12 @@ pub fn drag_scene(
             let cell = view_layout.scrolled(index, scroll);
             Some(ItemVisual {
                 id: item.id.0,
-                rect: Rect::new(cell.x, content_top + cell.y, cell.width, cell.height),
+                rect: Rect::new(
+                    content_left + cell.x,
+                    content_top + cell.y,
+                    cell.width,
+                    cell.height,
+                ),
                 label: item_label(item, show_extensions),
                 icon: icons.icon_now(&item.path, icon_size, overlay_size),
                 state: ItemState::Normal,
@@ -644,38 +665,6 @@ fn shows_cloud_status(space: &Space, is_onedrive: bool) -> bool {
             || space
                 .folder_view()
                 .is_some_and(|folder| folder.show_sync_status))
-}
-
-/// The header rows of `grouping`'s groups in the scroll window, as Explorer
-/// labels them: the name, then the count.
-fn group_headers(
-    space: &Space,
-    layout: &ViewLayout,
-    grouping: Option<&deskspace_core::grouping::Grouping>,
-    scroll: i32,
-    content_area: Rect,
-) -> Vec<GroupHeaderVisual> {
-    let Some(grouping) = grouping.filter(|_| !space.folded()) else {
-        return Vec::new();
-    };
-    layout
-        .visible_groups(scroll, content_area.size())
-        .filter_map(|index| {
-            let group = grouping.groups().get(index)?;
-            let cell = layout.group_rect(index)?;
-            let rect = Rect::new(
-                cell.x,
-                content_area.y + cell.y - scroll,
-                cell.width,
-                cell.height,
-            );
-            rect.intersects(content_area).then(|| GroupHeaderVisual {
-                rect,
-                label: format!("{} ({})", group.name, group.len),
-                folded: group.folded,
-            })
-        })
-        .collect()
 }
 
 /// How `mode`'s item cells place their icon and label. The painter and the
