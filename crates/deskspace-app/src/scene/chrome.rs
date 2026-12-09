@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use deskspace_core::space::DEFAULT_TITLE_HEIGHT;
 use deskspace_core::view_layout::{ScrollAxis, ViewLayout};
 use deskspace_core::{Point, Rect, Space, UnavailableReason};
-use deskspace_platform::{GroupHeaderVisual, Icon, TitleIcon};
+use deskspace_platform::{GroupHeaderVisual, Icon, TitleIcon, TitlePicture};
 
 use super::subfolder_path;
 
@@ -40,13 +40,46 @@ pub fn title_icon_rect_of(space: &Space, browsed: bool) -> Rect {
 }
 
 /// The title icon as a button while its space's title is renamed: the picture
-/// it has, or the placeholder when `image` is `None` (D16, D26).
-pub fn title_icon_button(rect: Rect, image: Option<Icon>, hovered: bool) -> TitleIcon {
+/// it has, or the placeholder when `picture` is `None` (D16, D26).
+pub fn title_icon_button(rect: Rect, picture: Option<TitlePicture>, hovered: bool) -> TitleIcon {
     TitleIcon {
         rect,
-        image,
+        picture,
         button: true,
         hovered,
+    }
+}
+
+/// Segoe Fluent Icons / Segoe MDL2 Assets "Search", in both fonts: the title
+/// icon of a lens that shows only some files (D45).
+/// https://learn.microsoft.com/en-us/windows/apps/design/style/segoe-fluent-icons-font
+pub(crate) const FILTER_SYMBOL: u16 = 0xE721;
+
+/// What `space`'s title icon shows: the space's own icon (`glyph`) first,
+/// then for a lens that shows only some files the magnifier, then its
+/// folder's icon from `folder_image`. A folder that is missing or offline
+/// shows the shell's picture saying so before any of them.
+pub(crate) fn title_picture(
+    space: &Space,
+    glyph: Option<Icon>,
+    unavailable: Option<UnavailableReason>,
+    folder_image: impl FnOnce() -> Option<Icon>,
+) -> Option<TitlePicture> {
+    let offline = matches!(
+        unavailable,
+        Some(UnavailableReason::Missing | UnavailableReason::Network)
+    );
+    let filters = space
+        .folder_view()
+        .is_some_and(|folder| !folder.include.is_empty());
+    if offline {
+        folder_image().or(glyph).map(TitlePicture::Image)
+    } else if let Some(glyph) = glyph {
+        Some(TitlePicture::Image(glyph))
+    } else if filters {
+        Some(TitlePicture::Symbol(FILTER_SYMBOL))
+    } else {
+        folder_image().map(TitlePicture::Image)
     }
 }
 
@@ -275,5 +308,53 @@ mod tests {
     fn a_title_icon_is_a_scaled_square_inside_the_bar() {
         assert_eq!(title_icon_rect(28), Rect::new(10, 6, 16, 16));
         assert_eq!(title_icon_rect(42), Rect::new(15, 9, 24, 24), "scaled");
+    }
+
+    #[test]
+    fn a_lens_that_shows_only_some_files_shows_a_magnifier_unless_it_has_an_icon() {
+        use deskspace_core::Command;
+        use deskspace_core::source::FolderView;
+
+        let mut desktop = Desktop::new();
+        let lens = crate::fixtures::create_lens(
+            &mut desktop,
+            "Pictures",
+            Rect::new(0, 0, 240, 120),
+            r"C:\Users\me\Downloads",
+        );
+        let picture = |desktop: &Desktop, glyph: Option<Icon>, unavailable| {
+            let folder = Icon::new(1, 1, vec![1, 2, 3, 255].into_boxed_slice());
+            title_picture(desktop.space(lens).unwrap(), glyph, unavailable, || {
+                Some(folder)
+            })
+        };
+        assert!(
+            matches!(picture(&desktop, None, None), Some(TitlePicture::Image(_))),
+            "a plain lens shows its folder"
+        );
+        let view = FolderView {
+            include: vec!["*.jpg".to_owned()],
+            ..desktop.space(lens).unwrap().folder_view().unwrap().clone()
+        };
+        crate::fixtures::apply(&mut desktop, Command::SetLensView { id: lens, view });
+        assert_eq!(
+            picture(&desktop, None, None),
+            Some(TitlePicture::Symbol(FILTER_SYMBOL))
+        );
+        let own = Icon::new(1, 1, vec![9, 9, 9, 255].into_boxed_slice());
+        assert_eq!(
+            picture(&desktop, Some(own.clone()), None),
+            Some(TitlePicture::Image(own)),
+            "its own icon wins"
+        );
+        assert!(
+            matches!(
+                picture(&desktop, None, Some(UnavailableReason::Missing)),
+                Some(TitlePicture::Image(_))
+            ),
+            "a missing folder says so"
+        );
+        let plain = space();
+        assert_eq!(title_picture(&plain, None, None, || None), None);
     }
 }

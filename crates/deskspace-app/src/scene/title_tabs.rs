@@ -6,7 +6,7 @@
 use deskspace_core::space::DEFAULT_TITLE_HEIGHT;
 use deskspace_core::theme::Color;
 use deskspace_core::{Point, Rect};
-use deskspace_platform::{Icon, SpaceScene, TitleTab, TitleTabs};
+use deskspace_platform::{SpaceScene, TitlePicture, TitleTab, TitleTabs};
 
 use super::chrome::BACK_BUTTON_GAP;
 
@@ -135,7 +135,7 @@ pub(crate) fn title_tab_at(bar: Rect, slots: &[TabSlot], local: Point) -> Option
 /// What a tab shows for one member of a group.
 pub(crate) struct TabMember {
     pub(crate) label: String,
-    pub(crate) icon: Option<Icon>,
+    pub(crate) icon: Option<TitlePicture>,
 }
 
 /// The title bar's tabs for `members` in tab order, laid out in `bar`:

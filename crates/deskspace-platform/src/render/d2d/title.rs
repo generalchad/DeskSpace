@@ -3,6 +3,7 @@
 
 use deskspace_core::Rect;
 use deskspace_core::space::DEFAULT_TITLE_HEIGHT;
+use deskspace_core::theme::Color;
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ANTIALIAS_MODE_ALIASED, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
@@ -16,6 +17,7 @@ use windows::Win32::Graphics::DirectWrite::{
 use super::edit::{EditArea, draw_edit_title};
 use super::geometry::{color_f, draw_text, fill_rounded, inset, rect_f, to_rect_f};
 use super::{DrawContext, Painter, PreparedScene};
+use crate::render::TitlePicture;
 
 /// The ellipsis a title cut from its start begins with.
 const ELLIPSIS: &[u16] = &[0x2026];
@@ -229,10 +231,7 @@ pub(super) unsafe fn draw_title(
     } = ctx;
     let scene = &prepared.scene;
     let title_icon = scene.title_icon.as_ref();
-    let has_image = title_icon.is_some_and(|title| title.image.is_some());
-    let bitmap = title_icon
-        .and_then(|title| title.image.as_ref())
-        .and_then(|icon| painter.bitmap_for(target, icon));
+    let has_picture = title_icon.is_some_and(|title| title.picture.is_some());
     let layout = TitleLayout::new(
         width,
         title_height,
@@ -269,23 +268,17 @@ pub(super) unsafe fn draw_title(
                 DWRITE_MEASURING_MODE_NATURAL,
             );
         }
-        if let (Some(bitmap), Some(title)) = (&bitmap, title_icon) {
-            let icon = title.rect;
-            target.DrawBitmap(
-                bitmap,
-                Some(&rect_f(
-                    icon.x as f32,
-                    icon.y as f32,
-                    icon.right() as f32,
-                    icon.bottom() as f32,
-                )),
-                1.0,
-                D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
-                None,
+        if let Some(title) = title_icon {
+            draw_picture(
+                painter,
+                ctx,
+                title.picture.as_ref(),
+                title.rect,
+                scene.title_text,
             );
         }
         if let Some(title) = title_icon.filter(|title| title.button) {
-            draw_title_icon_button(ctx, prepared, title, has_image);
+            draw_title_icon_button(ctx, prepared, title, has_picture);
         }
         if scene.editing.is_some() {
             draw_edit_title(
@@ -332,6 +325,56 @@ pub(super) unsafe fn draw_title(
     }
 }
 
+/// Draws a title icon's `picture` in `rect`: an image's pixels, or a symbol
+/// in the glyph font and `color`. Nothing while the picture is not ready.
+///
+/// # Safety
+/// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
+unsafe fn draw_picture(
+    painter: &mut Painter,
+    ctx: DrawContext,
+    picture: Option<&TitlePicture>,
+    rect: Rect,
+    color: Color,
+) {
+    let DrawContext {
+        text: formats,
+        target,
+        brush,
+        ..
+    } = ctx;
+    // SAFETY: caller is inside BeginDraw/EndDraw.
+    unsafe {
+        match picture {
+            Some(TitlePicture::Image(icon)) => {
+                if let Some(bitmap) = painter.bitmap_for(target, icon) {
+                    target.DrawBitmap(
+                        &bitmap,
+                        Some(&to_rect_f(rect)),
+                        1.0,
+                        D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                        None,
+                    );
+                }
+            }
+            Some(TitlePicture::Symbol(symbol)) => {
+                if let Some(format) = &formats.glyph_format {
+                    brush.SetColor(&color_f(color));
+                    target.DrawText(
+                        std::slice::from_ref(symbol),
+                        format,
+                        &to_rect_f(rect),
+                        brush,
+                        D2D1_DRAW_TEXT_OPTIONS_NONE,
+                        DWRITE_MEASURING_MODE_NATURAL,
+                    );
+                }
+            }
+            None => {}
+        }
+    }
+}
+
 /// Draws a grouped space's tabs, cut off at the edges of their part of the
 /// bar: the active one's pill in its member's tint, a hovered one's in the
 /// hover fill, and every other tab's icon and label. The active tab's icon
@@ -365,19 +408,13 @@ unsafe fn draw_title_tabs(
             if tab.hovered {
                 fill_rounded(target, brush, pill, radius, scene.hover_fill);
             }
-            if let Some(bitmap) = tab
-                .icon
-                .as_ref()
-                .and_then(|icon| painter.bitmap_for(target, icon))
-            {
-                target.DrawBitmap(
-                    &bitmap,
-                    Some(&to_rect_f(tab.icon_rect)),
-                    1.0,
-                    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
-                    None,
-                );
-            }
+            draw_picture(
+                painter,
+                ctx,
+                tab.icon.as_ref(),
+                tab.icon_rect,
+                tab.text_color,
+            );
             draw_text(
                 target,
                 brush,
@@ -402,7 +439,7 @@ unsafe fn draw_title_icon_button(
     ctx: DrawContext,
     prepared: &PreparedScene,
     title: &crate::render::TitleIcon,
-    has_image: bool,
+    has_picture: bool,
 ) {
     let DrawContext {
         text: formats,
@@ -431,7 +468,7 @@ unsafe fn draw_title_icon_button(
                 brush,
             );
         }
-        if has_image {
+        if has_picture {
             return;
         }
         brush.SetColor(&color_f(scene.title_text.fade(90)));

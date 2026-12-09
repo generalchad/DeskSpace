@@ -25,6 +25,10 @@ Notable changes to DeskSpace, newest first. The format follows
 - Added the **Magic lamp** animation effect to Startup/Exit, Delete, and Fold: the space body pours cleanly into a smoothstep spout at its title bar, settling into the title on Fold or shrinking and arcing into DeskSpace's tray icon (with primary-taskbar and bottom-edge fallbacks) on Delete and Startup/Exit.
 - Added the **Black hole** animation effect to Startup/Exit and Delete: opens a dark event-horizon disk with a swirling accretion rim over the space center while rotating and shrinking the composition visual (falling back to Fade on Windows 10 and the accent path).
 
+### Changed
+
+- A lens with **Show only** patterns and no icon of its own now shows a magnifier in its title bar instead of its folder's icon, so a filtered lens is easy to tell apart. A missing or offline folder still shows the picture that says so.
+
 ### Fixed
 
 - Clicking a scope in Settings (such as switching between DeskSpace, All spaces, spaces, or lenses) now repaints the categories pane, header title, and banner immediately without requiring a click inside the second pane.

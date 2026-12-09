@@ -355,7 +355,10 @@ loaded it, and the generic folder icon until then; while unavailable,
 disconnected network drive icon (`SIID_DRIVENETDISABLED`) for
 `UnavailableReason::Network`, and the generic folder icon otherwise, so a
 slow or unreachable folder never stalls a scene; a normal space's title bar
-shows none.
+shows none. A lens with "Show only" patterns and no icon of its own shows a
+magnifier instead of its folder's icon, alone or as a tab (D45): a symbol of
+the glyph font (`TitlePicture::Symbol`), which `scene::title_picture`
+chooses, while a missing or offline folder still shows the shell's picture.
 Hovering a lens's title bar tips the folder it displays (`scene::title_tip`),
 prefixed with `UnavailableReason::message` while its folder is unavailable;
 a normal space's title bar tips nothing (W27).

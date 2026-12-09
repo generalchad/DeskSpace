@@ -48,14 +48,34 @@ impl SpaceStyle {
     }
 }
 
+/// What a title icon shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TitlePicture {
+    /// A picture: a folder's shell icon or an icon set's glyph.
+    Image(Icon),
+    /// A code point of Segoe Fluent Icons, or of Segoe MDL2 Assets where
+    /// that font is missing (both have it), drawn in the title's color.
+    Symbol(u16),
+}
+
+impl TitlePicture {
+    /// The picture's pixels, when it has any.
+    pub fn image(&self) -> Option<&Icon> {
+        match self {
+            Self::Image(icon) => Some(icon),
+            Self::Symbol(_) => None,
+        }
+    }
+}
+
 /// A space's title icon: the picture drawn left of the title, at `rect` in
-/// window-local pixels. `image` stays `None` while the picture is not ready
-/// (for example while a set loads), so the title keeps its room and does not
-/// jump when the picture arrives.
+/// window-local pixels. `picture` stays `None` while the picture is not
+/// ready (for example while a set loads), so the title keeps its room and
+/// does not jump when the picture arrives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TitleIcon {
     pub rect: Rect,
-    pub image: Option<Icon>,
+    pub picture: Option<TitlePicture>,
     /// Whether the icon is a button: while the space's title is being renamed
     /// (D16, D26). A button with no image draws a placeholder, so a space
     /// without an icon still has something to click.
@@ -363,7 +383,7 @@ pub struct TitleTab {
     pub label: String,
     /// The member's icon. Unused for the active tab, which draws the scene's
     /// title icon instead.
-    pub icon: Option<Icon>,
+    pub icon: Option<TitlePicture>,
     pub active: bool,
     pub hovered: bool,
     /// The pill drawn behind the active tab, in its member's tint.

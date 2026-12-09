@@ -21,6 +21,7 @@ use deskspace_platform::{
     type_name,
 };
 
+pub(crate) use chrome::title_picture;
 use chrome::{group_headers, scroll_thumb, title_icon_request};
 use details::details_scroll_thumb;
 use status::status_bar;
@@ -323,24 +324,18 @@ pub fn space_scene_with_details(
         back_button: back,
         title_icon: {
             let rect = title_icon_rect_of(space, browsed);
-            let mut folder_image = || {
+            let folder_image = || {
                 title_icon_request(space, &view.subfolder, view.folder_unavailable).and_then(
                     |(path, unavailable)| icons.folder_icon(&path, rect.width, unavailable),
                 )
             };
-            let image = if matches!(
-                view.folder_unavailable,
-                Some(UnavailableReason::Missing | UnavailableReason::Network)
-            ) {
-                folder_image().or(glyph)
-            } else {
-                glyph.or_else(folder_image)
-            };
-            image.map(|image| TitleIcon {
-                rect,
-                image: Some(image),
-                button: false,
-                hovered: false,
+            title_picture(space, glyph, view.folder_unavailable, folder_image).map(|picture| {
+                TitleIcon {
+                    rect,
+                    picture: Some(picture),
+                    button: false,
+                    hovered: false,
+                }
             })
         },
         title_height: space.title_height,
@@ -1664,7 +1659,7 @@ pub(crate) mod tests {
         assert!(scene.title_tabs.is_none(), "a lone space has none");
         scene.title_icon = Some(TitleIcon {
             rect: title_icon_rect(28),
-            image: None,
+            picture: None,
             button: false,
             hovered: false,
         });
@@ -1704,7 +1699,10 @@ pub(crate) mod tests {
         // A space with no icon still gets the placeholder while renaming.
         let button = title_icon_button(title_icon_rect(28), None, true);
         assert!(button.button);
-        assert!(button.image.is_none(), "the painter draws the placeholder");
+        assert!(
+            button.picture.is_none(),
+            "the painter draws the placeholder"
+        );
         assert!(button.hovered);
     }
 

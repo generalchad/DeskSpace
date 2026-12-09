@@ -432,10 +432,10 @@ impl App {
         let Some(rect) = self.title_icon_rect(id) else {
             return;
         };
-        let image = scene.title_icon.take().and_then(|icon| icon.image);
+        let picture = scene.title_icon.take().and_then(|icon| icon.picture);
         scene.title_icon = Some(crate::scene::title_icon_button(
             rect,
-            image,
+            picture,
             self.pointer.title_icon_hover == Some(id),
         ));
     }

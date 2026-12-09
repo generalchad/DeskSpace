@@ -7221,3 +7221,4 @@ takes an id listed here or used anywhere above
 - **J11.** Only the active tab of a group shows (`Ui::hide_tab`, `Ui::show_tab`, `App::sync_groups`).
 - **J12.** Titles as tabs: a grouped space's title bar shows one tab per member; a press or the wheel switches (`SpaceScene::title_tabs`).
 - **J13.** Group menu entries: "Add to group" and "Detach tab", each one undo entry.
+- **J16.** The filter glyph: a lens with Show only patterns and no icon of its own shows a magnifier (`TitlePicture::Symbol`).

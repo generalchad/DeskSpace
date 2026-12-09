@@ -11,7 +11,7 @@ use deskspace_platform::{TitleTabs, Ui};
 
 use crate::scene::{
     TabMember, TabSlot, back_button_rect, tab_bar, tab_slots, title_icon_rect, title_icon_rect_of,
-    title_tab_at, title_tabs,
+    title_picture, title_tab_at, title_tabs,
 };
 
 use super::effect::Effect;
@@ -130,14 +130,14 @@ impl App {
             let Some(space) = self.config.desktop.space(member) else {
                 continue;
             };
-            let icon = self
+            let glyph = self
                 .space_icons
-                .space_icon(space, palette.title_text, title_height)
-                .or_else(|| {
-                    let folder = space.folder_view()?;
-                    let unavailable = self.unavailable_lenses.get(&member).copied();
-                    self.icons.folder_icon(&folder.path, size, unavailable)
-                });
+                .space_icon(space, palette.title_text, title_height);
+            let unavailable = self.unavailable_lenses.get(&member).copied();
+            let icons = &mut self.icons;
+            let icon = title_picture(space, glyph, unavailable, || {
+                icons.folder_icon(&space.folder_view()?.path, size, unavailable)
+            });
             members.push(TabMember {
                 label: space.title().to_owned(),
                 icon,

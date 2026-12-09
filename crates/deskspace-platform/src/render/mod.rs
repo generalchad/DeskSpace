@@ -27,7 +27,8 @@ pub use d2d::{Painter, PreparedScene};
 pub use scene::{
     ColumnAlign, DetailsColumnKind, DetailsColumnVisual, DetailsView, DropInto, FilterBarVisual,
     GroupHeaderVisual, ItemLayout, ItemState, ItemVisual, ShadowStyle, SpaceScene, SpaceStyle,
-    StatusBar, StatusButtonVisual, TabStripVisual, TabVisual, TitleIcon, TitleTab, TitleTabs,
+    StatusBar, StatusButtonVisual, TabStripVisual, TabVisual, TitleIcon, TitlePicture, TitleTab,
+    TitleTabs,
 };
 pub use transition::{Content, Geometry, Mask, Play, Side, Transition, TransitionFrame, Way};
 pub use zoom_bar::ZoomBar;

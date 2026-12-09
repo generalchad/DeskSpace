@@ -730,12 +730,12 @@ impl Painter {
             .title_tabs
             .iter()
             .flat_map(|tabs| &tabs.tabs)
-            .filter_map(|tab| tab.icon.as_ref());
+            .filter_map(|tab| tab.icon.as_ref()?.image());
         self.icons.retain(|id, _| {
             scene
                 .title_icon
                 .as_ref()
-                .and_then(|title| title.image.as_ref())
+                .and_then(|title| title.picture.as_ref()?.image())
                 .is_some_and(|icon| icon.id() == *id)
                 || tab_icons.clone().any(|icon| icon.id() == *id)
                 || scene
