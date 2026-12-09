@@ -7209,3 +7209,4 @@ takes an id listed here or used anywhere above
 - **C59d.** Extend ZoomBar with space anchor, elided space title, view readout, and docs.
 - **C59.** Per-space zoom and Explorer-style view crossing (ROADMAP M3, F-101, D52).
 - **J1.** Per-space tab settings (`TabSettings`, `TabOrientation`), chrome geometry, and `Command::SetSpaceTabs`.
+- **J2.** Core rule-free per-space pagination (`Paginate::Fit`), saved `current_page`, and `Command::SetSpacePage`.

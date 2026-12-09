@@ -243,13 +243,13 @@ pub fn arrange_space(space: &mut Space, spec: GridSpec) {
 pub(crate) fn fit_to_items(space: &mut Space, spec: GridSpec) {
     let columns = spec.columns.max(1) as usize;
     let rows = space.items.len().div_ceil(columns).max(1) as i32;
-    let width = space.unfolded_tab_chrome_width()
+    let chrome = space.unfolded_chrome();
+    let width = chrome.width
         + spec.padding * 2
         + spec.columns.max(1) * spec.cell_width
         + (spec.columns.max(1) - 1) * spec.gap;
     let height = spec.title_height
-        + space.unfolded_status_bar_height()
-        + space.unfolded_tab_chrome_height()
+        + (chrome.height - space.title_height)
         + spec.padding * 2
         + rows * spec.cell_height
         + (rows - 1) * spec.gap;

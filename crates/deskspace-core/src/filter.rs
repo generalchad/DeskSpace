@@ -68,6 +68,23 @@ impl FilterProjection {
         Self { order, positions }
     }
 
+    /// Builds a projection over `0..item_count` from an explicit sequence of
+    /// stored item indices in display order, ignoring out-of-range or duplicate
+    /// entries.
+    pub fn from_indices(item_count: usize, indices: impl IntoIterator<Item = usize>) -> Self {
+        let mut order = Vec::new();
+        let mut positions = vec![NOT_SHOWN; item_count];
+        for index in indices {
+            if let Some(slot) = positions.get_mut(index)
+                && *slot == NOT_SHOWN
+            {
+                *slot = order.len() as u32;
+                order.push(index as u32);
+            }
+        }
+        Self { order, positions }
+    }
+
     /// Number of matched items shown in display order.
     pub fn matched_count(&self) -> usize {
         self.order.len()
@@ -158,5 +175,17 @@ mod tests {
         assert_eq!(proj.total(), 3);
         assert_eq!(proj.item_at(0), None);
         assert_eq!(proj.position_of(0), None);
+    }
+
+    #[test]
+    fn from_indices_skips_duplicates_and_out_of_range() {
+        let proj = FilterProjection::from_indices(5, [3, 1, 3, 99]);
+        assert_eq!(proj.matched_count(), 2);
+        assert_eq!(proj.total(), 5);
+        assert_eq!(proj.item_at(0), Some(3));
+        assert_eq!(proj.item_at(1), Some(1));
+        assert_eq!(proj.position_of(3), Some(0));
+        assert_eq!(proj.position_of(1), Some(1));
+        assert_eq!(proj.position_of(2), None);
     }
 }

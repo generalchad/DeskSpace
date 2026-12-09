@@ -1503,14 +1503,6 @@ Off by default. `ROADMAP.md` D45 ships both modes in two phases: Phase 1
 per-space pagination (`J1`–`J6`) with `TabSettings.paginate: Paginate`, then
 Phase 2 merged tabbed container groups (`J8`).
 
-- [ ] **J2 (junior, core). Pagination.** After: J1. `page_count` and
-  `page_items(page)` from the content area and grid. The current page is saved
-  per space (`#[serde(default)]`, page 0) and clamped when pages shrink
-  (decided by the maintainer, 2026-10-29). Pages are a view over the same
-  `items`, so `ItemId`s and drag semantics are unchanged. Add
-  `TabSettings.paginate: Paginate` (`#[serde(default)]`, `Paginate::Fit` first
-  variant) per D45 so `page_items` takes the rule and `ViewLayout` stays
-  rule-free across every view (Details and List included). Tests.
 - [ ] **J3 (senior, platform, app). Render the strip.** After: J2.
   `SpaceScene`/`SpaceStyle` carry the strip (edge, size, page count, current
   page, labels); the painter draws it and the window hit-tests a click to a

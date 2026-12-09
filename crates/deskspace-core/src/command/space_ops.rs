@@ -146,6 +146,13 @@ impl Desktop {
         })
     }
 
+    pub(super) fn apply_set_space_page(&mut self, id: SpaceId, page: usize) -> CommandOutcome {
+        self.with_space(id, |space| {
+            space.current_page = page;
+            CommandOutcome::Applied
+        })
+    }
+
     pub(super) fn apply_set_space_icon(&mut self, id: SpaceId, icon: SpaceIcon) -> CommandOutcome {
         self.with_space(id, |space| {
             space.icon = icon;
@@ -199,12 +206,10 @@ impl Desktop {
             if space.locked || space.folded || !edges.any() {
                 return CommandOutcome::Rejected;
             }
-            let chrome = space.title_height
-                + space.unfolded_status_bar_height()
-                + space.unfolded_tab_chrome_height()
-                + metrics.header;
+            let unfolded = space.unfolded_chrome();
+            let chrome = unfolded.height + metrics.header;
             let fit_columns = !space.view().mode.rows_fill_width();
-            let tab_w = space.unfolded_tab_chrome_width();
+            let tab_w = unfolded.width;
             let mut min = metrics.min_size(chrome, fit_columns, layout.min_space_size().width);
             min.width += tab_w;
             let resized = resize_rect(space.rect, edges, to, min, layout.snap, bounds);

@@ -100,6 +100,11 @@ pub enum Command {
         id: SpaceId,
         tabs: TabSettings,
     },
+    /// Sets a space's active tab page index (0-based).
+    SetSpacePage {
+        id: SpaceId,
+        page: usize,
+    },
     /// Sets a space's icon. A locked space still takes it, as it takes a
     /// rename.
     SetSpaceIcon {
@@ -289,6 +294,7 @@ impl Command {
             Self::DeleteSpace { .. }
             | Self::RenameSpace { .. }
             | Self::SetSpaceTabs { .. }
+            | Self::SetSpacePage { .. }
             | Self::SetSpaceIcon { .. }
             | Self::MoveSpace { .. }
             | Self::SetSpaceRect { .. }
@@ -346,6 +352,7 @@ impl Desktop {
         let outcome = match command {
             Command::SetSpaceView { id, view } => self.apply_set_space_view(id, view, layout),
             Command::SetSpaceTabs { id, tabs } => self.apply_set_space_tabs(id, tabs),
+            Command::SetSpacePage { id, page } => self.apply_set_space_page(id, page),
             Command::SetSpaceIcon { id, icon } => self.apply_set_space_icon(id, icon),
             Command::CreateSpace {
                 title,
@@ -3151,6 +3158,7 @@ mod tests {
                         enabled: true,
                         size: 5,
                         orientation: crate::TabOrientation::Bottom,
+                        ..TabSettings::default()
                     },
                 },
                 bounds()
@@ -3170,6 +3178,7 @@ mod tests {
                         enabled: true,
                         size: 200,
                         orientation: crate::TabOrientation::Top,
+                        ..TabSettings::default()
                     },
                 },
                 bounds()
@@ -3181,10 +3190,31 @@ mod tests {
                 enabled: true,
                 size: 200,
                 orientation: crate::TabOrientation::Top,
+                paginate: crate::Paginate::Fit,
             }
             .clamped()
             .size,
             max_sz
+        );
+    }
+
+    #[test]
+    fn set_space_page_updates_current_page_and_checks_missing_space() {
+        let (mut desktop, id) = space_with_items(vec![]);
+        assert_eq!(
+            desktop.apply(Command::SetSpacePage { id, page: 3 }, bounds()),
+            CommandOutcome::Applied
+        );
+        assert_eq!(desktop.space(id).unwrap().current_page(), 3);
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpacePage {
+                    id: SpaceId(999),
+                    page: 1,
+                },
+                bounds()
+            ),
+            CommandOutcome::NotFound
         );
     }
 }

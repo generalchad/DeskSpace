@@ -447,6 +447,7 @@ mod tests {
             enabled: true,
             size: 250,
             orientation: crate::TabOrientation::Right,
+            ..crate::TabSettings::default()
         };
         desktop.clamp_space_tabs();
         assert_eq!(

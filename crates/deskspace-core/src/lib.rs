@@ -45,7 +45,10 @@ pub use source::{
     lens_title,
 };
 pub use space::{ResizeEdges, Space, SpaceLook};
-pub use tabs::{DEFAULT_TAB_SIZE, TAB_SIZE_RANGE, TabOrientation, TabSettings};
+pub use tabs::{
+    DEFAULT_TAB_SIZE, Paginate, TAB_SIZE_RANGE, TabOrientation, TabSettings, clamp_page,
+    page_count, page_grouping, page_items, page_labels, page_projection, page_range,
+};
 pub use theme::{Backdrop, BorderSource, Color, LabelShadow, Palette, Preset, Theme, ThemeMode};
 pub mod grouping;
 pub use view::{
