@@ -290,6 +290,13 @@ impl Desktop {
         }
     }
 
+    /// Clamps every space's tab strip settings (`TabSettings::clamped`) on load.
+    pub fn clamp_space_tabs(&mut self) {
+        for space in &mut self.spaces {
+            space.tabs = std::mem::take(&mut space.tabs).clamped();
+        }
+    }
+
     /// Caps every lens's filter lists (`FolderView::clamped`), so a
     /// hand-edited config cannot make listing a folder slow.
     pub fn clamp_lens_views(&mut self) {
@@ -430,5 +437,21 @@ mod tests {
         assert_eq!(look.theme.icon_size, crate::theme::ICON_SIZE_RANGE.0);
         assert_eq!(look.gap, GAP_RANGE.1);
         assert_eq!(look.padding, GAP_RANGE.0);
+    }
+
+    #[test]
+    fn clamp_space_tabs_clamps_every_space() {
+        let mut desktop = Desktop::new();
+        let id = desktop.add_space("A", Rect::new(0, 0, 200, 200));
+        desktop.space_mut(id).unwrap().tabs = crate::TabSettings {
+            enabled: true,
+            size: 250,
+            orientation: crate::TabOrientation::Right,
+        };
+        desktop.clamp_space_tabs();
+        assert_eq!(
+            desktop.space(id).unwrap().tabs().size,
+            crate::TAB_SIZE_RANGE.1
+        );
     }
 }

@@ -24,6 +24,7 @@ use crate::layout::{GridSpec, arrange_space, clamp_to_bounds, position_items};
 use crate::sort::SortRule;
 use crate::source::{FolderView, LensTitle};
 use crate::space::{ResizeEdges, Space, SpaceLook};
+use crate::tabs::TabSettings;
 use crate::view::SpaceView;
 use crate::view_layout::ViewMetrics;
 
@@ -92,6 +93,12 @@ pub enum Command {
     SetSpaceView {
         id: SpaceId,
         view: SpaceView,
+    },
+    /// Configures a space's per-space tab strip chrome (D45), clamping `size`
+    /// inside `TAB_SIZE_RANGE`.
+    SetSpaceTabs {
+        id: SpaceId,
+        tabs: TabSettings,
     },
     /// Sets a space's icon. A locked space still takes it, as it takes a
     /// rename.
@@ -281,6 +288,7 @@ impl Command {
             | Self::MoveToDesktop { .. } => true,
             Self::DeleteSpace { .. }
             | Self::RenameSpace { .. }
+            | Self::SetSpaceTabs { .. }
             | Self::SetSpaceIcon { .. }
             | Self::MoveSpace { .. }
             | Self::SetSpaceRect { .. }
@@ -337,6 +345,7 @@ impl Desktop {
         let touched = command.mutates_items().then(|| self.touched_by(&command));
         let outcome = match command {
             Command::SetSpaceView { id, view } => self.apply_set_space_view(id, view, layout),
+            Command::SetSpaceTabs { id, tabs } => self.apply_set_space_tabs(id, tabs),
             Command::SetSpaceIcon { id, icon } => self.apply_set_space_icon(id, icon),
             Command::CreateSpace {
                 title,
@@ -3128,5 +3137,54 @@ mod tests {
             CommandOutcome::Applied
         );
         assert_eq!(desktop.space(id).unwrap().view().icon_size, Some(max_px));
+    }
+
+    #[test]
+    fn set_space_tabs_clamps_size_and_rejects_missing_space() {
+        let (mut desktop, id) = space_with_items(vec![]);
+        let (min_sz, max_sz) = crate::TAB_SIZE_RANGE;
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpaceTabs {
+                    id,
+                    tabs: TabSettings {
+                        enabled: true,
+                        size: 5,
+                        orientation: crate::TabOrientation::Bottom,
+                    },
+                },
+                bounds()
+            ),
+            CommandOutcome::Applied
+        );
+        let tabs = desktop.space(id).unwrap().tabs();
+        assert!(tabs.enabled);
+        assert_eq!(tabs.size, min_sz);
+        assert_eq!(tabs.orientation, crate::TabOrientation::Bottom);
+
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpaceTabs {
+                    id: SpaceId(999),
+                    tabs: TabSettings {
+                        enabled: true,
+                        size: 200,
+                        orientation: crate::TabOrientation::Top,
+                    },
+                },
+                bounds()
+            ),
+            CommandOutcome::NotFound
+        );
+        assert_eq!(
+            TabSettings {
+                enabled: true,
+                size: 200,
+                orientation: crate::TabOrientation::Top,
+            }
+            .clamped()
+            .size,
+            max_sz
+        );
     }
 }

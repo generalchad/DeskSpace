@@ -49,6 +49,7 @@ impl Desktop {
             Command::DeleteSpace { id }
             | Command::RenameSpace { id, .. }
             | Command::SetSpaceView { id, .. }
+            | Command::SetSpaceTabs { id, .. }
             | Command::SetSpaceIcon { id, .. }
             | Command::MoveSpace { id, .. }
             | Command::SetSpaceRect { id, .. }

@@ -1503,12 +1503,6 @@ Off by default. `ROADMAP.md` D45 ships both modes in two phases: Phase 1
 per-space pagination (`J1`–`J6`) with `TabSettings.paginate: Paginate`, then
 Phase 2 merged tabbed container groups (`J8`).
 
-- [ ] **J1 (junior, core). Model and command.** `Space.tabs: TabSettings`
-  (`#[serde(default)]`, disabled): `enabled: bool`, `size: u8`, and
-  `orientation: TabOrientation { Top (default) | Bottom | Left | Right }`.
-  `Command::SetSpaceTabs { id, tabs }` (size clamped). Tabs are space chrome,
-  so they live in `Space`, not `SpaceLook`. A disabled space lays out exactly
-  as today. Tests: serde defaults, clamped size, the command.
 - [ ] **J2 (junior, core). Pagination.** After: J1. `page_count` and
   `page_items(page)` from the content area and grid. The current page is saved
   per space (`#[serde(default)]`, page 0) and clamped when pages shrink

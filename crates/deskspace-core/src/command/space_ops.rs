@@ -17,6 +17,7 @@ use crate::layout::{
 use crate::sort::SortRule;
 use crate::source::{LensTitle, SpaceSource};
 use crate::space::{ResizeEdges, Space, SpaceLook};
+use crate::tabs::TabSettings;
 use crate::view::SpaceView;
 use crate::view_layout::{ViewMetrics, fit_size};
 
@@ -134,6 +135,17 @@ impl Desktop {
         })
     }
 
+    pub(super) fn apply_set_space_tabs(
+        &mut self,
+        id: SpaceId,
+        tabs: TabSettings,
+    ) -> CommandOutcome {
+        self.with_space(id, |space| {
+            space.tabs = tabs.clamped();
+            CommandOutcome::Applied
+        })
+    }
+
     pub(super) fn apply_set_space_icon(&mut self, id: SpaceId, icon: SpaceIcon) -> CommandOutcome {
         self.with_space(id, |space| {
             space.icon = icon;
@@ -187,15 +199,28 @@ impl Desktop {
             if space.locked || space.folded || !edges.any() {
                 return CommandOutcome::Rejected;
             }
-            let chrome = space.title_height + space.unfolded_status_bar_height() + metrics.header;
+            let chrome = space.title_height
+                + space.unfolded_status_bar_height()
+                + space.unfolded_tab_chrome_height()
+                + metrics.header;
             let fit_columns = !space.view().mode.rows_fill_width();
-            let min = metrics.min_size(chrome, fit_columns, layout.min_space_size().width);
+            let tab_w = space.unfolded_tab_chrome_width();
+            let mut min = metrics.min_size(chrome, fit_columns, layout.min_space_size().width);
+            min.width += tab_w;
             let resized = resize_rect(space.rect, edges, to, min, layout.snap, bounds);
             space.rect = if layout.fit_to_grid {
-                clamp_to_bounds(
-                    metrics.fit_rect(resized, edges, chrome, fit_columns),
-                    bounds,
-                )
+                let content_resized = Rect::new(
+                    resized.x,
+                    resized.y,
+                    (resized.width - tab_w).max(1),
+                    resized.height,
+                );
+                let mut fitted = metrics.fit_rect(content_resized, edges, chrome, fit_columns);
+                fitted.width += tab_w;
+                if edges.left {
+                    fitted.x = resized.right() - fitted.width;
+                }
+                clamp_to_bounds(fitted, bounds)
             } else {
                 resized
             };

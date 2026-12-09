@@ -251,6 +251,7 @@ impl Config {
         self.desktop.layout = self.desktop.layout.clamped();
         self.desktop.clamp_looks();
         self.desktop.clamp_space_views();
+        self.desktop.clamp_space_tabs();
         self.desktop.clamp_lens_views();
         // A lens's items are a live view of its folder, never saved; drop any
         // a hand-edited file listed so the next sync fills them again.

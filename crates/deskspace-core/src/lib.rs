@@ -18,6 +18,7 @@ pub mod lens_build;
 pub mod placement;
 pub mod source;
 pub mod space;
+pub mod tabs;
 pub mod text;
 pub mod theme;
 pub mod typography;
@@ -44,6 +45,7 @@ pub use source::{
     lens_title,
 };
 pub use space::{ResizeEdges, Space, SpaceLook};
+pub use tabs::{DEFAULT_TAB_SIZE, TAB_SIZE_RANGE, TabOrientation, TabSettings};
 pub use theme::{Backdrop, BorderSource, Color, LabelShadow, Palette, Preset, Theme, ThemeMode};
 pub mod grouping;
 pub use view::{
