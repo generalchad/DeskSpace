@@ -1067,17 +1067,6 @@ into one tabbed container (ROADMAP M6 item 6) is `J8`.
 
 - [ ] **C59. Per-space zoom and Explorer-style view crossing (core, config, app,
   platform, render).** Design in `ROADMAP.md` D52.
-  - [ ] **C59b (junior, app).** After: C59a. Update `app/view/look.rs` and
-    `app/view/mod.rs` (`metrics_for`, `layout_for`, `space_scale`,
-    `keep_size_on_zoom`) to honor `SpaceView.icon_size` (preserving DPI-only
-    title bar, check boxes, and label text, and verifying `D51` 32 px thumbnail
-    gating); wire `WindowSettings.zoom_switches_views` under
-    `Settings > DeskSpace > Desktop` (adding a `pages.rs` `ALLOWED` entry
-    naming `R14` if `file_size.rs` triggers before `R14a` lands); fix
-    right-click `Appearance > Icon size` (`app/menus/mod.rs`, `entries.rs`) to
-    set `SpaceView.icon_size` (and `ViewMode::Icons`) instead of mutating
-    `SpaceLook.theme.icon_size` while leaving `Preset::MatchExplorer` active;
-    add unit tests.
   - [ ] **C59c (senior, app).** After: C59b. Refactor `app/zoom.rs`,
     `app/wheel.rs`, and `app/effect.rs` for per-space zoom: focused-space
     precedence over hovered surface for `Ctrl+Scroll`, keyboard zoom on

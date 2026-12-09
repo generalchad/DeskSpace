@@ -34,6 +34,8 @@ pub(crate) use details::{
     details_rule_after, details_view, drop_mark_x, status_cell_at,
 };
 pub(crate) use status::{status_button_at, status_button_rect, status_tip};
+#[cfg(test)]
+pub(crate) use thumbnails::thumbnail_mode;
 /// Below this tint alpha the backdrop shows through so much that labels need
 /// a shadow to stay readable on busy wallpapers.
 const TEXT_SHADOW_BELOW_ALPHA: u8 = 64;

@@ -1,12 +1,12 @@
 //! Pure menu entry list builders and choice mappers over plain data.
 
 use deskspace_core::source::FolderView;
-use deskspace_core::{Column, GroupBy, SortKey, SortRule, Space, SpaceView, Theme};
+use deskspace_core::{Column, GroupBy, SortKey, SortRule, Space, SpaceView, Theme, ViewMode};
 use deskspace_platform::MenuEntry;
 
 use super::super::{
     COLUMN_MENU_IDS, GROUP_MENU_IDS, ICON_SIZE_PRESETS, MenuId, NEW_SHORTCUT_ENTRIES, NewShortcut,
-    OPACITY_PRESETS, SORT_MENU_IDS, VIEW_PRESETS,
+    OPACITY_PRESETS, SORT_MENU_IDS, VIEW_PRESETS, icon_size_preset_px,
 };
 use crate::settings::{DETAILS_COLUMNS, GROUP_NONE, SORT_KEYS, VIEW_MODES, sort_keys};
 
@@ -29,7 +29,11 @@ pub(super) fn space_appearance_menu(space: &Space, theme: &Theme) -> MenuEntry {
         "Icon size",
         ICON_SIZE_PRESETS
             .iter()
-            .map(|(id, label, value)| menu_item(*id, *label).checked(theme.icon_size == *value))
+            .map(|(id, label, value)| {
+                let checked = space.view().mode == ViewMode::Icons
+                    && space.view().icon_size == Some(icon_size_preset_px(*value));
+                menu_item(*id, *label).checked(checked)
+            })
             .collect(),
     ));
     entries.push(MenuEntry::Separator);
@@ -910,6 +914,54 @@ mod tests {
         assert_eq!(
             filled[3],
             menu_item(MenuId::PasteShortcut, "Paste shortcut").enabled(true)
+        );
+    }
+
+    #[test]
+    fn appearance_icon_size_checks_the_per_space_view_override() {
+        use crate::fixtures::{apply, create_space};
+        use deskspace_core::{Command, Desktop};
+
+        let mut desktop = Desktop::new();
+        let id = create_space(&mut desktop, "Work", Rect::new(0, 0, 100, 100));
+        let icon_size_checks = |space: &Space| {
+            let MenuEntry::Submenu { entries, .. } =
+                space_appearance_menu(space, &Theme::default())
+            else {
+                panic!("expected Appearance submenu");
+            };
+            let MenuEntry::Submenu { entries, .. } = entries
+                .into_iter()
+                .find(|entry| matches!(entry, MenuEntry::Submenu { label, .. } if label == "Icon size"))
+                .expect("Icon size submenu")
+            else {
+                unreachable!();
+            };
+            item_checks(&entries)
+        };
+
+        assert!(
+            icon_size_checks(desktop.space(id).unwrap())
+                .into_iter()
+                .all(|(_, checked)| !checked),
+            "inheriting All spaces checks no fixed preset"
+        );
+
+        apply(
+            &mut desktop,
+            Command::SetSpaceView {
+                id,
+                view: SpaceView::default().with_icon_size(Some(icon_size_preset_px(150))),
+            },
+        );
+        assert_eq!(
+            icon_size_checks(desktop.space(id).unwrap()),
+            [
+                (Some(MenuId::IconSizeSmall), false),
+                (Some(MenuId::IconSizeMedium), false),
+                (Some(MenuId::IconSizeLarge), true),
+                (Some(MenuId::IconSizeXLarge), false),
+            ]
         );
     }
 }

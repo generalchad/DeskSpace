@@ -500,6 +500,17 @@ pub const TILE_ICON_PX: i32 = 48;
 /// Windows 11), since the shell has no larger image to give it.
 const SHELL_MAX_ICON_PX: i32 = 256;
 
+/// Cell width for a per-space zoomed icon view (`icon_phys` physical px on a
+/// display of `display_scale`), matching Explorer's 16 px margin and 75 px
+/// minimum column pitch at 96 DPI so zoomed icons never overlap or blow up
+/// under `MatchExplorer`.
+pub fn zoomed_icon_cell_width(icon_phys: i32, display_scale: f32) -> i32 {
+    let scale = display_scale.max(0.1);
+    let margin = (16.0 * scale).round() as i32;
+    let min_col = (75.0 * scale).round() as i32;
+    (icon_phys + margin).max(min_col).max(1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1180,5 +1191,17 @@ mod tests {
 
         let jumbo = SpaceView::default().with_icon_size(Some(256));
         assert_eq!(jumbo.icon_px_at(1.5), Some(SHELL_MAX_ICON_PX));
+    }
+
+    #[test]
+    fn zoomed_icon_cell_width_keeps_minimum_pitch_and_scales_margin() {
+        assert_eq!(zoomed_icon_cell_width(16, 1.0), 75);
+        assert_eq!(zoomed_icon_cell_width(48, 1.0), 75);
+        assert_eq!(zoomed_icon_cell_width(96, 1.0), 112);
+        assert_eq!(zoomed_icon_cell_width(256, 1.0), 272);
+
+        assert_eq!(zoomed_icon_cell_width(24, 1.5), 113);
+        assert_eq!(zoomed_icon_cell_width(144, 1.5), 168);
+        assert_eq!(zoomed_icon_cell_width(256, 1.5), 280);
     }
 }

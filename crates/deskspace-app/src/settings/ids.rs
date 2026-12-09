@@ -208,4 +208,8 @@ pub mod field {
     pub const LENS_RESIZE_NOTE: u32 = 238;
     pub const LENSES_RESIZE_TO_FIT: u32 = 239;
     pub const LENSES_RESIZE_NOTE: u32 = 240;
+
+    pub const ZOOM_HEADING: u32 = 249;
+    pub const ZOOM_SWITCHES_VIEWS: u32 = 250;
+    pub const ZOOM_SWITCHES_VIEWS_NOTE: u32 = 251;
 }

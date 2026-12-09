@@ -729,7 +729,7 @@ mod tests {
             ),
             (
                 "Desktop",
-                vec!["Desktop icons", "Moving and resizing spaces"],
+                vec!["Desktop icons", "Moving and resizing spaces", "Zoom"],
             ),
             (
                 "New spaces",
@@ -760,6 +760,11 @@ mod tests {
             ("View", field::VIEW_KEEP_SORTED, field::KEEP_SORTED_NOTE),
             ("View", field::FIT_CONTENTS, field::FIT_NOTE),
             ("Folder", field::LENS_CHANGE, field::LENS_CHANGE_NOTE),
+            (
+                "Desktop",
+                field::ZOOM_SWITCHES_VIEWS,
+                field::ZOOM_SWITCHES_VIEWS_NOTE,
+            ),
         ] {
             assert_eq!(after(page_named(&built, page), row), note, "{page}");
         }

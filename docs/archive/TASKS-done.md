@@ -7204,3 +7204,4 @@ takes an id listed here or used anywhere above
 - **C58d.** Scene thumbnail gating, aspect-fit Direct2D rendering, and docs (ROADMAP M5, F-100, D51).
 - **C58.** File and folder thumbnails (ROADMAP M5, F-100, D51).
 - **C59a.** Per-space icon size field and zoom_switches_views setting.
+- **C59b.** Honor per-space icon size in view layout, Settings toggle, and Appearance > Icon size menu.

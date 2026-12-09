@@ -554,8 +554,11 @@ impl App {
     /// An order-placed view draws a fixed icon size, so it is
     /// never pinned.
     fn keep_size_on_zoom(&mut self, id: SpaceId) {
-        let mode = self.view_mode(id);
-        let factor = mode.item_icon_px().map_or_else(
+        let Some(space) = self.config.desktop.space(id) else {
+            return;
+        };
+        let mode = space.view().mode;
+        let factor = space.view().icon_px().map_or_else(
             || self.icon_scale(self.theme_for(id)),
             |px| px as f32 / ITEM_ICON_SIZE as f32,
         );
@@ -563,9 +566,6 @@ impl App {
         if mode.places_by_order() {
             return;
         }
-        let Some(space) = self.config.desktop.space(id) else {
-            return;
-        };
         if space.keeps_size() || previous.is_none_or(|previous| previous == factor) {
             return;
         }
@@ -987,5 +987,26 @@ mod tests {
             .shown_grouping(app.config.desktop.space(id).unwrap())
             .unwrap();
         assert!(!Arc::ptr_eq(&after_rename, &after_fold));
+    }
+
+    #[test]
+    fn per_space_zoom_pins_a_self_sizing_space_to_its_current_size() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false, false);
+        let id = create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
+
+        // First reflow records the baseline scale without pinning.
+        app.keep_size_on_zoom(id);
+        assert!(!app.config.desktop.space(id).unwrap().keeps_size());
+
+        apply(
+            &mut app.config.desktop,
+            Command::SetSpaceView {
+                id,
+                view: SpaceView::default().with_icon_size(Some(72)),
+            },
+        );
+        app.keep_size_on_zoom(id);
+        assert!(app.config.desktop.space(id).unwrap().keeps_size());
     }
 }

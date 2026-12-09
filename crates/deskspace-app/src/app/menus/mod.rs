@@ -17,7 +17,7 @@ use deskspace_update::InstallMode;
 use super::files::ShortcutSource;
 use super::{
     App, ICON_SIZE_PRESETS, MenuId, NewShortcut, OPACITY_PRESETS, SpaceColor, Surface,
-    delete_needs_confirmation,
+    delete_needs_confirmation, icon_size_preset_px,
 };
 use entries::{
     column_choice, details_header_menu, group_after, keep_sorted_after, lens_folder_entries,
@@ -102,7 +102,14 @@ impl App {
     }
 
     fn set_space_icon_size(&mut self, ui: &mut Ui, id: SpaceId, percent: u8, at: Point) {
-        self.edit_space_look(ui, id, at, |look, _| look.theme.icon_size = percent);
+        let Some(view) = self.config.desktop.space(id).map(|space| {
+            space
+                .view()
+                .with_icon_size(Some(icon_size_preset_px(percent)))
+        }) else {
+            return;
+        };
+        self.set_space_view_labelled(ui, id, view, at, "Change icon size");
     }
 
     /// Picks a custom tint or text color. Custom colors replace both, so
@@ -909,5 +916,27 @@ mod tests {
             app.config.desktop.space(id).unwrap().view().thumbnails,
             Thumbnails::Automatic
         );
+    }
+
+    #[test]
+    fn icon_size_preset_updates_space_view_without_detaching_look() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false, false);
+        let id = fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
+        let at = Point::new(10, 10);
+
+        let view = app
+            .config
+            .desktop
+            .space(id)
+            .unwrap()
+            .view()
+            .with_icon_size(Some(icon_size_preset_px(150)));
+        let (applied, _) = app.change_view(id, view, at, "Change icon size");
+        assert!(applied);
+        let space = app.config.desktop.space(id).unwrap();
+        assert!(!space.custom(), "SpaceLook stays attached to All spaces");
+        assert_eq!(space.view().mode, deskspace_core::ViewMode::Icons);
+        assert_eq!(space.view().icon_size, Some(72));
     }
 }

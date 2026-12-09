@@ -106,6 +106,17 @@ pub(super) fn desktop_page(config: &Config) -> SettingsPage {
                 "Snap resized spaces to whole columns and rows",
                 layout.fit_to_grid,
             ),
+            Field::heading(field::ZOOM_HEADING, "Zoom"),
+            Field::toggle(
+                field::ZOOM_SWITCHES_VIEWS,
+                "Switch views when zooming past icon sizes",
+                config.window.zoom_switches_views,
+            ),
+            Field::note(
+                field::ZOOM_SWITCHES_VIEWS_NOTE,
+                "Scrolling out past 16 px crosses into Small icons, List, Details, Tiles, \
+                 and Content. Off, icon zoom stops at 16\u{2013}256 px.",
+            ),
         ],
     }
 }

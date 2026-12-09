@@ -223,6 +223,10 @@ pub fn apply_field(
                 config.desktop.layout.fit_to_grid = on;
                 FieldEffect::Pending
             }
+            (field::ZOOM_SWITCHES_VIEWS, FieldValue::Toggle(on)) => {
+                config.window.zoom_switches_views = on;
+                FieldEffect::Pending
+            }
             (field::NEW_SPACE_TITLE, FieldValue::Text(text)) => {
                 config.window.new_space_title = text;
                 FieldEffect::Pending
@@ -816,6 +820,20 @@ mod tests {
         );
         assert_eq!(effect, FieldEffect::Pending);
         assert!(config.window.start_with_windows);
+    }
+
+    #[test]
+    fn zoom_switches_views_is_pending() {
+        let (mut config, mut session) = setup();
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::ZOOM_SWITCHES_VIEWS,
+            FieldValue::Toggle(false),
+            true,
+        );
+        assert_eq!(effect, FieldEffect::Pending);
+        assert!(!config.window.zoom_switches_views);
     }
 
     #[test]

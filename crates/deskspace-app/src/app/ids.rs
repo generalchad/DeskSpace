@@ -320,6 +320,12 @@ pub(crate) const ICON_SIZE_PRESETS: [(MenuId, &str, u8); 4] = [
     (MenuId::IconSizeXLarge, "Extra large", 200),
 ];
 
+/// Converts an `ICON_SIZE_PRESETS` percentage (relative to 48 px at 96 DPI)
+/// into logical 96-DPI pixels for `SpaceView.icon_size`.
+pub(crate) fn icon_size_preset_px(percent: u8) -> u16 {
+    ((u32::from(percent) * deskspace_platform::ITEM_ICON_SIZE as u32 + 50) / 100) as u16
+}
+
 /// The Sort by submenu's key choices: menu id and the key it picks, in
 /// `SORT_KEYS` order. Drives both the submenu and how a choice is handled.
 pub(crate) const SORT_MENU_IDS: [(MenuId, SortKey); 6] = [

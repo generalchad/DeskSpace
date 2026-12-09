@@ -3,8 +3,9 @@
 use deskspace_core::geometry::Size;
 use deskspace_core::layout::GridSpec;
 use deskspace_core::theme::ICON_SIZE_RANGE;
+use deskspace_core::view::zoomed_icon_cell_width;
 use deskspace_core::view_layout::{ViewLayout, ViewMetrics, fixed_view_cell_width};
-use deskspace_core::{Palette, SpaceId, SpaceView, Theme, ViewMode};
+use deskspace_core::{Palette, Space, SpaceId, SpaceView, Theme, ViewMode};
 use deskspace_platform::{ITEM_ICON_SIZE, ItemMetrics, SpaceStyle, space_dpi};
 
 use crate::scene::space_style;
@@ -90,17 +91,26 @@ impl App {
         theme.icon_size.clamp(ICON_SIZE_RANGE.0, ICON_SIZE_RANGE.1) as f32 / 100.0
     }
 
-    /// The full icon factor for a space that follows the look's icon size:
-    /// the icon-size factor times the monitor's DPI. Explorer's own icon size
-    /// is already in physical pixels, so mirroring does not multiply by DPI
-    /// again. A view with its own icon size never asks (`metrics_for`).
+    /// The full icon factor for a space: a per-space view size or fixed view
+    /// times the monitor's DPI, else the look's icon size (times DPI unless
+    /// Explorer's physical desktop size already carries it).
     pub(in crate::app) fn space_scale(&self, id: SpaceId) -> f32 {
+        let dpi = space_dpi(id.0);
+        if let Some(icon_px) = self
+            .config
+            .desktop
+            .space(id)
+            .filter(|space| space.view().mode == ViewMode::Icons)
+            .and_then(|space| space.view().icon_size)
+        {
+            return (f32::from(icon_px) / ITEM_ICON_SIZE as f32).max(0.25) * dpi;
+        }
         let theme = self.theme_for(id);
         let scale = self.icon_scale(theme);
         if theme.match_explorer() && self.system.shell().icon_size.is_some() {
             return scale;
         }
-        scale * space_dpi(id.0)
+        scale * dpi
     }
 
     /// `grid` scaled by `scale`, with the title bar scaled by `scale.title`,
@@ -146,8 +156,18 @@ impl App {
         let row = self
             .metrics_for(id)
             .grid_cell_height(theme.label_lines, theme.label_size);
+        let space_view = self.config.desktop.space(id).map(Space::view);
         let (icon, cells) = match fixed_view_cell_width(self.view_mode(id), dpi) {
             Some(width) => (dpi, Cells::FixedView(Size::new(width, row))),
+            None if space_view
+                .is_some_and(|view| view.mode == ViewMode::Icons && view.icon_size.is_some()) =>
+            {
+                let icon_phys = space_view
+                    .and_then(|view| view.icon_px_at(dpi))
+                    .unwrap_or(1);
+                let width = zoomed_icon_cell_width(icon_phys, dpi);
+                (dpi, Cells::FixedView(Size::new(width, row)))
+            }
             None => (self.space_scale(id), Cells::LookColumn(row)),
         };
         self.base_layout(
@@ -198,12 +218,18 @@ impl App {
     }
 
     /// Scaled icon, label, and check-box sizes for one space. A view with its
-    /// own icon size (every view but Icons) draws that icon and scales the
-    /// rest for the display alone, so the look and a zoom leave it alone. Text
-    /// and check boxes are always sized for the display alone.
+    /// own icon size (a fixed view or a per-space zoom override) draws that
+    /// icon and scales the rest for the display alone, so the look and Explorer
+    /// leave it alone. Text and check boxes are always sized for the display
+    /// alone.
     pub(in crate::app) fn metrics_for(&self, id: SpaceId) -> ItemMetrics {
         let dpi = space_dpi(id.0);
-        match self.view_mode(id).item_icon_at(dpi) {
+        let icon_px = self
+            .config
+            .desktop
+            .space(id)
+            .and_then(|space| space.view().icon_px_at(dpi));
+        match icon_px {
             Some(icon_size) => ItemMetrics {
                 icon_size,
                 ..ItemMetrics::for_scale(dpi)
@@ -616,5 +642,80 @@ mod tests {
             .set(Role::ItemLabel, Font::new("", 24.0, 400));
         assert!(app.layout_for(id).cell_height > default_row);
         assert!(app.effective_layout().cell_height > default_row);
+    }
+
+    #[test]
+    fn per_space_icon_size_overrides_look_and_keeps_dpi_only_chrome() {
+        let mut app = app_with_display(ShellDisplay {
+            icon_size: Some(40),
+            icon_spacing: Some(Size::new(75, 92)),
+            ..ShellDisplay::default()
+        });
+        let id = create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 300, 300));
+        let base_metrics = app.metrics_for(id);
+        let base_layout = app.layout_for(id);
+
+        apply(
+            &mut app.config.desktop,
+            Command::SetSpaceView {
+                id,
+                view: SpaceView::default().with_icon_size(Some(96)),
+            },
+        );
+
+        let zoomed_metrics = app.metrics_for(id);
+        let zoomed_layout = app.layout_for(id);
+        assert!(!app.config.desktop.space(id).unwrap().custom());
+        assert_eq!(zoomed_metrics.icon_size, 96);
+        assert_eq!(zoomed_metrics.check_box_size, base_metrics.check_box_size);
+        assert_eq!(zoomed_metrics.label_font_size, base_metrics.label_font_size);
+        assert_eq!(zoomed_layout.title_height, base_layout.title_height);
+        assert_eq!(zoomed_layout.cell_width, zoomed_icon_cell_width(96, 1.0));
+        assert_eq!(
+            (app.space_scale(id) * ITEM_ICON_SIZE as f32).round() as i32,
+            96
+        );
+
+        // Explorer display and Custom look changes do not affect the per-space override.
+        app.config.theme.preset = Preset::Custom;
+        app.config.theme.icon_size = 50;
+        assert_eq!(app.metrics_for(id).icon_size, 96);
+    }
+
+    #[test]
+    fn per_space_icon_size_gates_thumbnails_at_32_logical_px() {
+        use crate::scene::thumbnail_mode;
+        use deskspace_core::CloudStatus;
+        use deskspace_platform::ThumbnailMode;
+
+        let mut app = app_with_display(ShellDisplay::default());
+        let id = create_space(&mut app.config.desktop, "Photos", Rect::new(0, 0, 300, 300));
+        for (px, expected) in [
+            (16, ThumbnailMode::IconOnly),
+            (24, ThumbnailMode::IconOnly),
+            (32, ThumbnailMode::Full),
+            (48, ThumbnailMode::Full),
+            (256, ThumbnailMode::Full),
+        ] {
+            apply(
+                &mut app.config.desktop,
+                Command::SetSpaceView {
+                    id,
+                    view: SpaceView::default().with_icon_size(Some(px)),
+                },
+            );
+            let metrics = app.metrics_for(id);
+            assert_eq!(
+                thumbnail_mode(
+                    true,
+                    ViewMode::Icons,
+                    metrics.icon_size,
+                    1.0,
+                    CloudStatus::None
+                ),
+                expected,
+                "{px} px"
+            );
+        }
     }
 }
