@@ -18,7 +18,7 @@ use deskspace_platform::{
     type_name,
 };
 
-use chrome::{scroll_thumb, title_icon_request};
+use chrome::{fold_button_for, scroll_thumb, title_icon_request};
 use details::details_scroll_thumb;
 use status::status_bar;
 
@@ -115,6 +115,14 @@ pub struct ViewState {
     pub filter_query: Option<String>,
     /// Inline search/filter bar visual state when open on this space.
     pub filter_bar: Option<FilterBarVisual>,
+    /// Session-only unfold override on a persisted folded space (D35).
+    pub temp_unfolded: bool,
+    /// Rendered title bar width override while compact-folded.
+    pub bar_width: Option<i32>,
+    /// Whether the pointer currently rests over the space's title bar.
+    pub title_hovered: bool,
+    /// Whether the pointer currently rests over the title-bar fold chevron.
+    pub fold_button_hovered: bool,
 }
 
 /// What a lens whose filters hide every entry shows in place of items.
@@ -204,8 +212,10 @@ pub fn space_scene_with_details(
         metrics,
         scale,
     } = look;
+    let folded = space.folded() && !view.temp_unfolded;
+    let bar_width = view.bar_width.unwrap_or(space.rect().width);
     let (content_top, content_area) = match &view.filter_bar {
-        Some(bar) if !space.folded() => {
+        Some(bar) if !folded => {
             let bottom = (space.content_rect().bottom() - space.rect().y).max(bar.content_top);
             let area = Rect::new(
                 0,
@@ -231,7 +241,7 @@ pub fn space_scene_with_details(
     .with_filter(view.filter.clone())
     .with_grouping(view.grouping.clone());
     let show_cloud_status = shows_cloud_status(space, view.is_onedrive);
-    let items = if space.folded() {
+    let items = if folded {
         Vec::new()
     } else {
         let mut items = Vec::new();
@@ -299,6 +309,14 @@ pub fn space_scene_with_details(
         title: browse_title(space.title(), &view.subfolder),
         title_keeps_end: browsed,
         back_button: back,
+        fold_button: fold_button_for(
+            theme.fold_button,
+            space,
+            bar_width,
+            folded,
+            view.title_hovered,
+            view.fold_button_hovered,
+        ),
         title_icon: {
             let rect = title_icon_rect_of(space, browsed);
             let mut folder_image = || {
@@ -338,7 +356,7 @@ pub fn space_scene_with_details(
             .label_size
             .clamp(LABEL_SIZE_RANGE.0, LABEL_SIZE_RANGE.1),
         locked: space.locked(),
-        folded: space.folded(),
+        folded,
         highlight: view.highlight,
         highlight_fades: view.highlight_fades,
         drop_into: if space.is_lens() {
@@ -364,7 +382,7 @@ pub fn space_scene_with_details(
         notice: view.notice.clone(),
         focused_item: view.focused.map(|id| id.0),
         group_headers: group_headers(
-            space,
+            folded,
             &view_layout,
             view.grouping.as_deref(),
             view.scroll,
@@ -399,6 +417,7 @@ pub fn space_scene_with_details(
         marquee: view.marquee,
         scroll_thumb: scroll_thumb(
             space,
+            folded,
             Rect::new(
                 space.rect().x + content_area.x,
                 space.rect().y + content_area.y,
@@ -409,15 +428,19 @@ pub fn space_scene_with_details(
             view.scroll,
             theme.effective_corner_radius() as i32,
         ),
-        scroll_thumb_x: details_scroll_thumb(
-            space,
-            content.width,
-            layout.padding,
-            scale,
-            view.scroll_x,
-            theme.effective_corner_radius() as i32,
-            view.is_onedrive,
-        ),
+        scroll_thumb_x: (!folded)
+            .then(|| {
+                details_scroll_thumb(
+                    space,
+                    content.width,
+                    layout.padding,
+                    scale,
+                    view.scroll_x,
+                    theme.effective_corner_radius() as i32,
+                    view.is_onedrive,
+                )
+            })
+            .flatten(),
     }
 }
 
@@ -483,6 +506,7 @@ pub fn desktop_layer_scene(
         title: String::new(),
         title_keeps_end: false,
         back_button: None,
+        fold_button: None,
         title_icon: None,
         title_height: 0,
         tint: Color::TRANSPARENT,
@@ -632,13 +656,13 @@ fn shows_cloud_status(space: &Space, is_onedrive: bool) -> bool {
 /// The header rows of `grouping`'s groups in the scroll window, as Explorer
 /// labels them: the name, then the count.
 fn group_headers(
-    space: &Space,
+    folded: bool,
     layout: &ViewLayout,
     grouping: Option<&deskspace_core::grouping::Grouping>,
     scroll: i32,
     content_area: Rect,
 ) -> Vec<GroupHeaderVisual> {
-    let Some(grouping) = grouping.filter(|_| !space.folded()) else {
+    let Some(grouping) = grouping.filter(|_| !folded) else {
         return Vec::new();
     };
     layout

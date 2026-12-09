@@ -278,7 +278,7 @@ pub(super) fn details_scroll_thumb(
     corner_radius: i32,
     include_status: bool,
 ) -> Option<Rect> {
-    if space.folded() || space.view().mode != ViewMode::Details {
+    if space.view().mode != ViewMode::Details {
         return None;
     }
     let columns = details_columns(

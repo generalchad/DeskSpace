@@ -301,4 +301,9 @@ impl Ui {
             with_runtime(|runtime| runtime.drag_ghost = Some(ghost));
         }
     }
+
+    /// One-line pixel width of `text` in the title bar font at `dpi`.
+    pub fn measure_title_width(&self, text: &str, dpi: u32) -> i32 {
+        crate::render::d2d::measure_title_width(text, dpi)
+    }
 }

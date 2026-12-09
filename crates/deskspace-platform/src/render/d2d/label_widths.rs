@@ -22,6 +22,15 @@ impl TextFormats {
             .collect()
     }
 
+    /// One-line width in pixels for `title` drawn in `title_format`, or `0`
+    /// when empty or DirectWrite cannot lay it out.
+    fn title_width(&self, title: &str) -> i32 {
+        if title.is_empty() {
+            return 0;
+        }
+        self.one_line_width(title, &self.title_format).unwrap_or(0)
+    }
+
     /// `label`'s width on one line in `format`, or `None` when DirectWrite
     /// cannot lay it out.
     fn one_line_width(&self, label: &str, format: &IDWriteTextFormat) -> Option<i32> {
@@ -41,6 +50,21 @@ impl TextFormats {
             metrics
         };
         Some(metrics.width.max(0.0).ceil() as i32)
+    }
+}
+
+/// `TextFormats::title_width` at `dpi` on this thread's factories; `0` when
+/// empty or factories cannot be made.
+pub(crate) fn measure_title_width(title: &str, dpi: u32) -> i32 {
+    if title.is_empty() {
+        return 0;
+    }
+    match graphics() {
+        Ok(graphics) => graphics.text_at(dpi).title_width(title),
+        Err(error) => {
+            tracing::warn!(%error, "could not measure title");
+            0
+        }
     }
 }
 
@@ -95,5 +119,16 @@ mod tests {
             measured[2] > 4 * measured[0],
             "laid out on one line, never wrapped: {measured:?}"
         );
+    }
+
+    #[test]
+    fn title_width_measures_wide_wider_than_narrow_and_empty_as_zero() {
+        let _ = widths(&[], ItemLayout::Grid);
+        let wide = measure_title_width("WWWW", crate::render::BASE_DPI);
+        let narrow = measure_title_width("iiii", crate::render::BASE_DPI);
+        let empty = measure_title_width("", crate::render::BASE_DPI);
+        assert_eq!(empty, 0);
+        assert!(narrow > 0);
+        assert!(wide > narrow, "{wide} <= {narrow}");
     }
 }

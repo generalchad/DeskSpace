@@ -7185,3 +7185,4 @@ takes an id listed here or used anywhere above
 - **C38.** Mica-style backdrop & Acrylic/Blur distinction (ROADMAP F-79, D34; core, app, platform).
 - **C37a.** Settle Fold open modes, compact folded bar, title fold button, and Magic Lamp design and record D35 (senior, design).
 - **C37b.** Add FoldSettings model, commands, and compact folded geometry (junior, core, config).
+- **C37c.** Add title-bar fold button and title width measurement (junior, app, platform).

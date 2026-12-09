@@ -163,6 +163,10 @@ impl App {
                     .and_then(|space| self.filter.visual_for(space, space_dpi(id.0))),
                 Surface::Desktop => None,
             },
+            temp_unfolded: false,
+            bar_width: None,
+            title_hovered: false,
+            fold_button_hovered: false,
         }
     }
 
@@ -362,6 +366,7 @@ impl App {
             match session.target {
                 EditTarget::Title => {
                     scene.editing = Some(session.text.clone());
+                    scene.fold_button = None;
                     self.show_title_icon_button(scene, surface);
                 }
                 EditTarget::Item { id: item, .. } => {

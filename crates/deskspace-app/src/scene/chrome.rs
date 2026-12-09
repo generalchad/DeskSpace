@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use deskspace_core::space::DEFAULT_TITLE_HEIGHT;
 use deskspace_core::view_layout::{ScrollAxis, ViewLayout};
-use deskspace_core::{Point, Rect, Space, UnavailableReason};
-use deskspace_platform::{Icon, TitleIcon};
+use deskspace_core::{FoldButtonVisibility, Point, Rect, Space, UnavailableReason};
+use deskspace_platform::{FoldButton, Icon, TitleIcon};
 
 use super::subfolder_path;
 
@@ -22,6 +22,17 @@ const TITLE_ICON_INSET: i32 = 10;
 const BACK_BUTTON_SIZE: i32 = 24;
 const BACK_BUTTON_INSET: i32 = 4;
 pub(super) const BACK_BUTTON_GAP: i32 = 2;
+/// Title-bar fold chevron square size and edge spacing at 96 DPI (D35).
+const FOLD_BUTTON_SIZE: i32 = 22;
+const FOLD_BUTTON_MARGIN: i32 = 4;
+const FOLD_LOCK_GAP: i32 = 2;
+#[cfg(test)]
+const TITLE_INSET_PX: i32 = 12;
+#[cfg(test)]
+const TITLE_ICON_GAP_PX: i32 = 6;
+const LOCK_MARGIN_PX: i32 = 4;
+#[cfg(test)]
+const MIN_COMPACT_SCALE: i32 = 2;
 
 /// Where a space's title icon goes in a space `title_height` pixels tall: a
 /// square `TITLE_ICON_SIZE` at 96 DPI, `TITLE_ICON_INSET` from the left edge,
@@ -92,6 +103,99 @@ pub fn back_button_at(space: &Space, browsed: bool, point: Point) -> bool {
             .contains(Point::new(point.x - origin.x, point.y - origin.y))
 }
 
+fn scaled_fold_button_size(title_height: i32) -> i32 {
+    let scale = title_height as f32 / DEFAULT_TITLE_HEIGHT as f32;
+    ((FOLD_BUTTON_SIZE as f32) * scale).round().max(1.0) as i32
+}
+
+/// Fold chevron square in window-local coordinates at the right of a title
+/// bar `width` pixels wide (left of the lock glyph when `locked`).
+pub fn fold_button_rect(width: i32, title_height: i32, locked: bool) -> Rect {
+    let size = scaled_fold_button_size(title_height);
+    let right_reserve = if locked {
+        LOCK_MARGIN_PX + title_height + FOLD_LOCK_GAP
+    } else {
+        FOLD_BUTTON_MARGIN
+    };
+    let x = (width - right_reserve - size).max(0);
+    let y = ((title_height - size) / 2).max(0);
+    Rect::new(x, y, size, size)
+}
+
+/// Whether `point`, in desktop coordinates, hits a visible fold button within
+/// `visible_rect`.
+#[cfg(test)]
+pub fn fold_button_at(
+    visible_rect: Rect,
+    title_height: i32,
+    locked: bool,
+    visible: bool,
+    point: Point,
+) -> bool {
+    let local = Point::new(point.x - visible_rect.x, point.y - visible_rect.y);
+    visible && fold_button_rect(visible_rect.width, title_height, locked).contains(local)
+}
+
+/// Visual state of the title-bar fold button for a space frame.
+pub(super) fn fold_button_for(
+    visibility: FoldButtonVisibility,
+    space: &Space,
+    bar_width: i32,
+    folded: bool,
+    title_hovered: bool,
+    button_hovered: bool,
+) -> Option<FoldButton> {
+    let show = match visibility {
+        FoldButtonVisibility::Always => true,
+        FoldButtonVisibility::OnHover => title_hovered || button_hovered,
+        FoldButtonVisibility::Hidden => false,
+    };
+    show.then(|| FoldButton {
+        rect: fold_button_rect(bar_width, space.title_height, space.locked()),
+        folded,
+        hovered: button_hovered,
+    })
+}
+
+/// Compact pill width that fits `[Back?] [Icon?] [Title] [Fold?] [Lock?]` with
+/// even horizontal padding for a measured `title_width`.
+#[cfg(test)]
+pub fn compact_folded_width(
+    title_width: i32,
+    title_height: i32,
+    has_back: bool,
+    has_icon: bool,
+    fold_button: FoldButtonVisibility,
+    locked: bool,
+) -> i32 {
+    let scale = title_height as f32 / DEFAULT_TITLE_HEIGHT as f32;
+    let gap = ((TITLE_ICON_GAP_PX as f32) * scale).round() as i32;
+    let back = has_back.then(|| back_button_rect(title_height));
+    let left_start = if has_icon {
+        title_icon_rect_after(title_height, back).right() + gap
+    } else if let Some(back_rect) = back {
+        back_rect.right() + gap
+    } else {
+        TITLE_INSET_PX
+    };
+    let fold_size = scaled_fold_button_size(title_height);
+    let right_reserve = if fold_button != FoldButtonVisibility::Hidden {
+        let after_fold = if locked {
+            LOCK_MARGIN_PX + title_height + FOLD_LOCK_GAP
+        } else {
+            FOLD_BUTTON_MARGIN
+        };
+        (TITLE_INSET_PX / 2) + fold_size + after_fold
+    } else if locked {
+        TITLE_INSET_PX + title_height
+    } else {
+        TITLE_INSET_PX
+    };
+    // +2 px cushion avoids DirectWrite subpixel ellipsis trimming.
+    let needed = left_start + title_width.max(0) + right_reserve + 2;
+    needed.max(title_height * MIN_COMPACT_SCALE)
+}
+
 /// What a lens's title bar asks the icon cache for: the folder it shows
 /// (`sub` below its own) and why that folder is unavailable (if it is), so
 /// the icon and the message describe the same folder. Pure, so the scene test
@@ -131,12 +235,13 @@ pub(super) fn thumb_end_margin(corner_radius: i32) -> i32 {
 /// fits.
 pub(super) fn scroll_thumb(
     space: &Space,
+    folded: bool,
     content: Rect,
     layout: &ViewLayout,
     scroll: i32,
     corner_radius: i32,
 ) -> Option<Rect> {
-    if space.folded() {
+    if folded {
         return None;
     }
     let viewport = layout.viewport(content.size());
@@ -269,5 +374,82 @@ mod tests {
             false,
             Point::new(origin.x + rect.right() + 1, origin.y + rect.y)
         ));
+    }
+
+    #[test]
+    fn fold_button_sits_at_right_and_shifts_left_of_lock() {
+        let unlocked = fold_button_rect(240, 28, false);
+        let locked = fold_button_rect(240, 28, true);
+        assert_eq!(unlocked, Rect::new(240 - 4 - 22, 3, 22, 22));
+        assert!(locked.right() < unlocked.right());
+        let visible = Rect::new(100, 50, 240, 28);
+        assert!(fold_button_at(
+            visible,
+            28,
+            false,
+            true,
+            Point::new(100 + unlocked.x + 2, 50 + unlocked.y + 2)
+        ));
+        assert!(!fold_button_at(
+            visible,
+            28,
+            false,
+            false,
+            Point::new(100 + unlocked.x + 2, 50 + unlocked.y + 2)
+        ));
+    }
+
+    #[test]
+    fn fold_button_visibility_modes() {
+        let space = space();
+        assert!(
+            fold_button_for(
+                FoldButtonVisibility::OnHover,
+                &space,
+                200,
+                true,
+                false,
+                false
+            )
+            .is_none()
+        );
+        let hovered = fold_button_for(
+            FoldButtonVisibility::OnHover,
+            &space,
+            200,
+            true,
+            true,
+            false,
+        )
+        .expect("visible when title hovered");
+        assert!(hovered.folded);
+        assert!(
+            fold_button_for(
+                FoldButtonVisibility::Always,
+                &space,
+                200,
+                false,
+                false,
+                false
+            )
+            .is_some()
+        );
+        assert!(
+            fold_button_for(FoldButtonVisibility::Hidden, &space, 200, false, true, true).is_none()
+        );
+    }
+
+    #[test]
+    fn compact_folded_width_accounts_for_chrome_and_lock() {
+        let bare = compact_folded_width(80, 28, false, false, FoldButtonVisibility::Hidden, false);
+        let with_icon =
+            compact_folded_width(80, 28, false, true, FoldButtonVisibility::Hidden, false);
+        let with_fold =
+            compact_folded_width(80, 28, false, true, FoldButtonVisibility::OnHover, false);
+        let with_lock =
+            compact_folded_width(80, 28, false, true, FoldButtonVisibility::OnHover, true);
+        assert!(with_icon > bare);
+        assert!(with_fold > with_icon);
+        assert!(with_lock > with_fold);
     }
 }

@@ -35,7 +35,7 @@ pub(crate) use bitmap::{decode_bitmap, decode_icon};
 pub(crate) use color_picker::ColorPickerPainter;
 pub(crate) use drag_image::render_items;
 pub(crate) use glyph::rasterize;
-pub(crate) use label_widths::measure_label_widths;
+pub(crate) use label_widths::{measure_label_widths, measure_title_width};
 pub use prepared::PreparedScene;
 pub(crate) use snapshot::{Snapshot, render_snapshot};
 pub(crate) use zoom_bar::ZoomBarPainter;
@@ -779,6 +779,7 @@ mod tests {
             title_keeps_end: false,
             title_icon: None,
             back_button: None,
+            fold_button: None,
             title_height: 28,
             tint: Color::rgba(32, 32, 32, 180),
             title_fill: Color::rgba(32, 32, 32, 200),

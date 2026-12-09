@@ -97,6 +97,8 @@ pub struct SpaceScene {
     /// coordinates, while a lens shows a subfolder (D18); `None` otherwise.
     /// The icon and the text start after it.
     pub back_button: Option<Rect>,
+    /// The title-bar fold chevron button (`^` / `v`), when visible (D35).
+    pub fold_button: Option<FoldButton>,
     pub title_height: i32,
     pub tint: Color,
     pub title_fill: Color,
@@ -303,6 +305,16 @@ pub struct StatusButtonVisual {
     pub glyph: &'static [u16],
     /// Whether the space is already in this view.
     pub checked: bool,
+    pub hovered: bool,
+}
+
+/// The title-bar fold chevron button (D35).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FoldButton {
+    /// Button bounds in window-local coordinates.
+    pub rect: Rect,
+    /// `true` when visually folded (`v` unfold), `false` when open (`^` fold).
+    pub folded: bool,
     pub hovered: bool,
 }
 

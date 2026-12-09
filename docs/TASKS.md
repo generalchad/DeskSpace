@@ -979,10 +979,6 @@ step unless it says it is ready.
 
 - [ ] **C37. Fold open modes, compact bar, and title fold button (ROADMAP F-04,
   F-78, D35; core, config, app, platform).**
-  - [ ] **C37c (junior, app, platform).** After: C37b. Add `FoldButton` on
-    `SpaceScene`, `fold_button_rect`/`at` and `compact_folded_width` in
-    `scene/chrome.rs`, chevron drawing in `render/d2d/title.rs` (`TitleLayout`
-    reserving space left of lock), and `Ui::measure_title_width`. Unit tests.
   - [ ] **C37d (senior, app, platform).** After: C37c. Add `Timer::FoldTick`,
     edge-triggered `SpaceEvent::DragEntered`/`DragLeft`, and `app/fold.rs`
     (`FoldRuntime`): hover/click/drag-over temporary unfold, 400 ms grace

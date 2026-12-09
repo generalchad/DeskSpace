@@ -172,9 +172,13 @@ const BACK_GLYPH: &[u16] = &[0xE72B];
 /// Segoe Fluent Icons / Segoe MDL2 Assets "Add" glyph, in both fonts: the
 /// placeholder of a space with no icon while its title is renamed.
 const ADD_GLYPH: &[u16] = &[0xE710];
+/// Segoe Fluent Icons / Segoe MDL2 Assets chevron glyphs for the fold button.
+const FOLD_UP_GLYPH: &[u16] = &[0xE70E];
+const FOLD_DOWN_GLYPH: &[u16] = &[0xE70D];
 /// The lock glyph's alpha, and its gap from the title bar's right edge.
 const LOCK_ALPHA: u8 = 170;
 const LOCK_MARGIN: f32 = 4.0;
+const FOLD_IDLE_ALPHA: u8 = 210;
 
 /// Where a title bar's parts go, in the space's coordinates. Pure, so the
 /// layout is tested apart from the drawing.
@@ -187,16 +191,25 @@ struct TitleLayout {
 }
 
 impl TitleLayout {
-    /// The layout of a title bar `width` by `height`, with a title icon or
-    /// Back button ending at `icon_right` (`None` when the space has
-    /// neither).
-    fn new(width: f32, height: f32, locked: bool, icon_right: Option<f32>) -> Self {
+    /// The layout of a title bar `width` by `height`, with a fold chevron
+    /// starting at `fold_left` (`None` when hidden), and a title icon or Back
+    /// button ending at `icon_right` (`None` when the space has neither).
+    fn new(
+        width: f32,
+        height: f32,
+        locked: bool,
+        fold_left: Option<f32>,
+        icon_right: Option<f32>,
+    ) -> Self {
         let lock_width = if locked { height } else { 0.0 };
         let left = match icon_right {
             Some(right) => right + TITLE_ICON_GAP * (height / DEFAULT_TITLE_HEIGHT as f32),
             None => TITLE_INSET,
         };
-        let text_right = (width - TITLE_INSET - lock_width).max(left);
+        let right_limit = fold_left.map_or(width - TITLE_INSET - lock_width, |fl| {
+            fl - TITLE_INSET * 0.5
+        });
+        let text_right = right_limit.max(left);
         let lock_right = width - LOCK_MARGIN;
         Self {
             text: rect_f(left, 0.0, text_right, height),
@@ -233,6 +246,7 @@ pub(super) unsafe fn draw_title(
         width,
         title_height,
         scene.locked,
+        scene.fold_button.map(|button| button.rect.x as f32),
         // The icon sits after the Back button, so the text follows whichever
         // is drawn last; an icon still loading leaves the button's edge.
         title_icon
@@ -306,6 +320,41 @@ pub(super) unsafe fn draw_title(
                 text,
                 scene.title_text,
                 scene.text_shadow,
+            );
+        }
+        if let (Some(button), Some(format)) = (scene.fold_button, &formats.glyph_format) {
+            let rect = rect_f(
+                button.rect.x as f32,
+                button.rect.y as f32,
+                button.rect.right() as f32,
+                button.rect.bottom() as f32,
+            );
+            if button.hovered {
+                let radius = (rect.bottom - rect.top) * 0.2;
+                brush.SetColor(&color_f(scene.hover_fill));
+                target.FillRoundedRectangle(
+                    &D2D1_ROUNDED_RECT {
+                        rect,
+                        radiusX: radius,
+                        radiusY: radius,
+                    },
+                    brush,
+                );
+            }
+            let alpha = if button.hovered { 255 } else { FOLD_IDLE_ALPHA };
+            let glyph = if button.folded {
+                FOLD_DOWN_GLYPH
+            } else {
+                FOLD_UP_GLYPH
+            };
+            brush.SetColor(&color_f(scene.title_text.fade(alpha)));
+            target.DrawText(
+                glyph,
+                format,
+                &rect,
+                brush,
+                D2D1_DRAW_TEXT_OPTIONS_NONE,
+                DWRITE_MEASURING_MODE_NATURAL,
             );
         }
         if let (Some(lock), Some(format)) = (layout.lock, &formats.glyph_format) {
@@ -454,7 +503,7 @@ mod tests {
 
     #[test]
     fn an_unlocked_title_spans_the_bar_inside_its_insets() {
-        let layout = TitleLayout::new(240.0, 28.0, false, None);
+        let layout = TitleLayout::new(240.0, 28.0, false, None, None);
         assert_eq!(
             layout.text,
             rect_f(TITLE_INSET, 0.0, 240.0 - TITLE_INSET, 28.0)
@@ -465,16 +514,16 @@ mod tests {
     #[test]
     fn an_icon_pushes_the_title_past_its_gap() {
         // A 10 px inset and a 16 px icon: the text starts at 10 + 16 + 6.
-        let layout = TitleLayout::new(240.0, 28.0, false, Some(26.0));
+        let layout = TitleLayout::new(240.0, 28.0, false, None, Some(26.0));
         assert_eq!(layout.text.left, 32.0);
         // A 42 px bar scales the gap like the icon.
-        let scaled = TitleLayout::new(240.0, 42.0, false, Some(39.0));
+        let scaled = TitleLayout::new(240.0, 42.0, false, None, Some(39.0));
         assert_eq!(scaled.text.left, 48.0);
     }
 
     #[test]
     fn a_locked_title_leaves_a_square_for_the_lock_at_the_right() {
-        let layout = TitleLayout::new(240.0, 28.0, true, None);
+        let layout = TitleLayout::new(240.0, 28.0, true, None, None);
         let lock = layout.lock.expect("a lock");
         assert_eq!(lock.right, 240.0 - LOCK_MARGIN);
         assert_eq!(lock.right - lock.left, 28.0, "square");
@@ -482,8 +531,16 @@ mod tests {
     }
 
     #[test]
+    fn a_fold_button_reserves_space_and_never_inverts_narrow_bars() {
+        let layout = TitleLayout::new(240.0, 28.0, false, Some(212.0), None);
+        assert_eq!(layout.text.right, 212.0 - TITLE_INSET * 0.5);
+        let narrow = TitleLayout::new(24.0, 28.0, true, Some(4.0), Some(18.0));
+        assert!(narrow.text.right >= narrow.text.left);
+    }
+
+    #[test]
     fn a_narrow_title_never_turns_inside_out() {
-        let layout = TitleLayout::new(20.0, 28.0, true, None);
+        let layout = TitleLayout::new(20.0, 28.0, true, None, None);
         assert!(layout.text.right >= layout.text.left);
     }
 }
