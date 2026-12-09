@@ -5,8 +5,9 @@ use std::sync::Arc;
 use deskspace_core::geometry::Point;
 use deskspace_core::grouping::Grouping;
 use deskspace_core::{
-    Command, FilterProjection, Paginate, ResizeEdges, SpaceId, clamp_page, page_count,
-    page_grouping, page_labels, page_projection, page_range,
+    Command, FilterProjection, Paginate, ResizeEdges, SpaceId, clamp_page, group_page_count,
+    group_page_labels, group_page_projection, page_count, page_grouping, page_labels,
+    page_projection, page_range,
 };
 use deskspace_platform::{TabStripVisual, Ui, space_dpi, work_area_at};
 
@@ -35,6 +36,27 @@ impl App {
         let mode = space.view().mode;
         let base_filter = self.filter.projection(id);
         let base_grouping = self.shown_grouping(space);
+        if tabs.paginate == Paginate::ByGroup
+            && space.view().group.is_some()
+            && let Some(grouping) = base_grouping
+        {
+            let pages = group_page_count(Some(&grouping)).unwrap_or(1);
+            let current_page = clamp_page(space.current_page(), pages);
+            let labels = group_page_labels(&grouping);
+            let projection = Arc::new(group_page_projection(
+                &grouping,
+                space.items().len(),
+                current_page,
+            ));
+            return Some(SpacePageInfo {
+                page_count: pages,
+                current_page,
+                labels,
+                projection,
+                grouping: None,
+                is_fit: false,
+            });
+        }
         let shown = base_grouping.as_ref().map_or_else(
             || {
                 base_filter
@@ -70,7 +92,7 @@ impl App {
             labels: page_labels(pages),
             projection,
             grouping,
-            is_fit: matches!(tabs.paginate, Paginate::Fit),
+            is_fit: true,
         })
     }
 
@@ -367,5 +389,93 @@ mod tests {
 
         let filter_rect = crate::app::filter::filter_bar_rect(space, 1.0);
         assert!(filter_rect.x >= content.x - space.rect().x);
+    }
+
+    #[test]
+    fn by_group_pagination_names_tabs_after_groups_and_scrolls_overflowing_body() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false, false);
+        let id = create_space(
+            &mut app.config.desktop,
+            "Grouped",
+            Rect::new(0, 0, 260, 180),
+        );
+        apply(&mut app.config.desktop, Command::KeepSize { id });
+        for name in [
+            "apple.txt",
+            "apricot.txt",
+            "avocado.txt",
+            "acorn.txt",
+            "zebra.txt",
+        ] {
+            add_item(&mut app.config.desktop, id, &format!("C:/missing/{name}"));
+        }
+        apply(
+            &mut app.config.desktop,
+            Command::SetSpaceView {
+                id,
+                view: deskspace_core::SpaceView {
+                    group: Some(deskspace_core::GroupBy {
+                        key: deskspace_core::SortKey::Name,
+                        descending: false,
+                    }),
+                    ..deskspace_core::SpaceView::default()
+                        .with_mode(deskspace_core::ViewMode::Details)
+                },
+            },
+        );
+        apply(
+            &mut app.config.desktop,
+            Command::SetSpaceTabs {
+                id,
+                tabs: TabSettings {
+                    enabled: true,
+                    size: 28,
+                    orientation: TabOrientation::Top,
+                    paginate: Paginate::ByGroup,
+                },
+            },
+        );
+        app.sync_grouping(id);
+
+        let info = app.space_page_info(id).unwrap();
+        assert_eq!(info.labels, vec!["A - H", "Q - Z"]);
+        assert!(!info.is_fit);
+        assert_eq!(app.surface_shown_items(Surface::Space(id)).len(), 4);
+
+        let space = app.config.desktop.space(id).unwrap().clone();
+        assert_eq!(
+            app.vertical_wheel_page_delta(id, space.content_rect().center(), -WHEEL_DELTA),
+            None,
+            "ByGroup body wheel scrolls items instead of switching tabs"
+        );
+        assert_eq!(
+            app.vertical_wheel_page_delta(
+                id,
+                space.tab_strip_rect().unwrap().center(),
+                -WHEEL_DELTA
+            ),
+            Some(1),
+            "strip wheel still switches tabs under ByGroup"
+        );
+
+        assert!(app.apply_space_page(id, 1));
+        let page1_items = app.surface_shown_items(Surface::Space(id));
+        assert_eq!(page1_items.len(), 1);
+        assert!(page1_items[0].path.ends_with("zebra.txt"));
+
+        // Ungrouping falls back to Fit and clamps current_page cleanly.
+        apply(
+            &mut app.config.desktop,
+            Command::SetSpaceView {
+                id,
+                view: deskspace_core::SpaceView::default()
+                    .with_mode(deskspace_core::ViewMode::Details),
+            },
+        );
+        app.sync_grouping(id);
+        let fallback = app.space_page_info(id).unwrap();
+        assert!(fallback.is_fit);
+        assert_eq!(fallback.labels[0], "1");
     }
 }

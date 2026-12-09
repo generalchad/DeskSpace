@@ -262,10 +262,19 @@ check flips what the space currently shows (undoable), and the View page
 offers all three. `scene/thumbnails.rs` enables extraction only in
 icon views and Tiles at or above `THUMBNAIL_MIN_LOGICAL_PX` (32 px scaled
 by display DPI), downgrading `OnlineOnly` cloud placeholders to
-`ThumbnailMode::CacheOnly` so thumbnails never hydrate files. `SpaceView.icon_size`
-(D52, `Option<u16>`, clamped to `SPACE_ICON_SIZE_RANGE` `16..=256`) gives each
+`ThumbnailMode::CacheOnly` so thumbnails never hydrate files. `SpaceView.icon_size` (D52, `Option<u16>`, clamped to `SPACE_ICON_SIZE_RANGE` `16..=256`) gives each
 space its own logical icon size override when `ViewMode::Icons` is active without
-detaching `SpaceLook`, while fixed icon presets and order-placed views clear it. Hit tests, the marquee, keyboard
+detaching `SpaceLook`, while fixed icon presets and order-placed views clear it.
+`Space.tabs` (`TabSettings` in `tabs.rs`, off by default) adds a per-space tab
+strip along `TabOrientation` (`Top`, `Bottom`, `Left`, `Right`) sized within
+`TAB_SIZE_RANGE` (`20..=120` logical px scaled with `title_height`), and saves
+`Space.current_page` (`0`-based, clamped when pages shrink). `Space::tab_strip_rect`
+carves the strip out of the space body and shrinks `Space::content_rect`, so
+`app/tabs.rs` and `scene/tabs.rs` drive `TabStripVisual` (`PreparedScene`
+pre-encoding labels with zero paint allocations) while keeping `ViewLayout`
+rule-free: `Paginate::Fit` pages items by capacity without scrolling, and
+`Paginate::ByGroup` gives each group its own tab (falling back to `Fit` when
+ungrouped). Hit tests, the marquee, keyboard
 navigation, the drag drop index, and the scroll indicator all read the same
 layout. `FolderEntry` is what the platform reads from the folder.
 A lens's items are a live cache, built off the UI thread, because filtering and
@@ -1248,6 +1257,14 @@ exact steps, ranges, edge cases, and the code behind them.
   the range ends (including at 16 px / Small icons when view crossing is off)
   and Reset at default, and hides 2 s after the last zoom or when the pointer
   leaves it.
+- Tabs (D45 Phase 1, off by default): enable **Tabs** from the space menu's
+  **Tabs** submenu (undoable) or **Settings > This space > Tabs**, choose edge
+  (`Top`, `Bottom`, `Left`, `Right`), thickness (`20–120 px`), and pagination rule
+  (**Fit to space** or **By group**). Clicking a tab (or choosing a page in the
+  **Tabs** submenu) switches pages without touching item storage or `ItemId`s;
+  scrolling the mouse wheel over the tab strip switches tabs in any mode, while
+  scrolling over the body switches pages under **Fit to space** and scrolls
+  overflowing groups under **By group**.
 - Renaming a space (menu or F2) commits on Enter or a click away and cancels
   on Escape. While it is open, the title icon is a button: a click opens the
   icon picker (D16), the picked icon applies at once, and the rename stays open

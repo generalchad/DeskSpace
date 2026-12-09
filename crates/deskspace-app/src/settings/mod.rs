@@ -49,8 +49,8 @@ use deskspace_core::theme::{
 };
 use deskspace_core::{
     Backdrop, BorderSource, Color, Column, Command, Extensions, GridSpec, GroupBy, LabelShadow,
-    LensTitle, Palette, Preset, SortKey, Space, SpaceId, SpaceLook, SpaceView, TAB_SIZE_RANGE,
-    TabOrientation, TabSettings, Theme, ThemeMode, Thumbnails, ViewMode,
+    LensTitle, Paginate, Palette, Preset, SortKey, Space, SpaceId, SpaceLook, SpaceView,
+    TAB_SIZE_RANGE, TabOrientation, TabSettings, Theme, ThemeMode, Thumbnails, ViewMode,
 };
 use deskspace_platform::{
     ColumnAlign, Field, FieldValue, HeaderIcon, ScopeIcon, SettingsBanner, SettingsButton,
@@ -2046,10 +2046,24 @@ mod tests {
         );
         assert!(after.field(field::TABS_ORIENTATION).unwrap().enabled);
         assert!(after.field(field::TABS_SIZE).unwrap().enabled);
+        assert!(after.field(field::TABS_PAGINATE).unwrap().enabled);
+
+        let (_, cmd, _) = space_edit(
+            &config,
+            &mut session,
+            field::TABS_PAGINATE,
+            FieldValue::Choice(1),
+            false,
+            Path::new("x"),
+        )
+        .unwrap();
+        crate::fixtures::apply(&mut config.desktop, cmd);
+
         let tabs = config.desktop.space(id).unwrap().tabs();
         assert!(tabs.enabled);
         assert_eq!(tabs.orientation, TabOrientation::Left);
         assert_eq!(tabs.size, 64);
+        assert_eq!(tabs.paginate, Paginate::ByGroup);
 
         let restore = session
             .saved_spaces

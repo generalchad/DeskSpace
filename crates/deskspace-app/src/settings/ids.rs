@@ -218,4 +218,5 @@ pub mod field {
     pub const TABS_ORIENTATION: u32 = 254;
     pub const TABS_SIZE: u32 = 255;
     pub const TABS_NOTE: u32 = 256;
+    pub const TABS_PAGINATE: u32 = 257;
 }

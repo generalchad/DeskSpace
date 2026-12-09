@@ -1503,11 +1503,6 @@ Off by default. `ROADMAP.md` D45 ships both modes in two phases: Phase 1
 per-space pagination (`J1`–`J6`) with `TabSettings.paginate: Paginate`, then
 Phase 2 merged tabbed container groups (`J8`).
 
-- [ ] **J6 (junior, core, app). Pages by group.** After: J2 (with `Paginate`)
-  and J5. `Paginate::ByGroup`: one page per group of the space's grouping
-  (`deskspace-core/src/grouping.rs`), labelled with the group's name. A space
-  that is not grouped falls back to `Fit`. Tests: pages follow the groups, and
-  changing the grouping clamps the current page as J2 does.
 - [ ] **J8 (senior, core, app, platform). Merged tabbed container groups.**
   After: J1-J6. Allow multiple spaces or lenses to share one window frame and
   tab strip (drag-tab-to-merge and detach), preserving each member's storage
@@ -2253,6 +2248,7 @@ that has it.
 | C35 (F-76) | On a OneDrive lens in Large icons, List, and Tiles (and Details), open Settings > Folder: toggle "Show sync status" off and on; in Large icons, List, and Tiles the glyphs go and come back live and labels shift/unshift with them, Cancel puts it back, OK keeps it across a restart, Details' Status column stays unchanged, and on a local lens the check box is greyed out. |
 | C58 (D51) | In a lens, a normal space, and on the taken-over desktop (100 % and 150 %, light and dark), open a folder with landscape/portrait JPGs, transparent PNGs, videos, PDFs, `.lnk` shortcuts to images, and subfolders with images; verify thumbnails show in Extra large / Large / Medium / Custom (>= 32 px) / Tiles and fall back to icons in Small / List / Details / Content and < 32 px; verify aspect ratio, bottom-alignment, shortcut arrows, live invalidation on file edit, toggling `"File thumbnails"` in View menu and Settings (with Undo and Cancel), toggling Windows' `"Always show icons, never thumbnails"` under `Automatic`, smooth scrolling over hundreds of photos without UI stalls, and OneDrive `OnlineOnly` placeholders never hydrating. |
 | C59 (D52) | With two normal spaces and a lens at 100 % and 150 % DPI (light and dark), test `Ctrl`+wheel and `Ctrl++` / `Ctrl+-` / `Ctrl+0`: focused space wins over hovered space or empty desktop and clicking empty desktop returns zoom there; verify zooming one space smoothly from 16–256 px (including `D51` thumbnails), crossing past 16 px through Small icons, List, Details, Tiles, and Content and back, toggling **Switch Explorer views when zooming past minimum icon size** off/on in **Settings > DeskSpace > Desktop**, resetting with `Ctrl+0` or bar Reset without detaching `SpaceLook`, and verifying the space-anchored zoom bar placement (above/below/inside fallback, monitor work area clamping, elided title, view name vs. percentage) versus the compact top-center desktop zoom bar. |
+| J1-J6 (D45 Phase 1) | Enable tabs on both a normal space and a grouped lens at 100 % and 150 % DPI (light and dark): test **Top**, **Bottom**, **Left**, and **Right** strip positions and `20–120 px` sizing via **Settings > This space > Tabs** (with Cancel restore) and space menu **Tabs** (`Show tabs`, `Previous page`, `Next page`, page entries); verify palette styling, elided horizontal labels, click & wheel page switching across views (including Details column drag/resize/scroll with `Left`/`Right` tabs and `Ctrl+F` inline filter bar), **Fit to space** vs **By group** tab names and scrolling of overflowing groups, and active page clamping when resizing or changing grouping. |
 
 ## Found while working
 

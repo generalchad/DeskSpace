@@ -44,6 +44,9 @@ pub enum Paginate {
     /// space's content area and view metrics.
     #[default]
     Fit,
+    /// Show one group per page (labelled by the group name), falling back to
+    /// `Fit` when the space is not grouped.
+    ByGroup,
 }
 
 /// Per-space tab strip settings, stored on `Space` (tabs are space chrome,
@@ -177,7 +180,7 @@ pub fn page_count(
     shown_count: usize,
 ) -> usize {
     match rule {
-        Paginate::Fit => {
+        Paginate::Fit | Paginate::ByGroup => {
             let cap = page_capacity(mode, content, metrics);
             shown_count.div_ceil(cap).max(1)
         }
@@ -202,7 +205,7 @@ pub fn page_range(
     let pages = page_count(rule, mode, content, metrics, shown_count);
     let clamped = clamp_page(page, pages);
     match rule {
-        Paginate::Fit => {
+        Paginate::Fit | Paginate::ByGroup => {
             let start = (clamped * cap).min(shown_count);
             let end = (start + cap).min(shown_count);
             start..end
@@ -267,6 +270,48 @@ pub fn page_grouping(grouping: &Grouping, range: Range<usize>, item_count: usize
 /// 1-based page tab labels (`"1"`, `"2"`, ...) for `pages` tabs.
 pub fn page_labels(pages: usize) -> Vec<String> {
     (1..=pages.max(1)).map(|index| index.to_string()).collect()
+}
+
+/// Number of pages under `Paginate::ByGroup` when `grouping` is active (at least
+/// 1), or `None` when the space has no grouping so callers fall back to `Fit`.
+pub fn group_page_count(grouping: Option<&Grouping>) -> Option<usize> {
+    grouping.map(|grouped| grouped.groups().len().max(1))
+}
+
+/// Tab labels for `Paginate::ByGroup` (one label per group, falling back to
+/// `"1"` if empty).
+pub fn group_page_labels(grouping: &Grouping) -> Vec<String> {
+    if grouping.groups().is_empty() {
+        vec!["1".into()]
+    } else {
+        grouping
+            .groups()
+            .iter()
+            .map(|group| group.name.clone())
+            .collect()
+    }
+}
+
+/// Stored item indices belonging to group `page` (clamped).
+pub fn group_page_items(grouping: &Grouping, page: usize) -> Vec<usize> {
+    let groups = grouping.groups();
+    if groups.is_empty() {
+        return Vec::new();
+    }
+    let clamped = clamp_page(page, groups.len());
+    let group = &groups[clamped];
+    (group.first()..group.first() + group.shown())
+        .filter_map(|pos| grouping.item_at(pos))
+        .collect()
+}
+
+/// Projection narrowing `ViewLayout` to the items in group `page`.
+pub fn group_page_projection(
+    grouping: &Grouping,
+    item_count: usize,
+    page: usize,
+) -> FilterProjection {
+    FilterProjection::from_indices(item_count, group_page_items(grouping, page))
 }
 
 #[cfg(test)]
@@ -448,5 +493,55 @@ mod tests {
         assert_eq!(page1.groups().len(), 1);
         assert_eq!(page1.groups()[0].name, "B");
         assert_eq!(page1.item_at(0), Some(4));
+    }
+
+    #[test]
+    fn by_group_pagination_labels_and_clamps_by_group() {
+        assert_eq!(group_page_count(None), None);
+        let grouping = Grouping::new(
+            vec![
+                ("Docs".into(), vec![2, 0]),
+                ("Images".into(), vec![3]),
+                ("Other".into(), vec![1]),
+            ],
+            4,
+            |_| false,
+        );
+        assert_eq!(group_page_count(Some(&grouping)), Some(3));
+        assert_eq!(
+            group_page_labels(&grouping),
+            vec!["Docs", "Images", "Other"]
+        );
+        assert_eq!(group_page_items(&grouping, 0), vec![2, 0]);
+        assert_eq!(group_page_items(&grouping, 1), vec![3]);
+        assert_eq!(group_page_items(&grouping, 9), vec![1]);
+
+        let proj = group_page_projection(&grouping, 4, 0);
+        assert_eq!(proj.matched_count(), 2);
+        assert_eq!(proj.item_at(0), Some(2));
+        assert_eq!(proj.item_at(1), Some(0));
+
+        // Falling back cleanly when no grouping is active uses Fit.
+        let metrics = grid_metrics();
+        let content = Size::new(
+            metrics.padding * 2 + metrics.cell.width,
+            metrics.padding * 2 + metrics.cell.height,
+        );
+        assert_eq!(
+            page_count(Paginate::ByGroup, ViewMode::Icons, content, metrics, 3),
+            3
+        );
+        assert_eq!(
+            page_items(
+                Paginate::ByGroup,
+                ViewMode::Icons,
+                content,
+                metrics,
+                3,
+                None,
+                1
+            ),
+            vec![1]
+        );
     }
 }

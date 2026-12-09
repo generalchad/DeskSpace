@@ -15,7 +15,8 @@ use deskspace_core::animation::Kind;
 use deskspace_core::geometry::{Point, Rect};
 use deskspace_core::grouping::Grouping;
 use deskspace_core::{
-    Command, Extensions, Item, ItemId, ItemKind, Space, SpaceId, SpaceView, Thumbnails, ViewMode,
+    Command, Extensions, Item, ItemId, ItemKind, Paginate, Space, SpaceId, SpaceView, Thumbnails,
+    ViewMode,
 };
 use deskspace_platform::{
     CheckBoxMode, ITEM_ICON_SIZE, SpaceScene, Ui, Way, local_today, space_dpi, type_name,
@@ -199,7 +200,11 @@ impl App {
         let items_revision = space.items_revision();
         let today = local_today();
         let no_folds = HashSet::new();
-        let folded = self.view_cache.folded_groups.get(&id).unwrap_or(&no_folds);
+        let folded = if space.tabs().enabled && space.tabs().paginate == Paginate::ByGroup {
+            &no_folds
+        } else {
+            self.view_cache.folded_groups.get(&id).unwrap_or(&no_folds)
+        };
         let filter = self.filter.projection(id);
         if self.view_cache.groupings.get(&id).is_some_and(|cached| {
             cached

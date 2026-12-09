@@ -9,7 +9,8 @@ use super::ids::field;
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, EDGES, EXTENSIONS_OPTIONS, HOTKEY_BINDINGS, HOTKEY_HINT,
     ICON_DOWNLOAD_OPTIONS, LENS_LIMITS, LENS_TITLES, LENS_WINDOWS, MODES, NEW_SPACE_ICON_OPTIONS,
-    STARTUP_ORDERS, TAB_ORIENTATIONS, THUMBNAILS_OPTIONS, limit_label, values_with, window_label,
+    STARTUP_ORDERS, TAB_ORIENTATIONS, TAB_PAGINATE_OPTIONS, THUMBNAILS_OPTIONS, limit_label,
+    values_with, window_label,
 };
 use super::view_fields::{LENSES_PAGE_IDS, NEW_SPACES_PAGE_IDS, VIEW_PAGE_IDS, view_fields};
 use super::*;
@@ -660,9 +661,17 @@ pub(super) fn tabs_page(space: Option<&Space>) -> SettingsPage {
             )
             .suffix(" px")
             .enabled(tabs.enabled),
+            Field::choice(
+                field::TABS_PAGINATE,
+                "Split pages",
+                &labels(&TAB_PAGINATE_OPTIONS),
+                index_of(&TAB_PAGINATE_OPTIONS, tabs.paginate),
+            )
+            .enabled(tabs.enabled),
             Field::note(
                 field::TABS_NOTE,
-                "Splits this space's items across pages without moving your files.",
+                "Fit to space splits items across pages to fit without scrolling. By group \
+                 puts each group on its own tab (falling back to Fit to space when not grouped).",
             ),
         ],
     }

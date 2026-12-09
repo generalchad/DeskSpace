@@ -2040,7 +2040,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-46 | Per-space looks in the settings window (scopes pane, Customize switch, highlight) | M3 | Done; check pending (`TASKS.md` H5, H4) |
 | F-47 | Desktop overview map (monitors, wallpaper, miniature spaces) | M6 | Open; after F-19 and F-12 |
 | F-48 | Item display presets (Match Explorer / Custom; more presets and import/export later) | M3, M6 | Partial: `Match Explorer's display` / `Custom` dropdown (`TASKS.md` C5); named presets (`C6`) decided in D47, sharing through theme files (C10) |
-| F-49 | Tabs in spaces (per-space pagination or tabbed container groups, off by default) | M6 | Open; two-phase rollout decided in D45 (`TASKS.md` section J) |
+| F-49 | Tabs in spaces (per-space pagination or tabbed container groups, off by default) | M6 | Partial: Phase 1 (per-space pagination & ByGroup) built per D45; check pending (`TASKS.md` V: J1-J6); Phase 2 (`J8`) next |
 | F-50 | Accept non-file shell drags (Start menu / taskbar apps) as shortcuts | M2 | Done; check pending (`TASKS.md` V: L2; L1 findings) |
 | F-51 | Modern color picker (replace the dated system `ChooseColor` dialog) | M3 | Done, and redesigned after the mockup: acrylic, hue and opacity sliders, hex/RGB/HSL entry, copy and paste, an eyedropper, and recent colors; check pending (`TASKS.md` V: F14) |
 | F-52 | Spaces entries on the desktop background context menu (New space, DeskSpace Settings, ...) | M3 | Done: New space, DeskSpace Settings, and Show spaces (only while hidden) on the desktop background menu, each handing off to the running instance; check pending (`TASKS.md` section V: C9). M8 item 4 may move them into the Windows 11 top-level menu |

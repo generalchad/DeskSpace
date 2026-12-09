@@ -102,6 +102,12 @@ pub(super) const TAB_ORIENTATIONS: [(TabOrientation, &str); 4] = [
     (TabOrientation::Right, "Right"),
 ];
 
+/// How per-space tabs split items into pages, in dropdown order.
+pub(super) const TAB_PAGINATE_OPTIONS: [(Paginate, &str); 2] = [
+    (Paginate::Fit, "Fit to space"),
+    (Paginate::ByGroup, "By group"),
+];
+
 /// Explorer's views in menu order, with each one's Ctrl+Shift digit.
 pub const VIEW_MODES: [(ViewMode, &str, Option<u8>); 9] = [
     (ViewMode::Icons, "Custom icon size", None),

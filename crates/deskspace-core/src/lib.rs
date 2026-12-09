@@ -47,7 +47,8 @@ pub use source::{
 pub use space::{ResizeEdges, Space, SpaceLook};
 pub use tabs::{
     DEFAULT_TAB_SIZE, Paginate, TAB_SIZE_RANGE, TabOrientation, TabSettings, clamp_page,
-    page_count, page_grouping, page_items, page_labels, page_projection, page_range,
+    group_page_count, group_page_items, group_page_labels, group_page_projection, page_count,
+    page_grouping, page_items, page_labels, page_projection, page_range,
 };
 pub use theme::{Backdrop, BorderSource, Color, LabelShadow, Palette, Preset, Theme, ThemeMode};
 pub mod grouping;

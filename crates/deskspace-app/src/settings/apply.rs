@@ -7,8 +7,8 @@ use super::session::Session;
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, BACKDROPS, BORDER_SOURCES, EDGES, EXTENSIONS_OPTIONS,
     HOTKEY_BINDINGS, ICON_DOWNLOAD_OPTIONS, LABEL_LINES_OPTIONS, LABEL_SHADOW_OPTIONS, LENS_TITLES,
-    MODES, NEW_SPACE_ICON_OPTIONS, PRESETS, STARTUP_ORDERS, TAB_ORIENTATIONS, THUMBNAILS_OPTIONS,
-    is_hotkey_field,
+    MODES, NEW_SPACE_ICON_OPTIONS, PRESETS, STARTUP_ORDERS, TAB_ORIENTATIONS, TAB_PAGINATE_OPTIONS,
+    THUMBNAILS_OPTIONS, is_hotkey_field,
 };
 use super::tables::{LENS_LIMITS, LENS_WINDOWS, values_with};
 use super::tables::{group_from_choice, group_with_order, sort_keys};
@@ -615,6 +615,9 @@ fn tabs_edit(
         }
         (field::TABS_SIZE, FieldValue::Slider(size)) => {
             tabs.size = (*size).clamp(TAB_SIZE_RANGE.0.into(), TAB_SIZE_RANGE.1.into()) as u8;
+        }
+        (field::TABS_PAGINATE, FieldValue::Choice(index)) => {
+            tabs.paginate = TAB_PAGINATE_OPTIONS.get(*index)?.0;
         }
         _ => return None,
     }
