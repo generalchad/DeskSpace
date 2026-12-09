@@ -7216,3 +7216,4 @@ takes an id listed here or used anywhere above
 - **J6.** Paginate::ByGroup mode, Settings "Split pages" selector, and Tabs Phase 1 documentation.
 - **R14a.** The settings row type (`Setting<T>`), proved on the icon size slider.
 - **J8.** Design merged tab groups (titles as tabs) and filter tabs; split into J9-J16 (`ROADMAP.md` D45).
+- **J9.** Tab group membership on `Space` (`TabMembership`, `GroupId`) and its repair on load.

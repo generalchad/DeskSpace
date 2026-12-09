@@ -252,6 +252,7 @@ impl Config {
         self.desktop.clamp_looks();
         self.desktop.clamp_space_views();
         self.desktop.clamp_space_tabs();
+        self.desktop.repair_tab_groups();
         self.desktop.clamp_lens_views();
         // A lens's items are a live view of its folder, never saved; drop any
         // a hand-edited file listed so the next sync fills them again.
@@ -1147,5 +1148,41 @@ show_border = true
             parsed.desktop.spaces()[0].view().icon_size,
             Some(deskspace_core::SPACE_ICON_SIZE_RANGE.1)
         );
+    }
+
+    #[test]
+    fn migrate_repairs_tab_groups() {
+        let text = r#"
+            version = 2
+
+            [[desktop.spaces]]
+            id = 1
+            title = "Alone"
+            rect = { x = 0, y = 0, width = 240, height = 120 }
+            tab = { group = 5, active = true }
+
+            [[desktop.spaces]]
+            id = 2
+            title = "Work"
+            rect = { x = 0, y = 0, width = 240, height = 120 }
+            tab = { group = 9, order = 3 }
+
+            [[desktop.spaces]]
+            id = 3
+            title = "Games"
+            rect = { x = 500, y = 40, width = 300, height = 200 }
+            tab = { group = 9, order = 3 }
+        "#;
+        let mut parsed: Config = toml::from_str(text).unwrap();
+        parsed.migrate();
+        let desktop = &parsed.desktop;
+        let alone = desktop.space(deskspace_core::SpaceId(1)).unwrap();
+        assert_eq!(alone.tab(), None);
+        let group = deskspace_core::GroupId(9);
+        let members = desktop.tab_members(group);
+        assert_eq!(members.len(), 2);
+        assert_eq!(desktop.active_tab(group), Some(members[0]));
+        let [work, games] = [members[0], members[1]].map(|id| desktop.space(id).unwrap());
+        assert_eq!(work.rect(), games.rect());
     }
 }

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::filter::FilterProjection;
 use crate::geometry::{Rect, Size};
 use crate::grouping::Grouping;
+use crate::id::GroupId;
 use crate::layout::columns_for;
 use crate::lenient::known_or_default;
 use crate::view::ViewMode;
@@ -85,6 +86,21 @@ impl TabSettings {
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
+}
+
+/// A space's place in a tab group (D45 Phase 2), where the members' titles
+/// are the tabs. Every member of a group shows one tab; `Desktop` keeps the
+/// group whole (`Desktop::repair_tab_groups`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TabMembership {
+    pub group: GroupId,
+    /// The tab's position; members sort by it, then by their place in the
+    /// space list.
+    #[serde(default)]
+    pub order: u16,
+    /// The tab shown. Only this member's window is visible.
+    #[serde(default)]
+    pub active: bool,
 }
 
 /// Scales `tabs.size` to the space's title height so zooms leave strip

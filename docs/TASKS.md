@@ -21,7 +21,7 @@ are collected in section V instead of blocking:
   ranked most severe first, so take one from the top;
 - section B's icon picker tasks: B49 next;
 - the M5-M8 and Workplace feature tracks in section C (C25-C59) and
-  section J (J9-J16): their design decisions are recorded in
+  section J (J10-J16): their design decisions are recorded in
   `ROADMAP.md` section 2, so their one-commit implementation tasks are ready
   to pick up (with C32 deferred until Windows/OneDrive exposes sharing state);
 - anything else not marked **[needs decision]**, "still to design", or in
@@ -1576,15 +1576,8 @@ Rules for Phase 2:
 3. **Only the active member's window shows.** Anything that picks a space
    (hit tests, keys, Peek, takeover, the tray) never picks a hidden one.
 
-- [ ] **J9 (senior, core). Membership and loading.** A
-  `Space.tab: Option<TabMembership { group: GroupId, order: u16, active:
-  bool }>` field (`#[serde(default)]`, skipped when `None`), read through
-  accessors (`Desktop::group_of`, the members in tab order, the active
-  one). Loading repairs a hostile file: a group of fewer than two members
-  dissolves, a group with no active member or several gets its first, and
-  each member takes the active member's rect, fold, and lock. Tests for
-  each repair. No command or UI yet.
-- [ ] **J10 (senior, core). Group commands.** After: J9. `MergeSpaces {
+- [ ] **J10 (senior, core). Group commands.** Membership is
+  `Space::tab` and `tab_group.rs` (J9). `MergeSpaces {
   source, target, index }` (the source's whole group, or the lone source,
   joins the target's at `index` and becomes active, taking the target's
   rect), `DetachTab { id, rect }`, `SelectTab { id }`, and `ReorderTab {

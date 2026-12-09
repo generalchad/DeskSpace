@@ -6,7 +6,7 @@ use crate::id::{ItemId, SpaceId};
 use crate::item::Item;
 use crate::layout::{GAP_RANGE, GridSpec};
 use crate::source::SpaceSource;
-use crate::tabs::{TabSettings, scaled_strip_size, split_body_for_tabs};
+use crate::tabs::{TabMembership, TabSettings, scaled_strip_size, split_body_for_tabs};
 use crate::theme::{Color, Theme};
 use crate::view::SpaceView;
 
@@ -109,6 +109,9 @@ pub struct Space {
     /// Active 0-based page index when tabs are enabled; clamped when pages shrink.
     #[serde(default)]
     pub(crate) current_page: usize,
+    /// The tab group the space is a tab of, if any.
+    #[serde(default)]
+    pub(crate) tab: Option<TabMembership>,
     #[serde(default)]
     pub(crate) items: Vec<Item>,
     #[serde(default)]
@@ -205,6 +208,8 @@ struct PersistedSpace<'a> {
     #[serde(skip_serializing_if = "is_zero")]
     current_page: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
+    tab: Option<TabMembership>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     look: Option<&'a SpaceLook>,
     /// Omitted for an ordinary space, so its file looks as it always did.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -228,6 +233,7 @@ impl Serialize for Space {
             view: self.view.clone(),
             tabs: self.tabs.clone(),
             current_page: self.current_page,
+            tab: self.tab,
             look: self.look.as_ref(),
             source: (!self.source.is_items()).then_some(&self.source),
             items: (!self.is_lens()).then_some(self.items.as_slice()),
@@ -246,6 +252,7 @@ impl Space {
             view: SpaceView::default(),
             tabs: TabSettings::default(),
             current_page: 0,
+            tab: None,
             items: Vec::new(),
             locked: false,
             icon: SpaceIcon::None,
@@ -260,6 +267,11 @@ impl Space {
             user_sized: false,
             items_revision: Revision::default(),
         }
+    }
+
+    /// The tab group the space is a tab of, if any.
+    pub fn tab(&self) -> Option<TabMembership> {
+        self.tab
     }
 
     /// Monotonic session revision bumped whenever a command changes this
@@ -334,6 +346,7 @@ impl Space {
             view,
             tabs,
             current_page,
+            tab,
             items,
             locked,
             icon,
@@ -356,6 +369,7 @@ impl Space {
             view: other_view,
             tabs: other_tabs,
             current_page: other_current_page,
+            tab: other_tab,
             items: other_items,
             locked: other_locked,
             icon: other_icon,
@@ -377,6 +391,7 @@ impl Space {
             && view == other_view
             && tabs == other_tabs
             && current_page == other_current_page
+            && tab == other_tab
             && locked == other_locked
             && icon == other_icon
             && folded == other_folded
@@ -407,6 +422,7 @@ impl Space {
             view: self.view.clone(),
             tabs: self.tabs.clone(),
             current_page: self.current_page,
+            tab: self.tab,
             items: Vec::new(),
             locked: self.locked,
             icon: self.icon.clone(),
