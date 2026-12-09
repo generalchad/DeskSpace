@@ -1503,8 +1503,6 @@ Off by default. `ROADMAP.md` D45 ships both modes in two phases: Phase 1
 per-space pagination (`J1`–`J6`) with `TabSettings.paginate: Paginate`, then
 Phase 2 merged tabbed container groups (`J8`).
 
-- [ ] **J4 (junior, app). Per-space Tabs settings section.** After: J1. Enable,
-  orientation, and size, through the per-space settings path.
 - [ ] **J5 (junior, app). Space menu.** After: J2. Enable/disable tabs,
   previous/next page, and a page list.
 - [ ] **J6 (junior, core, app). Pages by group.** After: J2 (with `Paginate`)

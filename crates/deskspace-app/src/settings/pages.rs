@@ -9,7 +9,7 @@ use super::ids::field;
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, EDGES, EXTENSIONS_OPTIONS, HOTKEY_BINDINGS, HOTKEY_HINT,
     ICON_DOWNLOAD_OPTIONS, LENS_LIMITS, LENS_TITLES, LENS_WINDOWS, MODES, NEW_SPACE_ICON_OPTIONS,
-    STARTUP_ORDERS, THUMBNAILS_OPTIONS, limit_label, values_with, window_label,
+    STARTUP_ORDERS, TAB_ORIENTATIONS, THUMBNAILS_OPTIONS, limit_label, values_with, window_label,
 };
 use super::view_fields::{LENSES_PAGE_IDS, NEW_SPACES_PAGE_IDS, VIEW_PAGE_IDS, view_fields};
 use super::*;
@@ -631,6 +631,39 @@ pub(super) fn items_page(preview: SpacePreview) -> SettingsPage {
                  right away.",
             ),
             Field::space_preview(field::SPACE_PREVIEW, preview),
+        ],
+    }
+}
+
+/// A space's Tabs page: enable per-space pagination, tab strip edge, and strip
+/// thickness.
+pub(super) fn tabs_page(space: Option<&Space>) -> SettingsPage {
+    let defaults = TabSettings::default();
+    let tabs = space.map_or(&defaults, Space::tabs);
+    SettingsPage {
+        title: "Tabs".into(),
+        fields: vec![
+            Field::heading(field::TABS_HEADING, "Tabs"),
+            Field::toggle(field::TABS_ENABLED, "Show tabs", tabs.enabled),
+            Field::choice(
+                field::TABS_ORIENTATION,
+                "Tab strip position",
+                &labels(&TAB_ORIENTATIONS),
+                index_of(&TAB_ORIENTATIONS, tabs.orientation),
+            )
+            .enabled(tabs.enabled),
+            Field::slider(
+                field::TABS_SIZE,
+                "Tab strip size",
+                (TAB_SIZE_RANGE.0.into(), TAB_SIZE_RANGE.1.into()),
+                tabs.size.into(),
+            )
+            .suffix(" px")
+            .enabled(tabs.enabled),
+            Field::note(
+                field::TABS_NOTE,
+                "Splits this space's items across pages without moving your files.",
+            ),
         ],
     }
 }

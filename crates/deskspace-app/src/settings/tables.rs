@@ -94,6 +94,14 @@ pub(super) const PRESETS: [(Preset, &str); 2] = [
     (Preset::Custom, "Custom"),
 ];
 
+/// Edges along a space body where per-space tabs can sit, in dropdown order.
+pub(super) const TAB_ORIENTATIONS: [(TabOrientation, &str); 4] = [
+    (TabOrientation::Top, "Top"),
+    (TabOrientation::Bottom, "Bottom"),
+    (TabOrientation::Left, "Left"),
+    (TabOrientation::Right, "Right"),
+];
+
 /// Explorer's views in menu order, with each one's Ctrl+Shift digit.
 pub const VIEW_MODES: [(ViewMode, &str, Option<u8>); 9] = [
     (ViewMode::Icons, "Custom icon size", None),

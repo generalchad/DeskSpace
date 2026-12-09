@@ -212,4 +212,10 @@ pub mod field {
     pub const ZOOM_HEADING: u32 = 249;
     pub const ZOOM_SWITCHES_VIEWS: u32 = 250;
     pub const ZOOM_SWITCHES_VIEWS_NOTE: u32 = 251;
+
+    pub const TABS_HEADING: u32 = 252;
+    pub const TABS_ENABLED: u32 = 253;
+    pub const TABS_ORIENTATION: u32 = 254;
+    pub const TABS_SIZE: u32 = 255;
+    pub const TABS_NOTE: u32 = 256;
 }

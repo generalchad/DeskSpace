@@ -741,13 +741,15 @@ impl App {
             // Not `commit`: a restored look needs a restyle and re-flow.
             let look_restored = self.dispatch(snapshot.restore(), at).is_applied();
             let view_restored = self.dispatch(snapshot.restore_view(), at).is_applied();
+            let tabs_restored = self.dispatch(snapshot.restore_tabs(), at).is_applied();
             let folder_restored = snapshot
                 .restore_folder()
                 .is_some_and(|command| self.dispatch(command, at).is_applied());
             let title_restored = snapshot
                 .restore_title()
                 .is_some_and(|command| self.dispatch(command, at).is_applied());
-            if look_restored || view_restored || folder_restored || title_restored {
+            if look_restored || view_restored || tabs_restored || folder_restored || title_restored
+            {
                 self.restyle_space(ui, snapshot.id);
                 self.reflow_space(ui, snapshot.id);
             }

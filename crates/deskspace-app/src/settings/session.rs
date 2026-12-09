@@ -20,6 +20,8 @@ pub struct SpaceSnapshot {
     pub look: Option<SpaceLook>,
     /// The space's view settings.
     pub view: SpaceView,
+    /// The space's tab strip chrome settings.
+    pub tabs: TabSettings,
     /// A lens's folder view; `None` for a normal space.
     pub folder: Option<FolderView>,
 }
@@ -32,6 +34,7 @@ impl SpaceSnapshot {
             custom: space.custom(),
             look: space.look().cloned(),
             view: space.view().clone(),
+            tabs: space.tabs().clone(),
             folder: space.folder_view().cloned(),
         }
     }
@@ -50,6 +53,14 @@ impl SpaceSnapshot {
         Command::SetSpaceView {
             id: self.id,
             view: self.view.clone(),
+        }
+    }
+
+    /// The command that puts the space's tab chrome settings back.
+    pub fn restore_tabs(&self) -> Command {
+        Command::SetSpaceTabs {
+            id: self.id,
+            tabs: self.tabs.clone(),
         }
     }
 

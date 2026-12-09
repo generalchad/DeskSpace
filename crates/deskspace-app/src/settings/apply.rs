@@ -7,7 +7,8 @@ use super::session::Session;
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, BACKDROPS, BORDER_SOURCES, EDGES, EXTENSIONS_OPTIONS,
     HOTKEY_BINDINGS, ICON_DOWNLOAD_OPTIONS, LABEL_LINES_OPTIONS, LABEL_SHADOW_OPTIONS, LENS_TITLES,
-    MODES, NEW_SPACE_ICON_OPTIONS, PRESETS, STARTUP_ORDERS, THUMBNAILS_OPTIONS, is_hotkey_field,
+    MODES, NEW_SPACE_ICON_OPTIONS, PRESETS, STARTUP_ORDERS, TAB_ORIENTATIONS, THUMBNAILS_OPTIONS,
+    is_hotkey_field,
 };
 use super::tables::{LENS_LIMITS, LENS_WINDOWS, values_with};
 use super::tables::{group_from_choice, group_with_order, sort_keys};
@@ -597,6 +598,34 @@ fn view_edit(
     ))
 }
 
+/// The command for an edit on a space's Tabs page. Works on any space or lens,
+/// customized or not, because tabs are space chrome outside `SpaceLook`.
+fn tabs_edit(
+    config: &Config,
+    session: &mut Session,
+    id: u32,
+    value: &FieldValue,
+) -> Option<(SpaceId, Command, FieldEffect)> {
+    let space = scope_space(config, session)?;
+    let mut tabs = space.tabs().clone();
+    match (id, value) {
+        (field::TABS_ENABLED, FieldValue::Toggle(on)) => tabs.enabled = *on,
+        (field::TABS_ORIENTATION, FieldValue::Choice(index)) => {
+            tabs.orientation = TAB_ORIENTATIONS.get(*index)?.0;
+        }
+        (field::TABS_SIZE, FieldValue::Slider(size)) => {
+            tabs.size = (*size).clamp(TAB_SIZE_RANGE.0.into(), TAB_SIZE_RANGE.1.into()) as u8;
+        }
+        _ => return None,
+    }
+    session.dirty = true;
+    Some((
+        space.id,
+        Command::SetSpaceTabs { id: space.id, tabs },
+        FieldEffect::Layout,
+    ))
+}
+
 /// The command for an edit on a space's page: its View page, a look field on
 /// a customized space, or a lens page's view or title field. `None` when the
 /// selected scope does not fit the field.
@@ -609,6 +638,9 @@ pub fn space_edit(
     profile: &Path,
 ) -> Option<(SpaceId, Command, FieldEffect)> {
     if let Some(edit) = view_edit(config, session, id, &value) {
+        return Some(edit);
+    }
+    if let Some(edit) = tabs_edit(config, session, id, &value) {
         return Some(edit);
     }
     if let Some(edit) = lens_edit(config, session, id, &value, profile) {

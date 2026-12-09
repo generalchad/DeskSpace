@@ -7211,3 +7211,4 @@ takes an id listed here or used anywhere above
 - **J1.** Per-space tab settings (`TabSettings`, `TabOrientation`), chrome geometry, and `Command::SetSpaceTabs`.
 - **J2.** Core rule-free per-space pagination (`Paginate::Fit`), saved `current_page`, and `Command::SetSpacePage`.
 - **J3.** Render per-space tab strip, hit-test clicks/wheel, and draw/hit-test current page items only.
+- **J4.** Dedicated per-space Tabs settings page with live preview and Cancel restore.
