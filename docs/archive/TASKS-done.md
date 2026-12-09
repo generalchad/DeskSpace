@@ -7214,3 +7214,4 @@ takes an id listed here or used anywhere above
 - **J4.** Dedicated per-space Tabs settings page with live preview and Cancel restore.
 - **J5.** Tabs submenu on space context menu (Show tabs, Previous/Next page, page list).
 - **J6.** Paginate::ByGroup mode, Settings "Split pages" selector, and Tabs Phase 1 documentation.
+- **R14a.** The settings row type (`Setting<T>`), proved on the icon size slider.

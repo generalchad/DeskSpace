@@ -15,6 +15,7 @@ mod look_pages;
 mod nav_groups;
 mod pages;
 mod session;
+mod setting;
 mod tables;
 mod view_fields;
 
@@ -264,12 +265,12 @@ pub fn build_form(
     let shared = &config.theme;
     // A space shows what it is drawn with: its own look while customized,
     // else the shared values, greyed until it is.
-    let grid = space.map_or(config.desktop.layout, |space| {
-        space.grid(config.desktop.layout)
-    });
+    let shown_look = space
+        .and_then(Space::active_look)
+        .cloned()
+        .unwrap_or_else(|| SpaceLook::from_global(shared, &config.desktop.layout));
     let look = LookView {
-        theme: space.map_or(shared, |space| space.theme(shared)),
-        grid: &grid,
+        look: &shown_look,
         themes: &session.themes,
         system_dark,
         for_space: space.is_some(),

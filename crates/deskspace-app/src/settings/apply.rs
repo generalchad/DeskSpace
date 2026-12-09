@@ -2,8 +2,10 @@
 //! directly, and a space's edits become Commands.
 
 use super::ids::field;
+use super::look_pages::LOOK_SETTINGS;
 use super::pages::parse_patterns;
 use super::session::Session;
+use super::setting;
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, BACKDROPS, BORDER_SOURCES, EDGES, EXTENSIONS_OPTIONS,
     HOTKEY_BINDINGS, ICON_DOWNLOAD_OPTIONS, LABEL_LINES_OPTIONS, LABEL_SHADOW_OPTIONS, LENS_TITLES,
@@ -23,6 +25,9 @@ fn apply_look_field(
     value: &FieldValue,
     system_dark: bool,
 ) -> Option<FieldEffect> {
+    if let Some(row) = setting::find(LOOK_SETTINGS, id) {
+        return row.apply(look, value);
+    }
     let theme = &mut look.theme;
     Some(match (id, value) {
         (field::MODE, FieldValue::Choice(index)) => {
@@ -101,11 +106,6 @@ fn apply_look_field(
                 .get(*index)
                 .map_or(theme.label_shadow, |entry| entry.0);
             FieldEffect::Appearance
-        }
-        (field::ICON_SIZE, FieldValue::Slider(value)) => {
-            theme.icon_size =
-                (*value).clamp(ICON_SIZE_RANGE.0.into(), ICON_SIZE_RANGE.1.into()) as u8;
-            FieldEffect::Layout
         }
         (field::OVERLAY_SIZE, FieldValue::Slider(value)) => {
             theme.overlay_size =

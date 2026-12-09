@@ -1356,6 +1356,11 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Table-driven settings (`R14`):* Migrates settings fields to a declarative
     row table carrying label keys (for `R18`), scope/greyed predicates, and
     `Effect`, prioritized ahead of adding new M5/M6 settings.
+  - *The row (`R14a`, 2026-12-09, maintainer):* `Setting<T>`, generic over
+    what it edits, so its table is its scope. Labels stay English text in the
+    row until `R18` settles keys. A setter that seeds from the screen gets an
+    `Env` context. Fields fed by the session (themes, fonts, hotkeys, lens
+    filters, OneDrive-only sort keys) stay hand-written.
 
 - **D48. Workplace policies, layout templates, and shared-device cleanup
   (2026-12-07, maintainer)** (`F-83`, `F-84`, `F-85`, `C42`–`C44`):

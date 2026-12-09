@@ -28,9 +28,9 @@ are collected in section V instead of blocking:
   section D.
 
 **Recommended next order (2026-12-07):**
-1. **Foundational unblockers:** R14a (table-driven settings fields, D47 —
-   `settings/pages.rs` is near the `file_size.rs` limit and nearly every
-   upcoming track adds settings) and N3 (shared pack loader in
+1. **Foundational unblockers:** R14b-R14z (table-driven settings fields,
+   D47, section B; `settings/apply.rs` is near the `file_size.rs` limit and
+   nearly every upcoming track adds settings) and N3 (shared pack loader in
    `deskspace-config`, D46 — unblocks C57, N4, C27, T40, and C43).
 2. **Pre-v0.4 groundwork:** C55 (pre-release update channel, D6 — ahead of
    v0.4.0 pre-releases), C57 (settings import/export & reset, D50 — after N3),
@@ -125,7 +125,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | Cut / copy / paste | `deskspace-app/src/app/clipboard.rs` |
 | Space, item, and tray menus | `deskspace-app/src/app/menus/` (`mod.rs`, `new_space.rs`, `entries.rs`) |
 | Settings window behavior (open, preview, Apply, Cancel) | `deskspace-app/src/app/settings_session.rs` |
-| Settings pages, fields, `field::` ids (pure) | `deskspace-app/src/settings/` (`mod.rs`, `ids.rs`, `tables.rs`, `nav_groups.rs` (`Page`), `look_pages.rs`, `pages.rs`, `apply.rs`, `session.rs`) |
+| Settings pages, fields, `field::` ids (pure) | `deskspace-app/src/settings/` (`mod.rs`, `ids.rs`, `setting.rs` (`Setting`, a field as one row), `tables.rs`, `nav_groups.rs` (`Page`), `look_pages.rs`, `pages.rs`, `apply.rs`, `session.rs`) |
 | Show/hide, desktop verb, start with Windows | `deskspace-app/src/app/visibility.rs` |
 | Update checks, downloads, automatic installs | `deskspace-app/src/app/update.rs`, `deskspace-update/src/lib.rs` |
 | Model → `SpaceScene` (pure) | `deskspace-app/src/scene/` (`mod.rs`, `details.rs`, `status.rs`, `chrome.rs`, `thumbnails.rs`) |
@@ -171,8 +171,11 @@ The pattern used by `Theme.icon_size` / `Theme.overlay_size`:
    and clamp it in `Theme::clamped` so a hand-edited file loads in range.
 2. `deskspace-app/src/settings/`: a `field::` id in `ids.rs` (next free), and
    a `Field` on the page of the thing it changes: a look setting in
-   `look_pages.rs` (fed the theme being edited, so it is per space with no
-   further work), any other in `pages.rs`; option tables go in `tables.rs`. Then the match arm that clamps and returns the `Effect`
+   `look_pages.rs` (fed the look being edited, so it is per space with no
+   further work), any other in `pages.rs`; option tables go in `tables.rs`.
+   A ranged look setting is instead one `Setting` row in `LOOK_SETTINGS`
+   (`look_pages.rs`; copy `ICON_SIZE`), shown with `ROW.field(look)`; the row
+   applies its own edits, so it needs no arm. Otherwise the match arm that clamps and returns the `Effect`
    (`None`, `Appearance` to restyle, `Layout` to re-flow, `Pending` for
    apply-on-OK) in `apply.rs`: `apply_look_field` for a look setting,
    `apply_field`'s other arms otherwise. A button instead gets a
@@ -461,9 +464,67 @@ Not listed here on purpose: `settings/pages.rs` `look_pages` (278 lines),
 `settings/apply.rs` `apply_field` (197) and `apply_look_field` (136), and
 `settings/mod.rs` `build_form` (130), measured 2026-11-04. They are long
 because a field is wired in three places, and R14 (table-driven settings
-fields) removes that cause; splitting them first would be undone by R14. They
-grow with every new option (`look_pages` was about 205 lines in October), so
-R14a's decision is what stops the growth.
+fields, below) removes that cause; splitting them first would be undone by
+R14.
+
+### Table-driven settings fields (R14, ROADMAP D47)
+
+A settings field is wired in three places: a `field::` id, a `Field` built
+in a page, and an arm in `apply.rs`. R14a made a field one row instead:
+`Setting<T>` in `settings/setting.rs`, where `T` is what the row edits and so
+its scope. `ICON_SIZE` in `look_pages.rs` is the first row. These tasks move
+the rest, one page per commit in `Page::ALL`'s order.
+
+Rules for every task here:
+
+1. **Same form, same edits.** A moved field builds the `Field` it built
+   before (id, label, kind, enabled rule) and applies the same value with the
+   same `FieldEffect`. The handler tests (`every_editable_*_has_a_handler`)
+   keep passing until R14z. `field::` ids keep their values.
+2. **Add a control kind only when a page needs it.** `Control` has `Range`
+   only; the first task that moves a toggle, choice, or color adds that
+   variant, with `field` and `apply` arms and tests in `setting.rs`. A
+   `Choice` reads and writes an index into the existing `(value, label)`
+   table in `tables.rs`, so the table stays the one list.
+3. **One table per target.** `LOOK_SETTINGS: &[Setting<SpaceLook>]` holds
+   the look pages' rows. The DeskSpace pages get one table over `Config`, a
+   space's View page one over `SpaceView`, its Tabs page one over
+   `TabSettings`, and a lens's Folder page one over `FolderView`. Each
+   `apply_*`/`*_edit` function tries its table first, as `apply_look_field`
+   does.
+4. **Labels are English text in the row.** Translation (R18) later swaps
+   them there; add no key field now.
+5. **Seeding from the screen.** `CUSTOM_COLORS` and `BORDER_SOURCE` copy
+   the colors on screen, which depend on `system_dark`. The first of them to
+   move adds `Env { system_dark }` as a third argument of every `set`.
+6. **Not rows.** Fields whose options come from the session stay
+   hand-written: `THEMES`, the Fonts page, the hotkeys (`HOTKEY_BINDINGS`),
+   the lens filter text, and sort and group choices whose list depends on a
+   OneDrive lens. So do headings, notes, buttons, and the Items preview.
+
+- [ ] **R14b. Theme & colors page (junior).** `MODE`, `CUSTOM_COLORS`,
+  `TINT`, `TEXT`, `USE_ACCENT`, `MARQUEE_COLOR`, `MARQUEE_BORDER`. Adds
+  `Choice`, `Toggle`, and `Color`, and `Env` (rule 5). `THEMES` stays.
+- [ ] **R14c. Background and Border & shadow pages (junior).** After: R14b.
+  `BORDER_SOURCE` seeds through `Env`. The debug window edits shadows through
+  `apply_shadow_edit(theme, ..)` on a `Theme`; keep that working through the
+  shadow rows, and if no shape reads well, stop and ask.
+- [ ] **R14d. Icons & labels page (junior).** After: R14c. The rest of the
+  page; `GRID_GAP` and `GRID_PADDING` are why the look rows edit `SpaceLook`
+  rather than `Theme`.
+- [ ] **R14e. DeskSpace's pages (junior).** After: R14d. General, Desktop,
+  New spaces, and New lenses, as rows over `Config` in `pages.rs`. Most are
+  `FieldEffect::Pending`.
+- [ ] **R14f. Animations page (junior).** After: R14e. `ANIMATION_CARDS`
+  already drives the cards, and the debug window shares
+  `apply_animation_edit`; move `ANIM_STARTUP_ORDER` and `ANIM_STAGGER` to
+  rows, and stop and ask before changing how a card is built.
+- [ ] **R14g. A space's View, Tabs, and Folder pages (junior).** After:
+  R14f. One table per target (rule 3); the choices rule 6 names stay.
+- [ ] **R14z. Retire the arms (junior).** After: R14b-R14g. Replace the
+  handler tests with one test that every editable field on a page is either
+  a row or one of rule 6's, delete the arms left in `apply.rs`, and rewrite
+  the "new global setting" recipe as "add a row".
 
 ### The icon picker and other long lists (B44-B50)
 
@@ -1910,32 +1971,6 @@ the ROADMAP decision ids (`D1`-`D9`).
   `generalchad.DeskSpace`), then add a `release.yml` job for non-pre-release
   tags that updates it (`wingetcreate update --submit` or the
   `winget-releaser` action) with a fine-grained PAT as an Actions secret.
-- **R14. Table-driven settings fields.** A field is wired in three places
-  (an id in `ids.rs`, a `Field` in `pages.rs`, an arm in `apply.rs`), held
-  together by the handler tests. Design a row per field (id, page, kind,
-  read, write-and-clamp, `Effect`), as `HOTKEY_BINDINGS` does for hotkeys, so
-  the setting recipe becomes one row. Decide how option tables, look versus
-  shared scope, and greyed-out rules (`MatchExplorer`) fit. B10 has landed,
-  and so have the W tasks that held it back ("Section W's phase notes" in
-  `archive/TASKS-done.md`), so nothing blocks it now. Every themeable or animatable option pays the
-  three-place cost, so this comes before the pack kinds in section N add
-  options. It is close to urgent: `settings/pages.rs` measured 797 non-test
-  lines on 2026-11-05, so the next settings option fails `file_size.rs`. Until
-  R14a is decided, that option's task adds an `ALLOWED` entry for `pages.rs`
-  naming R14, rather than splitting what R14 rewrites. The split (review,
-  2026-11-03):
-  - **R14a (senior, design).** Approved in `ROADMAP.md` D47 and prioritized
-    ahead of adding new M5/M6 settings: declarative row type holding label keys
-    (for R18), option tables, look vs. shared scope and greyed-out rules
-    (`MatchExplorer`), write-and-clamp, and `Effect`. Write up the exact row
-    type and prove it by moving one real range field (`icon_size`-like) in a
-    look page.
-  - **R14b… (junior, one page per commit).** After R14a. Move one settings page
-    at a time, in the order `pages.rs` builds them. `field::` ids keep their
-    values (never renumber). The handler tests keep passing until R14z.
-  - **R14z (junior).** Replace the handler tests with one row-table test, delete
-    the arms left in `apply.rs`, and rewrite the "new global setting" recipe as
-    "add a row".
 - **R16. Scripting verbs: an out-of-process extension point (F-59).**
   Extensions today mean editing the source. Design a small, stable verb set
   (`new-space`, `show`, `hide`, `settings`, `apply-theme <file>`, ...) that
