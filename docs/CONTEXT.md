@@ -403,8 +403,9 @@ every space lays out on.
   `GridSpec::scaled(scale)` is the effective grid for a display. The app
   derives a per-space scale (the space's `Theme.icon_size` or Explorer's icon
   size, times the space's monitor DPI) and shares it through `layout_for(id)`
-  / `metrics_for(id)`. The title bar takes the DPI alone
-  (`GridSpec::scaled_with_title`), so a zoom never changes its height.
+  / `metrics_for(id)`. The title bar and window snap step take the DPI alone
+  (`GridSpec::scaled_with_title`), so a zoom or differing icon size never
+  changes them across spaces on the same monitor.
   Commands take the effective grid of the space under the action
   (`Desktop::apply_with_layout(command, layout, bounds)`; `apply` delegates
   with the stored base). Scene geometry, hit tests, and scroll all read the

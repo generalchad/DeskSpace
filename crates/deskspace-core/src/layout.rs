@@ -59,17 +59,19 @@ impl GridSpec {
             padding: scale_length(self.padding, scale),
             title_height: scale_length(self.title_height, scale),
             columns: self.columns,
-            snap: scale_length(self.snap, scale),
+            snap: scale_snap(self.snap, scale),
             fit_to_grid: self.fit_to_grid,
         }
     }
 
-    /// Like `scaled`, but the title bar takes `title_scale` instead. The title
-    /// bar is space chrome, not an item, so the app scales it for the
-    /// monitor's DPI alone: a zoom changes the items, not the title bar.
+    /// Like `scaled`, but the title bar and window snap step take
+    /// `title_scale` instead. Both belong to window geometry on the monitor
+    /// rather than item size, so spaces of different icon sizes or views
+    /// align on the same monitor.
     pub fn scaled_with_title(&self, scale: f32, title_scale: f32) -> Self {
         Self {
             title_height: scale_length(self.title_height, title_scale),
+            snap: scale_snap(self.snap, title_scale),
             ..self.scaled(scale)
         }
     }
@@ -164,6 +166,15 @@ impl GridSpec {
 /// `value` scaled by `scale` and rounded, at least 1 pixel.
 fn scale_length(value: i32, scale: f32) -> i32 {
     ((value as f32 * scale.max(0.1)).round() as i32).max(1)
+}
+
+/// `value` scaled by `scale` and rounded, preserving `0` (snapping off).
+fn scale_snap(value: i32, scale: f32) -> i32 {
+    if value <= 0 {
+        0
+    } else {
+        scale_length(value, scale)
+    }
 }
 
 /// Moves the `edges` of `rect` to `point`, snapped to `snap`, keeping the
@@ -397,16 +408,21 @@ mod tests {
     }
 
     #[test]
-    fn the_title_bar_takes_its_own_scale() {
+    fn the_title_bar_and_snap_take_their_own_scale() {
         let base = GridSpec::default();
         let zoomed = base.scaled_with_title(2.0, 1.0);
         assert_eq!(zoomed.title_height, base.title_height);
+        assert_eq!(zoomed.snap, base.snap);
         assert_eq!(zoomed.cell_width, base.cell_width * 2);
         let high_dpi = base.scaled_with_title(2.0, 1.5);
         assert_eq!(
             high_dpi.title_height,
             (base.title_height as f32 * 1.5).round() as i32
         );
+        assert_eq!(high_dpi.snap, (base.snap as f32 * 1.5).round() as i32);
+
+        let no_snap = GridSpec { snap: 0, ..base };
+        assert_eq!(no_snap.scaled_with_title(2.0, 1.5).snap, 0);
     }
 
     #[test]

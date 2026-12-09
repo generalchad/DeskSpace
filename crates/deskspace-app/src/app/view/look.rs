@@ -722,4 +722,45 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn spaces_of_different_icon_sizes_and_views_share_snap_on_the_same_monitor() {
+        let mut app = app_with_display(ShellDisplay {
+            icon_size: Some(40),
+            icon_spacing: Some(Size::new(75, 92)),
+            ..ShellDisplay::default()
+        });
+        let explorer_match =
+            create_space(&mut app.config.desktop, "Match", Rect::new(0, 0, 300, 300));
+        let custom_150 = create_space(&mut app.config.desktop, "Custom", Rect::new(0, 0, 300, 300));
+        apply(
+            &mut app.config.desktop,
+            Command::SetSpaceLook {
+                id: custom_150,
+                custom: true,
+                look: Some(deskspace_core::SpaceLook {
+                    theme: Theme {
+                        preset: Preset::Custom,
+                        icon_size: 150,
+                        ..Theme::default()
+                    },
+                    ..deskspace_core::SpaceLook::default()
+                }),
+            },
+        );
+        let details = space_in_view(&mut app, ViewMode::Details);
+        let zoomed = create_space(&mut app.config.desktop, "Zoomed", Rect::new(0, 0, 300, 300));
+        apply(
+            &mut app.config.desktop,
+            Command::SetSpaceView {
+                id: zoomed,
+                view: SpaceView::default().with_icon_size(Some(96)),
+            },
+        );
+
+        let expected = app.config.desktop.layout.snap;
+        for id in [explorer_match, custom_150, details, zoomed] {
+            assert_eq!(app.layout_for(id).snap, expected, "space {id:?}");
+        }
+    }
 }
