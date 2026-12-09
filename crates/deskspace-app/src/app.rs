@@ -39,6 +39,7 @@ mod rename;
 mod selection;
 mod settings_session;
 mod space_icons;
+mod tab_drag;
 mod tab_groups;
 mod tabs;
 mod title_icon;
@@ -363,7 +364,8 @@ impl App {
         match key {
             SelectionKey::Open => self.open_selected_item(ui),
             SelectionKey::Clear => {
-                if !self.cancel_column_gesture(ui)
+                if !self.cancel_title_drag(ui)
+                    && !self.cancel_column_gesture(ui)
                     && !self.dismiss_peek(ui, visibility::PeekDismiss::Escape)
                     && !self.escape_current_filter(ui)
                 {

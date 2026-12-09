@@ -14,18 +14,23 @@ use crate::scene::{
     title_picture, title_tab_at, title_tabs,
 };
 
+use super::drag::Drag;
 use super::effect::Effect;
 use super::menus::GroupTarget;
 use super::{App, RESIZE_BORDER, Surface, WHEEL_DELTA};
 
 /// Where a grouped space's title bar puts its group's tabs.
-struct TitleTabLayout {
-    bar: Rect,
+pub(super) struct TitleTabLayout {
+    pub(super) bar: Rect,
     /// Each member's tab, in tab order, in the space's coordinates.
-    slots: Vec<TabSlot>,
-    members: Vec<SpaceId>,
+    pub(super) slots: Vec<TabSlot>,
+    pub(super) members: Vec<SpaceId>,
     /// The space's own tab among them.
-    own: usize,
+    pub(super) own: usize,
+    /// The tab the bar's scroll keeps in view: the own tab, except where a
+    /// drag of it began while it is dragged, so a reorder never scrolls the
+    /// bar under the pointer.
+    pub(super) in_view: usize,
 }
 
 /// One change to bring the windows in line with which tabs the model shows.
@@ -146,7 +151,7 @@ impl App {
         Some(title_tabs(
             layout.bar,
             members,
-            layout.own,
+            (layout.own, layout.in_view),
             hovered,
             palette.tint,
             palette.title_text,
@@ -181,14 +186,15 @@ impl App {
     }
 
     /// Press handler in `SPACE_PRESS_TARGETS`: a press on another tab of
-    /// `id`'s group shows that tab. A press on its own tab is left to move
-    /// the group.
+    /// `id`'s group shows that tab, and one on its own tab starts dragging
+    /// it (`tab_drag.rs`). The free bar beside the tabs is left to move the
+    /// group.
     pub(super) fn title_tab_pressed(&mut self, ui: &mut Ui, id: SpaceId, point: Point) -> bool {
-        let Some(member) = self.tab_to_press(id, point) else {
-            return false;
-        };
-        self.select_tab(ui, member);
-        true
+        if let Some(member) = self.tab_to_press(id, point) {
+            self.select_tab(ui, member);
+            return true;
+        }
+        self.title_tab_at_point(id, point).is_some() && self.begin_tab_drag(ui, id, point)
     }
 
     /// Over `id`'s title bar, when it is a tab of a group, the wheel shows a
@@ -245,7 +251,7 @@ impl App {
     }
 
     /// The layout of `id`'s title tabs, when it is a tab of a group.
-    fn title_tab_layout(&self, id: SpaceId) -> Option<TitleTabLayout> {
+    pub(super) fn title_tab_layout(&self, id: SpaceId) -> Option<TitleTabLayout> {
         let space = self.config.desktop.space(id)?;
         let members = self.config.desktop.tab_members(space.tab()?.group);
         let own = members.iter().position(|&member| member == id)?;
@@ -253,13 +259,20 @@ impl App {
             .is_browsed(id)
             .then(|| back_button_rect(space.title_height));
         let bar = tab_bar(space.rect().width, space.title_height, space.locked(), back);
+        let in_view = match self.pointer.drag {
+            Drag::Tab {
+                id: dragged, start, ..
+            } if dragged == id => start,
+            _ => own,
+        };
         // A pill's place does not depend on its icon.
-        let slots = tab_slots(bar, &vec![true; members.len()], own);
+        let slots = tab_slots(bar, &vec![true; members.len()], in_view);
         Some(TitleTabLayout {
             bar,
             slots,
             members,
             own,
+            in_view,
         })
     }
 
@@ -369,7 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn a_press_on_another_tab_shows_it_and_one_on_its_own_moves_the_group() {
+    fn a_press_on_another_tab_shows_it_and_one_on_its_own_is_left_to_drag() {
         let (app, [a, b, c]) = app_with_group();
         assert!(app.config.desktop.space(c).unwrap().tab().unwrap().active);
         assert_eq!(app.tab_to_press(c, tab_center(&app, c, 0)), Some(a));

@@ -1,7 +1,9 @@
 //! A grouped space's title bar (D45 Phase 2): one tab per member of its
 //! group. The layout is arithmetic on the bar, so the scene and the hit
-//! tests agree: equal shares, each no narrower than a minimum, and past
-//! that a scroll that keeps the active tab in view.
+//! tests agree: equal shares no wider than a maximum, each no narrower than
+//! a minimum, and past that a scroll that keeps the active tab in view. A
+//! grip at the bar's end is always left free, so the group can be dragged
+//! while a drag on a tab reorders or detaches it.
 
 use deskspace_core::space::DEFAULT_TITLE_HEIGHT;
 use deskspace_core::theme::Color;
@@ -14,6 +16,10 @@ use super::chrome::BACK_BUTTON_GAP;
 /// title icon. A tab is never narrower than `TAB_MIN_WIDTH`: its icon and a
 /// few letters before the ellipsis.
 const TAB_MIN_WIDTH: i32 = 88;
+/// The widest a tab grows, so a group of few tabs leaves bar to drag.
+const TAB_MAX_WIDTH: i32 = 200;
+/// The free bar always kept after the tabs: the grip that moves the group.
+const GRIP_WIDTH: i32 = 32;
 /// The bar's gap from the space's edges, and from the lock square.
 const BAR_INSET: i32 = 4;
 /// The gap between two tabs' pills.
@@ -47,22 +53,23 @@ pub(crate) struct TabSlot {
 }
 
 /// The part of a title bar `width` by `title_height` the tabs share: after
-/// the Back button `back`, if a browsed lens shows one, and before the lock
-/// square, if the space is `locked`.
+/// the Back button `back`, if a browsed lens shows one, and before the grip
+/// and the lock square, if the space is `locked`.
 pub(crate) fn tab_bar(width: i32, title_height: i32, locked: bool, back: Option<Rect>) -> Rect {
     let left = back.map_or(scaled(BAR_INSET, title_height), |back| {
         back.right() + scaled(BACK_BUTTON_GAP, title_height)
     });
     let lock = if locked { title_height } else { 0 };
-    let right = (width - scaled(BAR_INSET, title_height) - lock).max(left);
+    let grip = scaled(GRIP_WIDTH, title_height);
+    let right = (width - scaled(BAR_INSET, title_height) - grip - lock).max(left);
     Rect::new(left, 0, right - left, title_height)
 }
 
-/// Lays `has_icon.len()` tabs out in `bar`: equal shares while each gets at
-/// least the minimum width, else the minimum each, scrolled so the `active`
-/// one sits as near the middle as the ends allow. A tab with no icon starts
-/// its label where the icon would be.
-pub(crate) fn tab_slots(bar: Rect, has_icon: &[bool], active: usize) -> Vec<TabSlot> {
+/// Lays `has_icon.len()` tabs out in `bar`: equal shares, up to the maximum
+/// width, while each gets at least the minimum; else the minimum each,
+/// scrolled so tab `in_view` sits as near the middle as the ends allow.
+/// A tab with no icon starts its label where the icon would be.
+pub(crate) fn tab_slots(bar: Rect, has_icon: &[bool], in_view: usize) -> Vec<TabSlot> {
     let Ok(count) = i32::try_from(has_icon.len()) else {
         return Vec::new();
     };
@@ -71,14 +78,15 @@ pub(crate) fn tab_slots(bar: Rect, has_icon: &[bool], active: usize) -> Vec<TabS
     }
     let height = bar.height;
     let least = scaled(TAB_MIN_WIDTH, height);
+    let most = scaled(TAB_MAX_WIDTH, height);
     let share = bar.width / count;
     let fits = share >= least;
-    let width = if fits { share } else { least };
+    let width = if fits { share.min(most) } else { least };
     let offset = if fits {
         0
     } else {
-        let active = i32::try_from(active).unwrap_or(0).min(count - 1);
-        (active * width + width / 2 - bar.width / 2).clamp(0, count * width - bar.width)
+        let in_view = i32::try_from(in_view).unwrap_or(0).min(count - 1);
+        (in_view * width + width / 2 - bar.width / 2).clamp(0, count * width - bar.width)
     };
     let half_gap = scaled(TAB_GAP, height) / 2;
     let inset = scaled(PILL_INSET, height);
@@ -91,7 +99,7 @@ pub(crate) fn tab_slots(bar: Rect, has_icon: &[bool], active: usize) -> Vec<TabS
         .map(|(&has_icon, index)| {
             let left = bar.x - offset + index * width;
             // The last of equal shares takes what division left over.
-            let right = if fits && index == count - 1 {
+            let right = if fits && width == share && index == count - 1 {
                 bar.right()
             } else {
                 left + width
@@ -138,19 +146,20 @@ pub(crate) struct TabMember {
     pub(crate) icon: Option<TitlePicture>,
 }
 
-/// The title bar's tabs for `members` in tab order, laid out in `bar`:
-/// `active` is this space, its pill in `tint` made lighter, and `hovered` the
-/// one under the pointer. Labels are `title_text`, fainter when not active.
+/// The title bar's tabs for `members` in tab order, laid out in `bar` with
+/// tab `in_view` kept in view: `active` is this space, its pill in `tint`
+/// made lighter, and `hovered` the one under the pointer. Labels are
+/// `title_text`, fainter when not active.
 pub(crate) fn title_tabs(
     bar: Rect,
     members: Vec<TabMember>,
-    active: usize,
+    (active, in_view): (usize, usize),
     hovered: Option<usize>,
     tint: Color,
     title_text: Color,
 ) -> TitleTabs {
     let has_icon: Vec<bool> = members.iter().map(|member| member.icon.is_some()).collect();
-    let slots = tab_slots(bar, &has_icon, active);
+    let slots = tab_slots(bar, &has_icon, in_view);
     let tabs = members
         .into_iter()
         .zip(slots)
@@ -220,12 +229,12 @@ mod tests {
     fn the_bar_runs_between_the_back_button_and_the_lock() {
         assert_eq!(
             tab_bar(400, HEIGHT, false, None),
-            Rect::new(4, 0, 392, HEIGHT)
+            Rect::new(4, 0, 400 - 2 * BAR_INSET - GRIP_WIDTH, HEIGHT)
         );
         let back = Rect::new(4, 2, 24, 24);
         let locked = tab_bar(400, HEIGHT, true, Some(back));
         assert_eq!(locked.x, back.right() + BACK_BUTTON_GAP);
-        assert_eq!(locked.right(), 400 - BAR_INSET - HEIGHT);
+        assert_eq!(locked.right(), 400 - BAR_INSET - GRIP_WIDTH - HEIGHT);
     }
 
     #[test]
@@ -245,6 +254,13 @@ mod tests {
             "the last reaches the end"
         );
         assert_eq!(slots[0].rect.y, PILL_INSET);
+    }
+
+    #[test]
+    fn few_tabs_stop_at_the_maximum_and_leave_the_bar_free() {
+        let slots = tab_slots(bar(1000), &[true, true], 0);
+        assert_eq!(widths(&slots), [TAB_MAX_WIDTH - 2, TAB_MAX_WIDTH - 2]);
+        assert_eq!(slots[1].rect.right(), BAR_INSET + 2 * TAB_MAX_WIDTH - 1);
     }
 
     #[test]
@@ -332,7 +348,7 @@ mod tests {
                     icon: None,
                 },
             ],
-            1,
+            (1, 1),
             Some(0),
             Color::rgba(20, 40, 60, 30),
             Color::rgb(255, 255, 255),

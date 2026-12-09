@@ -279,6 +279,20 @@ impl App {
         })
     }
 
+    /// Puts back what the open undo entry changed so far and drops the
+    /// entry, as if the action had never started: Esc on a drag half way.
+    pub(super) fn revert_open_entry(&mut self, ui: &mut Ui) {
+        let spaces = self.undo.abort();
+        if spaces.is_empty() {
+            return;
+        }
+        let touched = spaces.iter().map(|(id, _)| *id).collect();
+        let restore = Command::RestoreSpaces { spaces };
+        if self.dispatch(restore, Point::default()).is_applied() {
+            self.finish_restore(ui, touched, false, Vec::new(), false);
+        }
+    }
+
     fn finish_restore(
         &mut self,
         ui: &mut Ui,

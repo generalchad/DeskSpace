@@ -173,6 +173,10 @@ pub struct SpaceScene {
     /// group (D45). The active tab is this space: its icon and label are
     /// `title_icon` and `title`, placed in its tab, so a rename edits it there.
     pub title_tabs: Option<TitleTabs>,
+    /// While another space's title is dragged over this one's title bar, the
+    /// x (in the space's coordinates) where a release would put its tab: the
+    /// bar is washed and a mark drawn there (D45).
+    pub title_drop: Option<i32>,
     /// Inline search/filter bar below the title bar, while open (D33).
     pub filter_bar: Option<FilterBarVisual>,
     /// While set, the painter draws this text in the title bar instead of

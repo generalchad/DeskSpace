@@ -84,6 +84,8 @@ pub(super) struct PointerState {
     /// The title bar tab `(space, tab_index)` the pointer is over, on a
     /// space that is a tab of a group.
     pub(super) title_tab_hover: Option<(SpaceId, usize)>,
+    /// Where releasing the title drag in progress would merge (D45).
+    pub(super) title_drop: Option<super::tab_drag::TitleDrop>,
     /// The Details Status cell `(space, item, cell_origin)` the pointer is over
     /// inside a OneDrive lens, for showing the cloud status tooltip.
     pub(super) status_cell_hover: Option<(SpaceId, ItemId, Point)>,
@@ -155,6 +157,8 @@ impl App {
     fn on_capture_lost(&mut self, ui: &mut Ui) {
         self.pointer.right_press = None;
         self.pointer.right_dragged = false;
+        // A drag the system ended is no drop: it moved, but merges nothing.
+        self.forget_title_drop(ui);
         self.cancel_column_gesture(ui);
         self.end_drag(ui);
     }

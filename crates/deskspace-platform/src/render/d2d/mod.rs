@@ -844,6 +844,7 @@ mod tests {
             status: None,
             tab_strip: None,
             title_tabs: None,
+            title_drop: None,
             filter_bar: None,
             editing: None,
             editing_item: None,

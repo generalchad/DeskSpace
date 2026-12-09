@@ -195,6 +195,11 @@ impl App {
                 Surface::Space(id) => self.tab_strip_for(id),
                 Surface::Desktop => None,
             },
+            title_drop: self
+                .pointer
+                .title_drop
+                .filter(|drop| Surface::Space(drop.target) == surface)
+                .map(|drop| drop.mark),
         }
     }
 

@@ -128,6 +128,9 @@ pub struct ViewState {
     pub filter_bar: Option<FilterBarVisual>,
     /// Per-space tab strip visual state when tabs are enabled on this space.
     pub tab_strip: Option<TabStripVisual>,
+    /// Where a title dragged over this space's title bar would put its tab
+    /// (`SpaceScene::title_drop`).
+    pub title_drop: Option<i32>,
 }
 
 /// What a lens whose filters hide every entry shows in place of items.
@@ -411,6 +414,7 @@ pub fn space_scene_with_details(
         // The app adds a grouped space's tabs (`with_title_tabs`), since their
         // icons come from the other members.
         title_tabs: None,
+        title_drop: view.title_drop,
         filter_bar: view.filter_bar.clone(),
         editing: None,
         editing_item: None,
@@ -544,6 +548,7 @@ pub fn desktop_layer_scene(
         status: None,
         tab_strip: None,
         title_tabs: None,
+        title_drop: None,
         filter_bar: None,
         editing: None,
         editing_item: None,
@@ -1671,7 +1676,7 @@ pub(crate) mod tests {
         let tabs = title_tabs(
             bar,
             vec![member("One"), member("Two")],
-            1,
+            (1, 1),
             None,
             palette.tint,
             palette.title_text,

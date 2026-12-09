@@ -26,6 +26,21 @@ pub(super) enum Drag {
         id: SpaceId,
         grab: Point,
     },
+    /// The left button went down on the shown tab of a group (D45): along
+    /// its bar the drag reorders it, and off the bar it detaches, carrying on
+    /// as `Space` (`tab_drag.rs`).
+    Tab {
+        id: SpaceId,
+        /// Where the button went down, for the drag threshold.
+        origin: Point,
+        /// Where in the space it went down, which stays under the pointer
+        /// once the tab detaches.
+        grab: Point,
+        /// The tab's index when the drag began, which the bar's scroll keeps
+        /// in view until it ends.
+        start: usize,
+        active: bool,
+    },
     Resize {
         id: SpaceId,
         edges: ResizeEdges,
@@ -118,6 +133,11 @@ impl App {
                 if let Some(rect) = self.drag_space_to(id, grab, point) {
                     ui.set_space_rect(id.0, rect);
                 }
+                self.update_title_drop(ui, id, point);
+                true
+            }
+            Drag::Tab { .. } => {
+                self.drag_tab_to(ui, point);
                 true
             }
             Drag::Resize {
@@ -257,7 +277,13 @@ impl App {
                 self.pointer.marquee = None;
                 self.refresh_surface(ui, surface);
             }
-            Drag::Space { .. } | Drag::Resize { .. } => {
+            Drag::Space { id, .. } => {
+                self.drop_title(ui, id);
+                self.undo.finish(&self.config.desktop);
+                self.schedule_save(ui);
+            }
+            Drag::Tab { active: false, .. } => {}
+            Drag::Tab { active: true, .. } | Drag::Resize { .. } => {
                 self.undo.finish(&self.config.desktop);
                 self.schedule_save(ui);
             }

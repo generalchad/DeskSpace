@@ -7223,3 +7223,4 @@ takes an id listed here or used anywhere above
 - **J13.** Group menu entries: "Add to group" and "Detach tab", each one undo entry.
 - **J16.** The filter glyph: a lens with Show only patterns and no icon of its own shows a magnifier (`TitlePicture::Symbol`).
 - **J15.** Filter tabs: a lens's "New filter tab" presets and Custom… (`FILTER_PRESETS`, `Ui::focus_settings_field`).
+- **J14.** Drag to merge, reorder, and detach tabs, with capped tab widths and a grip that moves the group (`Drag::Tab`, `SpaceScene::title_drop`).

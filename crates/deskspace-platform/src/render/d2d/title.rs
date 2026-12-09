@@ -175,6 +175,10 @@ const BACK_GLYPH: &[u16] = &[0xE72B];
 /// Segoe Fluent Icons / Segoe MDL2 Assets "Add" glyph, in both fonts: the
 /// placeholder of a space with no icon while its title is renamed.
 const ADD_GLYPH: &[u16] = &[0xE710];
+/// The mark where a dragged title would land, at 96 DPI on the default bar:
+/// its width, and its gap from the bar's top and bottom.
+const DROP_MARK_WIDTH: f32 = 2.0;
+const DROP_MARK_INSET: f32 = 4.0;
 /// A title tab's pill corners, as a share of its height.
 const TAB_PILL_ROUNDING: f32 = 0.3;
 /// The lock glyph's alpha, and its gap from the title bar's right edge.
@@ -249,6 +253,10 @@ pub(super) unsafe fn draw_title(
         .map_or(layout.text, |tab| to_rect_f(tab.text));
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
+        if scene.title_drop.is_some() {
+            brush.SetColor(&color_f(scene.hover_fill));
+            target.FillRectangle(&rect_f(0.0, 0.0, width, title_height), brush);
+        }
         if let Some(tabs) = tabs {
             draw_title_tabs(painter, ctx, prepared, tabs);
         }
@@ -320,6 +328,19 @@ pub(super) unsafe fn draw_title(
                 brush,
                 D2D1_DRAW_TEXT_OPTIONS_NONE,
                 DWRITE_MEASURING_MODE_NATURAL,
+            );
+        }
+        if let Some(mark) = scene.title_drop {
+            let scale = title_height / DEFAULT_TITLE_HEIGHT as f32;
+            let half = DROP_MARK_WIDTH * scale / 2.0;
+            let inset = DROP_MARK_INSET * scale;
+            let x = mark as f32;
+            fill_rounded(
+                target,
+                brush,
+                rect_f(x - half, inset, x + half, title_height - inset),
+                half,
+                scene.check_fill,
             );
         }
     }

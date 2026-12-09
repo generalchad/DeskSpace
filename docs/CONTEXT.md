@@ -1287,14 +1287,24 @@ exact steps, ranges, edge cases, and the code behind them.
   overflowing groups under **By group**.
 - Tab groups (D45 Phase 2): a grouped space's title bar holds one tab per
   member (`SpaceScene::title_tabs`), laid out by `scene/title_tabs.rs`: equal
-  shares of the bar between the Back button and the lock, each no narrower
-  than a minimum scaled with the bar, and past that a scroll that keeps the
-  shown tab as near the middle as the ends allow. The shown tab is the
-  window's own space, so its icon and title are the scene's own, placed in
-  its tab, and a rename edits them there. A press on another tab shows it
-  (`Command::SelectTab`, no undo entry); a press on the shown tab moves the
-  group. The wheel over the bar steps one tab per notch and stops at the
-  ends; it never scrolls the body. A lens's folder tip arms only over its
+  shares of the bar between the Back button and the lock, each no wider and
+  no narrower than a maximum and a minimum scaled with the bar, and past
+  that a scroll that keeps the shown tab as near the middle as the ends
+  allow. A grip at the bar's end is always left free: dragging it, or the
+  bar beside few tabs, moves the group. The shown tab is the window's own
+  space, so its icon and title are the scene's own, placed in its tab, and
+  a rename edits them there. A press on another tab shows it
+  (`Command::SelectTab`, no undo entry). A drag of the shown tab
+  (`Drag::Tab`, `app/tab_drag.rs`) past the drag threshold takes the place
+  under the pointer along the bar ("Reorder tabs"); a title bar's height
+  off the bar it detaches where it is held and the drag goes on as a move
+  ("Detach tab"). A title drag over another space's title bar outside its
+  group washes that bar and marks where its tab would go
+  (`SpaceScene::title_drop`); releasing there merges, in the move's undo
+  entry ("Merge tabs"). A locked bar is no target. Esc during either drag
+  puts back all it did (`App::revert_open_entry`); a lost capture ends it
+  without merging. The wheel over the bar steps one tab per notch and
+  stops at the ends; it never scrolls the body. A lens's folder tip arms only over its
   own tab. The space menu's "Add to group" lists every space outside the
   space's group (one `ADD_TO_GROUP_MENU` id each) and merges the whole
   group the menu belongs to after the chosen space's last tab, in that
