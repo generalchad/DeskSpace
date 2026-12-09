@@ -518,7 +518,14 @@ beside it.
   accent is known it also sets `check_fill` to it, opaque, whatever
   `use_accent` says, because Explorer's check boxes always use the accent.
 - `Backdrop::Solid` forces an opaque tint; `Backdrop::Clear` has no blur and
-  lets the tint reach 0 %.
+  lets the tint reach 0 %. On Windows 11 Composition, `Backdrop::Acrylic`
+  layers subtle frosted noise grain and a luminosity veil over the live host
+  backdrop (`render/d2d/backdrop.rs`), while `Backdrop::Blur` remains clean,
+  smooth, grain-free blur. `Backdrop::Wallpaper` (displayed as **Mica**)
+  paints a 1/4-scale Gaussian-blurred slice of the monitor wallpaper
+  (`win32/wallpaper.rs`, `render/wallpaper.rs`) with luminosity stabilization
+  and the space's tint, falling back to solid tint when Windows' Transparency
+  effects are off.
 - Enums serialize snake_case. Old spellings still load: `Backdrop::Blur`
   accepts `"mica"`, `corner_radius` reads `corners = "round" | "small" |
   "square"` ("round" and unknown strings load as 8 px, `corner::WINDOWS`), and
@@ -818,7 +825,8 @@ one arm in `App::on_event`, whose match is exhaustive.
     2026-10-17); a drop that adds nothing closes that space again.
 - Everything else about a space window lives where it happens: `dwm.rs` owns
   the material, corners, and border; `composition.rs` the visual tree and
-  the startup choice; `space_animation.rs` and `frame_clock.rs` the frames;
+  the startup choice; `win32/wallpaper.rs` the shared 1/4-scale blurred
+  monitor wallpaper cache; `space_animation.rs` and `frame_clock.rs` the frames;
   `space_window/highlight.rs` the settings highlight's fade;
   `space_window/mod.rs` the backing and resizing, `space_window/paint.rs`
   the paint, and `space_window/mouse.rs` the mouse modifiers and capture
@@ -1496,4 +1504,4 @@ section numbers stable.
   the desktop's Progman/WorkerW window.
 - **Scene**: the renderer-agnostic draw list (`SpaceScene`) the app builds for
   one space.
-- **Material / backdrop**: the blurred layer DWM draws behind a space's tint.
+- **Material / backdrop**: the blurred or wallpaper-sampled layer behind a space's tint.

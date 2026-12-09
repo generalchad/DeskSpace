@@ -7181,3 +7181,5 @@ takes an id listed here or used anywhere above
 - **C38a.** Settle Backdrop (Acrylic vs. Blur) and Mica design decision and record D34 (senior, design).
 - **C38b.** Add Backdrop::Wallpaper (Mica) model and settings (junior, core, app, platform-stub).
 - **C38c.** Add shared wallpaper blur cache and Acrylic frosted grain (senior, platform, render).
+- **C38d.** Wire live wallpaper updates and document Mica backdrop (junior, platform, app, docs).
+- **C38.** Mica-style backdrop & Acrylic/Blur distinction (ROADMAP F-79, D34; core, app, platform).

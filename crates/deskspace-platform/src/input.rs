@@ -394,6 +394,8 @@ pub enum Event {
     SystemColorChanged,
     /// Windows' "Animation effects" switch changed (`system_animations`).
     SystemAnimationsChanged,
+    /// Desktop wallpaper or display configuration changed; Mica spaces repaint.
+    WallpaperChanged,
     /// A zoom pop-up button was clicked (see `Ui::show_zoom_bar`).
     Zoom(ZoomAction),
     /// The color picker's recent colors changed after a pick, most recent

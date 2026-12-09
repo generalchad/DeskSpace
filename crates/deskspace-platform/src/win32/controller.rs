@@ -15,10 +15,10 @@ use windows::Win32::System::DataExchange::{
 use windows::Win32::UI::Shell::NIN_SELECT;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND,
-    PostQuitMessage, RegisterWindowMessageW, SPI_SETCLIENTAREAANIMATION, WM_CLIPBOARDUPDATE,
-    WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_DWMCOLORIZATIONCOLORCHANGED, WM_ENDSESSION, WM_HOTKEY,
-    WM_INPUT, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_TIMER, WS_EX_TOOLWINDOW,
-    WS_POPUP,
+    PostQuitMessage, RegisterWindowMessageW, SPI_SETCLIENTAREAANIMATION, SPI_SETDESKWALLPAPER,
+    WM_CLIPBOARDUPDATE, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE,
+    WM_DWMCOLORIZATIONCOLORCHANGED, WM_ENDSESSION, WM_HOTKEY, WM_INPUT, WM_POWERBROADCAST,
+    WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{PCWSTR, w};
 
@@ -29,6 +29,7 @@ use crate::win32::tray;
 use crate::win32::window_class::{self, WindowClass};
 use crate::win32::{
     desktop_icons, desktop_watch, keyboard, messages, outside_click, runtime, shell_items,
+    wallpaper,
 };
 
 pub(crate) const CLASS_NAME: PCWSTR = w!("DeskSpaceController");
@@ -80,16 +81,16 @@ pub(crate) fn create(title: &str) -> Result<HWND, PlatformError> {
     }
 }
 
-/// Whether a WM_SETTINGCHANGE is the "ImmersiveColorSet" broadcast sent when
-/// the user switches between light and dark mode.
-unsafe fn is_color_set_change(lparam: LPARAM) -> bool {
+/// Whether a WM_SETTINGCHANGE reports a change to `expected_area`
+/// (for example `"ImmersiveColorSet"` or `"DesktopWallpaper"`).
+unsafe fn is_setting_area(lparam: LPARAM, expected_area: &str) -> bool {
     if lparam.0 == 0 {
         return false;
     }
     // SAFETY: for WM_SETTINGCHANGE a non-null lParam is a NUL-terminated
     // wide string naming the changed area.
     let area = unsafe { PCWSTR(lparam.0 as *const u16).to_string() };
-    area.is_ok_and(|area| area == "ImmersiveColorSet")
+    area.is_ok_and(|area| area == expected_area)
 }
 
 /// Whether a WM_SETTINGCHANGE reports Windows' "Animation effects" switch,
@@ -97,6 +98,13 @@ unsafe fn is_color_set_change(lparam: LPARAM) -> bool {
 /// https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-settingchange
 fn is_animation_change(wparam: WPARAM) -> bool {
     wparam.0 == SPI_SETCLIENTAREAANIMATION.0 as usize
+}
+
+/// Whether a WM_SETTINGCHANGE reports a desktop wallpaper change.
+unsafe fn is_wallpaper_change(wparam: WPARAM, lparam: LPARAM) -> bool {
+    // SAFETY: caller's contract on `lparam` from WM_SETTINGCHANGE.
+    wparam.0 == SPI_SETDESKWALLPAPER.0 as usize
+        || unsafe { is_setting_area(lparam, "DesktopWallpaper") }
 }
 
 /// Whether a `WM_POWERBROADCAST` `wParam` reports that the system resumed
@@ -218,11 +226,20 @@ unsafe extern "system" fn wndproc(
                 DefWindowProcW(window, message, wparam, lparam)
             }
             WM_SETTINGCHANGE => {
-                if is_color_set_change(lparam) {
+                if is_setting_area(lparam, "ImmersiveColorSet") {
+                    wallpaper::invalidate();
                     runtime::dispatch(Event::SystemThemeChanged);
                 } else if is_animation_change(wparam) {
                     runtime::dispatch(Event::SystemAnimationsChanged);
+                } else if is_wallpaper_change(wparam, lparam) {
+                    wallpaper::invalidate();
+                    runtime::dispatch(Event::WallpaperChanged);
                 }
+                DefWindowProcW(window, message, wparam, lparam)
+            }
+            WM_DISPLAYCHANGE => {
+                wallpaper::invalidate();
+                runtime::dispatch(Event::WallpaperChanged);
                 DefWindowProcW(window, message, wparam, lparam)
             }
             // Not every accent change broadcasts "ImmersiveColorSet" (an

@@ -38,7 +38,7 @@ DeskSpace groups desktop icons into movable, frosted-glass **spaces** and mirror
 Organize shortcuts, files, and folders into clean containers anywhere on your desktop. Drag title bars to move, drag edges to resize, lock a layout in place, or double-click a title bar to fold a space out of the way.
 
 - **Real file storage.** Dropping a file into a space moves it into a shared local store with no duplication; hold `Shift` to leave it where it is or `Alt` to add a shortcut.
-- **Space icons and per-space looks.** Match Fluent UI icons automatically from space names or pick your own while renaming. Customize colors, acrylic/blur/solid/clear backdrops, borders, shadows, and fonts globally or per space.
+- **Space icons and per-space looks.** Match Fluent UI icons automatically from space names or pick your own while renaming. Customize colors, acrylic/blur/Mica/solid/clear backdrops, borders, shadows, and fonts globally or per space.
 - **Optional desktop takeover.** Turn on *Take over the desktop* in Settings to let DeskSpace draw loose desktop icons itself. Closing DeskSpace restores Explorer's icons, and `deskspace-watchdog.exe` restores them automatically if the app ever exits unexpectedly.
 
 ### Lenses and Explorer views

@@ -9,6 +9,8 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ### Added
 
+- **Mica backdrop**: added **Mica** (`"wallpaper"`) in Background material settings, sampling and blurring the monitor's desktop wallpaper with light/dark luminosity stabilization and the space's Tint color and opacity on both Windows 11 and Windows 10 (falling back to solid theme tint when Transparency effects are off), updating live on move, resize, display change, or wallpaper change.
+- **Distinct Acrylic and Blur backdrops**: on Windows 11 Composition, **Acrylic (frosted)** now adds a subtle frosted noise grain and luminosity veil over the live blur, keeping **Blur** clean and grain-free.
 - **Show sync status per lens**: OneDrive lenses now have a **Show sync status** toggle on Settings > Folder (on by default) to hide or show inline cloud availability glyphs outside Details while leaving Details' **Status** column unchanged.
 - **Go to lens folder**: when a lens is browsed into a subfolder, right-clicking it offers **Go to lens folder** above **Open folder** to return directly to the lens's own folder in one step.
 - **Inline search/filter bar**: press `Ctrl+F` on a current space (or choose **Filter items…** from its space menu) to open a session-only search bar below the title bar; filters displayed item labels live (including across 50,000-file lenses) without moving hand-arranged items or editing disk files, updates the status bar to `"M of N items"`, shows `"No items match \"...\""` when empty, hands focus between typing and item arrow/Enter navigation, and restores items and scroll when cleared (`Esc` or `×`).

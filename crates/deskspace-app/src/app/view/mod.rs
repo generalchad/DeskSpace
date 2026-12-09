@@ -409,6 +409,24 @@ impl App {
         self.refresh_settings(ui);
     }
 
+    /// Repaints spaces using `Backdrop::Wallpaper` (Mica) after a desktop
+    /// wallpaper or display change.
+    pub(super) fn on_wallpaper_changed(&mut self, ui: &mut Ui) {
+        let ids: Vec<SpaceId> = self
+            .config
+            .desktop
+            .spaces()
+            .iter()
+            .filter(|space| {
+                self.theme_for(space.id).backdrop == deskspace_core::Backdrop::Wallpaper
+            })
+            .map(|space| space.id)
+            .collect();
+        for id in ids {
+            self.refresh_space(ui, id);
+        }
+    }
+
     /// Re-applies every space's style and repaints them and the desktop
     /// layer.
     pub(super) fn restyle_all(&mut self, ui: &mut Ui) {

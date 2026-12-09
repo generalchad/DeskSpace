@@ -727,6 +727,7 @@ impl EventHandler for App {
                 self.system.refresh_animations();
                 self.refresh_settings(ui);
             }
+            Event::WallpaperChanged => self.on_wallpaper_changed(ui),
             Event::CloseRequested => self.on_close_requested(ui),
         }
         // Item facts the worker read are applied here, after whichever event

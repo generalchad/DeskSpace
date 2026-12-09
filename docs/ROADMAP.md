@@ -1706,7 +1706,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-76 | "Show sync status" per lens: hide a OneDrive lens's status glyphs outside Details | M4 | Built; check pending (`TASKS.md` V: C35) |
 | F-77 | Quick-hide options: keep loose icons visible, and spaces that never hide (with F-10, F-11) | M5 | Open; needs design (`TASKS.md` C36) |
 | F-78 | Fold open modes: open on click or after a pause, beside F-04's open on hover | M5 | Open; needs design (`TASKS.md` C37) |
-| F-79 | Mica-style backdrop: the wallpaper under the space, blurred and tinted, never other windows | M5 | Design decided (D34); `TASKS.md` C38b–C38d |
+| F-79 | Mica-style backdrop: the wallpaper under the space, blurred and tinted, never other windows | M5 | Built (D34); check pending (`TASKS.md` V: C38) |
 | F-80 | Icon tint: every icon drawn in one color, chosen or taken from the wallpaper, globally or per space | M5 | Open; needs design (`TASKS.md` C39) |
 | F-81 | Single-click to open, following Explorer's "Single-click to open an item" by default | M3 | Open; needs design (`TASKS.md` C40) |
 | F-82 | Windows on ARM: native ARM64 builds, installer, and update feed | M8 | Open; needs design (`TASKS.md` C41) |

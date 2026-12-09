@@ -987,15 +987,6 @@ step unless it says it is ready.
     Y14 (peek into a folded space), and that it plays D12's Fold. Record it
     in `ROADMAP.md` section 2, then split it into tasks here.
 
-- [ ] **C38. Mica-style backdrop & Acrylic/Blur distinction (ROADMAP F-79, D34;
-  core, app, platform).**
-  - [ ] **C38d (junior, platform, app, docs).** After: C38c. Wire
-    `WM_SETTINGCHANGE` (`SPI_SETDESKWALLPAPER`) and `WM_DISPLAYCHANGE` to
-    invalidate the wallpaper cache and emit `Event::WallpaperChanged`, repaint
-    Mica spaces on wallpaper/position changes with zero disk I/O, update
-    `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, `CHANGELOG.md`, and add
-    the section V on-screen check row.
-
 - [ ] **C39. Icon tint (ROADMAP F-80; core, platform, render).**
   - [ ] **C39a (senior, design).** **[needs decision]** Settle these and
     record them in `ROADMAP.md` section 2:
@@ -2304,6 +2295,7 @@ that has it.
 | C34a (F-75) | In a lens, browse three levels down into nested subfolders, right-click the lens, and confirm **Go to lens folder** appears above **Open folder**; choose it and verify the lens returns directly to its own folder with its own title, clears the Back button, and no longer lists **Go to lens folder** in its space menu. |
 | Settings pane refresh | In Settings (light and dark, 100 % and 150 %), click between DeskSpace, All spaces, normal spaces, and lenses in the left scopes pane: verify the second categories pane, header title/icon/banner, and page content all update immediately with no leftover rows below shorter lists, no click needed in the second pane, and smooth page switches; also switch categories with the mouse and keyboard (including opening a collapsed group with arrow keys). |
 | C35 (F-76) | On a OneDrive lens in Large icons, List, and Tiles (and Details), open Settings > Folder: toggle "Show sync status" off and on; in Large icons, List, and Tiles the glyphs go and come back live and labels shift/unshift with them, Cancel puts it back, OK keeps it across a restart, Details' Status column stays unchanged, and on a local lens the check box is greyed out. |
+| C38 (D34) | Place an **Acrylic (frosted)** space beside a **Blur** space and a **Mica** space over a colorful high-contrast window and over the desktop at 100 % and 150 %, light and dark: Acrylic shows subtle frosted grain and luminosity over live behind-window blur, Blur stays smooth and grain-free, and Mica shows only the blurred desktop wallpaper (never the window behind it), shifting smoothly while dragged/resized, updating on wallpaper change (`Fill`, `Fit`, `Stretch`, `Tile`, `Span`, and solid-color background) and across multi-monitor boundaries, supporting 16/24 px rounded corners and drawn shadows, falling back to solid tint when Windows' Transparency effects are off, and animating cleanly on Startup, Delete, and Fold. |
 
 ## Found while working
 

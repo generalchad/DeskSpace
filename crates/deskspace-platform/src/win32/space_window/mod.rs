@@ -19,6 +19,7 @@ mod paint;
 mod zorder;
 
 use deskspace_core::geometry::Rect;
+use deskspace_core::theme::Backdrop;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{InvalidateRect, MapWindowPoints};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -27,7 +28,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CS_DBLCLKS, CreateWindowExW, DefWindowProcW, DestroyWindow, GetParent, GetWindowRect, HTCLIENT,
     HWND_BOTTOM, HWND_TOPMOST, IsWindowVisible, KillTimer, LWA_ALPHA, MA_NOACTIVATE, SC_MINIMIZE,
     SIZE_MINIMIZED, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SetLayeredWindowAttributes, SetTimer, SetWindowPos, ShowWindow, WINDOW_EX_STYLE,
+    SetLayeredWindowAttributes, SetTimer, SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WINDOWPOS,
     WM_CAPTURECHANGED, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEHWHEEL, WM_MOUSEMOVE,
     WM_MOUSEWHEEL, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN,
@@ -666,6 +667,16 @@ unsafe extern "system" fn wndproc(
                 // DefWindowProcW sends WM_SIZE and WM_MOVE from here.
                 let result = DefWindowProcW(window, message, wparam, lparam);
                 sync_shadow(window);
+                let moved_or_sized = lparam.0 != 0 && {
+                    let pos = &*(lparam.0 as *const WINDOWPOS);
+                    !(pos.flags.contains(SWP_NOMOVE) && pos.flags.contains(SWP_NOSIZE))
+                };
+                if moved_or_sized
+                    && with_state(window, |state| state.style.backdrop == Backdrop::Wallpaper)
+                        == Some(true)
+                {
+                    let _ = InvalidateRect(Some(window), None, false);
+                }
                 result
             }
             // Clicking a space must not activate it (and pull it above other
