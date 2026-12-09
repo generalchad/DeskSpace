@@ -112,6 +112,11 @@ pub(super) fn desktop_page(config: &Config) -> SettingsPage {
                 "Snap spaces to align and match gaps",
                 config.window.snap_to_spaces,
             ),
+            Field::toggle(
+                field::SHOW_MEASURING_GUIDES,
+                "Show alignment and gap guides while moving or resizing",
+                config.window.show_measuring_guides,
+            ),
             Field::note(
                 field::SNAP_TO_SPACES_NOTE,
                 "Hold Alt while dragging or resizing to bypass snapping.",

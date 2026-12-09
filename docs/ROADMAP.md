@@ -889,11 +889,17 @@ A native, lightweight, offline Windows desktop organizer that:
   test checks that every key the code uses has English text. The rest of
   the design is R18 in `TASKS.md`.
 
-- **D21. Measuring guides (2026-10-29, maintainer).** Decides F-66 (M6
-  item 4). The guides come with snapping (F-35) and share its engine:
-  they show while a space is moved or resized with snapping on. One
-  setting, "Show measuring guides", lives on the General page beside
-  "Snap resized spaces".
+- **D21. Measuring guides (2026-10-29; amended 2026-12-09).** Decides F-66
+  and F-35 (M6 item 4). Moving and resizing snap magnetically to sibling
+  spaces' edges and centers, workspace centers/margins, and an inferred
+  auto-gap gutter (the median existing gutter between neighboring spaces on
+  the same monitor, or the DPI-scaled default gutter) before falling back to
+  the uniform DPI grid (`WindowSettings::snap_to_spaces`); holding `Alt`
+  bypasses both space and grid snapping (and cell-fitting on resize).
+  `WindowSettings::show_measuring_guides` controls live alignment lines and
+  pixel gap badges (with `= N px` for matched equal gutters) rendered in a
+  click-through `UpdateLayeredWindow` overlay (`win32/guide_overlay.rs`). Both
+  toggles sit on the Desktop settings page under "Moving and resizing spaces".
 
 - **D22. Resizing follows the view's grid (2026-10-31, maintainer).**
   Resolves the rest of F-03's whole-cell fit for the views added in D17.
@@ -2060,7 +2066,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-32 | Hover opacity | M5 | Open |
 | F-33 | Animations: startup and exit, hide/show, new space, delete, fold | M5 | Partial: built for Startup, Delete, and Fold with the effects in `EFFECTS` (D12; `TASKS.md` section T), awaiting the on-screen checks in section V; Bounce and Scroll are built and await their checks (T19-T20); Magic lamp is ready (T21) |
 | F-34 | Start with Windows | M3, M8 | Done; check pending |
-| F-35 | Snap to other spaces | M6 | Open |
+| F-35 | Snap to other spaces | M6 | Built (`D21`, `WindowSettings::snap_to_spaces`, `snap.rs`); check pending (`TASKS.md` section V: `F-35, F-66 (D21)`) |
 | F-36 | Explorer-parity drag (move default, OLE drop target, right-button drag per D9) | M2 | Done (G5a-G5c); check pending |
 | F-37 | Drag image | M2 | Done; check pending |
 | F-38 | Clipboard cut / copy / paste | M2 | Done; check pending |
@@ -2091,7 +2097,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-63 | Details columns: choose, resize, reorder, Date created | M4 | Done; check pending (`TASKS.md` V: W30, W31, W32); decided in D18 |
 | F-64 | Browse into subfolders inside a lens | M4 | Done; check pending (`TASKS.md` V: W42, W43); decided in D18 |
 | F-65 | Group by, as Explorer (every space) | M4 | Done; check pending (`TASKS.md` V: W37, W38); decided in D18 |
-| F-66 | Measuring guides while moving or resizing a space: alignment lines, gaps in pixels, and equal-gap and equal-size marks (optional) | M6 | Open; decided in D21 (M6 item 4) |
+| F-66 | Measuring guides while moving or resizing a space: alignment lines, gaps in pixels, and equal-gap and equal-size marks (optional) | M6 | Built (`D21`, `WindowSettings::show_measuring_guides`, `render/guides.rs`, `win32/guide_overlay.rs`); check pending (`TASKS.md` section V: `F-35, F-66 (D21)`) |
 | F-67 | A lens follows its folder when it is renamed or moved | M4 | Done; check pending (`TASKS.md` V: W45); decided in D19 |
 | F-68 | Settings window polish: a fading highlight, a one-line icon and name header, scrolling long names, and cards | M3 | Done (built; decided in D26; G7 and G8 confirmed; S11, S12, G1-G6, G9, and G10-G12 awaiting on-screen checks in `TASKS.md` section V) |
 | F-69 | Draw a space or lens on the desktop: a right-drag lasso, then "New space here" or "New lens here…" at the drawn rectangle, fitted to the grid | M3 | Open; decided in D27 (shared mouse hook decided 2026-12-07; Explorer menu spike `TASKS.md` C13) |

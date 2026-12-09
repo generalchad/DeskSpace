@@ -282,7 +282,7 @@ pub(super) unsafe fn make_format(
 }
 
 /// A one-line format centered horizontally and vertically.
-unsafe fn centered_format(
+pub(super) unsafe fn centered_format(
     dwrite: &IDWriteFactory,
     family: PCWSTR,
     weight: DWRITE_FONT_WEIGHT,

@@ -99,6 +99,9 @@ pub struct WindowSettings {
     /// Whether dragging or resizing spaces snaps edges and centers to sibling
     /// spaces and matches inferred gutters.
     pub snap_to_spaces: bool,
+    /// Whether live alignment lines and pixel spacing guides appear while
+    /// moving or resizing spaces.
+    pub show_measuring_guides: bool,
 }
 
 /// The defaults a new lens starts with: its view, and what its folder view
@@ -191,6 +194,7 @@ impl Default for WindowSettings {
             new_lens: NewLens::default(),
             zoom_switches_views: true,
             snap_to_spaces: true,
+            show_measuring_guides: true,
         }
     }
 }
@@ -1145,6 +1149,18 @@ show_border = true
         let text = toml::to_string_pretty(&config).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
         assert!(!back.window.snap_to_spaces);
+    }
+
+    #[test]
+    fn show_measuring_guides_defaults_true_and_round_trips() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert!(parsed.window.show_measuring_guides);
+
+        let mut config = Config::new();
+        config.window.show_measuring_guides = false;
+        let text = toml::to_string_pretty(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert!(!back.window.show_measuring_guides);
     }
 
     #[test]

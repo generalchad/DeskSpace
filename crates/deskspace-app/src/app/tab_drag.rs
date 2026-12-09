@@ -191,6 +191,7 @@ impl App {
             return false;
         }
         self.pointer.drag = Drag::None;
+        ui.set_snap_guides(None);
         self.forget_title_drop(ui);
         self.revert_open_entry(ui);
         true

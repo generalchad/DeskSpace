@@ -222,4 +222,5 @@ pub mod field {
 
     pub const SNAP_TO_SPACES: u32 = 258;
     pub const SNAP_TO_SPACES_NOTE: u32 = 259;
+    pub const SHOW_MEASURING_GUIDES: u32 = 260;
 }

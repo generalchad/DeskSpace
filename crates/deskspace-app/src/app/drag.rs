@@ -4,10 +4,11 @@
 use std::path::PathBuf;
 
 use deskspace_core::geometry::{Point, Rect};
-use deskspace_core::{Command, ItemId, ResizeEdges, Space, SpaceId};
+use deskspace_core::{Color, Command, ItemId, ResizeEdges, Space, SpaceId};
 
 use deskspace_platform::{
-    DragImage, Ui, alt_key_down, drag_threshold, space_dpi, virtual_desktop_rect,
+    DragImage, GuidesVisual, Ui, alt_key_down, drag_threshold, space_dpi, system_accent_color,
+    virtual_desktop_rect,
 };
 
 use crate::scene::{SurfaceLook, desktop_layer_drag_scene, drag_scene};
@@ -16,6 +17,7 @@ use super::columns::{ColumnResize, HeaderPress};
 use super::pointer::{
     PendingClickOutcome, resize_dead_zone, resize_edges_now, resolve_pending_click,
 };
+use super::snap::SnappedPlacement;
 use super::undo::move_items_label;
 use super::{App, Surface};
 
@@ -130,12 +132,15 @@ impl App {
             Drag::Space { id, grab } => {
                 if self.config.desktop.space(id).is_none() {
                     self.pointer.drag = Drag::None;
+                    ui.set_snap_guides(None);
                     return false;
                 }
-                if let Some(rect) = self.drag_space_to(id, grab, point) {
+                let (rect, snapped) = self.drag_space_to(id, grab, point);
+                if let Some(rect) = rect {
                     ui.set_space_rect(id.0, rect);
                 }
                 self.update_title_drop(ui, id, point);
+                self.update_snap_guides(ui, snapped, self.pointer.title_drop.is_some());
                 true
             }
             Drag::Tab { .. } => {
@@ -149,9 +154,12 @@ impl App {
                 active_x,
                 active_y,
             } => {
-                if self.resize_space_to(id, edges, origin, (active_x, active_y), point) {
+                let (changed, snapped) =
+                    self.resize_space_to(id, edges, origin, (active_x, active_y), point);
+                if changed {
                     self.refresh_space(ui, id);
                 }
+                self.update_snap_guides(ui, snapped, false);
                 true
             }
             Drag::ColumnResize(_) => {
@@ -165,21 +173,30 @@ impl App {
         }
     }
 
-    pub(super) fn drag_space_to(&mut self, id: SpaceId, grab: Point, point: Point) -> Option<Rect> {
-        let snapped = self.snap_drag_space(id, grab, point, alt_key_down())?;
+    pub(super) fn drag_space_to(
+        &mut self,
+        id: SpaceId,
+        grab: Point,
+        point: Point,
+    ) -> (Option<Rect>, Option<SnappedPlacement>) {
+        let Some(snapped) = self.snap_drag_space(id, grab, point, alt_key_down()) else {
+            return (None, None);
+        };
         self.undo.begin_if_none("Move space");
         // Not `commit`: runs on every pointer move; `end_drag` saves once.
-        self.dispatch(
-            Command::PlaceSpace {
-                id,
-                rect: snapped.rect,
-                resized: false,
-            },
-            point,
-        )
-        .is_applied()
-        .then(|| self.config.desktop.space(id).map(Space::visible_rect))
-        .flatten()
+        let rect = self
+            .dispatch(
+                Command::PlaceSpace {
+                    id,
+                    rect: snapped.rect,
+                    resized: false,
+                },
+                point,
+            )
+            .is_applied()
+            .then(|| self.config.desktop.space(id).map(Space::visible_rect))
+            .flatten();
+        (rect, rect.map(|_| snapped))
     }
 
     pub(super) fn resize_space_to(
@@ -189,10 +206,10 @@ impl App {
         origin: Point,
         active: (bool, bool),
         point: Point,
-    ) -> bool {
+    ) -> (bool, Option<SnappedPlacement>) {
         let layout = self.layout_for(id);
         if self.config.desktop.space(id).is_none() {
-            return false;
+            return (false, None);
         }
         let metrics = self.metrics_of(id);
         let (active_edges, active) = resize_edges_now(
@@ -210,26 +227,47 @@ impl App {
             active_y: active.1,
         };
         if !active.0 && !active.1 {
-            return false;
+            return (false, None);
         }
         let before = self.config.desktop.space(id).map(Space::rect);
         let Some(snapped) =
             self.snap_resize_space(id, active_edges, point, metrics, alt_key_down())
         else {
-            return false;
+            return (false, None);
         };
         self.undo.begin_if_none("Resize space");
         // Not `commit`: runs on every pointer move; `end_drag` saves once.
-        self.dispatch(
-            Command::PlaceSpace {
-                id,
-                rect: snapped.rect,
-                resized: true,
-            },
-            point,
-        )
-        .is_applied()
-            && self.config.desktop.space(id).map(Space::rect) != before
+        let applied = self
+            .dispatch(
+                Command::PlaceSpace {
+                    id,
+                    rect: snapped.rect,
+                    resized: true,
+                },
+                point,
+            )
+            .is_applied();
+        let changed = applied && self.config.desktop.space(id).map(Space::rect) != before;
+        (changed, applied.then_some(snapped))
+    }
+
+    fn update_snap_guides(&self, ui: &mut Ui, snapped: Option<SnappedPlacement>, suppress: bool) {
+        if suppress || !self.config.window.show_measuring_guides {
+            ui.set_snap_guides(None);
+            return;
+        }
+        let Some(snapped) = snapped.filter(|s| !s.guides.is_empty()) else {
+            ui.set_snap_guides(None);
+            return;
+        };
+        let accent = system_accent_color().unwrap_or(Color::rgb(0, 120, 212));
+        ui.set_snap_guides(Some(GuidesVisual {
+            bounds: snapped.bounds,
+            guides: snapped.guides,
+            dpi: snapped.dpi,
+            accent,
+            dark: self.ui_dark(),
+        }));
     }
 
     /// Repositions a loose desktop item as it is dragged, so it follows the
@@ -288,12 +326,14 @@ impl App {
                 self.refresh_surface(ui, surface);
             }
             Drag::Space { id, .. } => {
+                ui.set_snap_guides(None);
                 self.drop_title(ui, id);
                 self.undo.finish(&self.config.desktop);
                 self.schedule_save(ui);
             }
             Drag::Tab { active: false, .. } => {}
             Drag::Tab { active: true, .. } | Drag::Resize { .. } => {
+                ui.set_snap_guides(None);
                 self.undo.finish(&self.config.desktop);
                 self.schedule_save(ui);
             }

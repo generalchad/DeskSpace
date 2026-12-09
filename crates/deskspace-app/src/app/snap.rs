@@ -4,19 +4,18 @@
 use deskspace_core::geometry::{Point, Rect};
 use deskspace_core::layout::clamp_to_bounds;
 use deskspace_core::{
-    ResizeEdges, SnapOptions, Space, SpaceId, ViewMetrics, fit_resized_rect, resize_min_size,
-    snap_move, snap_resize,
+    ResizeEdges, SnapGuides, SnapOptions, Space, SpaceId, ViewMetrics, fit_resized_rect,
+    measure_guides, resize_min_size, snap_move, snap_resize,
 };
-#[cfg(test)]
-use deskspace_core::{SnapGuides, measure_guides};
 use deskspace_platform::{monitor_dpi_at, scale_for, work_area_at};
 
 use super::App;
 
 pub(super) struct SnappedPlacement {
     pub(super) rect: Rect,
-    #[cfg(test)]
     pub(super) guides: SnapGuides,
+    pub(super) bounds: Rect,
+    pub(super) dpi: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -101,8 +100,9 @@ impl App {
             );
             return Some(SnappedPlacement {
                 rect,
-                #[cfg(test)]
                 guides: SnapGuides::default(),
+                bounds: monitor.bounds,
+                dpi: monitor.dpi,
             });
         }
 
@@ -115,8 +115,9 @@ impl App {
         );
         Some(SnappedPlacement {
             rect,
-            #[cfg(test)]
             guides: result.guides,
+            bounds: monitor.bounds,
+            dpi: monitor.dpi,
         })
     }
 
@@ -160,35 +161,33 @@ impl App {
             );
             return Some(SnappedPlacement {
                 rect,
-                #[cfg(test)]
                 guides: SnapGuides::default(),
+                bounds: monitor.bounds,
+                dpi: monitor.dpi,
             });
         }
 
         let others = self.other_space_rects(id);
         let opts = self.snap_options_for(id, monitor.dpi, false);
         let result = snap_resize(space.rect(), edges, to, min, &others, monitor.bounds, opts);
-        let rect = if layout.fit_to_grid {
-            fit_resized_rect(space, result.rect, edges, metrics, monitor.bounds)
-        } else {
-            result.rect
-        };
-        #[cfg(test)]
-        let guides = if layout.fit_to_grid {
-            measure_guides(
-                rect,
+        let (rect, guides) = if layout.fit_to_grid {
+            let fitted = fit_resized_rect(space, result.rect, edges, metrics, monitor.bounds);
+            let guides = measure_guides(
+                fitted,
                 &others,
                 monitor.bounds,
                 result.auto_gap,
                 opts.max_measure_gap,
-            )
+            );
+            (fitted, guides)
         } else {
-            result.guides
+            (result.rect, result.guides)
         };
         Some(SnappedPlacement {
             rect,
-            #[cfg(test)]
             guides,
+            bounds: monitor.bounds,
+            dpi: monitor.dpi,
         })
     }
 }

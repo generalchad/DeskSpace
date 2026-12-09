@@ -9,6 +9,7 @@ pub mod dissolve;
 mod effect_sheet;
 pub mod flames;
 pub(crate) mod glyph;
+pub mod guides;
 pub(crate) mod highlight;
 pub(crate) mod lamp;
 pub(crate) mod math;
@@ -24,6 +25,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(crate) use d2d::{BorderStroke, PaintFrame};
 pub use d2d::{Painter, PreparedScene};
+pub use guides::GuidesVisual;
 pub use scene::{
     ColumnAlign, DetailsColumnKind, DetailsColumnVisual, DetailsView, DropInto, FilterBarVisual,
     GroupHeaderVisual, ItemLayout, ItemState, ItemVisual, ShadowStyle, SpaceScene, SpaceStyle,

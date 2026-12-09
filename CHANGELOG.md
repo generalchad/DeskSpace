@@ -9,6 +9,7 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ### Added
 
+- **Space alignment, auto-gap snapping, and live measuring guides**: dragging or resizing spaces now snaps magnetically to sibling edges, centers, workspace margins, and the median gutter inferred from existing spaces on the same monitor (falling back to the DPI-scaled desktop grid), draws live click-through alignment lines and `N px` / `= N px` gap badges, and lets holding `Alt` bypass snapping freely. Both behaviors can be toggled under **Settings > DeskSpace > Desktop**.
 - **Tab groups**: drop a space's title onto another space's title bar, or right-click a space and choose **Add to group**, to join them; the group shares one frame, and each member's icon and title become a tab in its title bar. Click a tab or scroll the wheel over the bar to switch at once; the shown tab is a lighter pill in its own color. Drag the shown tab along the bar to reorder it or off the bar to detach it (or choose **Detach tab**), and drag the free bar beside the tabs to move the group. Each member keeps its own items, folder, view, and look. Merging, reordering, and detaching are undoable, and Esc cancels a drag; switching is not undoable.
 - **Filter tabs**: right-click a lens and choose **New filter tab** to add a tab on the same folder that shows only Pictures, Documents, Videos, Music, Archives, or Installers, or choose **Custom…** to type your own **Show only** patterns on its Folder page. A filtered lens shows a magnifier in its title bar.
 - **Per-space tabs (Phase 1)**: spaces and lenses can now enable a per-space tab strip (off by default) along the **Top**, **Bottom**, **Left**, or **Right** edge (`20–120 px`) via **Settings > This space > Tabs** or the space menu's **Tabs** submenu, splitting items cleanly across pages (**Fit to space** or one tab per group under **By group**) with palette-matched tab labels, click and wheel page switching, saved active pages, and `Ctrl+F` filter compatibility without moving files.
@@ -32,6 +33,7 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ### Fixed
 
+- Desktop window snap steps now scale consistently by monitor DPI alone so spaces with different icon sizes or views align on the same grid.
 - Deleting a tab in a tab group now refreshes surviving group members immediately without playing a delete animation over the promoted tab, active tab icons and labels clip cleanly inside scrolling tab bars, active tab pills keep a contrasting fill and subtle border in light mode, and hidden tabs no longer affect new-space placement or retain stale hover state.
 - Clicking a scope in Settings (such as switching between DeskSpace, All spaces, spaces, or lenses) now repaints the categories pane, header title, and banner immediately without requiring a click inside the second pane.
 - OneDrive folders set to **Free up space** (or containing online-only files without `FILE_ATTRIBUTE_RECALL_ON_OPEN`) now report online-only (blue cloud) instead of available on this device in lenses, reading `FILE_ATTRIBUTE_UNPINNED` and `System.StorageProviderState` off the UI thread without hydrating placeholders.

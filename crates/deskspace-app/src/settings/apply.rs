@@ -228,6 +228,10 @@ pub fn apply_field(
                 config.window.snap_to_spaces = on;
                 FieldEffect::Pending
             }
+            (field::SHOW_MEASURING_GUIDES, FieldValue::Toggle(on)) => {
+                config.window.show_measuring_guides = on;
+                FieldEffect::Pending
+            }
             (field::ZOOM_SWITCHES_VIEWS, FieldValue::Toggle(on)) => {
                 config.window.zoom_switches_views = on;
                 FieldEffect::Pending
@@ -951,6 +955,21 @@ mod tests {
         );
         assert_eq!(effect, FieldEffect::Pending);
         assert!(!config.window.snap_to_spaces);
+    }
+
+    #[test]
+    fn show_measuring_guides_is_pending() {
+        let (mut config, mut session) = setup();
+        assert!(config.window.show_measuring_guides);
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::SHOW_MEASURING_GUIDES,
+            FieldValue::Toggle(false),
+            true,
+        );
+        assert_eq!(effect, FieldEffect::Pending);
+        assert!(!config.window.show_measuring_guides);
     }
 
     #[test]

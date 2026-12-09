@@ -431,6 +431,12 @@ every space lays out on.
 - `snap_to_grid` / `snap_rect` snap to the grid, `clamp_to_bounds` keeps
   rects in the work area, and `resolve_collisions` pushes overlapping spaces
   down.
+- `snap` (`snap_move`, `snap_resize`, `auto_gap_axes`, `measure_guides`, paired
+  with `app/snap.rs`) aligns dragged or resized spaces to sibling edges/centers,
+  workspace margins/centers, and the median gutter inferred from neighbors on
+  the active monitor, falling back per axis to `GridSpec::snap`. Holding `Alt`
+  bypasses snapping; live alignment lines and gap badges draw through
+  `Ui::set_snap_guides` into `win32/guide_overlay.rs`.
 - `placement::new_space_origin` picks where a new space goes (ROADMAP D10).
   The app calls it in `App::create_space` and passes the result to
   `Command::CreateSpace`, which still only clamps, so the seed and tests can
@@ -453,7 +459,9 @@ ones a variant's doc cannot show.
 
 - `CreateSpace { title, at, size, locked, view }` clamps to the work area
   (no snap). `MoveSpace`, `SetSpaceRect`, `ResizeSpace`, and `FitToContents`
-  reject locked spaces and snap to the grid; `SnapAll` skips locked spaces.
+  reject locked spaces and snap to the grid; `PlaceSpace` places a magnet- or
+  `Alt`-placed rect inside bounds without re-snapping to the uniform grid;
+  `SnapAll` skips locked spaces.
 - `ResizeSpace` also rejects folded spaces and an empty edge set, marks
   the space user-sized, and (with `fit_to_grid`) fits to whole cells of the
   `ViewMetrics` it carries. `FitToContents` clears the user size and sizes
