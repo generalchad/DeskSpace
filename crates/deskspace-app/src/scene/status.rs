@@ -15,11 +15,11 @@ const STATUS_BUTTON_SIZE: i32 = 22;
 const STATUS_BUTTON_GAP: i32 = 2;
 const STATUS_BAR_INSET: i32 = 4;
 
-/// The status bar for `space`, or `None` while it is off or folded. Its
+/// The status bar for `space`, or `None` while it is off or `folded`. Its
 /// segments read the space's items and selection; an unavailable lens keeps
 /// only the buttons, as Explorer does for a folder it cannot open.
-pub(super) fn status_bar(space: &Space, view: &ViewState) -> Option<StatusBar> {
-    let height = space.status_bar_height();
+pub(super) fn status_bar(space: &Space, folded: bool, view: &ViewState) -> Option<StatusBar> {
+    let height = space.status_bar_height_when(folded);
     if height <= 0 {
         return None;
     }
@@ -130,10 +130,11 @@ fn status_buttons(
         .collect()
 }
 
-/// The status button at `point` (desktop coordinates) on `space`, if any.
-pub(crate) fn status_button_at(space: &Space, point: Point) -> Option<usize> {
+/// The status button at `point` (desktop coordinates) on `space`, if any,
+/// honoring the effective `folded` state.
+pub(crate) fn status_button_at_when(space: &Space, folded: bool, point: Point) -> Option<usize> {
     (0..STATUS_BUTTONS.len()).find(|index| {
-        status_button_rect(space, *index).is_some_and(|rect| {
+        status_button_rect_when(space, folded, *index).is_some_and(|rect| {
             rect.contains(Point::new(
                 point.x - space.rect().x,
                 point.y - space.rect().y,
@@ -142,9 +143,14 @@ pub(crate) fn status_button_at(space: &Space, point: Point) -> Option<usize> {
     })
 }
 
-/// The rect of status button `index` on `space`, in window coordinates.
-pub(crate) fn status_button_rect(space: &Space, index: usize) -> Option<Rect> {
-    let height = space.status_bar_height();
+/// The status button at `point` (desktop coordinates) on `space`, if any.
+#[cfg(test)]
+pub(crate) fn status_button_at(space: &Space, point: Point) -> Option<usize> {
+    status_button_at_when(space, space.folded(), point)
+}
+
+fn status_button_rect_when(space: &Space, folded: bool, index: usize) -> Option<Rect> {
+    let height = space.status_bar_height_when(folded);
     if height <= 0 {
         return None;
     }
@@ -152,6 +158,11 @@ pub(crate) fn status_button_rect(space: &Space, index: usize) -> Option<Rect> {
     status_buttons(rect, space.title_height, space.view().mode, None)
         .get(index)
         .map(|button| button.rect)
+}
+
+/// The rect of status button `index` on `space`, in window coordinates.
+pub(crate) fn status_button_rect(space: &Space, index: usize) -> Option<Rect> {
+    status_button_rect_when(space, space.folded(), index)
 }
 
 /// Explorer's tip for status button `index`, with its view's Ctrl+Shift

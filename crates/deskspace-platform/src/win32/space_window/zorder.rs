@@ -643,14 +643,16 @@ fn should_shield_for_show_desktop(z_order: &[TopWindow], stack: &[HWND], desktop
     !desktop_is_raised(z_order, stack, desktop)
 }
 
-/// The lowest-in-z-order topmost window outside `stack` and its owned overlays
-/// (typically `Shell_TrayWnd`), so shielded spaces sit beneath taskbars.
+/// The lowest-in-z-order visible topmost window in the topmost band outside
+/// `stack` and its owned overlays (typically `Shell_TrayWnd`), so shielded
+/// spaces sit beneath taskbars and never below hidden non-band windows.
 fn lowest_topmost_outside(z_order: &[TopWindow], stack: &[HWND]) -> Option<HWND> {
     z_order
         .iter()
-        .rev()
-        .find(|w| w.topmost && !stack.contains(&w.hwnd) && !w.owned_overlay)
+        .take_while(|w| w.topmost)
+        .filter(|w| w.visible && !stack.contains(&w.hwnd) && !w.owned_overlay)
         .map(|w| w.hwnd)
+        .last()
 }
 
 fn decide_shield(
@@ -747,6 +749,31 @@ fn is_already_seated(z_order: &[TopWindow], stack: &[HWND], desktop_pos: usize) 
     !z_order[first..desktop_pos]
         .iter()
         .any(|w| w.visible && !w.owned_overlay && !stack.contains(&w.hwnd))
+}
+
+/// Puts `window` directly above `below` in the z-order, outside the pin
+/// `on_window_pos_changing` keeps: a tab shown in place of another takes its
+/// slot among the spaces, which `reanchor_desktop_stack` then keeps, since
+/// it preserves the spaces' order.
+pub(crate) fn place_above(window: HWND, below: HWND) {
+    let after = window_above(below).unwrap_or(HWND_TOP);
+    if after == window {
+        return;
+    }
+    let _guard = ReanchoringGuard::enter();
+    // SAFETY: both are live windows of this thread; the WM_WINDOWPOSCHANGING
+    // this sends returns at once while the guard is held.
+    unsafe {
+        let _ = SetWindowPos(
+            window,
+            Some(after),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
+    }
 }
 
 /// The window directly above `window` in the z-order, unless it is topmost.
@@ -1064,10 +1091,12 @@ mod tests {
         let z = [
             row(100, true, true, false),  // primary taskbar
             row(101, true, true, false),  // secondary taskbar (lowest outside)
+            row(102, true, false, false), // invisible topmost window in band
             row(1, true, true, false),    // shielded space
             row(50, true, true, true),    // owned overlay
             row(2, true, true, false),    // shielded shadow
             row(200, false, true, false), // normal app
+            row(201, true, false, false), // invisible topmost below normal apps
         ];
         assert_eq!(lowest_topmost_outside(&z, &stack), Some(window(101)));
 

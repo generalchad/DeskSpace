@@ -1,15 +1,17 @@
 //! Applying form edits to the configuration: global edits write it
 //! directly, and a space's edits become Commands.
 
-use super::fold_fields::{NEW_SPACE_FOLD_IDS, SPACE_FOLD_IDS, apply_fold_field};
+use super::fold_fields::{NEW_SPACE_FOLD_IDS, apply_fold_field, fold_edit};
 use super::ids::field;
+use super::look_pages::LOOK_SETTINGS;
 use super::pages::parse_patterns;
 use super::session::Session;
+use super::setting;
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, BACKDROPS, BORDER_SOURCES, EDGES, EXTENSIONS_OPTIONS,
     FOLD_BUTTON_VISIBILITIES, HOTKEY_BINDINGS, ICON_DOWNLOAD_OPTIONS, LABEL_LINES_OPTIONS,
     LABEL_SHADOW_OPTIONS, LENS_TITLES, MODES, NEW_SPACE_ICON_OPTIONS, PRESETS, STARTUP_ORDERS,
-    is_hotkey_field,
+    TAB_ORIENTATIONS, TAB_PAGINATE_OPTIONS, THUMBNAILS_OPTIONS, is_hotkey_field,
 };
 use super::tables::{LENS_LIMITS, LENS_WINDOWS, values_with};
 use super::tables::{group_from_choice, group_with_order, sort_keys};
@@ -24,6 +26,9 @@ fn apply_look_field(
     value: &FieldValue,
     system_dark: bool,
 ) -> Option<FieldEffect> {
+    if let Some(row) = setting::find(LOOK_SETTINGS, id) {
+        return row.apply(look, value);
+    }
     let theme = &mut look.theme;
     Some(match (id, value) {
         (field::MODE, FieldValue::Choice(index)) => {
@@ -102,11 +107,6 @@ fn apply_look_field(
                 .get(*index)
                 .map_or(theme.label_shadow, |entry| entry.0);
             FieldEffect::Appearance
-        }
-        (field::ICON_SIZE, FieldValue::Slider(value)) => {
-            theme.icon_size =
-                (*value).clamp(ICON_SIZE_RANGE.0.into(), ICON_SIZE_RANGE.1.into()) as u8;
-            FieldEffect::Layout
         }
         (field::OVERLAY_SIZE, FieldValue::Slider(value)) => {
             theme.overlay_size =
@@ -229,6 +229,18 @@ pub fn apply_field(
             }
             (field::FIT_TO_GRID, FieldValue::Toggle(on)) => {
                 config.desktop.layout.fit_to_grid = on;
+                FieldEffect::Pending
+            }
+            (field::SNAP_TO_SPACES, FieldValue::Toggle(on)) => {
+                config.window.snap_to_spaces = on;
+                FieldEffect::Pending
+            }
+            (field::SHOW_MEASURING_GUIDES, FieldValue::Toggle(on)) => {
+                config.window.show_measuring_guides = on;
+                FieldEffect::Pending
+            }
+            (field::ZOOM_SWITCHES_VIEWS, FieldValue::Toggle(on)) => {
+                config.window.zoom_switches_views = on;
                 FieldEffect::Pending
             }
             (field::NEW_SPACE_TITLE, FieldValue::Text(text)) => {
@@ -583,6 +595,9 @@ fn view_edit(
         (field::VIEW_EXTENSIONS, FieldValue::Choice(index)) => {
             view.extensions = EXTENSIONS_OPTIONS.get(*index)?.0;
         }
+        (field::VIEW_THUMBNAILS, FieldValue::Choice(index)) => {
+            view.thumbnails = THUMBNAILS_OPTIONS.get(*index)?.0;
+        }
         (field::VIEW_SORT_KEY, FieldValue::Choice(index)) => {
             view.sort.key = sort_keys(include_status).get(*index)?.0;
         }
@@ -608,22 +623,34 @@ fn view_edit(
     ))
 }
 
-fn fold_edit(
+/// The command for an edit on a space's Tabs page. Works on any space or lens,
+/// customized or not, because tabs are space chrome outside `SpaceLook`.
+fn tabs_edit(
     config: &Config,
     session: &mut Session,
     id: u32,
     value: &FieldValue,
 ) -> Option<(SpaceId, Command, FieldEffect)> {
     let space = scope_space(config, session)?;
-    let mut fold = space.fold();
-    if !apply_fold_field(&mut fold, &SPACE_FOLD_IDS, id, value) {
-        return None;
+    let mut tabs = space.tabs().clone();
+    match (id, value) {
+        (field::TABS_ENABLED, FieldValue::Toggle(on)) => tabs.enabled = *on,
+        (field::TABS_ORIENTATION, FieldValue::Choice(index)) => {
+            tabs.orientation = TAB_ORIENTATIONS.get(*index)?.0;
+        }
+        (field::TABS_SIZE, FieldValue::Slider(size)) => {
+            tabs.size = (*size).clamp(TAB_SIZE_RANGE.0.into(), TAB_SIZE_RANGE.1.into()) as u8;
+        }
+        (field::TABS_PAGINATE, FieldValue::Choice(index)) => {
+            tabs.paginate = TAB_PAGINATE_OPTIONS.get(*index)?.0;
+        }
+        _ => return None,
     }
     session.dirty = true;
     Some((
         space.id,
-        Command::SetSpaceFold { id: space.id, fold },
-        FieldEffect::Appearance,
+        Command::SetSpaceTabs { id: space.id, tabs },
+        FieldEffect::Layout,
     ))
 }
 
@@ -642,6 +669,9 @@ pub fn space_edit(
         return Some(edit);
     }
     if let Some(edit) = fold_edit(config, session, id, &value) {
+        return Some(edit);
+    }
+    if let Some(edit) = tabs_edit(config, session, id, &value) {
         return Some(edit);
     }
     if let Some(edit) = lens_edit(config, session, id, &value, profile) {
@@ -856,6 +886,20 @@ mod tests {
     }
 
     #[test]
+    fn zoom_switches_views_is_pending() {
+        let (mut config, mut session) = setup();
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::ZOOM_SWITCHES_VIEWS,
+            FieldValue::Toggle(false),
+            true,
+        );
+        assert_eq!(effect, FieldEffect::Pending);
+        assert!(!config.window.zoom_switches_views);
+    }
+
+    #[test]
     fn animation_edits_are_pending_and_land_on_their_kind() {
         use deskspace_core::animation::{
             DURATION_MS_RANGE, Effect as AnimationEffect, EffectChoice, Kind, StartupOrder,
@@ -916,6 +960,36 @@ mod tests {
         );
         assert_eq!(effect, FieldEffect::Pending);
         assert!(!config.desktop.layout.fit_to_grid);
+    }
+
+    #[test]
+    fn snap_to_spaces_is_pending() {
+        let (mut config, mut session) = setup();
+        assert!(config.window.snap_to_spaces);
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::SNAP_TO_SPACES,
+            FieldValue::Toggle(false),
+            true,
+        );
+        assert_eq!(effect, FieldEffect::Pending);
+        assert!(!config.window.snap_to_spaces);
+    }
+
+    #[test]
+    fn show_measuring_guides_is_pending() {
+        let (mut config, mut session) = setup();
+        assert!(config.window.show_measuring_guides);
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::SHOW_MEASURING_GUIDES,
+            FieldValue::Toggle(false),
+            true,
+        );
+        assert_eq!(effect, FieldEffect::Pending);
+        assert!(!config.window.show_measuring_guides);
     }
 
     #[test]
@@ -2025,9 +2099,65 @@ mod tests {
 
         let fields = super::super::fold_fields::fold_fields(
             deskspace_core::fold::FoldSettings::default(),
-            &SPACE_FOLD_IDS,
+            &super::super::fold_fields::SPACE_FOLD_IDS,
         );
         assert!(!fields[2].enabled, "hover delay disabled unless Hover mode");
         assert!(!fields[5].enabled, "anchor disabled unless compact");
+    }
+
+    #[test]
+    fn view_thumbnails_choice_applies_and_cancel_restores() {
+        let (mut config, id) = config_with_space("Work");
+        let mut session = Session::new(&config);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
+
+        for (index, expected) in [
+            (1, Thumbnails::Show),
+            (2, Thumbnails::Hide),
+            (0, Thumbnails::Automatic),
+        ] {
+            let (space, command, effect) = space_edit(
+                &config,
+                &mut session,
+                field::VIEW_THUMBNAILS,
+                FieldValue::Choice(index),
+                true,
+                Path::new(""),
+            )
+            .unwrap();
+            assert_eq!(space, id);
+            assert_eq!(effect, FieldEffect::Layout);
+            assert!(
+                config.desktop.apply(command, Rect::default()).is_applied(),
+                "{expected:?}"
+            );
+            assert_eq!(
+                config.desktop.space(id).unwrap().view().thumbnails,
+                expected
+            );
+        }
+
+        let (space, command, _) = space_edit(
+            &config,
+            &mut session,
+            field::VIEW_THUMBNAILS,
+            FieldValue::Choice(2),
+            true,
+            Path::new(""),
+        )
+        .unwrap();
+        assert_eq!(space, id);
+        assert!(config.desktop.apply(command, Rect::default()).is_applied());
+        assert_eq!(
+            config.desktop.space(id).unwrap().view().thumbnails,
+            Thumbnails::Hide
+        );
+
+        session.revert(&mut config);
+        apply(&mut config.desktop, session.saved_spaces[0].restore_view());
+        assert_eq!(
+            config.desktop.space(id).unwrap().view().thumbnails,
+            Thumbnails::Automatic
+        );
     }
 }

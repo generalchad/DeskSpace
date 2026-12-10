@@ -16,7 +16,9 @@ use windows::Win32::System::Registry::{
 };
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::HiDpi::SystemParametersInfoForDpi;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_MENU,
+};
 use windows::Win32::UI::Shell::{
     QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
 };
@@ -79,6 +81,12 @@ pub fn cursor_pos() -> Point {
         return Point::ZERO;
     }
     Point::new(point.x, point.y)
+}
+
+/// Whether either Alt key is currently held down.
+pub fn alt_key_down() -> bool {
+    // SAFETY: GetAsyncKeyState takes a virtual-key code and reads key state.
+    unsafe { (GetAsyncKeyState(i32::from(VK_MENU.0)) as u16 & 0x8000) != 0 }
 }
 
 /// Where Windows keeps the personalization switches DeskSpace follows.

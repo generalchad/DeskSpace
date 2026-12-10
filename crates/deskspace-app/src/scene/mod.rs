@@ -1,6 +1,10 @@
 mod chrome;
 mod details;
+mod layer;
 mod status;
+mod tabs;
+mod thumbnails;
+mod title_tabs;
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -9,30 +13,40 @@ use deskspace_core::item::ItemKind;
 use deskspace_core::theme::LABEL_SIZE_RANGE;
 use deskspace_core::view_layout::{ViewLayout, ViewMetrics};
 use deskspace_core::{
-    Backdrop, CloudStatus, Color, DesktopLayer, FilterProjection, GridSpec, Item, ItemId,
-    LabelShadow, Palette, Point, Rect, Space, SpaceView, Theme, UnavailableReason, ViewMode,
+    Backdrop, CloudStatus, Color, FilterProjection, GridSpec, Item, ItemId, LabelShadow, Palette,
+    Rect, Space, SpaceView, Theme, UnavailableReason, ViewMode,
 };
 use deskspace_platform::{
-    DropInto, FilterBarVisual, GroupHeaderVisual, Icon, IconCache, ItemLayout, ItemMetrics,
-    ItemState, ItemVisual, ShadowStyle, SpaceScene, SpaceStyle, TitleIcon, format_date, format_kb,
+    DropInto, FilterBarVisual, Icon, IconCache, ItemLayout, ItemMetrics, ItemState, ItemVisual,
+    ShadowStyle, SpaceScene, SpaceStyle, TabStripVisual, TitleIcon, format_date, format_kb,
     type_name,
 };
 
-use chrome::{fold_button_for, scroll_thumb, title_icon_request};
+pub(crate) use chrome::title_picture;
+use chrome::{fold_button_for, group_headers, scroll_thumb, title_icon_request};
 use details::details_scroll_thumb;
+pub use layer::{desktop_layer_drag_scene, desktop_layer_scene, drag_scene};
 use status::status_bar;
 
 pub(crate) use chrome::title_tip;
 pub use chrome::{
-    back_button_at, back_button_rect, compact_folded_width, fold_button_at, title_icon_at,
-    title_icon_button, title_icon_rect, title_icon_rect_of,
+    back_button_at, back_button_rect, compact_folded_width, fold_button_at, title_icon_button,
+    title_icon_rect, title_icon_rect_of,
 };
 pub use details::DetailsCellText;
 pub(crate) use details::{
     DETAILS_CELL_PAD, details_cells, details_columns, details_header_column_at, details_max_scroll,
     details_rule_after, details_view, drop_mark_x, status_cell_at,
 };
-pub(crate) use status::{status_button_at, status_button_rect, status_tip};
+#[cfg(test)]
+use status::status_button_at;
+pub(crate) use status::{status_button_at_when, status_button_rect, status_tip};
+pub(crate) use tabs::{tab_at, tab_strip_visual};
+#[cfg(test)]
+pub(crate) use thumbnails::thumbnail_mode;
+pub(crate) use title_tabs::{
+    TabMember, TabSlot, tab_bar, tab_slots, title_tab_at, title_tabs, with_title_tabs,
+};
 /// Below this tint alpha the backdrop shows through so much that labels need
 /// a shadow to stay readable on busy wallpapers.
 const TEXT_SHADOW_BELOW_ALPHA: u8 = 64;
@@ -78,6 +92,8 @@ pub struct ViewState {
     pub checked: Vec<ItemId>,
     /// Show filename extensions in labels, from Explorer's folder options.
     pub show_extensions: bool,
+    /// Show file and folder thumbnails in supported views (D51).
+    pub show_thumbnails: bool,
     /// Items that were cut; drawn ghosted until they are pasted.
     pub cut: Vec<ItemId>,
     /// Color compressed/encrypted labels, from Explorer's view options.
@@ -115,7 +131,7 @@ pub struct ViewState {
     pub filter_query: Option<String>,
     /// Inline search/filter bar visual state when open on this space.
     pub filter_bar: Option<FilterBarVisual>,
-    /// Session-only unfold override on a persisted folded space (D35).
+    /// Session-only unfold override on a persisted folded space (D36).
     pub temp_unfolded: bool,
     /// Rendered title bar width override while compact-folded.
     pub bar_width: Option<i32>,
@@ -123,6 +139,11 @@ pub struct ViewState {
     pub title_hovered: bool,
     /// Whether the pointer currently rests over the title-bar fold chevron.
     pub fold_button_hovered: bool,
+    /// Per-space tab strip visual state when tabs are enabled on this space.
+    pub tab_strip: Option<TabStripVisual>,
+    /// Where a title dragged over this space's title bar would put its tab
+    /// (`SpaceScene::title_drop`).
+    pub title_drop: Option<i32>,
 }
 
 /// What a lens whose filters hide every entry shows in place of items.
@@ -214,22 +235,21 @@ pub fn space_scene_with_details(
     } = look;
     let folded = space.folded() && !view.temp_unfolded;
     let bar_width = view.bar_width.unwrap_or(space.rect().width);
+    let raw = space.content_rect_when(folded);
+    let origin = space.rect().origin();
+    let raw_local = Rect::new(raw.x - origin.x, raw.y - origin.y, raw.width, raw.height);
     let (content_top, content_area) = match &view.filter_bar {
         Some(bar) if !folded => {
-            let bottom = (space.content_rect().bottom() - space.rect().y).max(bar.content_top);
+            let bottom = raw_local.bottom().max(bar.content_top);
             let area = Rect::new(
-                0,
+                raw_local.x,
                 bar.content_top,
-                space.rect().width,
+                raw_local.width,
                 (bottom - bar.content_top).max(0),
             );
             (bar.content_top, area)
         }
-        _ => {
-            let content = space.content_rect();
-            let top = space.title_height;
-            (top, Rect::new(0, top, content.width, content.height))
-        }
+        _ => (raw_local.y, raw_local),
     };
     let content = content_area;
     let view_layout = ViewLayout::new(
@@ -250,7 +270,12 @@ pub fn space_scene_with_details(
                 continue;
             };
             let cell = view_layout.scrolled(index, view.scroll);
-            let rect = Rect::new(cell.x, content_top + cell.y, cell.width, cell.height);
+            let rect = Rect::new(
+                content_area.x + cell.x,
+                content_top + cell.y,
+                cell.width,
+                cell.height,
+            );
             if !rect.intersects(content_area) {
                 continue;
             }
@@ -262,7 +287,13 @@ pub fn space_scene_with_details(
                 id: item.id.0,
                 rect,
                 label: item_label(item, view.show_extensions),
-                icon: icons.icon_for(&item.path, item.kind, metrics.icon_size, theme.overlay_size),
+                icon: icons.icon_for(
+                    &item.path,
+                    item.kind,
+                    metrics.icon_size,
+                    theme.overlay_size,
+                    thumbnails::mode_for(&view, space.view().mode, metrics, item.cloud_status),
+                ),
                 state: if view.dragged.contains(&item.id) {
                     ItemState::Dragged
                 } else if view.selected.contains(&item.id) {
@@ -319,24 +350,18 @@ pub fn space_scene_with_details(
         ),
         title_icon: {
             let rect = title_icon_rect_of(space, browsed);
-            let mut folder_image = || {
+            let folder_image = || {
                 title_icon_request(space, &view.subfolder, view.folder_unavailable).and_then(
                     |(path, unavailable)| icons.folder_icon(&path, rect.width, unavailable),
                 )
             };
-            let image = if matches!(
-                view.folder_unavailable,
-                Some(UnavailableReason::Missing | UnavailableReason::Network)
-            ) {
-                folder_image().or(glyph)
-            } else {
-                glyph.or_else(folder_image)
-            };
-            image.map(|image| TitleIcon {
-                rect,
-                image: Some(image),
-                button: false,
-                hovered: false,
+            title_picture(space, glyph, view.folder_unavailable, folder_image).map(|picture| {
+                TitleIcon {
+                    rect,
+                    picture: Some(picture),
+                    button: false,
+                    hovered: false,
+                }
             })
         },
         title_height: space.title_height,
@@ -403,7 +428,12 @@ pub fn space_scene_with_details(
                 .and_then(|insert_at| drop_mark_x(&details.columns, insert_at));
             details
         }),
-        status: status_bar(space, &view),
+        status: status_bar(space, folded, &view),
+        tab_strip: if folded { None } else { view.tab_strip.clone() },
+        // The app adds a grouped space's tabs (`with_title_tabs`), since their
+        // icons come from the other members.
+        title_tabs: None,
+        title_drop: view.title_drop,
         filter_bar: view.filter_bar.clone(),
         editing: None,
         editing_item: None,
@@ -444,204 +474,6 @@ pub fn space_scene_with_details(
     }
 }
 
-/// Builds the draw list for the chrome-less desktop layer (ROADMAP D7). A
-/// layer item's position is absolute, in virtual-desktop coordinates, so
-/// `origin` (the layer window's top-left) is subtracted for window-local
-/// rects. It has no title, border, or scroll.
-pub fn desktop_layer_scene(
-    layer: &DesktopLayer,
-    origin: Point,
-    look: SurfaceLook,
-    view: ViewState,
-    icons: &mut IconCache,
-) -> SpaceScene {
-    let SurfaceLook {
-        theme,
-        palette,
-        layout,
-        metrics,
-        ..
-    } = look;
-    let cell = layout.cell();
-    let items = layer
-        .items()
-        .iter()
-        .map(|item| ItemVisual {
-            id: item.id.0,
-            rect: Rect::new(
-                item.position.x - origin.x,
-                item.position.y - origin.y,
-                cell.width,
-                cell.height,
-            ),
-            label: item_label(item, view.show_extensions),
-            icon: icons.icon_for(&item.path, item.kind, metrics.icon_size, theme.overlay_size),
-            state: if view.dragged.contains(&item.id) {
-                ItemState::Dragged
-            } else if view.selected.contains(&item.id) {
-                ItemState::Selected
-            } else if view.hovered == Some(item.id) {
-                ItemState::Hovered
-            } else {
-                ItemState::Normal
-            },
-            hovered: view.hovered == Some(item.id),
-            checked: view.checked.contains(&item.id),
-            cut: view.cut.contains(&item.id),
-            label_color: compressed_label(item, view.show_compressed_color),
-            cloud_status: CloudStatus::None,
-            cells: Vec::new(),
-        })
-        .collect();
-
-    // The layer is transparent, so its labels always carry Explorer's desktop
-    // shadow to stay readable over the wallpaper, unless shadows are off.
-    let text_shadow = match theme.label_shadow {
-        LabelShadow::Off => None,
-        LabelShadow::Auto | LabelShadow::On => Some(contrast_shadow(palette.item_text)),
-    };
-
-    SpaceScene {
-        chrome: false,
-        title: String::new(),
-        title_keeps_end: false,
-        back_button: None,
-        fold_button: None,
-        title_icon: None,
-        title_height: 0,
-        tint: Color::TRANSPARENT,
-        title_fill: Color::TRANSPARENT,
-        title_text: palette.title_text,
-        item_text: palette.item_text,
-        hover_fill: palette.hover_fill,
-        selected_fill: palette.selected_fill,
-        marquee_color: palette.marquee,
-        show_marquee_border: theme.show_marquee_border,
-        check_fill: palette.check_fill,
-        border: Color::TRANSPARENT,
-        text_shadow,
-        label_lines: theme.label_lines.clamp(1, 2),
-        label_size: theme
-            .label_size
-            .clamp(LABEL_SIZE_RANGE.0, LABEL_SIZE_RANGE.1),
-        locked: false,
-        folded: false,
-        highlight: false,
-        highlight_fades: false,
-        drop_into: DropInto::Space,
-        placeholder: None,
-        notice: None,
-        group_headers: Vec::new(),
-        focused_item: view.focused.map(|id| id.0),
-        details: None,
-        status: None,
-        filter_bar: None,
-        editing: None,
-        editing_item: None,
-        edit: palette.edit,
-        caret_visible: true,
-        metrics,
-        item_layout: ItemLayout::Grid,
-        items,
-        show_check_boxes: view.show_check_boxes,
-        check_boxes_persistent: view.check_boxes_persistent,
-        marquee: view.marquee,
-        scroll_thumb: None,
-        scroll_thumb_x: None,
-    }
-}
-
-/// Builds the scene used to render a drag image from the loose desktop layer:
-/// the layer's draw list reduced to the dragged `ids`, at their absolute
-/// positions. Mirrors `drag_scene` for spaces.
-pub fn desktop_layer_drag_scene(
-    layer: &DesktopLayer,
-    origin: Point,
-    ids: &[ItemId],
-    look: SurfaceLook,
-    view: ViewState,
-    icons: &mut IconCache,
-) -> SpaceScene {
-    let show_extensions = view.show_extensions;
-    let cell = look.layout.cell();
-    let (icon_size, overlay_size) = (look.metrics.icon_size, look.theme.overlay_size);
-    let mut scene = desktop_layer_scene(layer, origin, look, view, icons);
-    scene.items = ids
-        .iter()
-        .filter_map(|id| {
-            let item = layer.items().iter().find(|item| item.id == *id)?;
-            Some(ItemVisual {
-                id: item.id.0,
-                rect: Rect::new(
-                    item.position.x - origin.x,
-                    item.position.y - origin.y,
-                    cell.width,
-                    cell.height,
-                ),
-                label: item_label(item, show_extensions),
-                icon: icons.icon_now(&item.path, icon_size, overlay_size),
-                state: ItemState::Normal,
-                hovered: false,
-                checked: false,
-                cut: false,
-                label_color: None,
-                cloud_status: CloudStatus::None,
-                cells: Vec::new(),
-            })
-        })
-        .collect();
-    scene
-}
-
-/// Builds the scene used to render a drag image: the space's draw list reduced
-/// to the dragged `ids`. A selected item scrolled out of view is included too,
-/// at the grid position it would occupy, so a group drag shows the whole
-/// selection exactly where Explorer would.
-pub fn drag_scene(
-    space: &Space,
-    ids: &[ItemId],
-    look: SurfaceLook,
-    view: ViewState,
-    icons: &mut IconCache,
-) -> SpaceScene {
-    let scroll = view.scroll;
-    let show_extensions = view.show_extensions;
-    let show_cloud_status = shows_cloud_status(space, view.is_onedrive);
-    let (icon_size, overlay_size) = (look.metrics.icon_size, look.theme.overlay_size);
-    let view_layout = ViewLayout::for_space(
-        space,
-        ViewMetrics::for_view(space.view(), look.layout, look.scale, look.theme.label_size),
-    );
-    let mut scene = space_scene(space, look, view, icons);
-    let content_top = space.title_height;
-    scene.items = ids
-        .iter()
-        .filter_map(|id| {
-            let index = space.items().iter().position(|item| item.id == *id)?;
-            let item = &space.items()[index];
-            let cell = view_layout.scrolled(index, scroll);
-            Some(ItemVisual {
-                id: item.id.0,
-                rect: Rect::new(cell.x, content_top + cell.y, cell.width, cell.height),
-                label: item_label(item, show_extensions),
-                icon: icons.icon_now(&item.path, icon_size, overlay_size),
-                state: ItemState::Normal,
-                hovered: false,
-                checked: false,
-                cut: false,
-                label_color: None,
-                cloud_status: if show_cloud_status {
-                    item.cloud_status
-                } else {
-                    CloudStatus::None
-                },
-                cells: Vec::new(),
-            })
-        })
-        .collect();
-    scene
-}
-
 /// Whether items on `space` carry their `CloudStatus` into the scene:
 /// OneDrive lenses always keep it in Details (for the Status column), and
 /// follow `FolderView::show_sync_status` in every other view.
@@ -651,38 +483,6 @@ fn shows_cloud_status(space: &Space, is_onedrive: bool) -> bool {
             || space
                 .folder_view()
                 .is_some_and(|folder| folder.show_sync_status))
-}
-
-/// The header rows of `grouping`'s groups in the scroll window, as Explorer
-/// labels them: the name, then the count.
-fn group_headers(
-    folded: bool,
-    layout: &ViewLayout,
-    grouping: Option<&deskspace_core::grouping::Grouping>,
-    scroll: i32,
-    content_area: Rect,
-) -> Vec<GroupHeaderVisual> {
-    let Some(grouping) = grouping.filter(|_| !folded) else {
-        return Vec::new();
-    };
-    layout
-        .visible_groups(scroll, content_area.size())
-        .filter_map(|index| {
-            let group = grouping.groups().get(index)?;
-            let cell = layout.group_rect(index)?;
-            let rect = Rect::new(
-                cell.x,
-                content_area.y + cell.y - scroll,
-                cell.width,
-                cell.height,
-            );
-            rect.intersects(content_area).then(|| GroupHeaderVisual {
-                rect,
-                label: format!("{} ({})", group.name, group.len),
-                folded: group.folded,
-            })
-        })
-        .collect()
 }
 
 /// How `mode`'s item cells place their icon and label. The painter and the
@@ -808,7 +608,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::fixtures::apply;
     use deskspace_core::ItemFacts;
-    use deskspace_core::{Command, Desktop, Item, Point, Size, SpaceId, SpaceLook};
+    use deskspace_core::{Command, Desktop, DesktopLayer, Item, Point, Size, SpaceId, SpaceLook};
 
     /// A one-item "Work" space built the way the app builds one, through
     /// `Command`s, with `change` applied last.
@@ -1666,6 +1466,42 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn grouped_title_tabs_reach_the_scene_with_the_icon_in_the_active_tab() {
+        let theme = Theme::default();
+        let palette = theme.palette(true);
+        let look = surface_look(&theme, &palette);
+        let space = space();
+        let mut scene = space_scene(&space, look, ViewState::default(), &mut IconCache::new());
+        assert!(scene.title_tabs.is_none(), "a lone space has none");
+        scene.title_icon = Some(TitleIcon {
+            rect: title_icon_rect(28),
+            picture: None,
+            button: false,
+            hovered: false,
+        });
+        let member = |label: &str| TabMember {
+            label: label.to_owned(),
+            icon: None,
+        };
+        let bar = tab_bar(space.rect().width, space.title_height, false, None);
+        let tabs = title_tabs(
+            bar,
+            vec![member("One"), member("Two")],
+            (1, 1),
+            None,
+            palette.tint,
+            palette.title_text,
+        );
+        let active_icon = tabs.tabs[1].icon_rect;
+        with_title_tabs(&mut scene, tabs);
+        assert_eq!(
+            scene.title_tabs.as_ref().map(|tabs| tabs.tabs.len()),
+            Some(2)
+        );
+        assert_eq!(scene.title_icon.map(|icon| icon.rect), Some(active_icon));
+    }
+
+    #[test]
     fn only_a_renaming_title_makes_its_icon_a_button() {
         let theme = Theme::default();
         let palette = theme.palette(true);
@@ -1679,7 +1515,10 @@ pub(crate) mod tests {
         // A space with no icon still gets the placeholder while renaming.
         let button = title_icon_button(title_icon_rect(28), None, true);
         assert!(button.button);
-        assert!(button.image.is_none(), "the painter draws the placeholder");
+        assert!(
+            button.picture.is_none(),
+            "the painter draws the placeholder"
+        );
         assert!(button.hovered);
     }
 
@@ -2488,5 +2327,64 @@ pub(crate) mod tests {
         let restored = space_scene(space, look, ViewState::default(), &mut IconCache::new());
         assert_eq!(restored.items.len(), 2);
         assert!(restored.items[0].rect.y < space.title_height + 34);
+    }
+
+    #[test]
+    fn temp_unfolded_tabbed_space_renders_items_status_and_tab_strip() {
+        let mut desktop = Desktop::new();
+        let id = crate::fixtures::create_space(&mut desktop, "Tabbed", Rect::new(0, 0, 320, 220));
+        crate::fixtures::add_item(&mut desktop, id, "C:/missing/one.txt");
+        apply(
+            &mut desktop,
+            Command::SetSpaceView {
+                id,
+                view: SpaceView {
+                    status_bar: true,
+                    ..SpaceView::default()
+                },
+            },
+        );
+        apply(
+            &mut desktop,
+            Command::SetSpaceTabs {
+                id,
+                tabs: deskspace_core::TabSettings {
+                    enabled: true,
+                    size: 26,
+                    ..Default::default()
+                },
+            },
+        );
+        apply(&mut desktop, Command::SetFolded { id, folded: true });
+        let space = desktop.space(id).unwrap();
+        assert!(space.content_rect().is_empty());
+        assert!(!space.content_rect_when(false).is_empty());
+        assert!(space.tab_strip_rect_when(false).is_some());
+
+        let theme = Theme::default();
+        let palette = theme.palette(false);
+        let layout = GridSpec::default();
+        let look = SurfaceLook {
+            theme: &theme,
+            palette: &palette,
+            layout,
+            metrics: ItemMetrics::for_scale(1.0),
+            scale: 1.0,
+        };
+        let strip = tab_strip_visual(space, false, &["1".into()], 0, None, 1.0);
+        let scene = space_scene(
+            space,
+            look,
+            ViewState {
+                temp_unfolded: true,
+                tab_strip: strip,
+                ..ViewState::default()
+            },
+            &mut IconCache::new(),
+        );
+        assert!(!scene.folded);
+        assert_eq!(scene.items.len(), 1);
+        assert!(scene.status.is_some());
+        assert!(scene.tab_strip.is_some());
     }
 }

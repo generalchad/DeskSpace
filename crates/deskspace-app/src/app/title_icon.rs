@@ -44,11 +44,11 @@ impl App {
         let renaming = self.edit.session().is_some_and(|session| {
             session.surface == Surface::Space(id) && session.target == EditTarget::Title
         });
-        renaming
-            && self
-                .config
-                .desktop
-                .space(id)
-                .is_some_and(|space| crate::scene::title_icon_at(space, self.is_browsed(id), point))
+        let Some((space, rect)) = self.config.desktop.space(id).zip(self.title_icon_rect(id))
+        else {
+            return false;
+        };
+        let origin = space.rect().origin();
+        renaming && rect.offset(origin.x, origin.y).contains(point)
     }
 }

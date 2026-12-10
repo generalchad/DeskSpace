@@ -296,7 +296,7 @@ unsafe fn show_scene(window: HWND, scene: PreparedScene) {
 
 /// Shows or hides `window` with `play`. An animation already running the
 /// other way turns around from where it is; one already heading there
-/// carries on.
+/// carries on. An instant play ends either at once instead.
 ///
 /// # Safety
 /// `window` is a live space window; call it outside any state borrow.
@@ -307,7 +307,7 @@ pub(crate) unsafe fn set_visible(window: HWND, visible: bool, play: Play) {
         // A real hide or show (the tray, the hotkey, exit) cancels a
         // preview's way back, so a hidden space stays hidden.
         with_animation(window, |animation| animation.playing.set_then(None));
-        if turn_around(window, Playing::is_visibility, way) {
+        if !is_instant(play) && turn_around(window, Playing::is_visibility, way) {
             return;
         }
         // A fold still running ends first, so the window hides at its folded

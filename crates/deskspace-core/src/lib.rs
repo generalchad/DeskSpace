@@ -17,8 +17,11 @@ pub mod layout;
 pub mod lenient;
 pub mod lens_build;
 pub mod placement;
+pub mod snap;
 pub mod source;
 pub mod space;
+mod space_look;
+pub mod tabs;
 pub mod text;
 pub mod theme;
 pub mod typography;
@@ -27,6 +30,7 @@ pub mod view_layout;
 pub mod wildcard;
 
 mod sort;
+mod tab_group;
 
 pub use command::{Command, CommandOutcome, Touched};
 pub use desktop::Desktop;
@@ -39,20 +43,32 @@ pub use fold::{
 pub use geometry::{Point, Rect, Size};
 pub use icon::{IconRef, SpaceIcon};
 pub use icon_set::{Glyph, IconSet};
-pub use id::{ItemId, SpaceId};
+pub use id::{GroupId, ItemId, SpaceId};
 pub use item::{CloudStatus, Item, ItemFacts, ItemKind, SortKey};
 pub use layout::GridSpec;
 pub use lens_build::{ItemIdBlock, LensBuilder, LensList, LensRules};
+pub use snap::{
+    AlignmentGuide, GapGuide, GuideAxis, SnapGuides, SnapOptions, SnapResult, auto_gap_axes,
+    fit_resized_rect, measure_guides, resize_min_size, snap_move, snap_resize,
+};
 pub use sort::SortRule;
 pub use source::{
     FolderEntry, FolderView, LensTitle, MODIFIED_WINDOW_STEP_SECS, SpaceSource, UnavailableReason,
     lens_title,
 };
 pub use space::{ResizeEdges, Space, SpaceLook};
+pub use tabs::{
+    DEFAULT_TAB_SIZE, Paginate, TAB_SIZE_RANGE, TabMembership, TabOrientation, TabSettings,
+    clamp_page, group_page_count, group_page_items, group_page_labels, group_page_projection,
+    page_count, page_grouping, page_items, page_labels, page_projection, page_range,
+};
 pub use theme::{
     Backdrop, BorderSource, Color, FoldButtonVisibility, LabelShadow, Palette, Preset, Theme,
     ThemeMode,
 };
 pub mod grouping;
-pub use view::{COLUMN_WIDTH_RANGE, Column, ColumnSpec, Extensions, GroupBy, SpaceView, ViewMode};
+pub use view::{
+    COLUMN_WIDTH_RANGE, Column, ColumnSpec, Extensions, GroupBy, SPACE_ICON_SIZE_RANGE, SpaceView,
+    Thumbnails, ViewMode,
+};
 pub use view_layout::{ScrollAxis, ViewLayout, ViewMetrics};

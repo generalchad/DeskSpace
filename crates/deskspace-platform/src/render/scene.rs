@@ -1,7 +1,7 @@
-use deskspace_core::CloudStatus;
 use deskspace_core::geometry::Rect;
 use deskspace_core::theme::{Backdrop, Color, EditColors};
 use deskspace_core::view::ViewMode;
+use deskspace_core::{CloudStatus, TabOrientation};
 
 use crate::edit::TextEdit;
 
@@ -50,14 +50,34 @@ impl SpaceStyle {
     }
 }
 
+/// What a title icon shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TitlePicture {
+    /// A picture: a folder's shell icon or an icon set's glyph.
+    Image(Icon),
+    /// A code point of Segoe Fluent Icons, or of Segoe MDL2 Assets where
+    /// that font is missing (both have it), drawn in the title's color.
+    Symbol(u16),
+}
+
+impl TitlePicture {
+    /// The picture's pixels, when it has any.
+    pub fn image(&self) -> Option<&Icon> {
+        match self {
+            Self::Image(icon) => Some(icon),
+            Self::Symbol(_) => None,
+        }
+    }
+}
+
 /// A space's title icon: the picture drawn left of the title, at `rect` in
-/// window-local pixels. `image` stays `None` while the picture is not ready
-/// (for example while a set loads), so the title keeps its room and does not
-/// jump when the picture arrives.
+/// window-local pixels. `picture` stays `None` while the picture is not
+/// ready (for example while a set loads), so the title keeps its room and
+/// does not jump when the picture arrives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TitleIcon {
     pub rect: Rect,
-    pub image: Option<Icon>,
+    pub picture: Option<TitlePicture>,
     /// Whether the icon is a button: while the space's title is being renamed
     /// (D16, D26). A button with no image draws a placeholder, so a space
     /// without an icon still has something to click.
@@ -151,6 +171,16 @@ pub struct SpaceScene {
     pub details: Option<DetailsView>,
     /// Explorer's status bar along the bottom edge, while the space shows one.
     pub status: Option<StatusBar>,
+    /// Per-space tab strip chrome along an edge of the body, while tabs are enabled.
+    pub tab_strip: Option<TabStripVisual>,
+    /// The title bar's tabs, one per member, while the space is a tab of a
+    /// group (D45). The active tab is this space: its icon and label are
+    /// `title_icon` and `title`, placed in its tab, so a rename edits it there.
+    pub title_tabs: Option<TitleTabs>,
+    /// While another space's title is dragged over this one's title bar, the
+    /// x (in the space's coordinates) where a release would put its tab: the
+    /// bar is washed and a mark drawn there (D45).
+    pub title_drop: Option<i32>,
     /// Inline search/filter bar below the title bar, while open (D33).
     pub filter_bar: Option<FilterBarVisual>,
     /// While set, the painter draws this text in the title bar instead of
@@ -330,6 +360,89 @@ pub struct FilterBarVisual {
     pub text: TextEdit,
     pub focused: bool,
     pub clear_hovered: bool,
+}
+
+/// One tab button in a space's tab strip, in window-local coordinates.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TabVisual {
+    pub rect: Rect,
+    pub label: String,
+    pub active: bool,
+    pub hovered: bool,
+}
+
+/// A grouped space's title bar: a tab per member of its group (D45).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TitleTabs {
+    /// The part of the title bar the tabs share, in the space's coordinates.
+    /// Tabs that do not fit run past it and are cut off there.
+    pub bar: Rect,
+    pub tabs: Vec<TitleTab>,
+}
+
+impl TitleTabs {
+    /// The tab this space shows, whose label is the scene's own title.
+    pub fn active(&self) -> Option<&TitleTab> {
+        self.tabs.iter().find(|tab| tab.active)
+    }
+}
+
+/// One tab of a grouped space's title bar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TitleTab {
+    /// The whole tab, in the space's coordinates.
+    pub rect: Rect,
+    /// Where its icon goes.
+    pub icon_rect: Rect,
+    /// Where its label goes.
+    pub text: Rect,
+    /// The member's title. Unused for the active tab, which draws the
+    /// scene's title instead.
+    pub label: String,
+    /// The member's icon. Unused for the active tab, which draws the scene's
+    /// title icon instead.
+    pub icon: Option<TitlePicture>,
+    pub active: bool,
+    pub hovered: bool,
+    /// The pill drawn behind the active tab, in its member's tint.
+    pub fill: Color,
+    /// Subtle border around the active tab's pill (`Color::TRANSPARENT` for
+    /// inactive tabs).
+    pub border: Color,
+    /// The label's color.
+    pub text_color: Color,
+}
+
+/// Visual state for a space's tab strip along one edge of the body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TabStripVisual {
+    pub rect: Rect,
+    pub orientation: TabOrientation,
+    pub tabs: Vec<TabVisual>,
+}
+
+impl SpaceScene {
+    /// Window-local left edge of the content area (`> 0` when a `Left` tab
+    /// strip occupies that edge).
+    pub(crate) fn content_left(&self) -> f32 {
+        self.tab_strip
+            .as_ref()
+            .filter(|strip| strip.orientation == TabOrientation::Left)
+            .map_or(0.0, |strip| strip.rect.right() as f32)
+    }
+
+    /// Window-local horizontal content bounds `(left, right)` after subtracting
+    /// any `Left` or `Right` tab strip.
+    pub(crate) fn content_x_bounds(&self, window_width: f32) -> (f32, f32) {
+        let Some(strip) = &self.tab_strip else {
+            return (0.0, window_width);
+        };
+        match strip.orientation {
+            TabOrientation::Left => (strip.rect.right() as f32, window_width),
+            TabOrientation::Right => (0.0, strip.rect.x as f32),
+            TabOrientation::Top | TabOrientation::Bottom => (0.0, window_width),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

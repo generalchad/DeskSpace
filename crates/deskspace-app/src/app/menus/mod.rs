@@ -9,21 +9,25 @@ use deskspace_core::geometry::Point;
 use deskspace_core::source::{FolderView, lens_title};
 use deskspace_core::{
     Command, Extensions, ItemId, Palette, SortRule, Space, SpaceId, SpaceLook, SpaceView,
+    Thumbnails,
 };
 use deskspace_platform::{DropAction, ItemMenuChoice, MenuEntry, Ui, work_area_at};
 use deskspace_update::InstallMode;
 
 use super::files::ShortcutSource;
 use super::{
-    App, ICON_SIZE_PRESETS, MenuId, NewShortcut, OPACITY_PRESETS, SpaceColor, Surface,
-    delete_needs_confirmation,
+    ADD_TO_GROUP_MENU, App, ICON_SIZE_PRESETS, MenuId, NewShortcut, OPACITY_PRESETS, SpaceColor,
+    Surface, TAB_PAGE_MENU, delete_needs_confirmation, icon_size_preset_px,
 };
 use entries::{
-    column_choice, details_header_menu, group_after, keep_sorted_after, lens_folder_entries,
-    lens_view_after, new_entries, new_shortcut_choice, new_shortcut_entries, new_shortcut_menu,
-    sort_rule_after, space_appearance_menu, space_group_menu, space_sort_menu, space_view_menu,
+    column_choice, details_header_menu, filter_tab_menu, group_after, keep_sorted_after,
+    lens_folder_entries, lens_view_after, new_entries, new_shortcut_choice, new_shortcut_entries,
+    new_shortcut_menu, sort_rule_after, space_appearance_menu, space_group_menu, space_sort_menu,
+    space_tabs_menu, space_view_menu, tab_group_entries, tray_menu_entries, undo_menu_entries,
     view_after,
 };
+
+pub(super) use entries::GroupTarget;
 
 pub(super) use entries::menu_item;
 
@@ -101,7 +105,14 @@ impl App {
     }
 
     fn set_space_icon_size(&mut self, ui: &mut Ui, id: SpaceId, percent: u8, at: Point) {
-        self.edit_space_look(ui, id, at, |look, _| look.theme.icon_size = percent);
+        let Some(view) = self.config.desktop.space(id).map(|space| {
+            space
+                .view()
+                .with_icon_size(Some(icon_size_preset_px(percent)))
+        }) else {
+            return;
+        };
+        self.set_space_view_labelled(ui, id, view, at, "Change icon size");
     }
 
     /// Picks a custom tint or text color. Custom colors replace both, so
@@ -443,6 +454,7 @@ impl App {
         entries.push(MenuEntry::Separator);
         if space.is_lens() {
             entries.extend(lens_folder_entries(self.is_browsed(id)));
+            entries.push(filter_tab_menu(!space.locked()));
             entries.push(MenuEntry::Separator);
         }
         // Locking fixes a space's position, not its contents, so a locked
@@ -456,7 +468,14 @@ impl App {
         entries.push(space_view_menu(
             space,
             self.shows_extensions(Surface::Space(space.id)),
+            self.shows_thumbnails(Surface::Space(space.id)),
         ));
+        let (tab_labels, tab_page) = match self.space_page_info(id) {
+            Some(info) => (info.labels, info.current_page),
+            None => (Vec::new(), 0),
+        };
+        entries.push(space_tabs_menu(space, &tab_labels, tab_page));
+        entries.extend(tab_group_entries(space, &self.group_targets(id)));
         let is_onedrive = self.is_onedrive_lens(id);
         entries.push(space_sort_menu(
             space.view(),
@@ -492,6 +511,20 @@ impl App {
         }
     }
 
+    fn toggled_thumbnails(&self, id: SpaceId) -> Thumbnails {
+        if self.shows_thumbnails(Surface::Space(id)) {
+            Thumbnails::Hide
+        } else {
+            Thumbnails::Show
+        }
+    }
+
+    fn toggle_space_tabs_command(&self, id: SpaceId) -> Option<Command> {
+        let mut tabs = self.config.desktop.space(id)?.tabs().clone();
+        tabs.enabled = !tabs.enabled;
+        Some(Command::SetSpaceTabs { id, tabs })
+    }
+
     pub(super) fn show_space_menu(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
         let Some(space) = self.config.desktop.space(id) else {
             return;
@@ -507,7 +540,19 @@ impl App {
         let picked = ui.popup_menu(&entries, at);
         self.fold.set_menu_open(false);
         self.arm_fold_timer(ui, std::time::Instant::now());
-        match picked.and_then(MenuId::from_id) {
+        let Some(raw) = picked else {
+            return;
+        };
+        if let Some(page) = TAB_PAGE_MENU.index(raw) {
+            self.set_space_page(ui, id, page);
+            return;
+        }
+        if let Some(index) = ADD_TO_GROUP_MENU.index(raw) {
+            let effects = self.join_group(id, index);
+            self.run(ui, effects);
+            return;
+        }
+        match MenuId::from_id(raw) {
             Some(MenuId::GoToLensFolder) => {
                 if let Some((root, sub)) = self.browse_choice_target(id, MenuId::GoToLensFolder) {
                     self.show_subfolder(ui, id, root, sub);
@@ -539,6 +584,27 @@ impl App {
             Some(MenuId::ResetAppearance) => self.follow_all_spaces(ui, id, at),
             Some(MenuId::SpaceSettings) => self.open_settings_with(ui, Some(id)),
             Some(MenuId::AddFiles) => self.add_files(ui, id, at),
+            Some(MenuId::TabsToggle) => {
+                if let Some(command) = self.toggle_space_tabs_command(id) {
+                    let (applied, effects) =
+                        self.record_outcome("Toggle tabs", command, at, Vec::new());
+                    self.run(ui, effects);
+                    if applied {
+                        self.reflow_space(ui, id);
+                        self.resnapshot_settings(ui, id);
+                    }
+                }
+            }
+            Some(MenuId::DetachTab) => {
+                let effects = self.detach_tab(id);
+                self.run(ui, effects);
+            }
+            Some(MenuId::TabsPrevPage) => {
+                self.step_space_page(ui, id, -1);
+            }
+            Some(MenuId::TabsNextPage) => {
+                self.step_space_page(ui, id, 1);
+            }
             Some(choice) => {
                 if choice == MenuId::StatusBar {
                     let next = SpaceView {
@@ -562,6 +628,10 @@ impl App {
                         Extensions::Show
                     };
                     let next = SpaceView { extensions, ..view };
+                    self.set_space_view(ui, id, next, at);
+                } else if choice == MenuId::FileThumbnails {
+                    let thumbnails = self.toggled_thumbnails(id);
+                    let next = SpaceView { thumbnails, ..view };
                     self.set_space_view(ui, id, next, at);
                 } else if let Some(next) = group_after(&view, choice) {
                     self.set_space_view(ui, id, next, at);
@@ -589,7 +659,7 @@ impl App {
                     self.set_space_icon_size(ui, id, *icon_size, at);
                 } else if let Some(kind) = new_shortcut_choice(choice) {
                     self.new_shortcut(ui, id, kind, at);
-                } else {
+                } else if !self.filter_tab_chosen(ui, id, choice) {
                     self.run_common_menu(ui, choice, at);
                 }
             }
@@ -666,25 +736,13 @@ impl App {
     }
 
     pub(super) fn show_tray_menu(&mut self, ui: &mut Ui, at: Point) {
-        let [undo, redo] = self.undo_entries();
-        let mut entries = vec![
-            undo,
-            redo,
-            MenuEntry::Separator,
-            menu_item(MenuId::Settings, "Settings\u{2026}"),
-        ];
-        if self.debug.is_some() {
-            entries.push(menu_item(MenuId::Debug, "Debug\u{2026}"));
-        }
-        entries.push(self.visibility_entry());
-        entries.push(self.peek_entry());
-        entries.extend(new_entries());
-        entries.extend([
-            MenuEntry::Separator,
-            self.update_entry(),
-            MenuEntry::Separator,
-            menu_item(MenuId::Exit, "Exit DeskSpace"),
-        ]);
+        let entries = tray_menu_entries(
+            self.undo_entries(),
+            self.debug.is_some(),
+            self.visibility_entry(),
+            self.peek_entry(),
+            self.update.ready_version(),
+        );
         if let Some(choice) = ui.popup_menu(&entries, at).and_then(MenuId::from_id) {
             match choice {
                 MenuId::Debug => return self.open_debug(ui),
@@ -699,28 +757,8 @@ impl App {
         }
     }
 
-    /// The tray's update entry: install a downloaded update, or check.
-    fn update_entry(&self) -> MenuEntry {
-        match self.update.ready_version() {
-            Some(version) => menu_item(
-                MenuId::InstallUpdate,
-                format!("Restart to update to {version}"),
-            ),
-            None => menu_item(MenuId::CheckUpdates, "Check for updates\u{2026}")
-                .enabled(deskspace_update::is_configured()),
-        }
-    }
-
     pub(super) fn undo_entries(&self) -> [MenuEntry; 2] {
-        let undo = match self.undo.undo_label() {
-            Some(label) => menu_item(MenuId::Undo, format!("Undo {label}")),
-            None => menu_item(MenuId::Undo, "Undo").enabled(false),
-        };
-        let redo = match self.undo.redo_label() {
-            Some(label) => menu_item(MenuId::Redo, format!("Redo {label}")),
-            None => menu_item(MenuId::Redo, "Redo").enabled(false),
-        };
-        [undo, redo]
+        undo_menu_entries(self.undo.undo_label(), self.undo.redo_label())
     }
 
     pub(super) fn run_common_menu(&mut self, ui: &mut Ui, choice: MenuId, at: Point) {
@@ -897,5 +935,79 @@ mod tests {
         assert!(!app.space_menu_entries(lens, false).unwrap().iter().any(|entry| {
             matches!(entry, MenuEntry::Item { id, .. } if MenuId::from_id(*id) == Some(MenuId::GoToLensFolder))
         }));
+    }
+
+    #[test]
+    fn toggling_file_thumbnails_records_undo_and_flips_explicit_choice() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false, false);
+        let id = fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
+        let at = Point::new(10, 10);
+
+        let view = app.config.desktop.space(id).unwrap().view().clone();
+        let next = SpaceView {
+            thumbnails: app.toggled_thumbnails(id),
+            ..view
+        };
+        assert_eq!(next.thumbnails, Thumbnails::Hide);
+        let (applied, _) = app.change_view(id, next, at, "Change view");
+        assert!(applied);
+        assert_eq!(
+            app.config.desktop.space(id).unwrap().view().thumbnails,
+            Thumbnails::Hide
+        );
+        assert_eq!(app.toggled_thumbnails(id), Thumbnails::Show);
+
+        app.apply_undo();
+        assert_eq!(
+            app.config.desktop.space(id).unwrap().view().thumbnails,
+            Thumbnails::Automatic
+        );
+    }
+
+    #[test]
+    fn icon_size_preset_updates_space_view_without_detaching_look() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false, false);
+        let id = fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
+        let at = Point::new(10, 10);
+
+        let view = app
+            .config
+            .desktop
+            .space(id)
+            .unwrap()
+            .view()
+            .with_icon_size(Some(icon_size_preset_px(150)));
+        let (applied, _) = app.change_view(id, view, at, "Change icon size");
+        assert!(applied);
+        let space = app.config.desktop.space(id).unwrap();
+        assert!(!space.custom(), "SpaceLook stays attached to All spaces");
+        assert_eq!(space.view().mode, deskspace_core::ViewMode::Icons);
+        assert_eq!(space.view().icon_size, Some(72));
+    }
+
+    #[test]
+    fn space_menu_tabs_toggle_records_undo_and_lists_pages() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false, false);
+        let id = fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
+        fixtures::apply(&mut app.config.desktop, Command::KeepSize { id });
+        for n in 0..8 {
+            fixtures::add_item(&mut app.config.desktop, id, &format!("C:/missing/f{n}.txt"));
+        }
+        let cmd = app.toggle_space_tabs_command(id).unwrap();
+        let (applied, _) = app.record_outcome("Toggle tabs", cmd, Point::new(10, 10), Vec::new());
+        assert!(applied);
+        assert!(app.config.desktop.space(id).unwrap().tabs().enabled);
+
+        let entries = app.space_menu_entries(id, false).unwrap();
+        let has_tabs = entries.iter().any(|entry| {
+            matches!(entry, MenuEntry::Submenu { label, entries, .. } if label == "Tabs" && entries.len() >= 5)
+        });
+        assert!(has_tabs);
+
+        app.apply_undo();
+        assert!(!app.config.desktop.space(id).unwrap().tabs().enabled);
     }
 }

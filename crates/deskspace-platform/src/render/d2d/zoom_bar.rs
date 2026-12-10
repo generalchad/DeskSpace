@@ -26,13 +26,14 @@ pub(crate) struct ZoomBarPainter {
 }
 
 impl ZoomBarPainter {
-    /// Paints `bar` in response to `WM_PAINT`. `label` is `bar.label()` as
-    /// UTF-16, `hovered` the button under the pointer, and `scale` the
-    /// monitor's DPI factor (1.0 at 96 DPI).
+    /// Paints `bar` in response to `WM_PAINT`. `title` and `label` are UTF-16
+    /// (pre-encoded in `win32::zoom_bar` so paint allocates nothing), `hovered`
+    /// the button under the pointer, and `scale` the monitor's DPI factor.
     pub(crate) fn paint(
         &mut self,
         hwnd: HWND,
         bar: &ZoomBar,
+        title: &[u16],
         label: &[u16],
         hovered: Option<ZoomAction>,
         scale: f32,
@@ -41,7 +42,7 @@ impl ZoomBarPainter {
         // SAFETY: BeginPaint/EndPaint bracket the paint for this window; the
         // render target draws to the same HWND in between.
         unsafe { BeginPaint(hwnd, &mut ps) };
-        let result = self.render(hwnd, bar, label, hovered, scale);
+        let result = self.render(hwnd, bar, title, label, hovered, scale);
         // SAFETY: matches the BeginPaint above.
         unsafe {
             let _ = EndPaint(hwnd, &ps);
@@ -53,13 +54,14 @@ impl ZoomBarPainter {
         &mut self,
         hwnd: HWND,
         bar: &ZoomBar,
+        title: &[u16],
         label: &[u16],
         hovered: Option<ZoomAction>,
         scale: f32,
     ) -> Result<(), PlatformError> {
         let graphics = graphics()?;
         let (target, brush) = self.canvas.ensure(&graphics, hwnd)?;
-        let layout = ZoomBarLayout::new();
+        let layout = ZoomBarLayout::for_bar(bar.title.is_some());
         let whole = rect_f(0.0, 0.0, layout.width as f32, layout.height as f32);
         // DWM rounds and borders the window when it can; otherwise the bar
         // does it itself, as `space_window::Frame` decides for a space.
@@ -80,6 +82,32 @@ impl ZoomBarPainter {
             // Draw in 96-DPI pixels; the transform scales to the monitor.
             target.SetTransform(&Matrix3x2::scale(scale, scale));
             fill_rounded(&target, &brush, whole, radius, bar.tint);
+            if let (Some(title_rect), Some(title_div_x)) = (layout.title, layout.title_divider_x) {
+                draw_text(
+                    &target,
+                    &brush,
+                    title,
+                    &graphics.zoom_title_format,
+                    to_rect_f(title_rect),
+                    bar.text,
+                    None,
+                );
+                let tx = title_div_x as f32 + 0.5;
+                brush.SetColor(&color_f(bar.text.fade(DIVIDER_ALPHA)));
+                target.DrawLine(
+                    Vector2 {
+                        X: tx,
+                        Y: DIVIDER_INSET,
+                    },
+                    Vector2 {
+                        X: tx,
+                        Y: layout.height as f32 - DIVIDER_INSET,
+                    },
+                    &brush,
+                    1.0,
+                    None,
+                );
+            }
             for action in [ZoomAction::Out, ZoomAction::In, ZoomAction::Reset] {
                 draw_button(&graphics, &target, &brush, bar, &layout, action, hovered);
             }

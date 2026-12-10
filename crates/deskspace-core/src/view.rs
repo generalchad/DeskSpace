@@ -28,6 +28,26 @@ impl Extensions {
     }
 }
 
+/// Whether a space shows file and folder thumbnails in supported views (D51).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Thumbnails {
+    /// Follow Explorer's "Always show icons, never thumbnails" setting.
+    #[default]
+    Automatic,
+    /// Always show thumbnails where the view supports them.
+    Show,
+    /// Always show file-type icons instead of thumbnails.
+    Hide,
+}
+
+impl Thumbnails {
+    /// Whether this is the default, which old files leave out.
+    fn is_default(&self) -> bool {
+        *self == Self::Automatic
+    }
+}
+
 /// How a space groups its items, as Explorer's Group by does (D18).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GroupBy {
@@ -76,6 +96,25 @@ impl Column {
 
 /// The widths a column can be given, in pixels at 96 DPI.
 pub const COLUMN_WIDTH_RANGE: (u16, u16) = (40, 2000);
+
+/// The icon sizes a per-space view override can hold, in logical 96-DPI pixels (D52).
+pub const SPACE_ICON_SIZE_RANGE: (u16, u16) = (16, 256);
+
+/// Reads an optional per-space icon size so a hostile or non-numeric TOML value
+/// falls back to `None` instead of failing the config load, and numbers clamp
+/// into `SPACE_ICON_SIZE_RANGE`.
+fn lenient_icon_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u16>, D::Error> {
+    let Ok(raw) = Lenient::<Option<i64>>::deserialize(deserializer) else {
+        return Ok(None);
+    };
+    Ok(match raw {
+        Lenient::Valid(Some(value)) => Some(value.clamp(
+            i64::from(SPACE_ICON_SIZE_RANGE.0),
+            i64::from(SPACE_ICON_SIZE_RANGE.1),
+        ) as u16),
+        Lenient::Valid(None) | Lenient::Invalid(_) => None,
+    })
+}
 
 /// One Details column a space shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -169,6 +208,14 @@ pub struct SpaceView {
     /// The layout the space uses.
     #[serde(deserialize_with = "known_or_default")]
     pub mode: ViewMode,
+    /// Per-space icon size override in logical 96-DPI pixels (`16..=256`),
+    /// or `None` to inherit All spaces / Explorer (D52).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_icon_size"
+    )]
+    pub icon_size: Option<u16>,
     /// How the space orders its items. A lens is always kept in this order;
     /// a normal space keeps the rule and sorts when asked.
     #[serde(skip_serializing_if = "SortRule::is_default")]
@@ -185,6 +232,12 @@ pub struct SpaceView {
         deserialize_with = "known_or_default"
     )]
     pub extensions: Extensions,
+    /// Whether the space shows file and folder thumbnails (D51).
+    #[serde(
+        skip_serializing_if = "Thumbnails::is_default",
+        deserialize_with = "known_or_default"
+    )]
+    pub thumbnails: Thumbnails,
     /// Whether the views that place items by order use Explorer's tighter
     /// rows. The icon views keep the look's spacing (D18).
     pub compact: bool,
@@ -207,10 +260,12 @@ impl Default for SpaceView {
     fn default() -> Self {
         Self {
             mode: ViewMode::default(),
+            icon_size: None,
             sort: SortRule::default(),
             keep_sorted: false,
             status_bar: false,
             extensions: Extensions::default(),
+            thumbnails: Thumbnails::default(),
             compact: false,
             group: None,
             columns: default_columns(),
@@ -226,14 +281,53 @@ impl SpaceView {
         self.mode.places_by_order() || self.group.is_some()
     }
 
+    /// This view with ranged fields clamped to their valid bounds.
+    pub fn clamped(mut self) -> Self {
+        self.icon_size = self
+            .icon_size
+            .map(|px| px.clamp(SPACE_ICON_SIZE_RANGE.0, SPACE_ICON_SIZE_RANGE.1));
+        self.columns = ColumnSpec::sanitize(self.columns);
+        self
+    }
+
     /// This view shown as `mode`, as the View menu and its keys change it. The
     /// sort rule, Keep sorted, and the status bar stay, since a space keeps
-    /// its last rule across views (D17).
+    /// its last rule across views (D17). Clears any per-space `icon_size`
+    /// override so explicit View choices do not carry a stale zoom size.
     pub fn with_mode(&self, mode: ViewMode) -> Self {
         Self {
             mode,
+            icon_size: None,
             ..self.clone()
         }
+    }
+
+    /// This view at `icon_size` logical 96-DPI pixels in `ViewMode::Icons`,
+    /// clamped to `SPACE_ICON_SIZE_RANGE`, or inheriting All spaces / Explorer
+    /// when `None`.
+    pub fn with_icon_size(&self, icon_size: Option<u16>) -> Self {
+        Self {
+            mode: ViewMode::Icons,
+            icon_size: icon_size
+                .map(|px| px.clamp(SPACE_ICON_SIZE_RANGE.0, SPACE_ICON_SIZE_RANGE.1)),
+            ..self.clone()
+        }
+    }
+
+    /// The icon size this view draws at 96 DPI, or `None` when it inherits
+    /// the look / Explorer.
+    pub fn icon_px(&self) -> Option<i32> {
+        self.mode
+            .item_icon_px()
+            .or_else(|| self.icon_size.map(i32::from))
+    }
+
+    /// The icon size this view draws on a display of `display_scale` (1.0 is
+    /// 96 DPI), in physical pixels, or `None` when it inherits the look /
+    /// Explorer. Never passes `SHELL_MAX_ICON_PX`.
+    pub fn icon_px_at(&self, display_scale: f32) -> Option<i32> {
+        let scaled = (self.icon_px()? as f32 * display_scale).round() as i32;
+        Some(scaled.clamp(1, SHELL_MAX_ICON_PX))
     }
 
     /// This view with `column` shown if it was hidden, or hidden if it was
@@ -406,6 +500,17 @@ pub const TILE_ICON_PX: i32 = 48;
 /// Windows 11), since the shell has no larger image to give it.
 const SHELL_MAX_ICON_PX: i32 = 256;
 
+/// Cell width for a per-space zoomed icon view (`icon_phys` physical px on a
+/// display of `display_scale`), matching Explorer's 16 px margin and 75 px
+/// minimum column pitch at 96 DPI so zoomed icons never overlap or blow up
+/// under `MatchExplorer`.
+pub fn zoomed_icon_cell_width(icon_phys: i32, display_scale: f32) -> i32 {
+    let scale = display_scale.max(0.1);
+    let margin = (16.0 * scale).round() as i32;
+    let min_col = (75.0 * scale).round() as i32;
+    (icon_phys + margin).max(min_col).max(1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -437,6 +542,32 @@ mod tests {
         assert_eq!(
             toml::from_str::<SpaceView>(&toml::to_string(&shown).unwrap()).unwrap(),
             shown
+        );
+    }
+
+    #[test]
+    fn a_thumbnail_choice_round_trips_and_unknown_falls_back_to_automatic() {
+        let default = toml::to_string(&SpaceView::default()).unwrap();
+        assert!(!default.contains("thumbnails"), "{default}");
+        assert_eq!(
+            toml::from_str::<SpaceView>("").unwrap().thumbnails,
+            Thumbnails::Automatic,
+        );
+        for choice in [Thumbnails::Show, Thumbnails::Hide] {
+            let view = SpaceView {
+                thumbnails: choice,
+                ..SpaceView::default()
+            };
+            assert_eq!(
+                toml::from_str::<SpaceView>(&toml::to_string(&view).unwrap()).unwrap(),
+                view
+            );
+        }
+        assert_eq!(
+            toml::from_str::<SpaceView>("thumbnails = 'future_mode'")
+                .unwrap()
+                .thumbnails,
+            Thumbnails::Automatic
         );
     }
 
@@ -744,6 +875,7 @@ mod tests {
     fn a_mode_change_keeps_the_rest_of_the_view() {
         let view = SpaceView {
             mode: ViewMode::Icons,
+            icon_size: Some(96),
             sort: SortRule {
                 key: SortKey::Modified,
                 descending: true,
@@ -752,6 +884,7 @@ mod tests {
             keep_sorted: false,
             status_bar: true,
             extensions: Extensions::Hide,
+            thumbnails: Thumbnails::Show,
             compact: true,
             group: Some(GroupBy {
                 key: SortKey::Kind,
@@ -761,13 +894,15 @@ mod tests {
         };
         let next = view.with_mode(ViewMode::Details);
         assert_eq!(next.mode, ViewMode::Details);
+        assert_eq!(next.icon_size, None);
         assert_eq!(
             SpaceView {
                 mode: view.mode,
+                icon_size: view.icon_size,
                 ..next
             },
             view,
-            "only the mode changes"
+            "only the mode and icon_size change"
         );
     }
 
@@ -992,5 +1127,81 @@ mod tests {
         assert!(text.contains("status"), "{text}");
         let back: Space = toml::from_str(&text).unwrap();
         assert_eq!(*back.view(), space.view);
+    }
+
+    #[test]
+    fn space_icon_size_defaults_to_none_and_round_trips() {
+        let default_toml = toml::to_string(&SpaceView::default()).unwrap();
+        assert!(!default_toml.contains("icon_size"), "{default_toml}");
+        assert_eq!(toml::from_str::<SpaceView>("").unwrap().icon_size, None);
+
+        let zoomed = SpaceView::default().with_icon_size(Some(64));
+        assert_eq!(zoomed.icon_size, Some(64));
+        let text = toml::to_string(&zoomed).unwrap();
+        assert!(text.contains("icon_size = 64"), "{text}");
+        assert_eq!(toml::from_str::<SpaceView>(&text).unwrap(), zoomed);
+    }
+
+    #[test]
+    fn hostile_space_icon_size_clamps_or_falls_back_to_none() {
+        let (min_px, max_px) = SPACE_ICON_SIZE_RANGE;
+        for (text, expected) in [
+            ("icon_size = 0", Some(min_px)),
+            ("icon_size = -5", Some(min_px)),
+            ("icon_size = 9999", Some(max_px)),
+            ("icon_size = 'big'", None),
+            ("icon_size = true", None),
+            ("icon_size = [32]", None),
+        ] {
+            assert_eq!(
+                toml::from_str::<SpaceView>(text).unwrap().icon_size,
+                expected,
+                "{text}"
+            );
+        }
+        assert_eq!(
+            SpaceView::default().with_icon_size(Some(1)).icon_size,
+            Some(min_px)
+        );
+        assert_eq!(
+            SpaceView::default().with_icon_size(Some(999)).icon_size,
+            Some(max_px)
+        );
+        assert_eq!(
+            SpaceView {
+                icon_size: Some(400),
+                ..SpaceView::default()
+            }
+            .clamped()
+            .icon_size,
+            Some(max_px)
+        );
+    }
+
+    #[test]
+    fn space_view_icon_px_scales_with_dpi_and_caps_at_shell_max() {
+        let inherited = SpaceView::default();
+        assert_eq!(inherited.icon_px(), None);
+        assert_eq!(inherited.icon_px_at(1.5), None);
+
+        let custom = SpaceView::default().with_icon_size(Some(64));
+        assert_eq!(custom.icon_px(), Some(64));
+        assert_eq!(custom.icon_px_at(1.0), Some(64));
+        assert_eq!(custom.icon_px_at(1.5), Some(96));
+
+        let jumbo = SpaceView::default().with_icon_size(Some(256));
+        assert_eq!(jumbo.icon_px_at(1.5), Some(SHELL_MAX_ICON_PX));
+    }
+
+    #[test]
+    fn zoomed_icon_cell_width_keeps_minimum_pitch_and_scales_margin() {
+        assert_eq!(zoomed_icon_cell_width(16, 1.0), 75);
+        assert_eq!(zoomed_icon_cell_width(48, 1.0), 75);
+        assert_eq!(zoomed_icon_cell_width(96, 1.0), 112);
+        assert_eq!(zoomed_icon_cell_width(256, 1.0), 272);
+
+        assert_eq!(zoomed_icon_cell_width(24, 1.5), 113);
+        assert_eq!(zoomed_icon_cell_width(144, 1.5), 168);
+        assert_eq!(zoomed_icon_cell_width(256, 1.5), 280);
     }
 }

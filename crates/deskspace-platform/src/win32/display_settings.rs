@@ -9,8 +9,8 @@ use deskspace_core::geometry::Size;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::Shell::{
     FVM_ICON, FVM_SMALLICON, FWF_AUTOCHECKSELECT, FWF_CHECKSELECT, IFolderView, IFolderView2,
-    IShellView, SHELLSTATEA, SHGetSetSettings, SSF_MASK, SSF_SHOWALLOBJECTS, SSF_SHOWCOMPCOLOR,
-    SSF_SHOWEXTENSIONS, SSF_SHOWSUPERHIDDEN,
+    IShellView, SHELLSTATEA, SHGetSetSettings, SSF_ICONSONLY, SSF_MASK, SSF_SHOWALLOBJECTS,
+    SSF_SHOWCOMPCOLOR, SSF_SHOWEXTENSIONS, SSF_SHOWSUPERHIDDEN,
 };
 use windows::core::Interface;
 
@@ -51,6 +51,9 @@ pub struct ShellDisplay {
     /// Compressed files are colored and encrypted files are colored green
     /// (`SSF_SHOWCOMPCOLOR`).
     pub show_compressed_color: bool,
+    /// Explorer's "Always show icons, never thumbnails" folder option
+    /// (`SSF_ICONSONLY`).
+    pub icons_only: bool,
     /// The desktop's icon size in pixels
     /// (`IFolderView2::GetViewModeAndIconSize`). `None` when the view is not
     /// showing icons or the read failed.
@@ -184,9 +187,22 @@ fn view_spacing(view: &IShellView) -> Option<Size> {
     }
 }
 
+/// Bit 4 of `SHELLSTATEA::_bitfield2`: `fIconsOnly` (after `fSepProcess`,
+/// `fStartPanelOn`, `fShowStartPage`, and `fAutoCheckSelect`).
+/// https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/ns-shlobj_core-shellstatea
+const SHELLSTATE_ICONS_ONLY_BIT: i32 = 1 << 4;
+
+fn icons_only_from_bitfield(bitfield2: i32) -> bool {
+    bitfield2 & SHELLSTATE_ICONS_ONLY_BIT != 0
+}
+
 fn global_display() -> ShellDisplay {
     let mut state = SHELLSTATEA::default();
-    let mask = SSF_SHOWALLOBJECTS | SSF_SHOWEXTENSIONS | SSF_SHOWSUPERHIDDEN | SSF_SHOWCOMPCOLOR;
+    let mask = SSF_SHOWALLOBJECTS
+        | SSF_SHOWEXTENSIONS
+        | SSF_SHOWSUPERHIDDEN
+        | SSF_SHOWCOMPCOLOR
+        | SSF_ICONSONLY;
     // SAFETY: `state` is a valid out-structure of the documented size; the
     // call only fills the masked bits.
     unsafe { SHGetSetSettings(Some(&mut state), mask, false) };
@@ -198,6 +214,7 @@ fn global_display() -> ShellDisplay {
         show_hidden: set(SSF_SHOWALLOBJECTS),
         show_superhidden: set(SSF_SHOWSUPERHIDDEN),
         show_compressed_color: set(SSF_SHOWCOMPCOLOR),
+        icons_only: icons_only_from_bitfield(state._bitfield2),
         icon_size: None,
         icon_spacing: None,
     }
@@ -242,5 +259,13 @@ mod tests {
             next_desktop_icon_size(DESKTOP_ICON_RANGE.1, 5),
             DESKTOP_ICON_RANGE.1
         );
+    }
+
+    #[test]
+    fn icons_only_reads_bit_four_of_shellstate_bitfield2() {
+        assert!(!icons_only_from_bitfield(0));
+        assert!(!icons_only_from_bitfield(1 << 3));
+        assert!(icons_only_from_bitfield(1 << 4));
+        assert!(icons_only_from_bitfield((1 << 4) | 0b1111));
     }
 }

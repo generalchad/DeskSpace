@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use deskspace_config::{Config, ThemeFile};
 use deskspace_core::{
     Command, Extensions, ItemFacts, Point, Rect, Size, SortKey, SortRule, SpaceIcon, SpaceLook,
-    SpaceView, ViewMode,
+    SpaceView, Thumbnails, ViewMode,
 };
 
 /// A word no build knows, standing in for one a later version writes.
@@ -29,6 +29,7 @@ fn sample_config() -> Config {
         },
         status_bar: true,
         extensions: Extensions::Show,
+        thumbnails: Thumbnails::Show,
         ..SpaceView::default()
     };
     assert!(

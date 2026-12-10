@@ -3,6 +3,7 @@
 //! it names, so nothing about one thing is on two pages (ROADMAP D26).
 
 use super::ids::field;
+use super::setting::{Control, Setting};
 use super::tables::{
     BACKDROPS, BORDER_SOURCES, FOLD_BUTTON_VISIBILITIES, LABEL_LINES_OPTIONS, LABEL_SHADOW_OPTIONS,
     MODES, PRESETS, corner_marks,
@@ -11,8 +12,7 @@ use super::*;
 
 /// The look the pages show, and what they offer to do with it.
 pub(super) struct LookView<'a> {
-    pub(super) theme: &'a Theme,
-    pub(super) grid: &'a GridSpec,
+    pub(super) look: &'a SpaceLook,
     pub(super) themes: &'a [ThemeFile],
     pub(super) system_dark: bool,
     /// The look is one space's rather than every space's.
@@ -41,7 +41,7 @@ impl LookView<'_> {
     }
 
     pub(super) fn theme_page(&self) -> SettingsPage {
-        let theme = self.theme;
+        let theme = &self.look.theme;
         let palette = theme.palette(self.system_dark);
         // The row is always built so the page keeps its shape; it is disabled
         // until the folder holds a theme.
@@ -54,7 +54,7 @@ impl LookView<'_> {
         let current = self
             .themes
             .iter()
-            .position(|entry| is_current_look(entry, theme, self.grid))
+            .position(|entry| is_current_look(entry, self.look))
             .map_or(0, |index| index + 1);
         let reset = if self.for_space {
             "Copy from All spaces"
@@ -112,7 +112,7 @@ impl LookView<'_> {
     }
 
     pub(super) fn background_page(&self) -> SettingsPage {
-        let theme = self.theme;
+        let theme = &self.look.theme;
         self.page(
             "Background",
             vec![
@@ -173,7 +173,7 @@ impl LookView<'_> {
     }
 
     pub(super) fn border_page(&self) -> SettingsPage {
-        let theme = self.theme;
+        let theme = &self.look.theme;
         let palette = theme.palette(self.system_dark);
         self.page(
             "Border & shadow",
@@ -241,7 +241,8 @@ impl LookView<'_> {
     }
 
     pub(super) fn icons_page(&self) -> SettingsPage {
-        let (theme, grid) = (self.theme, self.grid);
+        let look = self.look;
+        let theme = &look.theme;
         self.page(
             "Icons & labels",
             vec![
@@ -257,24 +258,12 @@ impl LookView<'_> {
                     "Match Explorer's display sets the icon size, icon spacing, and edge \
                      padding. Choose Custom to set them here.",
                 ),
-                Field::slider(
-                    field::ICON_SIZE,
-                    "Icon size (%)",
-                    (ICON_SIZE_RANGE.0.into(), ICON_SIZE_RANGE.1.into()),
-                    theme.icon_size.clamp(ICON_SIZE_RANGE.0, ICON_SIZE_RANGE.1) as i32,
-                )
-                .editable()
-                .marks(vec![
-                    SliderMark::new(ICON_SIZE_RANGE.0.into(), "Small"),
-                    SliderMark::new(100, "Default"),
-                    SliderMark::new(ICON_SIZE_RANGE.1.into(), "Large"),
-                ])
-                .enabled(!theme.match_explorer()),
+                ICON_SIZE.field(look),
                 Field::slider(
                     field::GRID_GAP,
                     "Icon spacing",
                     (GAP_RANGE.0, GAP_RANGE.1),
-                    grid.gap.clamp(GAP_RANGE.0, GAP_RANGE.1),
+                    look.gap.clamp(GAP_RANGE.0, GAP_RANGE.1),
                 )
                 .suffix(" px")
                 .enabled(!theme.match_explorer()),
@@ -282,7 +271,7 @@ impl LookView<'_> {
                     field::GRID_PADDING,
                     "Edge padding",
                     (GAP_RANGE.0, GAP_RANGE.1),
-                    grid.padding.clamp(GAP_RANGE.0, GAP_RANGE.1),
+                    look.padding.clamp(GAP_RANGE.0, GAP_RANGE.1),
                 )
                 .suffix(" px")
                 .enabled(!theme.match_explorer()),
@@ -334,18 +323,41 @@ impl LookView<'_> {
     }
 }
 
+/// The look pages' fields that are rows, which `apply_look_field` applies.
+pub(super) const LOOK_SETTINGS: &[Setting<SpaceLook>] = &[ICON_SIZE];
+
+/// Explorer's display, while matched, sets the icon size.
+const ICON_SIZE: Setting<SpaceLook> = Setting {
+    id: field::ICON_SIZE,
+    label: "Icon size (%)",
+    effect: FieldEffect::Layout,
+    enabled: |look| !look.theme.match_explorer(),
+    control: Control::Range {
+        range: (ICON_SIZE_RANGE.0 as i32, ICON_SIZE_RANGE.1 as i32),
+        get: |look| look.theme.icon_size.into(),
+        set: |look, value| look.theme.icon_size = value as u8,
+        suffix: "%",
+        editable: true,
+        marks: &[
+            (ICON_SIZE_RANGE.0 as i32, "Small"),
+            (100, "Default"),
+            (ICON_SIZE_RANGE.1 as i32, "Large"),
+        ],
+    },
+};
+
 /// Whether `id` is one of the theme controls, which work before a space is
 /// customized.
 fn is_theme_field(id: u32) -> bool {
     matches!(id, field::THEMES | field::SAVE_THEME | field::LOAD_THEME)
 }
 
-/// Whether `entry` is the look `theme` and `grid` show now. `ui_mode` is
-/// ignored because a theme never changes DeskSpace's chrome.
-fn is_current_look(entry: &ThemeFile, theme: &Theme, grid: &GridSpec) -> bool {
-    let mut current = theme.clone();
+/// Whether `entry` is the look shown now. `ui_mode` is ignored because a
+/// theme never changes DeskSpace's chrome.
+fn is_current_look(entry: &ThemeFile, look: &SpaceLook) -> bool {
+    let mut current = look.theme.clone();
     current.ui_mode = ThemeMode::System;
     let mut candidate = entry.look.theme.clone();
     candidate.ui_mode = ThemeMode::System;
-    current == candidate && entry.look.gap == grid.gap && entry.look.padding == grid.padding
+    current == candidate && entry.look.gap == look.gap && entry.look.padding == look.padding
 }

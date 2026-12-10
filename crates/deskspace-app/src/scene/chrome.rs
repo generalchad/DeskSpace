@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use deskspace_core::space::DEFAULT_TITLE_HEIGHT;
 use deskspace_core::view_layout::{ScrollAxis, ViewLayout};
 use deskspace_core::{FoldButtonVisibility, Point, Rect, Space, UnavailableReason};
-use deskspace_platform::{FoldButton, Icon, TitleIcon};
+use deskspace_platform::{FoldButton, GroupHeaderVisual, Icon, TitleIcon, TitlePicture};
 
 use super::subfolder_path;
 
@@ -22,7 +22,7 @@ const TITLE_ICON_INSET: i32 = 10;
 const BACK_BUTTON_SIZE: i32 = 24;
 const BACK_BUTTON_INSET: i32 = 4;
 pub(super) const BACK_BUTTON_GAP: i32 = 2;
-/// Title-bar fold chevron square size and edge spacing at 96 DPI (D35).
+/// Title-bar fold chevron square size and edge spacing at 96 DPI (D36).
 const FOLD_BUTTON_SIZE: i32 = 22;
 const FOLD_BUTTON_MARGIN: i32 = 4;
 const FOLD_LOCK_GAP: i32 = 2;
@@ -48,23 +48,47 @@ pub fn title_icon_rect_of(space: &Space, browsed: bool) -> Rect {
 }
 
 /// The title icon as a button while its space's title is renamed: the picture
-/// it has, or the placeholder when `image` is `None` (D16, D26).
-pub fn title_icon_button(rect: Rect, image: Option<Icon>, hovered: bool) -> TitleIcon {
+/// it has, or the placeholder when `picture` is `None` (D16, D26).
+pub fn title_icon_button(rect: Rect, picture: Option<TitlePicture>, hovered: bool) -> TitleIcon {
     TitleIcon {
         rect,
-        image,
+        picture,
         button: true,
         hovered,
     }
 }
 
-/// Whether `point`, in desktop coordinates, is on `space`'s title icon, which
-/// is a button only while its title is renamed.
-pub fn title_icon_at(space: &Space, browsed: bool, point: Point) -> bool {
-    let origin = space.rect().origin();
-    title_icon_rect_of(space, browsed)
-        .offset(origin.x, origin.y)
-        .contains(point)
+/// Segoe Fluent Icons / Segoe MDL2 Assets "Search", in both fonts: the title
+/// icon of a lens that shows only some files (D45).
+/// https://learn.microsoft.com/en-us/windows/apps/design/style/segoe-fluent-icons-font
+pub(crate) const FILTER_SYMBOL: u16 = 0xE721;
+
+/// What `space`'s title icon shows: the space's own icon (`glyph`) first,
+/// then for a lens that shows only some files the magnifier, then its
+/// folder's icon from `folder_image`. A folder that is missing or offline
+/// shows the shell's picture saying so before any of them.
+pub(crate) fn title_picture(
+    space: &Space,
+    glyph: Option<Icon>,
+    unavailable: Option<UnavailableReason>,
+    folder_image: impl FnOnce() -> Option<Icon>,
+) -> Option<TitlePicture> {
+    let offline = matches!(
+        unavailable,
+        Some(UnavailableReason::Missing | UnavailableReason::Network)
+    );
+    let filters = space
+        .folder_view()
+        .is_some_and(|folder| !folder.include.is_empty());
+    if offline {
+        folder_image().or(glyph).map(TitlePicture::Image)
+    } else if let Some(glyph) = glyph {
+        Some(TitlePicture::Image(glyph))
+    } else if filters {
+        Some(TitlePicture::Symbol(FILTER_SYMBOL))
+    } else {
+        folder_image().map(TitlePicture::Image)
+    }
 }
 
 /// `title_icon_rect`, moved past a Back button at `back` when there is one,
@@ -259,7 +283,7 @@ pub(super) fn scroll_thumb(
             let (offset, thumb_height) =
                 thumb_span(track_height, viewport, extent, scroll, max_scroll);
             Some(Rect::new(
-                space.rect().width - SCROLL_THUMB_MARGIN - SCROLL_THUMB_WIDTH,
+                (content.right() - space.rect().x) - SCROLL_THUMB_MARGIN - SCROLL_THUMB_WIDTH,
                 track_top + offset,
                 SCROLL_THUMB_WIDTH,
                 thumb_height,
@@ -273,7 +297,7 @@ pub(super) fn scroll_thumb(
             let (offset, thumb_width) =
                 thumb_span(track_width, viewport, extent, scroll, max_scroll);
             Some(Rect::new(
-                SCROLL_THUMB_MARGIN + offset,
+                (content.x - space.rect().x) + SCROLL_THUMB_MARGIN + offset,
                 content_bottom - SCROLL_THUMB_MARGIN - SCROLL_THUMB_WIDTH,
                 thumb_width,
                 SCROLL_THUMB_WIDTH,
@@ -296,6 +320,38 @@ pub(super) fn thumb_span(
         .min(track);
     let offset = (track - length) * scroll.clamp(0, max_scroll) / max_scroll;
     (offset, length)
+}
+
+/// The header rows of `grouping`'s groups in the scroll window, as Explorer
+/// labels them: the name, then the count.
+pub(super) fn group_headers(
+    folded: bool,
+    layout: &ViewLayout,
+    grouping: Option<&deskspace_core::grouping::Grouping>,
+    scroll: i32,
+    content_area: Rect,
+) -> Vec<GroupHeaderVisual> {
+    let Some(grouping) = grouping.filter(|_| !folded) else {
+        return Vec::new();
+    };
+    layout
+        .visible_groups(scroll, content_area.size())
+        .filter_map(|index| {
+            let group = grouping.groups().get(index)?;
+            let cell = layout.group_rect(index)?;
+            let rect = Rect::new(
+                content_area.x + cell.x,
+                content_area.y + cell.y - scroll,
+                cell.width,
+                cell.height,
+            );
+            rect.intersects(content_area).then(|| GroupHeaderVisual {
+                rect,
+                label: format!("{} ({})", group.name, group.len),
+                folded: group.folded,
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -355,20 +411,51 @@ mod tests {
     }
 
     #[test]
-    fn the_title_icon_button_covers_only_the_icon() {
-        let space = space();
-        let rect = title_icon_rect_of(&space, false);
-        let origin = space.rect().origin();
-        assert!(title_icon_at(
-            &space,
-            false,
-            Point::new(origin.x + rect.x + 1, origin.y + rect.y + 1)
-        ));
-        assert!(!title_icon_at(
-            &space,
-            false,
-            Point::new(origin.x + rect.right() + 1, origin.y + rect.y)
-        ));
+    fn a_lens_that_shows_only_some_files_shows_a_magnifier_unless_it_has_an_icon() {
+        use deskspace_core::Command;
+        use deskspace_core::source::FolderView;
+
+        let mut desktop = Desktop::new();
+        let lens = crate::fixtures::create_lens(
+            &mut desktop,
+            "Pictures",
+            Rect::new(0, 0, 240, 120),
+            r"C:\Users\me\Downloads",
+        );
+        let picture = |desktop: &Desktop, glyph: Option<Icon>, unavailable| {
+            let folder = Icon::new(1, 1, vec![1, 2, 3, 255].into_boxed_slice());
+            title_picture(desktop.space(lens).unwrap(), glyph, unavailable, || {
+                Some(folder)
+            })
+        };
+        assert!(
+            matches!(picture(&desktop, None, None), Some(TitlePicture::Image(_))),
+            "a plain lens shows its folder"
+        );
+        let view = FolderView {
+            include: vec!["*.jpg".to_owned()],
+            ..desktop.space(lens).unwrap().folder_view().unwrap().clone()
+        };
+        crate::fixtures::apply(&mut desktop, Command::SetLensView { id: lens, view });
+        assert_eq!(
+            picture(&desktop, None, None),
+            Some(TitlePicture::Symbol(FILTER_SYMBOL))
+        );
+        let own = Icon::new(1, 1, vec![9, 9, 9, 255].into_boxed_slice());
+        assert_eq!(
+            picture(&desktop, Some(own.clone()), None),
+            Some(TitlePicture::Image(own)),
+            "its own icon wins"
+        );
+        assert!(
+            matches!(
+                picture(&desktop, None, Some(UnavailableReason::Missing)),
+                Some(TitlePicture::Image(_))
+            ),
+            "a missing folder says so"
+        );
+        let plain = space();
+        assert_eq!(title_picture(&plain, None, None, || None), None);
     }
 
     #[test]

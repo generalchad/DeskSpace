@@ -2,8 +2,10 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use windows::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+
 use super::*;
-use crate::render::ItemLayout;
+use crate::render::{ItemLayout, Way};
 
 // Process state: whether the first scene has been pushed, so the startup
 // timeline logs it once. Nothing clears it.
@@ -99,9 +101,12 @@ impl Ui {
     }
 
     /// Brings a new space's window in with `play` (ROADMAP D12), unless the
-    /// spaces are hidden; then it shows with the rest.
+    /// spaces are hidden; then it shows with the rest. A hidden tab stays
+    /// hidden.
     pub fn show_space(&mut self, id: u64, play: Play) {
-        let visible = with_runtime(|runtime| runtime.spaces_visible).unwrap_or(false);
+        let visible =
+            with_runtime(|runtime| runtime.spaces_visible && !runtime.hidden_tabs.contains(&id))
+                .unwrap_or(false);
         if let (true, Some(hwnd)) = (visible, space_hwnd(id)) {
             // SAFETY: a live space window, and no runtime borrow is held.
             unsafe { space_animation::set_visible(hwnd, true, play) };
@@ -114,6 +119,7 @@ impl Ui {
     /// destroys it with the rest.
     pub fn destroy_space(&mut self, id: u64, play: Play) {
         let Some(hwnd) = with_runtime(|runtime| {
+            runtime.hidden_tabs.remove(&id);
             let hwnd = runtime.spaces.remove(&id)?;
             runtime.dying.push(hwnd);
             Some(hwnd)
@@ -178,11 +184,12 @@ impl Ui {
     }
 
     /// Shows or hides every space with `play` (ROADMAP D12); an animation
-    /// already running the other way turns around from where it is.
+    /// already running the other way turns around from where it is. Hidden
+    /// tabs stay hidden.
     pub fn set_spaces_visible(&mut self, visible: bool, play: Play) {
         let windows = with_runtime(|runtime| {
             runtime.spaces_visible = visible;
-            runtime.spaces.values().copied().collect::<Vec<_>>()
+            runtime.showable_spaces()
         })
         .unwrap_or_default();
         for hwnd in windows {
@@ -190,6 +197,46 @@ impl Ui {
             // runtime borrow is held.
             unsafe { space_animation::set_visible(hwnd, visible, play) };
         }
+    }
+
+    /// The spaces that are tabs their group does not show.
+    pub fn hidden_tabs(&self) -> Vec<u64> {
+        with_runtime(|runtime| runtime.hidden_tabs.iter().copied().collect()).unwrap_or_default()
+    }
+
+    /// Hides space `id`'s window at once, as a tab its group does not show,
+    /// and keeps it hidden until `show_tab`, whatever shows the spaces.
+    pub fn hide_tab(&mut self, id: u64) {
+        with_runtime(|runtime| runtime.hidden_tabs.insert(id));
+        if let Some(hwnd) = space_hwnd(id) {
+            // SAFETY: a live space window, and no runtime borrow is held.
+            unsafe { space_animation::set_visible(hwnd, false, Play::instant(Way::Out)) };
+        }
+    }
+
+    /// Shows space `id`'s window at once as its group's tab, unless the
+    /// spaces are hidden. When the tab it replaces, `over`, is on screen,
+    /// it first takes that tab's place in the z-order, so the switch shows
+    /// nothing in between once `over` hides.
+    pub fn show_tab(&mut self, id: u64, over: Option<u64>) {
+        let Some(visible) = with_runtime(|runtime| {
+            runtime.hidden_tabs.remove(&id);
+            runtime.spaces_visible
+        }) else {
+            return;
+        };
+        let Some(hwnd) = space_hwnd(id).filter(|_| visible) else {
+            return;
+        };
+        let below = over.and_then(space_hwnd).filter(|&below| {
+            // SAFETY: a plain visibility query on a live window.
+            unsafe { IsWindowVisible(below) }.as_bool()
+        });
+        if let Some(below) = below {
+            space_window::place_above(hwnd, below);
+        }
+        // SAFETY: a live space window, and no runtime borrow is held.
+        unsafe { space_animation::set_visible(hwnd, true, Play::instant(Way::In)) };
     }
 
     /// Folds space `id` to `rect` (its title bar) or unfolds it to `rect`,

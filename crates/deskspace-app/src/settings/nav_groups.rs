@@ -27,11 +27,12 @@ pub enum Page {
     // A space's own pages; Folder is a lens's.
     Folder,
     View,
+    Tabs,
     Items,
 }
 
 impl Page {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Theme,
         Self::Background,
         Self::Border,
@@ -46,6 +47,7 @@ impl Page {
         Self::About,
         Self::Folder,
         Self::View,
+        Self::Tabs,
         Self::Items,
     ];
 
@@ -81,7 +83,7 @@ impl NavGroup {
 pub(super) fn nav_groups(scope: ScopeKind) -> Vec<NavGroup> {
     use Page::{
         About, Animations, Desktop, Folder, Fonts, General, Hotkeys, Items, NewLenses, NewSpaces,
-        View,
+        Tabs, View,
     };
     let look = NavGroup::new("Look", Page::LOOK);
     match scope {
@@ -93,8 +95,11 @@ pub(super) fn nav_groups(scope: ScopeKind) -> Vec<NavGroup> {
             NavGroup::new("Look", Page::LOOK.into_iter().chain([Fonts])),
             NavGroup::new("New items", [NewSpaces, NewLenses]),
         ],
-        ScopeKind::Space => vec![NavGroup::new("This space", [View, Items]), look],
-        ScopeKind::Lens => vec![NavGroup::new("This space", [Folder, View, Items]), look],
+        ScopeKind::Space => vec![NavGroup::new("This space", [View, Tabs, Items]), look],
+        ScopeKind::Lens => vec![
+            NavGroup::new("This space", [Folder, View, Tabs, Items]),
+            look,
+        ],
     }
 }
 

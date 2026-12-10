@@ -18,6 +18,7 @@ use crate::layout::{
 use crate::sort::SortRule;
 use crate::source::{LensTitle, SpaceSource};
 use crate::space::{ResizeEdges, Space, SpaceLook};
+use crate::tabs::TabSettings;
 use crate::view::SpaceView;
 use crate::view_layout::{ViewMetrics, fit_size};
 
@@ -36,12 +37,13 @@ impl Desktop {
         if let Some(space) = self.space_mut(id) {
             space.locked = locked;
             space.icon = icon;
-            space.view = view;
+            space.view = view.clamped();
         }
         CommandOutcome::Applied
     }
 
     pub(super) fn apply_delete_space(&mut self, id: SpaceId) -> CommandOutcome {
+        self.hand_off_active_tab(id);
         match self.remove_space(id) {
             Some(_) => CommandOutcome::Applied,
             None => CommandOutcome::NotFound,
@@ -120,6 +122,7 @@ impl Desktop {
         layout: GridSpec,
     ) -> CommandOutcome {
         self.with_space(id, |space| {
+            let view = view.clamped();
             let kept = space.keeps_sorted();
             let previous = space.view.sort;
             space.view = view;
@@ -130,6 +133,24 @@ impl Desktop {
                 space.view.sort.sort_items(&mut space.items);
                 position_items(space, layout);
             }
+            CommandOutcome::Applied
+        })
+    }
+
+    pub(super) fn apply_set_space_tabs(
+        &mut self,
+        id: SpaceId,
+        tabs: TabSettings,
+    ) -> CommandOutcome {
+        self.with_space(id, |space| {
+            space.tabs = tabs.clamped();
+            CommandOutcome::Applied
+        })
+    }
+
+    pub(super) fn apply_set_space_page(&mut self, id: SpaceId, page: usize) -> CommandOutcome {
+        self.with_space(id, |space| {
+            space.current_page = page;
             CommandOutcome::Applied
         })
     }
@@ -174,6 +195,32 @@ impl Desktop {
         })
     }
 
+    pub(super) fn apply_place_space(
+        &mut self,
+        id: SpaceId,
+        rect: Rect,
+        resized: bool,
+        layout: GridSpec,
+        bounds: Rect,
+    ) -> CommandOutcome {
+        self.with_space(id, |space| {
+            if space.locked || (resized && space.folded) {
+                return CommandOutcome::Rejected;
+            }
+            let valid = if resized {
+                Rect::new(rect.x, rect.y, rect.width.max(1), rect.height.max(1))
+            } else {
+                rect
+            };
+            space.rect = clamp_to_bounds(valid, bounds);
+            if resized {
+                space.user_sized = true;
+                position_items(space, layout);
+            }
+            CommandOutcome::Applied
+        })
+    }
+
     pub(super) fn apply_resize_space(
         &mut self,
         id: SpaceId,
@@ -187,15 +234,10 @@ impl Desktop {
             if space.locked || space.folded || !edges.any() {
                 return CommandOutcome::Rejected;
             }
-            let chrome = space.title_height + space.unfolded_status_bar_height() + metrics.header;
-            let fit_columns = !space.view().mode.rows_fill_width();
-            let min = metrics.min_size(chrome, fit_columns, layout.min_space_size().width);
+            let min = crate::snap::resize_min_size(space, metrics, layout);
             let resized = resize_rect(space.rect, edges, to, min, layout.snap, bounds);
             space.rect = if layout.fit_to_grid {
-                clamp_to_bounds(
-                    metrics.fit_rect(resized, edges, chrome, fit_columns),
-                    bounds,
-                )
+                crate::snap::fit_resized_rect(space, resized, edges, metrics, bounds)
             } else {
                 resized
             };

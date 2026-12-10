@@ -298,9 +298,10 @@ pub(super) fn details_scroll_thumb(
     let extent = content_width + max_scroll;
     let (offset, thumb_width) =
         thumb_span(track_width, content_width, extent, scroll_x, max_scroll);
+    let content_left = space.content_rect().x - space.rect().x;
     let content_bottom = space.content_rect().bottom() - space.rect().y;
     Some(Rect::new(
-        SCROLL_THUMB_MARGIN + offset,
+        content_left + SCROLL_THUMB_MARGIN + offset,
         content_bottom - SCROLL_THUMB_MARGIN - SCROLL_THUMB_WIDTH,
         thumb_width,
         SCROLL_THUMB_WIDTH,

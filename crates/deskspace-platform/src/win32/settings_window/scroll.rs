@@ -6,15 +6,17 @@
 //! page is scrolled; only `cards::erase_page`, which draws the cards, reads
 //! the offset.
 
-use windows::Win32::Foundation::{HWND, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::UpdateWindow;
-use windows::Win32::UI::Controls::SetScrollInfo;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, VK_END, VK_HOME, VK_NEXT, VK_PRIOR};
+use windows::Win32::UI::Controls::{EM_SETSEL, SetScrollInfo};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetFocus, SetFocus, VK_END, VK_HOME, VK_NEXT, VK_PRIOR,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetScrollInfo, IsChild, MSG, SB_BOTTOM, SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN,
     SB_PAGEUP, SB_THUMBPOSITION, SB_THUMBTRACK, SB_TOP, SB_VERT, SCROLLBAR_COMMAND, SCROLLINFO,
     SIF_PAGE, SIF_POS, SIF_RANGE, SIF_TRACKPOS, SW_ERASE, SW_INVALIDATE, SW_SCROLLCHILDREN,
-    ScrollWindowEx, WM_KEYDOWN,
+    ScrollWindowEx, SendMessageW, WM_KEYDOWN,
 };
 
 use crate::page_scroll::{PageScroll, ScrollInput};
@@ -234,6 +236,28 @@ pub(crate) fn reveal_focus(settings: HWND) {
         let bottom = rect.bottom + scroll.offset();
         if let Some(to) = scroll.reveal(top, bottom, margin) {
             scroll_page(settings, page, ScrollInput::To(to));
+        }
+    }
+}
+
+/// Gives field `id`'s control the keyboard focus, with a text box's text
+/// selected so typing replaces it; `reveal_focus` then scrolls it into
+/// view. Nothing for a field the form lacks or that has no control.
+pub(crate) fn focus_field(settings: HWND, id: u32) {
+    // SAFETY: `settings` is the live settings window; the state borrow ends
+    // before SetFocus, whose focus messages reach the window procedures.
+    unsafe {
+        let control = with_state(settings, |state| {
+            state
+                .fields
+                .iter()
+                .find(|(field, _)| field.id == id)
+                .and_then(|(_, controls)| controls.main)
+        })
+        .flatten();
+        if let Some(control) = control {
+            let _ = SetFocus(Some(control));
+            SendMessageW(control, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
         }
     }
 }

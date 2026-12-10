@@ -1,5 +1,5 @@
 //! Runtime state and timing for Fold open modes, compact folded pills, and
-//! drag-over temporary unfolding (ROADMAP D35).
+//! drag-over temporary unfolding (ROADMAP D36).
 
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -46,7 +46,7 @@ struct MeasuredTitle {
     has_icon: bool,
 }
 
-/// Session-only fold runtime state (D35): temporary opens, delay timers,
+/// Session-only fold runtime state (D36): temporary opens, delay timers,
 /// title-bar hover state, and measured title-width cache for compact pills.
 #[derive(Debug, Default)]
 pub(super) struct FoldRuntime {
@@ -179,6 +179,9 @@ impl FoldRuntime {
     fn sync_idle_anchors(&mut self, desktop: &Desktop, now: Instant) {
         let mut active = HashSet::new();
         for space in desktop.spaces() {
+            if space.is_hidden_tab() {
+                continue;
+            }
             let visually_open = !space.folded() || self.temp_unfolded.contains(&space.id);
             if visually_open && space.fold().idle_fold_secs > 0 {
                 active.insert(space.id);
@@ -213,6 +216,9 @@ impl FoldRuntime {
             }
         }
         for space in desktop.spaces() {
+            if space.is_hidden_tab() {
+                continue;
+            }
             let visually_open = !space.folded() || self.temp_unfolded.contains(&space.id);
             if !visually_open
                 || space.fold().idle_fold_secs == 0
@@ -276,7 +282,8 @@ impl FoldRuntime {
             }
         }
         for space in desktop.spaces() {
-            if space.fold().idle_fold_secs == 0
+            if space.is_hidden_tab()
+                || space.fold().idle_fold_secs == 0
                 || self.menu_open
                 || self.pending_drag_open.is_some()
                 || paused(space.id)
@@ -353,7 +360,7 @@ impl App {
         if !self.is_effectively_folded(space.id) {
             return space.rect();
         }
-        if !space.fold().compact || self.is_renaming_title(space.id) {
+        if !space.fold().compact || self.is_renaming_title(space.id) || space.tab().is_some() {
             return space.visible_rect();
         }
         let theme = space.theme(&self.config.theme);
@@ -640,6 +647,80 @@ mod tests {
         assert!(
             app.config.desktop.space(id).unwrap().folded(),
             "temp unfold leaves persisted folded flag untouched"
+        );
+    }
+
+    #[test]
+    fn grouped_spaces_keep_full_folded_width_and_hidden_tabs_skip_idle_fold() {
+        let store = deskspace_config::ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(deskspace_config::Config::new(), store, false, false);
+        let rect = Rect::new(100, 50, 320, 200);
+        let a = fixtures::create_space(&mut app.config.desktop, "A", rect);
+        let b = fixtures::create_space(&mut app.config.desktop, "B", Rect::new(500, 50, 280, 200));
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::MergeSpaces {
+                source: b,
+                target: a,
+                index: 1,
+            },
+        );
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetSpaceFold {
+                id: b,
+                fold: FoldSettings {
+                    compact: true,
+                    idle_fold_secs: 20,
+                    ..FoldSettings::default()
+                },
+            },
+        );
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetSpaceFold {
+                id: a,
+                fold: FoldSettings {
+                    compact: true,
+                    idle_fold_secs: 20,
+                    ..FoldSettings::default()
+                },
+            },
+        );
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetFolded {
+                id: b,
+                folded: true,
+            },
+        );
+
+        let active = app.config.desktop.space(b).unwrap();
+        assert_eq!(
+            active.visible_rect(),
+            Rect::new(100, 50, 320, active.title_height)
+        );
+        assert_eq!(
+            app.effective_visible_rect(active),
+            active.visible_rect(),
+            "grouped space keeps full bar width for title tabs"
+        );
+
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetFolded {
+                id: b,
+                folded: false,
+            },
+        );
+        let t0 = Instant::now();
+        let mut runtime = FoldRuntime::default();
+        runtime.sync_idle_anchors(&app.config.desktop, t0);
+        let due = runtime.due_actions(&app.config.desktop, t0 + Duration::from_secs(20), |_| false);
+        assert_eq!(
+            due.to_idle_fold,
+            vec![b],
+            "only active tab triggers idle fold, never hidden tab a"
         );
     }
 }

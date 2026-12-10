@@ -33,6 +33,8 @@ impl PointerState {
     pub(in crate::app) fn clear_hover(&mut self) {
         self.hovered = None;
         self.status_cell_hover = None;
+        self.tab_hover = None;
+        self.title_tab_hover = None;
     }
 
     /// Forgets the hover when it is on `surface`.
@@ -45,6 +47,18 @@ impl PointerState {
             .is_some_and(|(id, ..)| Surface::Space(id) == surface)
         {
             self.status_cell_hover = None;
+        }
+        if self
+            .tab_hover
+            .is_some_and(|(id, _)| Surface::Space(id) == surface)
+        {
+            self.tab_hover = None;
+        }
+        if self
+            .title_tab_hover
+            .is_some_and(|(id, _)| Surface::Space(id) == surface)
+        {
+            self.title_tab_hover = None;
         }
     }
 
@@ -79,7 +93,8 @@ impl App {
                 })
         };
         let cursor = if !edges.any()
-            && self.filter_bar_hit_at(id, point) == Some(FilterBarHit::Clear)
+            && (self.filter_bar_hit_at(id, point) == Some(FilterBarHit::Clear)
+                || self.tab_at_point(id, point).is_some())
         {
             CursorShape::Hand
         } else if !edges.any() && self.filter_bar_hit_at(id, point) == Some(FilterBarHit::Input) {
@@ -156,7 +171,13 @@ impl App {
                 .config
                 .desktop
                 .space(id)
-                .and_then(|space| crate::scene::status_button_at(space, point))
+                .and_then(|space| {
+                    crate::scene::status_button_at_when(
+                        space,
+                        self.is_effectively_folded(id),
+                        point,
+                    )
+                })
                 .map(|index| (surface, index)),
             _ => None,
         };
@@ -170,11 +191,26 @@ impl App {
                 .space(id)
                 .filter(|space| space.is_lens() && self.effective_title_bar(space).contains(point))
                 .filter(|_| self.edit.surface() != Some(surface))
+                // Another tab of a group is not this lens's title.
+                .filter(|_| {
+                    self.title_tab_at_point(id, point)
+                        .is_none_or(|(_, member)| member == id)
+                })
                 .map(|_| id),
             _ => None,
         };
         let icon_hover = match surface {
             Surface::Space(id) if self.title_icon_button_at(id, point) => Some(id),
+            _ => None,
+        };
+        let tab_hover = match (surface, hovered, status_hover) {
+            (Surface::Space(id), None, None) => self.tab_at_point(id, point).map(|idx| (id, idx)),
+            _ => None,
+        };
+        let title_tab_hover = match surface {
+            Surface::Space(id) if self.fold.fold_button_hovered != Some(id) => self
+                .title_tab_at_point(id, point)
+                .map(|(index, _)| (id, index)),
             _ => None,
         };
         if !fold_repaint
@@ -183,6 +219,8 @@ impl App {
             && status_hover == self.pointer.status_hover
             && title_hover == self.pointer.title_hover
             && icon_hover == self.pointer.title_icon_hover
+            && tab_hover == self.pointer.tab_hover
+            && title_tab_hover == self.pointer.title_tab_hover
         {
             return;
         }
@@ -194,6 +232,9 @@ impl App {
         let previous_status = std::mem::replace(&mut self.pointer.status_hover, status_hover);
         let previous_title = std::mem::replace(&mut self.pointer.title_hover, title_hover);
         self.pointer.title_icon_hover = icon_hover;
+        let previous_tab = std::mem::replace(&mut self.pointer.tab_hover, tab_hover);
+        let previous_title_tab =
+            std::mem::replace(&mut self.pointer.title_tab_hover, title_tab_hover);
         // A different item (or none) cancels any shown tip and its delay.
         ui.hide_info_tip();
         Self::clear_timer(ui, Timer::InfoTip);
@@ -208,6 +249,13 @@ impl App {
         }
         if let Some(owner) = previous_title.filter(|owner| Surface::of(*owner) != surface) {
             self.refresh_surface(ui, Surface::of(owner));
+        }
+        for (owner, _) in [previous_tab, previous_title_tab]
+            .into_iter()
+            .flatten()
+            .filter(|(owner, _)| Surface::Space(*owner) != surface)
+        {
+            self.refresh_surface(ui, Surface::Space(owner));
         }
         self.refresh_surface(ui, surface);
     }
@@ -259,6 +307,22 @@ impl App {
             }
             self.arm_fold_timer(ui, now);
         }
+        if self
+            .pointer
+            .tab_hover
+            .is_some_and(|(owner, _)| Surface::Space(owner) == surface)
+        {
+            self.pointer.tab_hover = None;
+            repaint = true;
+        }
+        if self
+            .pointer
+            .title_tab_hover
+            .is_some_and(|(owner, _)| Surface::Space(owner) == surface)
+        {
+            self.pointer.title_tab_hover = None;
+            repaint = true;
+        }
         if repaint {
             self.refresh_surface(ui, surface);
         }
@@ -304,5 +368,22 @@ mod tests {
             cursor_for(edges(false, true, true, false)),
             CursorShape::SizeNorthEastSouthWest
         );
+    }
+
+    #[test]
+    fn clear_hover_resets_title_tab_hover() {
+        let mut state = PointerState {
+            title_tab_hover: Some((SpaceId(1), 2)),
+            ..PointerState::default()
+        };
+        state.clear_hover_on(Surface::Space(SpaceId(2)));
+        assert_eq!(state.title_tab_hover, Some((SpaceId(1), 2)));
+
+        state.clear_hover_on(Surface::Space(SpaceId(1)));
+        assert_eq!(state.title_tab_hover, None);
+
+        state.title_tab_hover = Some((SpaceId(3), 0));
+        state.clear_hover();
+        assert_eq!(state.title_tab_hover, None);
     }
 }

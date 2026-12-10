@@ -18,7 +18,7 @@ mod ui_spaces;
 pub use ui_chrome::alert;
 
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
@@ -87,6 +87,9 @@ struct Runtime {
     composition: bool,
     spaces_visible: bool,
     spaces: HashMap<u64, HWND>,
+    /// Spaces that are tabs their group does not show (`Ui::hide_tab`):
+    /// they stay hidden whatever shows the spaces, and nothing picks them.
+    hidden_tabs: HashSet<u64>,
     /// Windows of deleted spaces still playing their Delete animation
     /// (ROADMAP D12); each destroys itself at the end, and teardown destroys
     /// any left.
@@ -112,12 +115,28 @@ struct Runtime {
     info_tip: Option<InfoTip>,
     /// The zoom pop-up (ROADMAP F-57), created when it is first shown.
     zoom_bar: Option<HWND>,
+    /// Live measuring guides overlay, created when first shown.
+    guide_overlay: Option<HWND>,
+    /// Last rendered guides visual so steady pointer moves skip redundant redraws.
+    last_snap_guides: Option<crate::render::GuidesVisual>,
     /// The color picker's recent colors, most recent first; set by the app
     /// (`Ui::set_recent_colors`) and updated by every pick.
     recent_colors: Vec<deskspace_core::theme::Color>,
     /// The folder watches and the worker that serves them, when
     /// `Ui::watch_folder` is on. Dropped on teardown, which stops the worker.
     folder_watches: Option<folder_watch::FolderWatch>,
+}
+
+impl Runtime {
+    /// Every space window except the hidden tabs': the ones that show
+    /// whenever the spaces do.
+    fn showable_spaces(&self) -> Vec<HWND> {
+        self.spaces
+            .iter()
+            .filter(|(id, _)| !self.hidden_tabs.contains(id))
+            .map(|(_, hwnd)| *hwnd)
+            .collect()
+    }
 }
 
 thread_local! {
@@ -267,15 +286,10 @@ pub(crate) fn pinned_surface_windows() -> (Option<HWND>, Vec<HWND>) {
 }
 
 /// Snapshot of whether spaces are currently shown and every live space window
-/// (excluding dying spaces).
+/// that can show (excluding dying spaces and hidden tabs).
 pub(crate) fn active_space_windows() -> (bool, Vec<HWND>) {
-    with_runtime(|runtime| {
-        (
-            runtime.spaces_visible,
-            runtime.spaces.values().copied().collect(),
-        )
-    })
-    .unwrap_or((false, Vec::new()))
+    with_runtime(|runtime| (runtime.spaces_visible, runtime.showable_spaces()))
+        .unwrap_or((false, Vec::new()))
 }
 
 /// The key, folder, and listing for the folder watch on `slot`, if it is
@@ -366,6 +380,8 @@ pub(crate) fn destroy_ui_windows() {
         windows.extend(runtime.debug.take());
         windows.extend(runtime.layer.take());
         windows.extend(runtime.zoom_bar.take());
+        windows.extend(runtime.guide_overlay.take());
+        runtime.last_snap_guides = None;
         (windows, runtime.drag_ghost.take(), runtime.info_tip.take())
     })
     .unwrap_or_default();
@@ -478,6 +494,7 @@ pub fn run(options: RunOptions, handler: Box<dyn EventHandler>) -> Result<(), Pl
             composition,
             spaces_visible: true,
             spaces: HashMap::new(),
+            hidden_tabs: HashSet::new(),
             dying: Vec::new(),
             settings: None,
             debug: None,
@@ -490,6 +507,8 @@ pub fn run(options: RunOptions, handler: Box<dyn EventHandler>) -> Result<(), Pl
             drag_ghost: None,
             info_tip: None,
             zoom_bar: None,
+            guide_overlay: None,
+            last_snap_guides: None,
             recent_colors: Vec::new(),
             folder_watches: None,
         });

@@ -95,7 +95,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `drag` | `Drag`, drag-to-rearrange, the drag image, and drag out |
   | `columns` | a Details header: a click sorts on release, a drag reorders, a divider drag resizes |
   | `filter` | `FilterBarState`, per-space session-only inline search/filter bar, live matching, and viewport inset (D33) |
-  | `fold` | `FoldRuntime`, hover/click/drag-over temporary unfolding, 400 ms leave grace, idle auto-fold, and compact pill sizing (D35) |
+  | `fold` | `FoldRuntime`, hover/click/drag-over temporary unfolding, 400 ms leave grace, idle auto-fold, and compact pill sizing (D36) |
   | `rename` | `EditState`, inline rename of titles and items |
   | `files` | drops, delete, prune, `resync_desktop_layer` |
   | `facts` | reading a normal space's item facts again at startup, and applying what the icon worker hands back |
@@ -178,7 +178,7 @@ on custom colors, taking the other color from the palette shown at the time.
 
 Helpers: `title_bar()`, `visible_rect()` (the full-width title bar when folded,
 else `rect`), `folded_rect_for_width(desired_width)` (anchored pill rect when
-compact-folded, D35), `content_rect()` (empty when folded),
+compact-folded, D36), `content_rect()` (empty when folded),
 `resize_edges_at(point, border) -> ResizeEdges` (none when locked or folded;
 corners twice as wide as edges), item lookup/insert/remove, and `set_position`.
 Per-space `FoldSettings` (`fold.rs`: `open_mode`, `hover_delay_ms`,
@@ -257,7 +257,28 @@ decides whether a space's labels show filename extensions: `Show` and
 Explorer's option on a space that mirrors Explorer's display
 (`App::shows_extensions`, the one reader). The View ▸ menu's "File name
 extensions" check shows what the space shows now and flips to the
-opposite; the View page offers all three. Hit tests, the marquee, keyboard
+opposite; the View page offers all three. `SpaceView.thumbnails` (D51)
+similarly uses `Thumbnails` (`Automatic`, `Show`, `Hide`), resolved by
+`App::shows_thumbnails` across normal spaces, lenses, and the taken-over
+desktop (`Automatic` follows Windows' *"Always show icons, never
+thumbnails"* option on every surface). The View ▸ menu's "File thumbnails"
+check flips what the space currently shows (undoable), and the View page
+offers all three. `scene/thumbnails.rs` enables extraction only in
+icon views and Tiles at or above `THUMBNAIL_MIN_LOGICAL_PX` (32 px scaled
+by display DPI), downgrading `OnlineOnly` cloud placeholders to
+`ThumbnailMode::CacheOnly` so thumbnails never hydrate files. `SpaceView.icon_size` (D52, `Option<u16>`, clamped to `SPACE_ICON_SIZE_RANGE` `16..=256`) gives each
+space its own logical icon size override when `ViewMode::Icons` is active without
+detaching `SpaceLook`, while fixed icon presets and order-placed views clear it.
+`Space.tabs` (`TabSettings` in `tabs.rs`, off by default) adds a per-space tab
+strip along `TabOrientation` (`Top`, `Bottom`, `Left`, `Right`) sized within
+`TAB_SIZE_RANGE` (`20..=120` logical px scaled with `title_height`), and saves
+`Space.current_page` (`0`-based, clamped when pages shrink). `Space::tab_strip_rect`
+carves the strip out of the space body and shrinks `Space::content_rect`, so
+`app/tabs.rs` and `scene/tabs.rs` drive `TabStripVisual` (`PreparedScene`
+pre-encoding labels with zero paint allocations) while keeping `ViewLayout`
+rule-free: `Paginate::Fit` pages items by capacity without scrolling, and
+`Paginate::ByGroup` gives each group its own tab (falling back to `Fit` when
+ungrouped). Hit tests, the marquee, keyboard
 navigation, the drag drop index, and the scroll indicator all read the same
 layout. `FolderEntry` is what the platform reads from the folder.
 A lens's items are a live cache, built off the UI thread, because filtering and
@@ -338,7 +359,10 @@ loaded it, and the generic folder icon until then; while unavailable,
 disconnected network drive icon (`SIID_DRIVENETDISABLED`) for
 `UnavailableReason::Network`, and the generic folder icon otherwise, so a
 slow or unreachable folder never stalls a scene; a normal space's title bar
-shows none.
+shows none. A lens with "Show only" patterns and no icon of its own shows a
+magnifier instead of its folder's icon, alone or as a tab (D45): a symbol of
+the glyph font (`TitlePicture::Symbol`), which `scene::title_picture`
+chooses, while a missing or offline folder still shows the shell's picture.
 Hovering a lens's title bar tips the folder it displays (`scene::title_tip`),
 prefixed with `UnavailableReason::message` while its folder is unavailable;
 a normal space's title bar tips nothing (W27).
@@ -383,8 +407,9 @@ every space lays out on.
   `GridSpec::scaled(scale)` is the effective grid for a display. The app
   derives a per-space scale (the space's `Theme.icon_size` or Explorer's icon
   size, times the space's monitor DPI) and shares it through `layout_for(id)`
-  / `metrics_for(id)`. The title bar takes the DPI alone
-  (`GridSpec::scaled_with_title`), so a zoom never changes its height.
+  / `metrics_for(id)`. The title bar and window snap step take the DPI alone
+  (`GridSpec::scaled_with_title`), so a zoom or differing icon size never
+  changes them across spaces on the same monitor.
   Commands take the effective grid of the space under the action
   (`Desktop::apply_with_layout(command, layout, bounds)`; `apply` delegates
   with the stored base). Scene geometry, hit tests, and scroll all read the
@@ -410,6 +435,12 @@ every space lays out on.
 - `snap_to_grid` / `snap_rect` snap to the grid, `clamp_to_bounds` keeps
   rects in the work area, and `resolve_collisions` pushes overlapping spaces
   down.
+- `snap` (`snap_move`, `snap_resize`, `auto_gap_axes`, `measure_guides`, paired
+  with `app/snap.rs`) aligns dragged or resized spaces to sibling edges/centers,
+  workspace margins/centers, and the median gutter inferred from neighbors on
+  the active monitor, falling back per axis to `GridSpec::snap`. Holding `Alt`
+  bypasses snapping; live alignment lines and gap badges draw through
+  `Ui::set_snap_guides` into `win32/guide_overlay.rs`.
 - `placement::new_space_origin` picks where a new space goes (ROADMAP D10).
   The app calls it in `App::create_space` and passes the result to
   `Command::CreateSpace`, which still only clamps, so the seed and tests can
@@ -423,7 +454,8 @@ bounds) -> CommandOutcome` (`Applied | NotFound | Rejected`;
 `bounds` the work area of the monitor nearest the action (`work_area_at`).
 `command/mod.rs` holds the types and a dispatch `match` whose every arm calls
 a private `Desktop::apply_<variant>`; `space_ops.rs`, `item_ops.rs`,
-`lens_ops.rs`, and `layer_ops.rs` hold those by what they change, and `mod.rs`
+`lens_ops.rs`, `layer_ops.rs`, and `tab_ops.rs` hold those by what they
+change, and `mod.rs`
 the shared helpers `with_space` (run a
 change on a space or report `NotFound`), `rearrange`, and `close_gap`. The
 variants and their fields are documented on `Command`; the rules below are the
@@ -431,7 +463,9 @@ ones a variant's doc cannot show.
 
 - `CreateSpace { title, at, size, locked, view }` clamps to the work area
   (no snap). `MoveSpace`, `SetSpaceRect`, `ResizeSpace`, and `FitToContents`
-  reject locked spaces and snap to the grid; `SnapAll` skips locked spaces.
+  reject locked spaces and snap to the grid; `PlaceSpace` places a magnet- or
+  `Alt`-placed rect inside bounds without re-snapping to the uniform grid;
+  `SnapAll` skips locked spaces.
 - `ResizeSpace` also rejects folded spaces and an empty edge set, marks
   the space user-sized, and (with `fit_to_grid`) fits to whole cells of the
   `ViewMetrics` it carries. `FitToContents` clears the user size and sizes
@@ -450,6 +484,13 @@ ones a variant's doc cannot show.
   (`Session::pinned`). `AddItem`, `MoveItem`, and `AutoArrange` stop a space
   at its work area's width and height too, pinning it and scrolling its items
   (C12, D23).
+- Tab groups (D45) change together. After every applied command,
+  `keep_groups_whole` (`tab_group.rs`) gives each group the frame (rect,
+  fold, lock, user size, title height) of the member the command changed,
+  the shown one first, and dissolves a group of one; `touched_by` names
+  every member, so the repaint and the undo entry cover the group. A hidden
+  tab takes no part in `SnapAll`'s collisions, and a deleted shown tab hands
+  its place to the tab after it.
 - `SortSpace { id, rule: SortRule }` sorts by the rule's key (name, type,
   size, or modified), direction, and folders-first, and keeps the rule as the
   space's own; a lens uses the same rule in `SyncLens`.
@@ -827,6 +868,15 @@ one arm in `App::on_event`, whose match is exhaustive.
     nothing on the layer. A drop on the layer opens a new space at the drop
     point and drops into it (`App::drop_onto`; ROADMAP D7, amended
     2026-10-17); a drop that adds nothing closes that space again.
+- **Tab groups** (D45) keep one window per member, and only the shown
+  tab's is on screen. The runtime holds the hidden tabs (`Ui::hide_tab`,
+  `Ui::show_tab`); `set_spaces_visible`, `show_space`, and Peek pass them
+  over, so they stay hidden whatever shows the spaces. `App::sync_groups`
+  (`app/tab_groups.rs`) brings the windows in line after each repaint of a
+  command, an undo, and a window sync. A switch shows the new tab in the
+  old one's z-order slot (`zorder::place_above`) before hiding the old, both
+  at once; a tab that hides ends any rename, focused filter bar, or
+  selection in it. `Desktop::space_at` never finds a hidden tab.
 - Everything else about a space window lives where it happens: `dwm.rs` owns
   the material, corners, and border; `composition.rs` the visual tree and
   the startup choice; `win32/wallpaper.rs` the shared 1/4-scale blurred
@@ -870,7 +920,8 @@ one arm in `App::on_event`, whose match is exhaustive.
   window is left alone. The shell view is cached and released before
   `OleUninitialize` (`win32/shell_view.rs`).
 - **Explorer display settings** (`win32/display_settings.rs`) are read into
-  `ShellDisplay` from the desktop's `IShellView` and `SHGetSetSettings`, then
+  `ShellDisplay` from the desktop's `IShellView` and `SHGetSetSettings`
+  (including `icons_only` via `SSF_ICONSONLY`), then
   re-read at startup, on `Event::SystemThemeChanged`, and on every space
   click; a change repaints every space. Under `Theme::match_explorer()`, the
   app overlays them: icon size and spacing drive the grid, the jumbo icon
@@ -929,7 +980,10 @@ one arm in `App::on_event`, whose match is exhaustive.
 - `Icon` is an owned bitmap shared by a never-reused id. `d2d/` holds the
   painters, their per-target caches, and the shared Direct2D and DirectWrite
   factories; canvas, text, glyph, and title-bar details belong to the module
-  that owns them. A lost device is replaced once and every space repaints
+  that owns them (`d2d/item.rs` uses `fit_icon_rect` to preserve non-square
+  thumbnail aspect ratios centered horizontally and bottom-aligned in grid
+  cells or centered in Tiles, drawing a subtle 1 px translucent border on
+  opaque thumbnails without allocating). A lost device is replaced once and every space repaints
   (`runtime::invalidate_spaces`).
 - Animations are pure frame math in `render/`; the window applies each frame,
   and an effect that draws past the window gets an overlay
@@ -941,7 +995,11 @@ one arm in `App::on_event`, whose match is exhaustive.
   effect looks the same on a 150 % display, only bigger. `TASKS.md` section T
   has the recipe.
 - The zoom pop-up is its own topmost, never-activated window using the space
-  material; `win32/zoom_bar.rs` and `render/zoom_bar.rs` own it.
+  material; `win32/zoom_bar.rs` and `render/zoom_bar.rs` own it. When a space is
+  zoomed, it shows an elided title row above the readout (percentage or view
+  name) and centers above the target space's rect (falling back below/inside
+  and clamped to that monitor's work area); desktop zoom shows the compact
+  top-center percentage bar.
 
 ### Native UI (`ui.rs`, `win32/menu.rs`, `win32/settings_window/`)
 
@@ -1030,7 +1088,8 @@ in `ui.rs`. What spans them:
   writing `Config::typography` and previewed through `App::sync_typography`.
   A space's look pages show its values (from All spaces until customized),
   greyed until the banner's Customize button is pressed. Its View
-  page (the view mode, the status bar, the extension choice, and the sort
+  page (the view mode, the status bar, the extension choice, the thumbnail
+  choice, and the sort
   rule, which preview through `SetSpaceView`, and Fit to contents) and its
   Items page are always enabled. The Items page's preview asks the icon
   worker for its first page of icons and draws generic ones for the rest, so
@@ -1129,7 +1188,10 @@ in `ui.rs`. What spans them:
   module doc owns its rules, and the takeover as a whole is D8's.
 - `desktop_items.rs`, `icons.rs`, and `info_tip.rs` read the shell without
   blocking the UI thread; their module docs own the enumeration, the icon
-  cache and its worker (`icon_queue.rs`, and `fact_jobs.rs` for the item
+  cache (`IconCache`, byte-bounded by `DEFAULT_MAX_BYTES`) and its
+  two-phase workers (`win32/icons/`: `"deskspace-icons"` serves icons and
+  cached shell thumbnails ahead of `"deskspace-thumbs"` generating uncached
+  `IShellItemImageFactory` thumbnails without blocking), and `fact_jobs.rs` for the item
   facts it reads behind the icons), and the tracking tooltip.
 - `shell_items.rs` is Explorer behavior for an item: open, the item menu,
   and drag out. Its module doc and `drag_out` own the foreground hand-off,
@@ -1217,20 +1279,66 @@ exact steps, ranges, edge cases, and the code behind them.
   and name move with Name's column (`DetailsView::row_contents`, which the
   painter and the check-box hit test share), and rows and header are clipped
   at the padding. Starting a rename scrolls back to the first column.
-- Ctrl+wheel: under the default "Match Explorer's display" preset it sets
-  the desktop's own icon size, 8 px a notch between 16 and 256, and matching
-  spaces follow (ROADMAP D9); under Custom it changes the global size 10 % a
-  notch. A space with its own Custom look or a fixed icon view keeps its
-  size. Every space re-flows its icons into more or fewer columns;
-  "Fit to contents" sizes it to its items again.
-- On a space set to one of Explorer's views, Ctrl+wheel, Ctrl+Plus, and
-  Ctrl+Minus step through the View menu's order, stop at the ends, and each
-  step is one "Change view" undo entry; no zoom pop-up shows for it (W39).
-  Ctrl+0 returns to "Custom icon size".
-- The zoom pop-up (F-57) shows the size as a percentage (the desktop's
-  48 px "Medium icons" is 100 %), greys its buttons at the range ends and
-  Reset at 100 %, and hides 2 s after the last zoom or when the pointer
+- Ctrl+wheel / `Ctrl++` / `Ctrl+-` / `Ctrl+0`: a focused (last-interacted,
+  unfolded) space takes priority over a hovered space or desktop, and clicking the
+  empty desktop returns focus there; empty-desktop zoom keeps D9's global
+  sizing (`Desktop`, 8 px a notch between 16 and 256, or `Custom` 10 % a notch).
+  When targeting a space, zooming scales its `SpaceView.icon_size` across
+  16–256 px (by 8 px wheel notches without per-notch undo entries or
+  detaching `SpaceLook`) and, while `WindowSettings.zoom_switches_views` is
+  on (default), crosses Explorer's views past 16 px (`SmallIcons`, `List`,
+  `Details`, `Tiles`, `Content`) and back cleanly; `Ctrl+0` resets the space's
+  custom size (or clears `icon_size` / fixed view). Space zoom reflows only that
+  space; global desktop zoom re-flows every space following it and lets "Fit to
+  contents" resize spaces to their items again.
+- The zoom pop-up (F-57) displays the zoomed space's title (elided on one line)
+  anchored above that space alongside either the icon percentage (matching
+  Windows 11's 48 px = 100 %) or the non-icon view name, or the compact
+  top-center percentage bar when zooming the desktop. It greys its buttons at
+  the range ends (including at 16 px / Small icons when view crossing is off)
+  and Reset at default, and hides 2 s after the last zoom or when the pointer
   leaves it.
+- Tabs (D45 Phase 1, off by default): enable **Tabs** from the space menu's
+  **Tabs** submenu (undoable) or **Settings > This space > Tabs**, choose edge
+  (`Top`, `Bottom`, `Left`, `Right`), thickness (`20–120 px`), and pagination rule
+  (**Fit to space** or **By group**). Clicking a tab (or choosing a page in the
+  **Tabs** submenu) switches pages without touching item storage or `ItemId`s;
+  scrolling the mouse wheel over the tab strip switches tabs in any mode, while
+  scrolling over the body switches pages under **Fit to space** and scrolls
+  overflowing groups under **By group**.
+- Tab groups (D45 Phase 2): a grouped space's title bar holds one tab per
+  member (`SpaceScene::title_tabs`), laid out by `scene/title_tabs.rs`: equal
+  shares of the bar between the Back button and the lock, each no wider and
+  no narrower than a maximum and a minimum scaled with the bar, and past
+  that a scroll that keeps the shown tab as near the middle as the ends
+  allow. A grip at the bar's end is always left free: dragging it, or the
+  bar beside few tabs, moves the group. The shown tab is the window's own
+  space, so its icon and title are the scene's own, placed in its tab, and
+  a rename edits them there. A press on another tab shows it
+  (`Command::SelectTab`, no undo entry). A drag of the shown tab
+  (`Drag::Tab`, `app/tab_drag.rs`) past the drag threshold takes the place
+  under the pointer along the bar ("Reorder tabs"); a title bar's height
+  off the bar it detaches where it is held and the drag goes on as a move
+  ("Detach tab"). A title drag over another space's title bar outside its
+  group washes that bar and marks where its tab would go
+  (`SpaceScene::title_drop`); releasing there merges, in the move's undo
+  entry ("Merge tabs"). A locked bar is no target. Esc during either drag
+  puts back all it did (`App::revert_open_entry`); a lost capture ends it
+  without merging. The wheel over the bar steps one tab per notch and
+  stops at the ends; it never scrolls the body. A lens's folder tip arms only over its
+  own tab. The space menu's "Add to group" lists every space outside the
+  space's group (one `ADD_TO_GROUP_MENU` id each) and merges the whole
+  group the menu belongs to after the chosen space's last tab, in that
+  space's frame ("Merge tabs"); "Detach tab", on a tab only, moves it one
+  title bar down and right of the group ("Detach tab"). Neither is offered
+  on a locked space, nor joins a locked one.
+- A lens's "New filter tab" (F-102) makes a lens on its folder with its
+  view and folder settings, the preset's title, and its "Show only"
+  patterns (`FILTER_PRESETS`), joined right after the lens as the shown
+  tab, as one undo entry; a new tab of a group shows at once rather than
+  animating in. "Custom…" makes one titled "Filter" with no patterns and
+  opens its Folder page with "Show only" focused
+  (`Ui::focus_settings_field`).
 - Renaming a space (menu or F2) commits on Enter or a click away and cancels
   on Escape. While it is open, the title icon is a button: a click opens the
   icon picker (D16), the picked icon applies at once, and the rename stays open

@@ -80,6 +80,13 @@ pub(super) struct PointerState {
     pub(super) hovered: Option<(Surface, ItemId)>,
     /// The status-bar view button the pointer is over, and its surface.
     pub(super) status_hover: Option<(Surface, usize)>,
+    /// The tab strip button `(space, page_index)` the pointer is over.
+    pub(super) tab_hover: Option<(SpaceId, usize)>,
+    /// The title bar tab `(space, tab_index)` the pointer is over, on a
+    /// space that is a tab of a group.
+    pub(super) title_tab_hover: Option<(SpaceId, usize)>,
+    /// Where releasing the title drag in progress would merge (D45).
+    pub(super) title_drop: Option<super::tab_drag::TitleDrop>,
     /// The Details Status cell `(space, item, cell_origin)` the pointer is over
     /// inside a OneDrive lens, for showing the cloud status tooltip.
     pub(super) status_cell_hover: Option<(SpaceId, ItemId, Point)>,
@@ -130,13 +137,18 @@ type SpacePressTarget = fn(&mut App, &mut Ui, SpaceId, Point) -> bool;
 /// The chrome targets a press on a space may claim, in the order they are
 /// asked. A divider is checked before the header, and the Back button before
 /// the title bar can start a move.
-const SPACE_PRESS_TARGETS: [SpacePressTarget; 7] = [
+const SPACE_PRESS_TARGETS: [SpacePressTarget; 9] = [
     // A click on a browsed lens's Back button shows the parent folder, before
     // the title bar can start a move.
     App::back_button_clicked,
     // A click on the title-bar fold chevron toggles or collapses the space
-    // before a move starts.
+    // before a tab switch or move starts.
     App::fold_button_clicked,
+    // A press on another tab of a group shows it; one on the space's own tab
+    // falls through, so it can move the group.
+    App::title_tab_pressed,
+    // A click on a tab switches the active page before any item/drag press.
+    App::tab_clicked,
     // A click inside an open inline filter bar focuses it or clears it.
     App::filter_bar_clicked,
     // A click on a status-bar view button switches this space's view.
@@ -156,6 +168,8 @@ impl App {
         self.pointer.right_press = None;
         self.pointer.right_dragged = false;
         self.pointer.pending_fold_click = None;
+        // A drag the system ended is no drop: it moved, but merges nothing.
+        self.forget_title_drop(ui);
         self.cancel_column_gesture(ui);
         self.end_drag(ui);
     }
@@ -251,7 +265,9 @@ impl App {
         let Some(space) = self.config.desktop.space(id) else {
             return false;
         };
-        let Some(index) = crate::scene::status_button_at(space, point) else {
+        let Some(index) =
+            crate::scene::status_button_at_when(space, self.is_effectively_folded(id), point)
+        else {
             return false;
         };
         let Some(button) = STATUS_BUTTONS.get(index) else {

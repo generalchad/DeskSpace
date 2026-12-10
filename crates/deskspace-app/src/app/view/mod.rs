@@ -15,10 +15,11 @@ use deskspace_core::animation::Kind;
 use deskspace_core::geometry::{Point, Rect};
 use deskspace_core::grouping::Grouping;
 use deskspace_core::{
-    Command, Extensions, Item, ItemId, ItemKind, Space, SpaceId, SpaceView, ViewMode,
+    Command, Extensions, Item, ItemId, ItemKind, Paginate, Space, SpaceId, SpaceView, Thumbnails,
+    ViewMode,
 };
 use deskspace_platform::{
-    CheckBoxMode, ITEM_ICON_SIZE, SpaceScene, Ui, Way, local_today, space_dpi, type_name,
+    CheckBoxMode, ITEM_ICON_SIZE, Play, SpaceScene, Ui, Way, local_today, space_dpi, type_name,
     work_area_at,
 };
 
@@ -37,19 +38,27 @@ pub(crate) use system_look::SystemLook;
 impl App {
     /// Creates windows for new spaces and destroys windows of removed ones.
     pub(super) fn sync_windows(&mut self, ui: &mut Ui) {
-        self.sync_windows_as(ui, Arrival::New);
+        let delete = self.play(Kind::Delete, Way::Out);
+        self.sync_windows_as(ui, Arrival::New, delete);
+    }
+
+    /// Like `sync_windows`, with an explicit delete play (e.g. instant
+    /// removal when a tab of a group is deleted).
+    pub(super) fn sync_windows_with_delete(&mut self, ui: &mut Ui, delete: Play) {
+        self.sync_windows_as(ui, Arrival::New, delete);
     }
 
     /// `sync_windows` at startup, when every space appears in the startup
     /// order (ROADMAP D12).
     pub(super) fn sync_windows_at_startup(&mut self, ui: &mut Ui) {
-        self.sync_windows_as(ui, Arrival::Startup);
+        let delete = self.play(Kind::Delete, Way::Out);
+        self.sync_windows_as(ui, Arrival::Startup, delete);
     }
 
     /// Creates a window for every space that has none, brings each in with
     /// the Startup animation once its scene is pushed, and destroys the
     /// windows of spaces that are gone.
-    fn sync_windows_as(&mut self, ui: &mut Ui, arrival: Arrival) {
+    fn sync_windows_as(&mut self, ui: &mut Ui, arrival: Arrival, delete: Play) {
         let existing: HashSet<u64> = ui.space_ids().into_iter().collect();
         let ids: Vec<SpaceId> = self.config.desktop.spaces().iter().map(|f| f.id).collect();
         let mut arrived = Vec::new();
@@ -57,25 +66,43 @@ impl App {
             if existing.contains(&id.0) {
                 continue;
             }
-            let Some(rect) = self.config.desktop.space(*id).map(Space::visible_rect) else {
+            let Some(space) = self.config.desktop.space(*id) else {
                 continue;
             };
+            let (rect, hidden_tab) = (self.effective_visible_rect(space), space.is_hidden_tab());
             if let Err(error) = ui.create_space(id.0, rect, self.style_for(*id)) {
                 tracing::error!(%error, space = id.0, "could not create space window");
                 continue;
             }
             self.refresh_space(ui, *id);
-            let final_rect = self
-                .config
-                .desktop
-                .space(*id)
-                .map_or(rect, |space| self.effective_visible_rect(space));
-            arrived.push((*id, final_rect));
+            if !hidden_tab {
+                let final_rect = self
+                    .config
+                    .desktop
+                    .space(*id)
+                    .map_or(rect, |space| self.effective_visible_rect(space));
+                arrived.push((*id, final_rect));
+            }
         }
         for (id, play) in self.arrival_plays(&arrived, arrival) {
+            // A new tab of a group takes the shown tab's place at once, as a
+            // switch does; the tab it replaces hides below.
+            let joins_group = arrival == Arrival::New
+                && self
+                    .config
+                    .desktop
+                    .space(id)
+                    .is_some_and(|space| space.tab().is_some());
+            let play = if joins_group {
+                Play::instant(Way::In)
+            } else {
+                play
+            };
             ui.show_space(id.0, play);
         }
-        let delete = self.play(Kind::Delete, Way::Out);
+        // After the new windows show, so a group is never left empty; a
+        // hidden tab's window was never shown (`arrived` leaves it out).
+        self.sync_groups(ui);
         for stale in existing.difference(&ids.iter().map(|id| id.0).collect()) {
             let stale_id = SpaceId(*stale);
             self.fold.clear_space(stale_id);
@@ -87,15 +114,25 @@ impl App {
 
     pub(super) fn view_for(&self, surface: Surface) -> ViewState {
         let check_boxes = self.surface_check_box_mode(surface);
-        ViewState {
-            grouping: match surface {
-                Surface::Space(id) => self
-                    .config
+        let page_info = match surface {
+            Surface::Space(id) => self.space_page_info(id),
+            Surface::Desktop => None,
+        };
+        let (grouping, filter) = match (surface, &page_info) {
+            (Surface::Space(_), Some(info)) => {
+                (info.grouping.clone(), Some(Arc::clone(&info.projection)))
+            }
+            (Surface::Space(id), None) => (
+                self.config
                     .desktop
                     .space(id)
                     .and_then(|space| self.shown_grouping(space)),
-                Surface::Desktop => None,
-            },
+                self.filter.projection(id),
+            ),
+            (Surface::Desktop, _) => (None, None),
+        };
+        ViewState {
+            grouping,
             column_drop: self.column_drop_on(surface),
             hovered: self.pointer.hovered_item_on(surface),
             selected: if self.selection.surface == Some(surface) {
@@ -113,6 +150,7 @@ impl App {
             check_boxes_persistent: check_boxes == CheckBoxMode::Independent,
             checked: self.selection.checked.clone(),
             show_extensions: self.shows_extensions(surface),
+            show_thumbnails: self.shows_thumbnails(surface),
             show_compressed_color: self.surface_match_explorer(surface)
                 && self.system.shell().show_compressed_color,
             is_onedrive: matches!(surface, Surface::Space(id) if self.is_onedrive_lens(id)),
@@ -155,10 +193,7 @@ impl App {
                 Surface::Space(id) => self.notices.get(&id).cloned(),
                 Surface::Desktop => None,
             },
-            filter: match surface {
-                Surface::Space(id) => self.filter.projection(id),
-                Surface::Desktop => None,
-            },
+            filter,
             filter_query: match surface {
                 Surface::Space(id) => self.filter.active_query(id).map(str::to_owned),
                 Surface::Desktop => None,
@@ -181,11 +216,20 @@ impl App {
             },
             title_hovered: matches!(surface, Surface::Space(id) if self.fold.title_hovered == Some(id)),
             fold_button_hovered: matches!(surface, Surface::Space(id) if self.fold.fold_button_hovered == Some(id)),
+            tab_strip: match surface {
+                Surface::Space(id) => self.tab_strip_for(id),
+                Surface::Desktop => None,
+            },
+            title_drop: self
+                .pointer
+                .title_drop
+                .filter(|drop| Surface::Space(drop.target) == surface)
+                .map(|drop| drop.mark),
         }
     }
 
     /// The display order `space` is drawn in, if it groups its items.
-    fn shown_grouping(&self, space: &Space) -> Option<Arc<Grouping>> {
+    pub(in crate::app) fn shown_grouping(&self, space: &Space) -> Option<Arc<Grouping>> {
         space.view().group?;
         self.view_cache.grouping(space.id)
     }
@@ -205,7 +249,11 @@ impl App {
         let items_revision = space.items_revision();
         let today = local_today();
         let no_folds = HashSet::new();
-        let folded = self.view_cache.folded_groups.get(&id).unwrap_or(&no_folds);
+        let folded = if space.tabs().enabled && space.tabs().paginate == Paginate::ByGroup {
+            &no_folds
+        } else {
+            self.view_cache.folded_groups.get(&id).unwrap_or(&no_folds)
+        };
         let filter = self.filter.projection(id);
         if self.view_cache.groupings.get(&id).is_some_and(|cached| {
             cached
@@ -313,17 +361,37 @@ impl App {
         self.surface_match_explorer(surface) && self.system.shell().show_extensions
     }
 
+    /// Whether a surface shows file and folder thumbnails: the space's own
+    /// choice, or under `Automatic` Explorer's "Always show icons, never
+    /// thumbnails" option across every surface (D51).
+    pub(in crate::app) fn shows_thumbnails(&self, surface: Surface) -> bool {
+        if let Surface::Space(id) = surface
+            && let Some(space) = self.config.desktop.space(id)
+        {
+            match space.view().thumbnails {
+                Thumbnails::Show => return true,
+                Thumbnails::Hide => return false,
+                Thumbnails::Automatic => {}
+            }
+        }
+        !self.system.shell().icons_only
+    }
+
     /// Pushes the space's current geometry and draw list to its window.
     pub(super) fn refresh_space(&mut self, ui: &mut Ui, id: SpaceId) {
         let started = Instant::now();
         self.sync_filter(id);
         self.sync_grouping(id);
         self.ensure_measured_title(ui, id);
+        self.clamp_space_page_to_fit(ui, id);
         let view = self.view_for(Surface::Space(id));
+        let palette = self.palette_for(id);
+        self.icons.begin_scene(IconUser::Space(id.0));
+        let title_tabs = self.title_tabs_for(id, &palette);
         let Some(space) = self.config.desktop.space(id) else {
+            self.icons.end_scene();
             return;
         };
-        let palette = self.palette_for(id);
         let look = SurfaceLook {
             theme: space.theme(&self.config.theme),
             palette: &palette,
@@ -341,10 +409,12 @@ impl App {
         let title_icon = self
             .space_icons
             .space_icon(space, palette.title_text, space.title_height);
-        self.icons.begin_scene(IconUser::Space(id.0));
         let mut scene =
             space_scene_with_details(space, look, view, row_cells, &mut self.icons, title_icon);
         self.icons.end_scene();
+        if let Some(tabs) = title_tabs {
+            crate::scene::with_title_tabs(&mut scene, tabs);
+        }
         let rect = self.effective_visible_rect(space);
         self.show_edit(&mut scene, Surface::Space(id));
         let elapsed = started.elapsed();
@@ -405,14 +475,13 @@ impl App {
         let Surface::Space(id) = surface else {
             return;
         };
-        let Some(space) = self.config.desktop.space(id) else {
+        let Some(rect) = self.title_icon_rect(id) else {
             return;
         };
-        let rect = crate::scene::title_icon_rect_of(space, self.is_browsed(id));
-        let image = scene.title_icon.take().and_then(|icon| icon.image);
+        let picture = scene.title_icon.take().and_then(|icon| icon.picture);
         scene.title_icon = Some(crate::scene::title_icon_button(
             rect,
-            image,
+            picture,
             self.pointer.title_icon_hover == Some(id),
         ));
     }
@@ -575,8 +644,11 @@ impl App {
     /// An order-placed view draws a fixed icon size, so it is
     /// never pinned.
     fn keep_size_on_zoom(&mut self, id: SpaceId) {
-        let mode = self.view_mode(id);
-        let factor = mode.item_icon_px().map_or_else(
+        let Some(space) = self.config.desktop.space(id) else {
+            return;
+        };
+        let mode = space.view().mode;
+        let factor = space.view().icon_px().map_or_else(
             || self.icon_scale(self.theme_for(id)),
             |px| px as f32 / ITEM_ICON_SIZE as f32,
         );
@@ -584,9 +656,6 @@ impl App {
         if mode.places_by_order() {
             return;
         }
-        let Some(space) = self.config.desktop.space(id) else {
-            return;
-        };
         if space.keeps_size() || previous.is_none_or(|previous| previous == factor) {
             return;
         }
@@ -893,6 +962,42 @@ mod tests {
     }
 
     #[test]
+    fn each_thumbnail_choice_decides_its_surface_and_automatic_follows_explorer() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false, false);
+        let id = create_space(&mut app.config.desktop, "A", Rect::new(0, 0, 100, 100));
+        let surface = Surface::Space(id);
+
+        assert!(app.shows_thumbnails(surface));
+        assert!(app.shows_thumbnails(Surface::Desktop));
+
+        app.system.set_shell(ShellDisplay {
+            icons_only: true,
+            ..ShellDisplay::default()
+        });
+        assert!(!app.shows_thumbnails(surface));
+        assert!(!app.shows_thumbnails(Surface::Desktop));
+
+        // Automatic follows Explorer even when Preset::Custom is selected.
+        app.config.theme.preset = Preset::Custom;
+        assert!(!app.shows_thumbnails(surface));
+
+        for (thumbnails, shown) in [(Thumbnails::Show, true), (Thumbnails::Hide, false)] {
+            apply(
+                &mut app.config.desktop,
+                Command::SetSpaceView {
+                    id,
+                    view: SpaceView {
+                        thumbnails,
+                        ..SpaceView::default()
+                    },
+                },
+            );
+            assert_eq!(app.shows_thumbnails(surface), shown, "{thumbnails:?}");
+        }
+    }
+
+    #[test]
     fn a_view_key_keeps_the_sort_rule() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
         let mut app = App::new(Config::new(), store, false, false);
@@ -972,5 +1077,26 @@ mod tests {
             .shown_grouping(app.config.desktop.space(id).unwrap())
             .unwrap();
         assert!(!Arc::ptr_eq(&after_rename, &after_fold));
+    }
+
+    #[test]
+    fn per_space_zoom_pins_a_self_sizing_space_to_its_current_size() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false, false);
+        let id = create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
+
+        // First reflow records the baseline scale without pinning.
+        app.keep_size_on_zoom(id);
+        assert!(!app.config.desktop.space(id).unwrap().keeps_size());
+
+        apply(
+            &mut app.config.desktop,
+            Command::SetSpaceView {
+                id,
+                view: SpaceView::default().with_icon_size(Some(72)),
+            },
+        );
+        app.keep_size_on_zoom(id);
+        assert!(app.config.desktop.space(id).unwrap().keeps_size());
     }
 }

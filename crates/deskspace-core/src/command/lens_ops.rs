@@ -26,7 +26,7 @@ impl Desktop {
         if let Some(space) = self.space_mut(id) {
             space.source = SpaceSource::Folder(folder.clamped());
             space.locked = locked;
-            space.view = view;
+            space.view = view.clamped();
         }
         CommandOutcome::Applied
     }

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use deskspace_core::{Command, ItemId, Space, SpaceId};
-use deskspace_platform::{IconUser, Ui, file_is_gone};
+use deskspace_platform::{IconUser, Play, Ui, Way, file_is_gone};
 
 use super::super::undo::{FileChange, delete_items_label};
 use super::super::{App, Surface};
@@ -356,6 +356,7 @@ impl App {
         if self.config.desktop.space(id).is_none() {
             return;
         }
+        let group_peers = self.tab_group_peers(id);
         let deleted = self.delete_space_with(id, stored, |paths| {
             ui.delete_files(paths, false);
         });
@@ -364,9 +365,35 @@ impl App {
             self.save(ui);
             return;
         }
+        for &peer in &group_peers {
+            self.refresh_space(ui, peer);
+        }
         self.sync_watches(ui);
-        self.sync_windows(ui);
+        if group_peers.is_empty() {
+            self.sync_windows(ui);
+        } else {
+            // Another tab of the group already holds this frame, so destroy the
+            // deleted tab's window at once instead of animating over it.
+            self.sync_windows_with_delete(ui, Play::instant(Way::Out));
+        }
         self.save(ui);
+    }
+
+    /// Other members of `id`'s tab group, if any.
+    fn tab_group_peers(&self, id: SpaceId) -> Vec<SpaceId> {
+        self.config
+            .desktop
+            .space(id)
+            .and_then(Space::tab)
+            .map(|tab| {
+                self.config
+                    .desktop
+                    .tab_members(tab.group)
+                    .into_iter()
+                    .filter(|&member| member != id)
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// Deletes space `id` as one "Delete space" undo entry, and returns
@@ -612,5 +639,52 @@ mod tests {
         let paths = stored_paths(desktop.space(space).unwrap(), &ItemStore::new(&root));
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(paths, vec![stored]);
+    }
+
+    #[test]
+    fn deleting_a_tab_reports_its_group_peers_and_updates_survivors() {
+        let store = deskspace_config::ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(deskspace_config::Config::new(), store, false, false);
+        let a = crate::fixtures::create_space(
+            &mut app.config.desktop,
+            "A",
+            deskspace_core::Rect::new(0, 0, 300, 200),
+        );
+        let b = crate::fixtures::create_space(
+            &mut app.config.desktop,
+            "B",
+            deskspace_core::Rect::new(400, 0, 300, 200),
+        );
+        let c = crate::fixtures::create_space(
+            &mut app.config.desktop,
+            "C",
+            deskspace_core::Rect::new(800, 0, 300, 200),
+        );
+        crate::fixtures::apply(
+            &mut app.config.desktop,
+            Command::MergeSpaces {
+                source: b,
+                target: a,
+                index: 1,
+            },
+        );
+        crate::fixtures::apply(
+            &mut app.config.desktop,
+            Command::MergeSpaces {
+                source: c,
+                target: a,
+                index: 2,
+            },
+        );
+        assert_eq!(app.tab_group_peers(c), vec![a, b]);
+        assert!(app.delete_space_with(c, StoredFiles::ToDesktop, |_| {}));
+        let group = app.config.desktop.space(a).unwrap().tab().unwrap().group;
+        assert_eq!(app.config.desktop.tab_members(group), vec![a, b]);
+        assert_eq!(app.config.desktop.active_tab(group), Some(b));
+
+        // Deleting a hidden tab from a pair dissolves the remaining tab to lone.
+        assert_eq!(app.tab_group_peers(a), vec![b]);
+        assert!(app.delete_space_with(a, StoredFiles::ToDesktop, |_| {}));
+        assert_eq!(app.config.desktop.space(b).unwrap().tab(), None);
     }
 }

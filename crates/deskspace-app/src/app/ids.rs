@@ -185,12 +185,31 @@ pub(crate) enum MenuId {
     FilterItems = 95,
     /// A browsed lens's "Go to lens folder" entry (F-75).
     GoToLensFolder = 96,
-    /// Keeps a temporarily unfolded space permanently open (D35).
-    PinUnfolded = 97,
+    /// The View submenu's "File thumbnails" check (F-100, D51).
+    FileThumbnails = 97,
+    /// The Tabs submenu's "Show tabs" toggle (F-49, D45).
+    TabsToggle = 98,
+    /// The Tabs submenu's "Previous page" entry (F-49, D45).
+    TabsPrevPage = 99,
+    /// The Tabs submenu's "Next page" entry (F-49, D45).
+    TabsNextPage = 100,
+    /// A grouped space's "Detach tab" entry (D45).
+    DetachTab = 101,
+    /// A lens's "New filter tab" presets (F-102, D45), in `FILTER_PRESETS`.
+    FilterTabPictures = 102,
+    FilterTabDocuments = 103,
+    FilterTabVideos = 104,
+    FilterTabMusic = 105,
+    FilterTabArchives = 106,
+    FilterTabInstallers = 107,
+    /// A lens's "New filter tab" entry that opens the new tab's Folder page.
+    FilterTabCustom = 108,
+    /// Keeps a temporarily unfolded space permanently open (D36).
+    PinUnfolded = 109,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 78] = [
+    pub(crate) const ALL: [Self; 90] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -268,6 +287,18 @@ impl MenuId {
         Self::Peek,
         Self::FilterItems,
         Self::GoToLensFolder,
+        Self::FileThumbnails,
+        Self::TabsToggle,
+        Self::TabsPrevPage,
+        Self::TabsNextPage,
+        Self::DetachTab,
+        Self::FilterTabPictures,
+        Self::FilterTabDocuments,
+        Self::FilterTabVideos,
+        Self::FilterTabMusic,
+        Self::FilterTabArchives,
+        Self::FilterTabInstallers,
+        Self::FilterTabCustom,
         Self::PinUnfolded,
     ];
 
@@ -275,6 +306,41 @@ impl MenuId {
         Self::ALL.into_iter().find(|menu| *menu as u32 == id)
     }
 }
+
+/// A block of popup-menu ids for entries made one per element of a list,
+/// such as a lens's pages: the entry for element `index` is `base + index`,
+/// for at most `limit` elements, so a long list never makes an oversized
+/// menu. Each block stays below `shell_items::SHELL_FIRST_ID`, and no two
+/// overlap (`menu_ids_stay_below_the_shell_range`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct MenuRange {
+    base: u32,
+    pub(crate) limit: usize,
+}
+
+impl MenuRange {
+    /// The id of element `index`, or `None` past the limit.
+    pub(crate) fn id(self, index: usize) -> Option<u32> {
+        (index < self.limit).then(|| self.base + index as u32)
+    }
+
+    /// The element `id` stands for, or `None` for an id outside the block.
+    pub(crate) fn index(self, id: u32) -> Option<usize> {
+        let index = id.checked_sub(self.base)? as usize;
+        (index < self.limit).then_some(index)
+    }
+}
+
+/// The Tabs submenu's page entries (F-49, D45).
+pub(crate) const TAB_PAGE_MENU: MenuRange = MenuRange {
+    base: 2000,
+    limit: 64,
+};
+/// The "Add to group" submenu's entries, one per other space (D45).
+pub(crate) const ADD_TO_GROUP_MENU: MenuRange = MenuRange {
+    base: 2100,
+    limit: 64,
+};
 
 /// A way to make a new shortcut in a space (F-53, F-54).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -314,6 +380,61 @@ pub(crate) const OPACITY_PRESETS: [(MenuId, &str, u8); 5] = [
     (MenuId::Opacity20, "Opacity 20%", 20),
 ];
 
+/// The filter tabs a lens's "New filter tab" submenu offers (F-102, D45):
+/// menu id, the new tab's title, and its "Show only" patterns. Matching
+/// ignores case.
+pub(crate) const FILTER_PRESETS: [(MenuId, &str, &[&str]); 6] = [
+    (
+        MenuId::FilterTabPictures,
+        "Pictures",
+        &[
+            "*.jpg", "*.jpeg", "*.png", "*.gif", "*.bmp", "*.webp", "*.heic", "*.heif", "*.tif",
+            "*.tiff", "*.svg", "*.ico",
+        ],
+    ),
+    (
+        MenuId::FilterTabDocuments,
+        "Documents",
+        &[
+            "*.pdf", "*.doc", "*.docx", "*.xls", "*.xlsx", "*.ppt", "*.pptx", "*.odt", "*.ods",
+            "*.odp", "*.rtf", "*.txt", "*.md", "*.csv",
+        ],
+    ),
+    (
+        MenuId::FilterTabVideos,
+        "Videos",
+        &[
+            "*.mp4", "*.m4v", "*.mov", "*.mkv", "*.avi", "*.wmv", "*.webm", "*.mpg", "*.mpeg",
+        ],
+    ),
+    (
+        MenuId::FilterTabMusic,
+        "Music",
+        &[
+            "*.mp3", "*.m4a", "*.aac", "*.flac", "*.wav", "*.ogg", "*.opus", "*.wma",
+        ],
+    ),
+    (
+        MenuId::FilterTabArchives,
+        "Archives",
+        &[
+            "*.zip", "*.7z", "*.rar", "*.tar", "*.gz", "*.tgz", "*.bz2", "*.xz", "*.cab",
+        ],
+    ),
+    (
+        MenuId::FilterTabInstallers,
+        "Installers",
+        &[
+            "*.exe",
+            "*.msi",
+            "*.msix",
+            "*.msixbundle",
+            "*.appx",
+            "*.appxbundle",
+        ],
+    ),
+];
+
 /// The icon-size choices the "Icon size" submenu offers: menu id, label, and
 /// the space's icon size in percent.
 pub(crate) const ICON_SIZE_PRESETS: [(MenuId, &str, u8); 4] = [
@@ -322,6 +443,12 @@ pub(crate) const ICON_SIZE_PRESETS: [(MenuId, &str, u8); 4] = [
     (MenuId::IconSizeLarge, "Large", 150),
     (MenuId::IconSizeXLarge, "Extra large", 200),
 ];
+
+/// Converts an `ICON_SIZE_PRESETS` percentage (relative to 48 px at 96 DPI)
+/// into logical 96-DPI pixels for `SpaceView.icon_size`.
+pub(crate) fn icon_size_preset_px(percent: u8) -> u16 {
+    ((u32::from(percent) * deskspace_platform::ITEM_ICON_SIZE as u32 + 50) / 100) as u16
+}
 
 /// The Sort by submenu's key choices: menu id and the key it picks, in
 /// `SORT_KEYS` order. Drives both the submenu and how a choice is handled.
@@ -400,6 +527,42 @@ mod tests {
         // `shell_items::SHELL_FIRST_ID`: the shell's item-menu ids start here.
         for menu in MenuId::ALL {
             assert!((menu as u32) < 0x8000, "{menu:?} is in the shell's range");
+        }
+        let ranges = [TAB_PAGE_MENU, ADD_TO_GROUP_MENU];
+        for (index, range) in ranges.iter().enumerate() {
+            let end = range.base + range.limit as u32;
+            assert!(end <= 0x8000, "{range:?} reaches the shell's range");
+            assert!(
+                MenuId::ALL
+                    .iter()
+                    .all(|&menu| range.index(menu as u32).is_none()),
+                "{range:?} holds a fixed id"
+            );
+            for other in &ranges[index + 1..] {
+                assert!(end <= other.base || other.base + other.limit as u32 <= range.base);
+            }
+        }
+        assert_eq!(TAB_PAGE_MENU.id(0), Some(2000));
+        assert_eq!(TAB_PAGE_MENU.index(2003), Some(3));
+        assert_eq!(TAB_PAGE_MENU.id(TAB_PAGE_MENU.limit), None);
+        assert_eq!(TAB_PAGE_MENU.index(2000 + TAB_PAGE_MENU.limit as u32), None);
+        assert_eq!(TAB_PAGE_MENU.index(1999), None);
+    }
+
+    #[test]
+    fn filter_presets_fit_a_lens_s_pattern_list() {
+        for (_, name, patterns) in FILTER_PRESETS {
+            assert!(!patterns.is_empty(), "{name}");
+            assert!(
+                patterns.len() <= deskspace_core::source::MAX_PATTERNS,
+                "{name}"
+            );
+            assert!(
+                patterns
+                    .iter()
+                    .all(|pattern| pattern.starts_with("*.") && *pattern == pattern.to_lowercase()),
+                "{name}"
+            );
         }
     }
 }

@@ -1,11 +1,13 @@
-//! The title bar's drawing: the icon, the title text or rename box, and the
-//! lock glyph at the right.
+//! The title bar's drawing: the icon, the title text or rename box, a
+//! grouped space's tabs, and the lock glyph at the right.
 
 use deskspace_core::Rect;
 use deskspace_core::space::DEFAULT_TITLE_HEIGHT;
+use deskspace_core::theme::Color;
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ROUNDED_RECT,
+    D2D1_ANTIALIAS_MODE_ALIASED, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+    D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ROUNDED_RECT,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_CLUSTER_METRICS, DWRITE_MEASURING_MODE_NATURAL, IDWriteFactory, IDWriteTextFormat,
@@ -13,8 +15,9 @@ use windows::Win32::Graphics::DirectWrite::{
 };
 
 use super::edit::{EditArea, draw_edit_title};
-use super::geometry::{color_f, draw_text, inset, rect_f};
+use super::geometry::{color_f, draw_text, fill_rounded, inset, rect_f, to_rect_f};
 use super::{DrawContext, Painter, PreparedScene};
+use crate::render::TitlePicture;
 
 /// The ellipsis a title cut from its start begins with.
 const ELLIPSIS: &[u16] = &[0x2026];
@@ -175,6 +178,12 @@ const ADD_GLYPH: &[u16] = &[0xE710];
 /// Segoe Fluent Icons / Segoe MDL2 Assets chevron glyphs for the fold button.
 const FOLD_UP_GLYPH: &[u16] = &[0xE70E];
 const FOLD_DOWN_GLYPH: &[u16] = &[0xE70D];
+/// The mark where a dragged title would land, at 96 DPI on the default bar:
+/// its width, and its gap from the bar's top and bottom.
+const DROP_MARK_WIDTH: f32 = 2.0;
+const DROP_MARK_INSET: f32 = 4.0;
+/// A title tab's pill corners, as a share of its height.
+const TAB_PILL_ROUNDING: f32 = 0.3;
 /// The lock glyph's alpha, and its gap from the title bar's right edge.
 const LOCK_ALPHA: u8 = 170;
 const LOCK_MARGIN: f32 = 4.0;
@@ -219,7 +228,8 @@ impl TitleLayout {
 }
 
 /// Draws the title bar's icon (once its image is ready), the title text or
-/// rename box, and the lock glyph.
+/// rename box, and the lock glyph. A grouped space draws its tabs, with its
+/// own icon and title in the active one.
 ///
 /// # Safety
 /// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
@@ -238,10 +248,7 @@ pub(super) unsafe fn draw_title(
     } = ctx;
     let scene = &prepared.scene;
     let title_icon = scene.title_icon.as_ref();
-    let has_image = title_icon.is_some_and(|title| title.image.is_some());
-    let bitmap = title_icon
-        .and_then(|title| title.image.as_ref())
-        .and_then(|icon| painter.bitmap_for(target, icon));
+    let has_picture = title_icon.is_some_and(|title| title.picture.is_some());
     let layout = TitleLayout::new(
         width,
         title_height,
@@ -254,9 +261,16 @@ pub(super) unsafe fn draw_title(
             .or(scene.back_button.map(Rect::right))
             .map(|right| right as f32),
     );
-    let text = layout.text;
+    let tabs = scene.title_tabs.as_ref();
+    let text = tabs
+        .and_then(crate::render::TitleTabs::active)
+        .map_or(layout.text, |tab| to_rect_f(tab.text));
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
+        if scene.title_drop.is_some() {
+            brush.SetColor(&color_f(scene.hover_fill));
+            target.FillRectangle(&rect_f(0.0, 0.0, width, title_height), brush);
+        }
         if let (Some(back), Some(format)) = (scene.back_button, &formats.glyph_format) {
             brush.SetColor(&color_f(scene.title_text));
             target.DrawText(
@@ -273,23 +287,21 @@ pub(super) unsafe fn draw_title(
                 DWRITE_MEASURING_MODE_NATURAL,
             );
         }
-        if let (Some(bitmap), Some(title)) = (&bitmap, title_icon) {
-            let icon = title.rect;
-            target.DrawBitmap(
-                bitmap,
-                Some(&rect_f(
-                    icon.x as f32,
-                    icon.y as f32,
-                    icon.right() as f32,
-                    icon.bottom() as f32,
-                )),
-                1.0,
-                D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
-                None,
+        if let Some(tabs) = tabs {
+            target.PushAxisAlignedClip(&to_rect_f(tabs.bar), D2D1_ANTIALIAS_MODE_ALIASED);
+            draw_title_tabs(painter, ctx, prepared, tabs);
+        }
+        if let Some(title) = title_icon {
+            draw_picture(
+                painter,
+                ctx,
+                title.picture.as_ref(),
+                title.rect,
+                scene.title_text,
             );
         }
         if let Some(title) = title_icon.filter(|title| title.button) {
-            draw_title_icon_button(ctx, prepared, title, has_image);
+            draw_title_icon_button(ctx, prepared, title, has_picture);
         }
         if scene.editing.is_some() {
             draw_edit_title(
@@ -321,6 +333,9 @@ pub(super) unsafe fn draw_title(
                 scene.title_text,
                 scene.text_shadow,
             );
+        }
+        if tabs.is_some() {
+            target.PopAxisAlignedClip();
         }
         if let (Some(button), Some(format)) = (scene.fold_button, &formats.glyph_format) {
             let rect = rect_f(
@@ -368,6 +383,135 @@ pub(super) unsafe fn draw_title(
                 DWRITE_MEASURING_MODE_NATURAL,
             );
         }
+        if let Some(mark) = scene.title_drop {
+            let scale = title_height / DEFAULT_TITLE_HEIGHT as f32;
+            let half = DROP_MARK_WIDTH * scale / 2.0;
+            let inset = DROP_MARK_INSET * scale;
+            let x = mark as f32;
+            fill_rounded(
+                target,
+                brush,
+                rect_f(x - half, inset, x + half, title_height - inset),
+                half,
+                scene.check_fill,
+            );
+        }
+    }
+}
+
+/// Draws a title icon's `picture` in `rect`: an image's pixels, or a symbol
+/// in the glyph font and `color`. Nothing while the picture is not ready.
+///
+/// # Safety
+/// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
+unsafe fn draw_picture(
+    painter: &mut Painter,
+    ctx: DrawContext,
+    picture: Option<&TitlePicture>,
+    rect: Rect,
+    color: Color,
+) {
+    let DrawContext {
+        text: formats,
+        target,
+        brush,
+        ..
+    } = ctx;
+    // SAFETY: caller is inside BeginDraw/EndDraw.
+    unsafe {
+        match picture {
+            Some(TitlePicture::Image(icon)) => {
+                if let Some(bitmap) = painter.bitmap_for(target, icon) {
+                    target.DrawBitmap(
+                        &bitmap,
+                        Some(&to_rect_f(rect)),
+                        1.0,
+                        D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                        None,
+                    );
+                }
+            }
+            Some(TitlePicture::Symbol(symbol)) => {
+                if let Some(format) = &formats.glyph_format {
+                    brush.SetColor(&color_f(color));
+                    target.DrawText(
+                        std::slice::from_ref(symbol),
+                        format,
+                        &to_rect_f(rect),
+                        brush,
+                        D2D1_DRAW_TEXT_OPTIONS_NONE,
+                        DWRITE_MEASURING_MODE_NATURAL,
+                    );
+                }
+            }
+            None => {}
+        }
+    }
+}
+
+/// Draws a grouped space's tabs: the active one's pill in its member's tint,
+/// a hovered one's in the hover fill, and every other tab's icon and label.
+/// The active tab's icon and label are the title's, drawn after under the
+/// same `tabs.bar` clip.
+///
+/// # Safety
+/// Call between `BeginDraw` and `EndDraw` on `ctx.target`, with `tabs.bar`
+/// clipped by the caller.
+unsafe fn draw_title_tabs(
+    painter: &mut Painter,
+    ctx: DrawContext,
+    prepared: &PreparedScene,
+    tabs: &crate::render::TitleTabs,
+) {
+    let DrawContext {
+        text: formats,
+        target,
+        brush,
+        ..
+    } = ctx;
+    let scene = &prepared.scene;
+    // SAFETY: caller is inside BeginDraw/EndDraw and clipped to `tabs.bar`.
+    unsafe {
+        for (tab, label) in tabs.tabs.iter().zip(&prepared.title_tab_labels) {
+            let pill = to_rect_f(tab.rect);
+            let radius = (pill.bottom - pill.top) * TAB_PILL_ROUNDING;
+            if tab.active {
+                fill_rounded(target, brush, pill, radius, tab.fill);
+                if tab.border.a > 0 {
+                    brush.SetColor(&color_f(tab.border));
+                    target.DrawRoundedRectangle(
+                        &D2D1_ROUNDED_RECT {
+                            rect: inset(pill, 0.5),
+                            radiusX: (radius - 0.5).max(0.0),
+                            radiusY: (radius - 0.5).max(0.0),
+                        },
+                        brush,
+                        1.0,
+                        None,
+                    );
+                }
+                continue;
+            }
+            if tab.hovered {
+                fill_rounded(target, brush, pill, radius, scene.hover_fill);
+            }
+            draw_picture(
+                painter,
+                ctx,
+                tab.icon.as_ref(),
+                tab.icon_rect,
+                tab.text_color,
+            );
+            draw_text(
+                target,
+                brush,
+                label,
+                &formats.title_format,
+                to_rect_f(tab.text),
+                tab.text_color,
+                scene.text_shadow,
+            );
+        }
     }
 }
 
@@ -381,7 +525,7 @@ unsafe fn draw_title_icon_button(
     ctx: DrawContext,
     prepared: &PreparedScene,
     title: &crate::render::TitleIcon,
-    has_image: bool,
+    has_picture: bool,
 ) {
     let DrawContext {
         text: formats,
@@ -410,7 +554,7 @@ unsafe fn draw_title_icon_button(
                 brush,
             );
         }
-        if has_image {
+        if has_picture {
             return;
         }
         brush.SetColor(&color_f(scene.title_text.fade(90)));

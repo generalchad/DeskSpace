@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::desktop_layer::DesktopLayer;
 use crate::geometry::Rect;
-use crate::id::{ItemId, SpaceId};
+use crate::id::{GroupId, ItemId, SpaceId};
 use crate::item::Item;
 use crate::layout::{GridSpec, position_items};
 use crate::lens_build::{ITEM_ID_BLOCK, ItemIdBlock};
@@ -29,6 +29,9 @@ pub struct Desktop {
     /// The highest item id handed out this session, in a space or the layer.
     #[serde(skip)]
     item_high_water: HighWater,
+    /// The highest tab group id handed out this session.
+    #[serde(skip)]
+    group_high_water: HighWater,
     /// Item lists a command replaced, for the app to free off the UI thread.
     #[serde(skip)]
     retired: Retired,
@@ -113,6 +116,21 @@ impl Desktop {
         id
     }
 
+    /// The id for a new tab group: above every group present and every one
+    /// handed out this session, so undo never brings back a group whose id a
+    /// newer one took.
+    pub(crate) fn take_group_id(&mut self) -> GroupId {
+        let present = self
+            .spaces
+            .iter()
+            .filter_map(|space| space.tab.map(|tab| tab.group.0))
+            .max()
+            .unwrap_or(0);
+        let id = GroupId(present.max(self.group_high_water.0) + 1);
+        self.group_high_water.0 = id.0;
+        id
+    }
+
     pub(crate) fn take_item_id(&mut self) -> ItemId {
         let id = self.next_item_id();
         self.item_high_water.0 = id.0;
@@ -145,6 +163,9 @@ impl Desktop {
     /// not free their ids.
     pub(crate) fn note_ids(&mut self, space: &Space) {
         self.space_high_water.0 = self.space_high_water.0.max(space.id.0);
+        if let Some(tab) = space.tab {
+            self.group_high_water.0 = self.group_high_water.0.max(tab.group.0);
+        }
         let items = space.items.iter().map(|item| item.id.0);
         self.item_high_water.0 = items.fold(self.item_high_water.0, u64::max);
     }
@@ -242,11 +263,13 @@ impl Desktop {
         self.spaces.iter().map(Space::item_count).sum()
     }
 
+    /// The space on screen at `point`, the last one listed where several
+    /// overlap. A tab its group does not show is never there.
     pub fn space_at(&self, point: crate::geometry::Point) -> Option<SpaceId> {
         self.spaces
             .iter()
             .rev()
-            .find(|space| space.visible_rect().contains(point))
+            .find(|space| !space.is_hidden_tab() && space.visible_rect().contains(point))
             .map(|space| space.id)
     }
 
@@ -281,6 +304,20 @@ impl Desktop {
         for space in &mut self.spaces {
             space.look = space.look.take().map(SpaceLook::clamped);
             space.fold = space.fold.clamped();
+        }
+    }
+
+    /// Clamps every space's view settings (`SpaceView::clamped`) on load.
+    pub fn clamp_space_views(&mut self) {
+        for space in &mut self.spaces {
+            space.view = std::mem::take(&mut space.view).clamped();
+        }
+    }
+
+    /// Clamps every space's tab strip settings (`TabSettings::clamped`) on load.
+    pub fn clamp_space_tabs(&mut self) {
+        for space in &mut self.spaces {
+            space.tabs = std::mem::take(&mut space.tabs).clamped();
         }
     }
 
@@ -424,5 +461,22 @@ mod tests {
         assert_eq!(look.theme.icon_size, crate::theme::ICON_SIZE_RANGE.0);
         assert_eq!(look.gap, GAP_RANGE.1);
         assert_eq!(look.padding, GAP_RANGE.0);
+    }
+
+    #[test]
+    fn clamp_space_tabs_clamps_every_space() {
+        let mut desktop = Desktop::new();
+        let id = desktop.add_space("A", Rect::new(0, 0, 200, 200));
+        desktop.space_mut(id).unwrap().tabs = crate::TabSettings {
+            enabled: true,
+            size: 250,
+            orientation: crate::TabOrientation::Right,
+            ..crate::TabSettings::default()
+        };
+        desktop.clamp_space_tabs();
+        assert_eq!(
+            desktop.space(id).unwrap().tabs().size,
+            crate::TAB_SIZE_RANGE.1
+        );
     }
 }

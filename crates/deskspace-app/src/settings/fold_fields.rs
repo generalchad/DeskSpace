@@ -1,14 +1,17 @@
 //! Shared Fold settings card builder and field edit mapper for Space > View
-//! and All spaces > New spaces (ROADMAP D35).
+//! and All spaces > New spaces (ROADMAP D36).
 
+use deskspace_config::Config;
 use deskspace_core::fold::{
     FOLD_HOVER_DELAY_RANGE, FOLD_IDLE_SECS_RANGE, FoldOpenMode, FoldSettings,
 };
+use deskspace_core::{Command, SpaceId};
 use deskspace_platform::{Field, FieldValue};
 
 use super::ids::field;
+use super::session::Session;
 use super::tables::{FOLD_ANCHORS, FOLD_OPEN_MODES};
-use super::{index_of, labels};
+use super::{FieldEffect, index_of, labels, scope_space};
 
 pub(super) struct FoldFieldIds {
     pub heading: u32,
@@ -117,4 +120,23 @@ pub(super) fn apply_fold_field(
         _ => {}
     }
     false
+}
+
+pub(super) fn fold_edit(
+    config: &Config,
+    session: &mut Session,
+    id: u32,
+    value: &FieldValue,
+) -> Option<(SpaceId, Command, FieldEffect)> {
+    let space = scope_space(config, session)?;
+    let mut fold = space.fold();
+    if !apply_fold_field(&mut fold, &SPACE_FOLD_IDS, id, value) {
+        return None;
+    }
+    session.dirty = true;
+    Some((
+        space.id,
+        Command::SetSpaceFold { id: space.id, fold },
+        FieldEffect::Appearance,
+    ))
 }

@@ -16,6 +16,7 @@ mod look_pages;
 mod nav_groups;
 mod pages;
 mod session;
+mod setting;
 mod tables;
 mod view_fields;
 
@@ -30,7 +31,7 @@ pub use session::{Session, SpaceSnapshot, needs_relayout, needs_restyle};
 pub use tables::{
     AnimationCard, DETAILS_COLUMNS, EDGES, GROUP_NONE, HOTKEY_BINDINGS, HotkeyAction,
     NAME_MIN_WIDTH, SORT_KEYS, STARTUP_ORDERS, STATUS_BUTTONS, VIEW_MODES, shown_details_columns,
-    sort_keys, step_view, view_for_digit, windows_animation_settings_uri,
+    sort_keys, view_for_digit, windows_animation_settings_uri,
 };
 
 use std::path::Path;
@@ -51,8 +52,8 @@ use deskspace_core::theme::{
 };
 use deskspace_core::{
     Backdrop, BorderSource, Color, Column, Command, Extensions, FoldButtonVisibility, GridSpec,
-    GroupBy, LabelShadow, LensTitle, Palette, Preset, SortKey, Space, SpaceId, SpaceLook,
-    SpaceView, Theme, ThemeMode, ViewMode,
+    GroupBy, LabelShadow, LensTitle, Paginate, Palette, Preset, SortKey, Space, SpaceId, SpaceLook,
+    SpaceView, TAB_SIZE_RANGE, TabOrientation, TabSettings, Theme, ThemeMode, Thumbnails, ViewMode,
 };
 use deskspace_platform::{
     ColumnAlign, Field, FieldValue, HeaderIcon, ScopeIcon, SettingsBanner, SettingsButton,
@@ -63,7 +64,7 @@ use deskspace_platform::{
 use look_pages::LookView;
 use pages::{
     about_page, animations_page, desktop_page, folder_page, general_page, hotkeys_page, items_page,
-    new_lenses_page, new_spaces_page, view_page,
+    new_lenses_page, new_spaces_page, tabs_page, view_page,
 };
 
 fn index_of<T: PartialEq + Copy>(table: &[(T, &str)], value: T) -> usize {
@@ -266,12 +267,12 @@ pub fn build_form(
     let shared = &config.theme;
     // A space shows what it is drawn with: its own look while customized,
     // else the shared values, greyed until it is.
-    let grid = space.map_or(config.desktop.layout, |space| {
-        space.grid(config.desktop.layout)
-    });
+    let shown_look = space
+        .and_then(Space::active_look)
+        .cloned()
+        .unwrap_or_else(|| SpaceLook::from_global(shared, &config.desktop.layout));
     let look = LookView {
-        theme: space.map_or(shared, |space| space.theme(shared)),
-        grid: &grid,
+        look: &shown_look,
         themes: &session.themes,
         system_dark,
         for_space: space.is_some(),
@@ -295,6 +296,7 @@ pub fn build_form(
             Page::About => about_page(config, config_path),
             Page::Folder => folder_page(space, lens_unavailable, is_onedrive, session),
             Page::View => view_page(space, is_onedrive),
+            Page::Tabs => tabs_page(space),
             Page::Items => items_page(preview.clone()),
         })
         .collect();
@@ -739,7 +741,7 @@ mod tests {
             ),
             (
                 "Desktop",
-                vec!["Desktop icons", "Moving and resizing spaces"],
+                vec!["Desktop icons", "Moving and resizing spaces", "Zoom"],
             ),
             (
                 "New spaces",
@@ -770,6 +772,11 @@ mod tests {
             ("View", field::VIEW_KEEP_SORTED, field::KEEP_SORTED_NOTE),
             ("View", field::FIT_CONTENTS, field::FIT_NOTE),
             ("Folder", field::LENS_CHANGE, field::LENS_CHANGE_NOTE),
+            (
+                "Desktop",
+                field::ZOOM_SWITCHES_VIEWS,
+                field::ZOOM_SWITCHES_VIEWS_NOTE,
+            ),
         ] {
             assert_eq!(after(page_named(&built, page), row), note, "{page}");
         }
@@ -1267,6 +1274,7 @@ mod tests {
             labels,
             [
                 "View",
+                "Tabs",
                 "Items",
                 "Theme & colors",
                 "Background",
@@ -1536,13 +1544,15 @@ mod tests {
         assert!(listed_pages(ScopeKind::Space).contains(&Page::Items));
         assert!(!listed_pages(ScopeKind::Space).contains(&Page::Folder));
 
-        // A space's first entry is its View page and its second its Items
-        // page, which stays selected while the space is, is always enabled,
+        // A space's first entry is its View page, then Tabs, then Items,
+        // which stays selected while the space is, is always enabled,
         // and is left for the theme page when the scope becomes All spaces.
         session.select_scope(Scope::Space(id), ScopeKind::Space);
         session.select_entry(0);
         assert_eq!(session.page, Page::View);
         session.select_entry(1);
+        assert_eq!(session.page, Page::Tabs);
+        session.select_entry(2);
         assert_eq!(session.page, Page::Items);
         let form = build_form(
             &config,
@@ -1552,8 +1562,8 @@ mod tests {
             Path::new("x"),
             SpacePreview::default(),
         );
-        assert_eq!(form.nav.selected, 1);
-        assert_eq!(form.nav.page_of(1), Some(Page::Items.index()));
+        assert_eq!(form.nav.selected, 2);
+        assert_eq!(form.nav.page_of(2), Some(Page::Items.index()));
         assert!(form.field(field::SPACE_PREVIEW).unwrap().enabled);
         session.select_scope(Scope::AllSpaces, ScopeKind::AllSpaces);
         assert_eq!(session.page, Page::Theme);
@@ -1980,6 +1990,102 @@ mod tests {
                 Path::new("x"),
             )
             .is_none()
+        );
+    }
+
+    #[test]
+    fn tabs_page_enables_controls_and_reverts_on_cancel() {
+        let (mut config, id) = config_with_space("Work");
+        let mut session = Session::new(&config);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
+        session.select_entry(1);
+        assert_eq!(session.page, Page::Tabs);
+
+        let before = build_form(
+            &config,
+            &session,
+            false,
+            true,
+            Path::new("x"),
+            SpacePreview::default(),
+        );
+        assert!(before.field(field::TABS_ENABLED).unwrap().enabled);
+        assert!(!before.field(field::TABS_ORIENTATION).unwrap().enabled);
+        assert!(!before.field(field::TABS_SIZE).unwrap().enabled);
+
+        let (_, cmd, effect) = space_edit(
+            &config,
+            &mut session,
+            field::TABS_ENABLED,
+            FieldValue::Toggle(true),
+            false,
+            Path::new("x"),
+        )
+        .unwrap();
+        assert_eq!(effect, FieldEffect::Layout);
+        crate::fixtures::apply(&mut config.desktop, cmd);
+
+        let (_, cmd, _) = space_edit(
+            &config,
+            &mut session,
+            field::TABS_ORIENTATION,
+            FieldValue::Choice(2),
+            false,
+            Path::new("x"),
+        )
+        .unwrap();
+        crate::fixtures::apply(&mut config.desktop, cmd);
+
+        let (_, cmd, _) = space_edit(
+            &config,
+            &mut session,
+            field::TABS_SIZE,
+            FieldValue::Slider(64),
+            false,
+            Path::new("x"),
+        )
+        .unwrap();
+        crate::fixtures::apply(&mut config.desktop, cmd);
+
+        let after = build_form(
+            &config,
+            &session,
+            false,
+            true,
+            Path::new("x"),
+            SpacePreview::default(),
+        );
+        assert!(after.field(field::TABS_ORIENTATION).unwrap().enabled);
+        assert!(after.field(field::TABS_SIZE).unwrap().enabled);
+        assert!(after.field(field::TABS_PAGINATE).unwrap().enabled);
+
+        let (_, cmd, _) = space_edit(
+            &config,
+            &mut session,
+            field::TABS_PAGINATE,
+            FieldValue::Choice(1),
+            false,
+            Path::new("x"),
+        )
+        .unwrap();
+        crate::fixtures::apply(&mut config.desktop, cmd);
+
+        let tabs = config.desktop.space(id).unwrap().tabs();
+        assert!(tabs.enabled);
+        assert_eq!(tabs.orientation, TabOrientation::Left);
+        assert_eq!(tabs.size, 64);
+        assert_eq!(tabs.paginate, Paginate::ByGroup);
+
+        let restore = session
+            .saved_spaces
+            .iter()
+            .find(|snap| snap.id == id)
+            .unwrap()
+            .restore_tabs();
+        crate::fixtures::apply(&mut config.desktop, restore);
+        assert_eq!(
+            config.desktop.space(id).unwrap().tabs(),
+            &TabSettings::default()
         );
     }
 }

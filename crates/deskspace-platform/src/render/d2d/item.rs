@@ -49,6 +49,8 @@ const UNCHECKED_BORDER: Color = Color::rgba(0, 0, 0, 150);
 const TILE_META_ALPHA: u8 = 150;
 /// The opacity of a Content row's labelled details.
 const CONTENT_META_ALPHA: u8 = 170;
+/// The opacity of the subtle 1 px border drawn around opaque thumbnails.
+const THUMBNAIL_BORDER_ALPHA: u8 = 45;
 /// The opacity of the separator under a Content row.
 const CONTENT_SEPARATOR_ALPHA: u8 = 40;
 /// Segoe Fluent Icons / Segoe MDL2 Assets code points for OneDrive Status
@@ -166,13 +168,38 @@ pub(super) unsafe fn draw_item(
         }
 
         if let Some(bitmap) = icon {
+            let draw_rect = item.icon.as_ref().map_or(layout.icon, |meta| {
+                fit_icon_rect(
+                    layout.icon,
+                    meta.width(),
+                    meta.height(),
+                    meta.is_thumbnail(),
+                    scene.item_layout,
+                )
+            });
             target.DrawBitmap(
                 bitmap,
-                Some(&layout.icon),
+                Some(&draw_rect),
                 alpha as f32 / 255.0,
                 D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
                 None,
             );
+            if item
+                .icon
+                .as_ref()
+                .is_some_and(|meta| meta.is_thumbnail() && meta.is_opaque())
+            {
+                let border = super::geometry::inset(draw_rect, 0.5);
+                if border.right > border.left && border.bottom > border.top {
+                    brush.SetColor(&color_f(
+                        scene
+                            .item_text
+                            .with_alpha(THUMBNAIL_BORDER_ALPHA)
+                            .fade(alpha),
+                    ));
+                    target.DrawRectangle(&border, brush, 1.0, None);
+                }
+            }
         }
         // Explorer shows a check box while pointing at the item, and keeps it
         // while the item stays selected (independent item check boxes are
@@ -289,13 +316,14 @@ unsafe fn draw_details_cells(
         return;
     };
     let pad = details_view.cell_pad as f32;
+    let content_left = scene.content_left();
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
         for (column, text) in details_view.columns.iter().skip(1).zip(cells) {
             let cell_rect = rect_f(
-                column.rect.x as f32 + pad,
+                content_left + column.rect.x as f32 + pad,
                 cell.top,
-                column.rect.right() as f32 - pad,
+                content_left + column.rect.right() as f32 - pad,
                 cell.bottom,
             );
             match column.kind {
@@ -730,6 +758,35 @@ unsafe fn draw_check_box(
     }
 }
 
+/// Places an icon or thumbnail inside `icon_box`, preserving thumbnail aspect
+/// ratio without upscaling past native pixels (centered horizontally,
+/// bottom-aligned in grid cells and vertically centered elsewhere).
+fn fit_icon_rect(
+    icon_box: D2D_RECT_F,
+    width: u32,
+    height: u32,
+    is_thumbnail: bool,
+    mode: ItemLayout,
+) -> D2D_RECT_F {
+    if !is_thumbnail || width == 0 || height == 0 {
+        return icon_box;
+    }
+    let box_w = (icon_box.right - icon_box.left).max(0.0);
+    let box_h = (icon_box.bottom - icon_box.top).max(0.0);
+    if box_w <= 0.0 || box_h <= 0.0 {
+        return icon_box;
+    }
+    let scale = (box_w / width as f32).min(box_h / height as f32).min(1.0);
+    let draw_w = (width as f32 * scale).round().max(1.0);
+    let draw_h = (height as f32 * scale).round().max(1.0);
+    let left = icon_box.left + ((box_w - draw_w) * 0.5).floor();
+    let top = match mode {
+        ItemLayout::Grid => icon_box.bottom - draw_h,
+        _ => icon_box.top + ((box_h - draw_h) * 0.5).floor(),
+    };
+    rect_f(left, top, left + draw_w, top + draw_h)
+}
+
 #[cfg(test)]
 mod tests {
     use super::edit::EditWidth;
@@ -1090,5 +1147,49 @@ mod tests {
         .status_icon
         .expect("scaled status icon");
         assert_eq!(scaled.right - scaled.left, 18.0);
+    }
+
+    #[test]
+    fn non_thumbnail_keeps_full_icon_box() {
+        let box_rect = rect_f(10.0, 20.0, 106.0, 116.0);
+        let fitted = fit_icon_rect(box_rect, 48, 32, false, ItemLayout::Grid);
+        assert_eq!(
+            (fitted.left, fitted.top, fitted.right, fitted.bottom),
+            (box_rect.left, box_rect.top, box_rect.right, box_rect.bottom)
+        );
+    }
+
+    #[test]
+    fn landscape_and_portrait_thumbnails_center_and_bottom_align_in_grid() {
+        let box_rect = rect_f(10.0, 20.0, 106.0, 116.0);
+
+        let wide = fit_icon_rect(box_rect, 96, 64, true, ItemLayout::Grid);
+        assert_eq!(
+            (wide.left, wide.top, wide.right, wide.bottom),
+            (10.0, 52.0, 106.0, 116.0)
+        );
+
+        let tall = fit_icon_rect(box_rect, 48, 96, true, ItemLayout::Grid);
+        assert_eq!(
+            (tall.left, tall.top, tall.right, tall.bottom),
+            (34.0, 20.0, 82.0, 116.0)
+        );
+    }
+
+    #[test]
+    fn small_thumbnail_is_not_upscaled_and_tiles_centers_vertically() {
+        let grid_box = rect_f(0.0, 0.0, 96.0, 96.0);
+        let small = fit_icon_rect(grid_box, 24, 16, true, ItemLayout::Grid);
+        assert_eq!(
+            (small.left, small.top, small.right, small.bottom),
+            (36.0, 80.0, 60.0, 96.0)
+        );
+
+        let tile_box = rect_f(8.0, 12.0, 56.0, 60.0);
+        let tile = fit_icon_rect(tile_box, 48, 32, true, ItemLayout::Tiles);
+        assert_eq!(
+            (tile.left, tile.top, tile.right, tile.bottom),
+            (8.0, 20.0, 56.0, 52.0)
+        );
     }
 }

@@ -32,6 +32,7 @@ mod folder_list;
 mod folder_watch;
 mod frame_clock;
 pub(crate) mod glyphs;
+mod guide_overlay;
 mod hook_thread;
 pub(crate) mod hotkey;
 pub(crate) mod icon_picker;

@@ -66,8 +66,10 @@ impl App {
                 }
             }
             WheelAction::Vertical => {
-                if let Surface::Space(id) = surface {
-                    self.scroll_by(ui, id, input.point, input.delta);
+                if let Surface::Space(id) = surface
+                    && !self.title_tab_wheel(ui, id, input.point, input.delta)
+                {
+                    self.on_space_vertical_wheel(ui, id, input.point, input.delta);
                 }
             }
             WheelAction::Ignore => {}

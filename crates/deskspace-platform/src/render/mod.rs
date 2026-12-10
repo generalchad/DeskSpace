@@ -9,6 +9,7 @@ pub mod dissolve;
 mod effect_sheet;
 pub mod flames;
 pub(crate) mod glyph;
+pub mod guides;
 pub(crate) mod highlight;
 pub(crate) mod lamp;
 pub(crate) mod math;
@@ -25,10 +26,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(crate) use d2d::{BorderStroke, PaintFrame};
 pub use d2d::{Painter, PreparedScene};
+pub use guides::GuidesVisual;
 pub use scene::{
     ColumnAlign, DetailsColumnKind, DetailsColumnVisual, DetailsView, DropInto, FilterBarVisual,
     FoldButton, GroupHeaderVisual, ItemLayout, ItemState, ItemVisual, ShadowStyle, SpaceScene,
-    SpaceStyle, StatusBar, StatusButtonVisual, TitleIcon,
+    SpaceStyle, StatusBar, StatusButtonVisual, TabStripVisual, TabVisual, TitleIcon, TitlePicture,
+    TitleTab, TitleTabs,
 };
 pub use transition::{Content, Geometry, Mask, Play, Side, Transition, TransitionFrame, Way};
 pub use zoom_bar::ZoomBar;
@@ -249,11 +252,29 @@ struct IconImage {
     width: u32,
     height: u32,
     pixels: Box<[u8]>,
+    thumbnail: bool,
+    opaque: bool,
 }
 
 impl Icon {
     /// `pixels` holds `width * height` premultiplied BGRA pixels, top-down.
     pub fn new(width: u32, height: u32, pixels: Box<[u8]>) -> Self {
+        Self::with_kind(width, height, pixels, false, false)
+    }
+
+    /// Creates a decoded thumbnail from top-down premultiplied BGRA `pixels`.
+    pub fn new_thumbnail(width: u32, height: u32, pixels: Box<[u8]>) -> Self {
+        let opaque = pixels.as_chunks::<4>().0.iter().all(|px| px[3] == 255);
+        Self::with_kind(width, height, pixels, true, opaque)
+    }
+
+    fn with_kind(
+        width: u32,
+        height: u32,
+        pixels: Box<[u8]>,
+        thumbnail: bool,
+        opaque: bool,
+    ) -> Self {
         // Process state: the next icon id. Every `IconImage` needs a unique id
         // without an owner to hold the counter, and it only ever increments.
         static NEXT_ID: AtomicU64 = AtomicU64::new(1);
@@ -263,6 +284,8 @@ impl Icon {
             width,
             height,
             pixels,
+            thumbnail,
+            opaque,
         }))
     }
 
@@ -276,6 +299,18 @@ impl Icon {
 
     pub fn height(&self) -> u32 {
         self.0.height
+    }
+
+    pub fn is_thumbnail(&self) -> bool {
+        self.0.thumbnail
+    }
+
+    pub fn is_opaque(&self) -> bool {
+        self.0.opaque
+    }
+
+    pub fn byte_len(&self) -> usize {
+        self.0.pixels.len()
     }
 
     pub(crate) fn pixels(&self) -> &[u8] {
@@ -423,5 +458,23 @@ mod tests {
         assert_eq!(metrics.grid_icon_left(76), 13);
         // A cell narrower than its icon still centers it.
         assert_eq!(metrics.grid_icon_left(41), -4);
+    }
+
+    #[test]
+    fn icon_and_thumbnail_metadata_tracks_kind_opacity_and_bytes() {
+        let icon = Icon::new(2, 2, vec![255; 16].into_boxed_slice());
+        assert!(!icon.is_thumbnail());
+        assert!(!icon.is_opaque());
+        assert_eq!(icon.byte_len(), 16);
+
+        let opaque_thumb = Icon::new_thumbnail(2, 1, vec![10, 20, 30, 255, 40, 50, 60, 255].into());
+        assert!(opaque_thumb.is_thumbnail());
+        assert!(opaque_thumb.is_opaque());
+        assert_eq!(opaque_thumb.byte_len(), 8);
+
+        let alpha_thumb = Icon::new_thumbnail(2, 1, vec![10, 20, 30, 255, 0, 0, 0, 0].into());
+        assert!(alpha_thumb.is_thumbnail());
+        assert!(!alpha_thumb.is_opaque());
+        assert_eq!(alpha_thumb.byte_len(), 8);
     }
 }

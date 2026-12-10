@@ -7178,15 +7178,59 @@ takes an id listed here or used anywhere above
 - **P47b.** List a browsed lens only when its own folder changes (perf; thread).
 - **P47.** List a browsed lens only when its own folder changes (perf; thread).
 - **B52.** Hover and the caret without a new scene (app, platform).
-- **C38a.** Settle Backdrop (Acrylic vs. Blur) and Mica design decision and record D34 (senior, design).
+- **C25a.** Settle Privacy mode spec and capture exclusion (`ROADMAP.md` D34).
+- **C26a.** Settle multi-monitor identity and topology resilience (`ROADMAP.md` D38).
+- **C27a.** Define layout and store snapshot format and restore safety (`ROADMAP.md` D39).
+- **C28a.** Settle multi-page desktop layouts and virtual desktop spike (`ROADMAP.md` D40).
+- **C29a.** Settle auto-consolidate rules and safety (`ROADMAP.md` D41).
+- **C32a.** Decide OneDrive Shared status icon deferral (`ROADMAP.md` D49).
+- **C33a.** Settle multi-space selection and group movement (`ROADMAP.md` D42).
+- **C34b.** Settle clickable lens breadcrumbs (`ROADMAP.md` D43).
+- **C36a.** Settle Quick-hide and shared Explorer desktop hook (`ROADMAP.md` D35, D27).
+- **C37a.** Settle Fold open modes, compact folded bar, title fold button, and Magic Lamp design (`ROADMAP.md` D36).
+- **C38a.** Settle Acrylic vs. Blur and Mica-style backdrop (`ROADMAP.md` D37).
+- **C39a.** Settle icon tint (`ROADMAP.md` D37).
+- **C40a.** Settle single-click to open (`ROADMAP.md` D44).
+- **C41a.** Settle ARM64 builds, packaging, and update feeds (`ROADMAP.md` D6).
+- **C42a.** Settle Workplace registry policies and ADMX templates (`ROADMAP.md` D48).
+- **C43a.** Settle Workplace layout templates (`ROADMAP.md` D48).
+- **C44a.** Settle shared-device cleanup (`ROADMAP.md` D48).
+- **C45a.** Settle managed WiX MSI install and deployment guide (`ROADMAP.md` D6).
+- **J7.** Decide pagination vs. tabbed container groups (`ROADMAP.md` D45).
+- **T34.** Decide animation `Recipe` type (`ROADMAP.md` D12).
+- **C58a.** File and folder thumbnails: view setting, Explorer option, menu, and Settings dropdown.
+- **C58b.** File and folder thumbnails: Icon metadata, alpha-safe decode, aspect-fit resize, and shell loader.
+- **C58c.** File and folder thumbnails: two-phase async thumbnail worker and byte-bounded IconCache.
+- **C58d.** Scene thumbnail gating, aspect-fit Direct2D rendering, and docs (ROADMAP M5, F-100, D51).
+- **C58.** File and folder thumbnails (ROADMAP M5, F-100, D51).
+- **C59a.** Per-space icon size field and zoom_switches_views setting.
+- **C59b.** Honor per-space icon size in view layout, Settings toggle, and Appearance > Icon size menu.
+- **C59c.** Implement per-space zoom target priority, 16-256 px stepping, and Explorer-style view crossing.
+- **C59d.** Extend ZoomBar with space anchor, elided space title, view readout, and docs.
+- **C59.** Per-space zoom and Explorer-style view crossing (ROADMAP M3, F-101, D52).
+- **J1.** Per-space tab settings (`TabSettings`, `TabOrientation`), chrome geometry, and `Command::SetSpaceTabs`.
+- **J2.** Core rule-free per-space pagination (`Paginate::Fit`), saved `current_page`, and `Command::SetSpacePage`.
+- **J3.** Render per-space tab strip, hit-test clicks/wheel, and draw/hit-test current page items only.
+- **J4.** Dedicated per-space Tabs settings page with live preview and Cancel restore.
+- **J5.** Tabs submenu on space context menu (Show tabs, Previous/Next page, page list).
+- **J6.** Paginate::ByGroup mode, Settings "Split pages" selector, and Tabs Phase 1 documentation.
+- **R14a.** The settings row type (`Setting<T>`), proved on the icon size slider.
+- **J8.** Design merged tab groups (titles as tabs) and filter tabs; split into J9-J16 (`ROADMAP.md` D45).
+- **J9.** Tab group membership on `Space` (`TabMembership`, `GroupId`) and its repair on load.
+- **J10.** Tab group commands (`MergeSpaces`, `DetachTab`, `SelectTab`, `ReorderTab`) and one shared frame per group.
+- **J11.** Only the active tab of a group shows (`Ui::hide_tab`, `Ui::show_tab`, `App::sync_groups`).
+- **J12.** Titles as tabs: a grouped space's title bar shows one tab per member; a press or the wheel switches (`SpaceScene::title_tabs`).
+- **J13.** Group menu entries: "Add to group" and "Detach tab", each one undo entry.
+- **J16.** The filter glyph: a lens with Show only patterns and no icon of its own shows a magnifier (`TitlePicture::Symbol`).
+- **J15.** Filter tabs: a lens's "New filter tab" presets and Custom… (`FILTER_PRESETS`, `Ui::focus_settings_field`).
+- **J14.** Drag to merge, reorder, and detach tabs, with capped tab widths and a grip that moves the group (`Drag::Tab`, `SpaceScene::title_drop`).
 - **C38b.** Add Backdrop::Wallpaper (Mica) model and settings (junior, core, app, platform-stub).
 - **C38c.** Add shared wallpaper blur cache and Acrylic frosted grain (senior, platform, render).
 - **C38d.** Wire live wallpaper updates and document Mica backdrop (junior, platform, app, docs).
-- **C38.** Mica-style backdrop & Acrylic/Blur distinction (ROADMAP F-79, D34; core, app, platform).
-- **C37a.** Settle Fold open modes, compact folded bar, title fold button, and Magic Lamp design and record D35 (senior, design).
+- **C38.** Mica-style backdrop & Acrylic/Blur distinction (ROADMAP F-79, D37; core, app, platform).
 - **C37b.** Add FoldSettings model, commands, and compact folded geometry (junior, core, config).
 - **C37c.** Add title-bar fold button and title width measurement (junior, app, platform).
 - **C37d.** Implement Fold open modes, compact pill, and drag-over unfold (senior, app, platform).
 - **C37e.** Add Fold settings UI and documentation (junior, app, docs).
-- **C37.** Fold open modes, compact bar, and title fold button (ROADMAP F-04, F-78, D35; core, config, app, platform).
-- **T49.** Redesign Magic lamp with Genie S-curves, compact fold, and bilinear AA (platform, render).
+- **C37.** Fold open modes, compact bar, and title fold button (ROADMAP F-04, F-78, D36; core, config, app, platform).
+- **T50.** Redesign Magic lamp with Genie S-curves, compact fold, and bilinear AA (platform, render; commit `8b11757`).

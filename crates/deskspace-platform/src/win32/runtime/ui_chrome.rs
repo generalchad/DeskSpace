@@ -18,9 +18,10 @@ use windows::core::HRESULT;
 
 use super::*;
 use crate::input::ShellItem;
-use crate::render::ZoomBar;
+use crate::render::{GuidesVisual, ZoomBar};
 use crate::ui::{CustomShortcut, IconChoice, IconPickerRequest, LogLine};
 use crate::win32::debug_info::WindowRow;
+use crate::win32::guide_overlay;
 use crate::win32::system::{cursor_pos, work_area_at};
 
 /// Tells the user something went wrong when there is no `Ui` to ask, such as
@@ -225,6 +226,14 @@ impl Ui {
                 with_runtime(|runtime| runtime.settings = Some(hwnd));
             }
             Err(error) => tracing::error!(%error, "could not open the settings window"),
+        }
+    }
+
+    /// Focuses field `id` of the open settings window, selecting a text
+    /// box's text, so typing goes straight into it.
+    pub fn focus_settings_field(&mut self, id: u32) {
+        if let Some(hwnd) = settings_hwnd() {
+            settings_window::focus_field(hwnd, id);
         }
     }
 
@@ -514,6 +523,47 @@ impl Ui {
         with_runtime(|runtime| runtime.zoom_bar)
             .flatten()
             .is_some_and(zoom_bar::is_hovered)
+    }
+
+    /// Shows or hides the click-through measuring guides overlay while a space
+    /// is moved or resized.
+    pub fn set_snap_guides(&mut self, visual: Option<GuidesVisual>) {
+        if let Some(visual) = visual
+            && !visual.guides.is_empty()
+        {
+            if with_runtime(|runtime| runtime.last_snap_guides.as_ref() == Some(&visual))
+                == Some(true)
+            {
+                return;
+            }
+            if let Some((overlay_rect, icon)) = crate::render::d2d::render_guides(&visual) {
+                let existing = with_runtime(|runtime| runtime.guide_overlay).flatten();
+                let hwnd = match existing {
+                    Some(hwnd) => hwnd,
+                    None => match guide_overlay::create() {
+                        Ok(hwnd) => {
+                            with_runtime(|runtime| runtime.guide_overlay = Some(hwnd));
+                            hwnd
+                        }
+                        Err(error) => {
+                            tracing::warn!(%error, "could not create the measuring guides overlay");
+                            return;
+                        }
+                    },
+                };
+                let screen_origin = desktop_to_screen(overlay_rect.origin());
+                guide_overlay::show(hwnd, screen_origin, &icon);
+                with_runtime(|runtime| runtime.last_snap_guides = Some(visual));
+                return;
+            }
+        }
+        with_runtime(|runtime| {
+            runtime.last_snap_guides = None;
+            runtime.guide_overlay
+        })
+        .flatten()
+        .into_iter()
+        .for_each(guide_overlay::hide);
     }
 
     pub fn set_tray_tooltip(&mut self, text: &str) {

@@ -146,6 +146,7 @@ pub mod field {
     pub const VIEW_FOLDERS_FIRST: u32 = 125;
     pub const VIEW_KEEP_SORTED: u32 = 126;
     pub const VIEW_EXTENSIONS: u32 = 152;
+    pub const VIEW_THUMBNAILS: u32 = 248;
     pub const VIEW_COMPACT: u32 = 153;
     pub const VIEW_GROUP: u32 = 154;
     pub const VIEW_GROUP_ORDER: u32 = 155;
@@ -208,18 +209,33 @@ pub mod field {
     pub const LENSES_RESIZE_TO_FIT: u32 = 239;
     pub const LENSES_RESIZE_NOTE: u32 = 240;
 
-    // Fold open modes, compact bar, and title fold button (D35).
-    pub const THEME_FOLD_BUTTON: u32 = 248;
-    pub const SPACE_FOLD_HEADING: u32 = 249;
-    pub const SPACE_FOLD_OPEN_MODE: u32 = 250;
-    pub const SPACE_FOLD_HOVER_DELAY: u32 = 251;
-    pub const SPACE_FOLD_IDLE_SECS: u32 = 252;
-    pub const SPACE_FOLD_COMPACT: u32 = 253;
-    pub const SPACE_FOLD_ANCHOR: u32 = 254;
-    pub const NEW_SPACE_FOLD_HEADING: u32 = 255;
-    pub const NEW_SPACE_FOLD_OPEN_MODE: u32 = 256;
-    pub const NEW_SPACE_FOLD_HOVER_DELAY: u32 = 257;
-    pub const NEW_SPACE_FOLD_IDLE_SECS: u32 = 258;
-    pub const NEW_SPACE_FOLD_COMPACT: u32 = 259;
-    pub const NEW_SPACE_FOLD_ANCHOR: u32 = 260;
+    pub const ZOOM_HEADING: u32 = 249;
+    pub const ZOOM_SWITCHES_VIEWS: u32 = 250;
+    pub const ZOOM_SWITCHES_VIEWS_NOTE: u32 = 251;
+
+    pub const TABS_HEADING: u32 = 252;
+    pub const TABS_ENABLED: u32 = 253;
+    pub const TABS_ORIENTATION: u32 = 254;
+    pub const TABS_SIZE: u32 = 255;
+    pub const TABS_NOTE: u32 = 256;
+    pub const TABS_PAGINATE: u32 = 257;
+
+    pub const SNAP_TO_SPACES: u32 = 258;
+    pub const SNAP_TO_SPACES_NOTE: u32 = 259;
+    pub const SHOW_MEASURING_GUIDES: u32 = 260;
+
+    // Fold open modes, compact bar, and title fold button (D36).
+    pub const THEME_FOLD_BUTTON: u32 = 261;
+    pub const SPACE_FOLD_HEADING: u32 = 262;
+    pub const SPACE_FOLD_OPEN_MODE: u32 = 263;
+    pub const SPACE_FOLD_HOVER_DELAY: u32 = 264;
+    pub const SPACE_FOLD_IDLE_SECS: u32 = 265;
+    pub const SPACE_FOLD_COMPACT: u32 = 266;
+    pub const SPACE_FOLD_ANCHOR: u32 = 267;
+    pub const NEW_SPACE_FOLD_HEADING: u32 = 268;
+    pub const NEW_SPACE_FOLD_OPEN_MODE: u32 = 269;
+    pub const NEW_SPACE_FOLD_HOVER_DELAY: u32 = 270;
+    pub const NEW_SPACE_FOLD_IDLE_SECS: u32 = 271;
+    pub const NEW_SPACE_FOLD_COMPACT: u32 = 272;
+    pub const NEW_SPACE_FOLD_ANCHOR: u32 = 273;
 }

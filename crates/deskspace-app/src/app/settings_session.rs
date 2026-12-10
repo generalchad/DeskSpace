@@ -6,7 +6,8 @@ use deskspace_config::{IconDownloads, ThemeFile};
 use deskspace_core::geometry::{Point, Rect};
 use deskspace_core::{Command, ItemKind, Space, SpaceId, SpaceLook, UnavailableReason};
 use deskspace_platform::{
-    FieldValue, IconUser, PreviewItem, SettingsEvent, SpacePreview, Ui, windows_build,
+    FieldValue, IconUser, PreviewItem, SettingsEvent, SpacePreview, ThumbnailMode, Ui,
+    windows_build,
 };
 
 use crate::scene::item_label;
@@ -167,8 +168,13 @@ impl App {
             .enumerate()
             .map(|(index, (path, kind, label))| {
                 let icon = if index < PREVIEW_ICON_LIMIT {
-                    self.icons
-                        .icon_for(&path, kind, PREVIEW_ICON_SIZE, overlay_size)
+                    self.icons.icon_for(
+                        &path,
+                        kind,
+                        PREVIEW_ICON_SIZE,
+                        overlay_size,
+                        ThumbnailMode::IconOnly,
+                    )
                 } else {
                     self.icons
                         .icon_ready(&path, kind, PREVIEW_ICON_SIZE, overlay_size)
@@ -194,6 +200,16 @@ impl App {
     /// Opens the settings window, or brings it to the front, on `scope` when
     /// one is given (a space's "Space settings…"); otherwise where it was.
     pub(super) fn open_settings_with(&mut self, ui: &mut Ui, scope: Option<SpaceId>) {
+        self.open_settings_at(ui, scope, None);
+    }
+
+    /// `open_settings_with`, on `page` when the scope lists it.
+    pub(super) fn open_settings_at(
+        &mut self,
+        ui: &mut Ui,
+        scope: Option<SpaceId>,
+        page: Option<Page>,
+    ) {
         self.load_installed_fonts(ui);
         let config = &self.config;
         let fonts = self.fonts.installed();
@@ -206,6 +222,9 @@ impl App {
         if let Some(id) = scope {
             let scope = Scope::Space(id);
             session.select_scope(scope, scope.kind(config));
+        }
+        if let Some(page) = page {
+            session.select_page(page);
         }
         if let Some(form) = self.settings_form() {
             ui.open_settings(&form);
@@ -739,15 +758,26 @@ impl App {
             // Not `commit`: a restored look needs a restyle and re-flow.
             let look_restored = self.dispatch(snapshot.restore(), at).is_applied();
             let view_restored = self.dispatch(snapshot.restore_view(), at).is_applied();
+            let tabs_restored = self.dispatch(snapshot.restore_tabs(), at).is_applied();
+            let fold_restored = self.dispatch(snapshot.restore_fold(), at).is_applied();
             let folder_restored = snapshot
                 .restore_folder()
                 .is_some_and(|command| self.dispatch(command, at).is_applied());
             let title_restored = snapshot
                 .restore_title()
                 .is_some_and(|command| self.dispatch(command, at).is_applied());
-            if look_restored || view_restored || folder_restored || title_restored {
+            if look_restored
+                || view_restored
+                || tabs_restored
+                || fold_restored
+                || folder_restored
+                || title_restored
+            {
                 self.restyle_space(ui, snapshot.id);
                 self.reflow_space(ui, snapshot.id);
+            }
+            if fold_restored {
+                self.arm_fold_timer(ui, std::time::Instant::now());
             }
             if folder_restored || view_restored {
                 self.sync_watches(ui);

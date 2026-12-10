@@ -1,12 +1,14 @@
 use serde::{Deserialize, Serialize, Serializer};
 
 use crate::fold::{FoldSettings, compact_title_rect};
-use crate::geometry::{Point, Rect};
+use crate::geometry::{Point, Rect, Size};
 use crate::icon::SpaceIcon;
 use crate::id::{ItemId, SpaceId};
 use crate::item::Item;
-use crate::layout::{GAP_RANGE, GridSpec};
+use crate::layout::GridSpec;
 use crate::source::SpaceSource;
+pub use crate::space_look::SpaceLook;
+use crate::tabs::{TabMembership, TabSettings, scaled_strip_size, split_body_for_tabs};
 use crate::theme::{Color, Theme};
 use crate::view::SpaceView;
 
@@ -14,55 +16,6 @@ pub const DEFAULT_TITLE_HEIGHT: i32 = 28;
 /// Explorer's status bar height at 100 %, in pixels. Provisional until the
 /// status bar's on-screen check measures Explorer's own; it scales with the title bar.
 pub const STATUS_BAR_HEIGHT: i32 = 24;
-
-/// A space's own look: every look-related setting (the theme, plus the grid's
-/// icon spacing and edge padding). It starts as a copy of the global settings
-/// when the space is first customized. `theme.ui_mode` is not used: the
-/// settings window and menus follow the global setting.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct SpaceLook {
-    /// The space's own copy of the whole theme; its `ui_mode` is unused.
-    pub theme: Theme,
-    /// Icon spacing (`GridSpec::gap`).
-    pub gap: i32,
-    /// Edge padding (`GridSpec::padding`).
-    pub padding: i32,
-}
-
-impl Default for SpaceLook {
-    fn default() -> Self {
-        Self::from_global(&Theme::default(), &GridSpec::default())
-    }
-}
-
-impl SpaceLook {
-    /// A look that matches the global settings.
-    pub fn from_global(theme: &Theme, layout: &GridSpec) -> Self {
-        Self {
-            theme: theme.clone(),
-            gap: layout.gap,
-            padding: layout.padding,
-        }
-    }
-
-    /// `layout` with this look's spacing.
-    pub fn grid(&self, layout: GridSpec) -> GridSpec {
-        GridSpec {
-            gap: self.gap,
-            padding: self.padding,
-            ..layout
-        }
-    }
-
-    /// The look with every ranged value inside its bounds.
-    pub fn clamped(mut self) -> Self {
-        self.theme = self.theme.clamped();
-        self.gap = self.gap.clamp(GAP_RANGE.0, GAP_RANGE.1);
-        self.padding = self.padding.clamp(GAP_RANGE.0, GAP_RANGE.1);
-        self
-    }
-}
 
 /// Session-only monotonic revision for a space's items, item facts, and item
 /// order. Never persisted and never affects equality, so cached views can
@@ -103,6 +56,15 @@ pub struct Space {
     /// so a normal space and a lens share this.
     #[serde(default)]
     pub(crate) view: SpaceView,
+    /// Per-space tab strip settings (space chrome, outside `SpaceLook`).
+    #[serde(default)]
+    pub(crate) tabs: TabSettings,
+    /// Active 0-based page index when tabs are enabled; clamped when pages shrink.
+    #[serde(default)]
+    pub(crate) current_page: usize,
+    /// The tab group the space is a tab of, if any.
+    #[serde(default)]
+    pub(crate) tab: Option<TabMembership>,
     #[serde(default)]
     pub(crate) items: Vec<Item>,
     #[serde(default)]
@@ -175,6 +137,10 @@ fn default_title_height() -> i32 {
     DEFAULT_TITLE_HEIGHT
 }
 
+fn is_zero(value: &usize) -> bool {
+    *value == 0
+}
+
 /// The fields of `Space` that are saved. A lens's items are a view of its
 /// folder, so they are omitted: `SyncLens` fills them again on startup.
 #[derive(Serialize)]
@@ -195,6 +161,12 @@ struct PersistedSpace<'a> {
     icon: SpaceIcon,
     #[serde(skip_serializing_if = "SpaceView::is_default")]
     view: SpaceView,
+    #[serde(skip_serializing_if = "TabSettings::is_default")]
+    tabs: TabSettings,
+    #[serde(skip_serializing_if = "is_zero")]
+    current_page: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tab: Option<TabMembership>,
     #[serde(skip_serializing_if = "Option::is_none")]
     look: Option<&'a SpaceLook>,
     /// Omitted for an ordinary space, so its file looks as it always did.
@@ -218,6 +190,9 @@ impl Serialize for Space {
             user_sized: self.user_sized,
             icon: self.icon.clone(),
             view: self.view.clone(),
+            tabs: self.tabs.clone(),
+            current_page: self.current_page,
+            tab: self.tab,
             look: self.look.as_ref(),
             source: (!self.source.is_items()).then_some(&self.source),
             items: (!self.is_lens()).then_some(self.items.as_slice()),
@@ -234,6 +209,9 @@ impl Space {
             rect,
             source: SpaceSource::Items,
             view: SpaceView::default(),
+            tabs: TabSettings::default(),
+            current_page: 0,
+            tab: None,
             items: Vec::new(),
             locked: false,
             icon: SpaceIcon::None,
@@ -249,6 +227,11 @@ impl Space {
             user_sized: false,
             items_revision: Revision::default(),
         }
+    }
+
+    /// The tab group the space is a tab of, if any.
+    pub fn tab(&self) -> Option<TabMembership> {
+        self.tab
     }
 
     /// Monotonic session revision bumped whenever a command changes this
@@ -283,6 +266,16 @@ impl Space {
         &self.view
     }
 
+    /// Per-space tab strip settings (D45).
+    pub fn tabs(&self) -> &TabSettings {
+        &self.tabs
+    }
+
+    /// Current 0-based tab page index for paginated spaces (D45).
+    pub fn current_page(&self) -> usize {
+        self.current_page
+    }
+
     /// Whether the space mirrors a folder (M4).
     pub fn is_lens(&self) -> bool {
         self.source.folder().is_some()
@@ -311,6 +304,9 @@ impl Space {
             rect,
             source,
             view,
+            tabs,
+            current_page,
+            tab,
             items,
             locked,
             icon,
@@ -332,6 +328,9 @@ impl Space {
             rect: other_rect,
             source: other_source,
             view: other_view,
+            tabs: other_tabs,
+            current_page: other_current_page,
+            tab: other_tab,
             items: other_items,
             locked: other_locked,
             icon: other_icon,
@@ -352,6 +351,9 @@ impl Space {
             && rect == other_rect
             && source == other_source
             && view == other_view
+            && tabs == other_tabs
+            && current_page == other_current_page
+            && tab == other_tab
             && locked == other_locked
             && icon == other_icon
             && folded == other_folded
@@ -381,6 +383,9 @@ impl Space {
             rect: self.rect,
             source: self.source.clone(),
             view: self.view.clone(),
+            tabs: self.tabs.clone(),
+            current_page: self.current_page,
+            tab: self.tab,
             items: Vec::new(),
             locked: self.locked,
             icon: self.icon.clone(),
@@ -469,8 +474,18 @@ impl Space {
         }
     }
 
-    pub fn content_rect(&self) -> Rect {
-        if self.folded {
+    fn body_rect_when(&self, folded: bool) -> Rect {
+        Rect::new(
+            self.rect.x,
+            self.rect.y + self.title_height,
+            self.rect.width.max(0),
+            (self.rect.height - self.title_height - self.status_bar_height_when(folded)).max(0),
+        )
+    }
+
+    /// Content rect when folded state is overridden (e.g. session-only unfold).
+    pub fn content_rect_when(&self, folded: bool) -> Rect {
+        if folded {
             return Rect::new(
                 self.rect.x,
                 self.rect.y + self.title_height,
@@ -478,21 +493,88 @@ impl Space {
                 0,
             );
         }
-        Rect::new(
-            self.rect.x,
-            self.rect.y + self.title_height,
-            self.rect.width,
-            (self.rect.height - self.title_height - self.status_bar_height()).max(0),
+        split_body_for_tabs(
+            self.body_rect_when(false),
+            &self.tabs,
+            self.tab_strip_size_when(false),
         )
+        .1
+    }
+
+    pub fn content_rect(&self) -> Rect {
+        self.content_rect_when(self.folded)
+    }
+
+    fn tab_strip_size_when(&self, folded: bool) -> i32 {
+        if folded {
+            0
+        } else {
+            self.unfolded_tab_strip_size()
+        }
+    }
+
+    /// The tab strip's thickness, scaled with the title bar (so a zoom leaves it
+    /// alone), or 0 while disabled or folded.
+    pub fn tab_strip_size(&self) -> i32 {
+        self.tab_strip_size_when(self.folded)
+    }
+
+    /// The tab strip's thickness once the space is open, folded or not.
+    pub(crate) fn unfolded_tab_strip_size(&self) -> i32 {
+        scaled_strip_size(&self.tabs, self.title_height, DEFAULT_TITLE_HEIGHT)
+    }
+
+    pub(crate) fn unfolded_tab_chrome_width(&self) -> i32 {
+        if self.tabs.orientation.is_vertical() {
+            self.unfolded_tab_strip_size()
+        } else {
+            0
+        }
+    }
+
+    pub(crate) fn unfolded_chrome(&self) -> Size {
+        let strip_h = if self.tabs.orientation.is_vertical() {
+            0
+        } else {
+            self.unfolded_tab_strip_size()
+        };
+        Size::new(
+            self.unfolded_tab_chrome_width(),
+            self.title_height + self.unfolded_status_bar_height() + strip_h,
+        )
+    }
+
+    /// Area occupied by the per-space tab strip when folded state is overridden.
+    pub fn tab_strip_rect_when(&self, folded: bool) -> Option<Rect> {
+        if folded {
+            return None;
+        }
+        split_body_for_tabs(
+            self.body_rect_when(false),
+            &self.tabs,
+            self.tab_strip_size_when(false),
+        )
+        .0
+    }
+
+    /// Area occupied by the per-space tab strip in desktop coordinates, or `None`
+    /// while disabled, folded, or collapsed to zero area.
+    pub fn tab_strip_rect(&self) -> Option<Rect> {
+        self.tab_strip_rect_when(self.folded)
+    }
+
+    /// Status bar height when folded state is overridden.
+    pub fn status_bar_height_when(&self, folded: bool) -> i32 {
+        if folded {
+            return 0;
+        }
+        self.unfolded_status_bar_height()
     }
 
     /// The status bar's height, scaled with the title bar (so a zoom leaves it
     /// alone), or 0 while the view hides it or the space is folded.
     pub fn status_bar_height(&self) -> i32 {
-        if self.folded {
-            return 0;
-        }
-        self.unfolded_status_bar_height()
+        self.status_bar_height_when(self.folded)
     }
 
     /// The status bar's height once the space is open, folded or not, for
@@ -695,6 +777,8 @@ fn item_matches_ignoring_facts(a: &Item, b: &Item, ignore_position: bool) -> boo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout::GAP_RANGE;
+    use crate::tabs::TabOrientation;
 
     #[test]
     fn folded_space_collapses_to_title_bar() {
@@ -886,5 +970,76 @@ mod tests {
             a.same_ignoring_facts(&b),
             "a kept-sorted space matches items by id"
         );
+    }
+
+    #[test]
+    fn tab_strip_shrinks_content_rect_along_its_chosen_edge() {
+        let mut space = Space::new(SpaceId(1), "Tabs", Rect::new(100, 50, 300, 200));
+        space.view.status_bar = true;
+        let full = space.content_rect();
+        assert_eq!(space.tab_strip_rect(), None);
+
+        let bar_h = space.status_bar_height();
+        let body_y = 50 + DEFAULT_TITLE_HEIGHT;
+        let body_h = 200 - DEFAULT_TITLE_HEIGHT - bar_h;
+        assert_eq!(full, Rect::new(100, body_y, 300, body_h));
+
+        for (orientation, expected_strip, expected_content) in [
+            (
+                TabOrientation::Top,
+                Rect::new(100, body_y, 300, 30),
+                Rect::new(100, body_y + 30, 300, body_h - 30),
+            ),
+            (
+                TabOrientation::Bottom,
+                Rect::new(100, body_y + body_h - 30, 300, 30),
+                Rect::new(100, body_y, 300, body_h - 30),
+            ),
+            (
+                TabOrientation::Left,
+                Rect::new(100, body_y, 30, body_h),
+                Rect::new(130, body_y, 270, body_h),
+            ),
+            (
+                TabOrientation::Right,
+                Rect::new(370, body_y, 30, body_h),
+                Rect::new(100, body_y, 270, body_h),
+            ),
+        ] {
+            space.tabs = TabSettings {
+                enabled: true,
+                size: 30,
+                orientation,
+                ..TabSettings::default()
+            };
+            assert_eq!(
+                space.tab_strip_rect(),
+                Some(expected_strip),
+                "{orientation:?}"
+            );
+            assert_eq!(space.content_rect(), expected_content, "{orientation:?}");
+        }
+
+        space.folded = true;
+        assert_eq!(space.tab_strip_size(), 0);
+        assert_eq!(space.tab_strip_rect(), None);
+    }
+
+    #[test]
+    fn default_tabs_are_omitted_when_a_space_serializes() {
+        let mut space = Space::new(SpaceId(1), "Work", Rect::new(0, 0, 200, 200));
+        let default_toml = toml::to_string(&space).unwrap();
+        assert!(!default_toml.contains("tabs"), "{default_toml}");
+        let round_trip: Space = toml::from_str(&default_toml).unwrap();
+        assert_eq!(round_trip.tabs, TabSettings::default());
+
+        space.tabs.enabled = true;
+        space.current_page = 2;
+        let enabled_toml = toml::to_string(&space).unwrap();
+        assert!(enabled_toml.contains("tabs"), "{enabled_toml}");
+        assert!(enabled_toml.contains("current_page = 2"), "{enabled_toml}");
+        let round_trip: Space = toml::from_str(&enabled_toml).unwrap();
+        assert_eq!(round_trip.tabs, space.tabs);
+        assert_eq!(round_trip.current_page, 2);
     }
 }

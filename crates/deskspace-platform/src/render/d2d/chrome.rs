@@ -1,5 +1,6 @@
 //! Details column headers, group headers, and the status bar.
 
+use deskspace_core::TabOrientation;
 use deskspace_core::theme::EditColors;
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ANTIALIAS_MODE_ALIASED, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ROUNDED_RECT,
@@ -9,7 +10,7 @@ use windows::Win32::Graphics::DirectWrite::{
 };
 use windows_numerics::Vector2;
 
-use crate::render::scene::{FilterBarVisual, StatusBar};
+use crate::render::scene::{FilterBarVisual, StatusBar, TabStripVisual};
 
 use super::edit::{draw_edit_text, utf16_index};
 use super::geometry::{color_f, draw_text, fill_rounded, inset, rect_f, to_rect_f};
@@ -52,7 +53,8 @@ impl Painter {
         &self,
         ctx: DrawContext,
         prepared: &PreparedScene,
-        width: f32,
+        content_left: f32,
+        content_right: f32,
         top: f32,
     ) {
         let Some(details) = prepared.scene.details.as_ref() else {
@@ -72,8 +74,8 @@ impl Painter {
         unsafe {
             brush.SetColor(&color_f(scene.item_text.fade(80)));
             target.DrawLine(
-                Vector2::new(0.0, bottom - 0.5),
-                Vector2::new(width, bottom - 0.5),
+                Vector2::new(content_left, bottom - 0.5),
+                Vector2::new(content_right, bottom - 0.5),
                 brush,
                 1.0,
                 None,
@@ -81,12 +83,17 @@ impl Painter {
             // The labels stop where the columns do, as the rows below them.
             let (left, right) = details.visible;
             target.PushAxisAlignedClip(
-                &rect_f(left as f32, top, right as f32, bottom),
+                &rect_f(
+                    content_left + left as f32,
+                    top,
+                    content_left + right as f32,
+                    bottom,
+                ),
                 D2D1_ANTIALIAS_MODE_ALIASED,
             );
             for (index, (column, label)) in details.columns.iter().zip(&prepared.header).enumerate()
             {
-                let mut right = column.rect.right() as f32 - pad;
+                let mut right = content_left + column.rect.right() as f32 - pad;
                 if let Some((_, up)) = details.sorted.filter(|(sorted, _)| *sorted == index)
                     && let Some(format) = &text.glyph_format
                 {
@@ -107,14 +114,19 @@ impl Painter {
                     brush,
                     label,
                     &text.details_format,
-                    rect_f(column.rect.x as f32 + pad, top, right, bottom),
+                    rect_f(
+                        content_left + column.rect.x as f32 + pad,
+                        top,
+                        right,
+                        bottom,
+                    ),
                     scene.item_text.fade(190),
                     scene.text_shadow,
                 );
             }
             target.PopAxisAlignedClip();
             if let Some(mark) = details.drop_mark {
-                let mark = mark as f32;
+                let mark = content_left + mark as f32;
                 brush.SetColor(&color_f(scene.item_text));
                 target.DrawLine(
                     Vector2::new(mark, top),
@@ -133,7 +145,7 @@ impl Painter {
         &self,
         ctx: DrawContext,
         prepared: &PreparedScene,
-        width: f32,
+        content_right: f32,
     ) {
         let DrawContext {
             text,
@@ -174,10 +186,112 @@ impl Painter {
                 brush.SetColor(&color_f(scene.item_text.fade(80)));
                 target.DrawLine(
                     Vector2::new(rect.left, rect.bottom - 0.5),
-                    Vector2::new(width, rect.bottom - 0.5),
+                    Vector2::new(content_right, rect.bottom - 0.5),
                     brush,
                     1.0,
                     None,
+                );
+            }
+        }
+    }
+
+    /// Draws the per-space tab strip using the space's palette and pre-encoded
+    /// labels (zero paint-path allocations).
+    pub(super) unsafe fn draw_tab_strip(
+        &self,
+        ctx: DrawContext,
+        prepared: &PreparedScene,
+        strip: &TabStripVisual,
+    ) {
+        let DrawContext {
+            text,
+            target,
+            brush,
+            ..
+        } = ctx;
+        let scene = &prepared.scene;
+        let strip_rect = to_rect_f(strip.rect);
+        // SAFETY: caller is inside BeginDraw/EndDraw.
+        unsafe {
+            brush.SetColor(&color_f(scene.item_text.fade(10)));
+            target.FillRectangle(&strip_rect, brush);
+            let (p0, p1) = match strip.orientation {
+                TabOrientation::Top => (
+                    Vector2::new(strip_rect.left, strip_rect.bottom - 0.5),
+                    Vector2::new(strip_rect.right, strip_rect.bottom - 0.5),
+                ),
+                TabOrientation::Bottom => (
+                    Vector2::new(strip_rect.left, strip_rect.top + 0.5),
+                    Vector2::new(strip_rect.right, strip_rect.top + 0.5),
+                ),
+                TabOrientation::Left => (
+                    Vector2::new(strip_rect.right - 0.5, strip_rect.top),
+                    Vector2::new(strip_rect.right - 0.5, strip_rect.bottom),
+                ),
+                TabOrientation::Right => (
+                    Vector2::new(strip_rect.left + 0.5, strip_rect.top),
+                    Vector2::new(strip_rect.left + 0.5, strip_rect.bottom),
+                ),
+            };
+            brush.SetColor(&color_f(scene.item_text.fade(60)));
+            target.DrawLine(p0, p1, brush, 1.0, None);
+
+            for (tab, label) in strip.tabs.iter().zip(&prepared.tab_labels) {
+                let button = inset(to_rect_f(tab.rect), 2.0);
+                if button.right <= button.left || button.bottom <= button.top {
+                    continue;
+                }
+                if tab.active || tab.hovered {
+                    let fill = if tab.active {
+                        scene.selected_fill
+                    } else {
+                        scene.hover_fill
+                    };
+                    fill_rounded(target, brush, button, 4.0, fill);
+                }
+                if tab.active {
+                    let bar = match strip.orientation {
+                        TabOrientation::Top | TabOrientation::Bottom => {
+                            let y = if strip.orientation == TabOrientation::Top {
+                                button.bottom - 2.0
+                            } else {
+                                button.top
+                            };
+                            rect_f(button.left + 4.0, y, button.right - 4.0, y + 2.0)
+                        }
+                        TabOrientation::Left | TabOrientation::Right => {
+                            let x = if strip.orientation == TabOrientation::Left {
+                                button.right - 2.0
+                            } else {
+                                button.left
+                            };
+                            rect_f(x, button.top + 4.0, x + 2.0, button.bottom - 4.0)
+                        }
+                    };
+                    fill_rounded(target, brush, bar, 1.0, scene.check_fill);
+                }
+                let pad_x = ((button.bottom - button.top) * 0.28).clamp(4.0, 10.0);
+                let text_box = rect_f(
+                    button.left + pad_x,
+                    button.top,
+                    (button.right - pad_x).max(button.left + pad_x + 1.0),
+                    button.bottom,
+                );
+                let color = if tab.active {
+                    scene.item_text
+                } else if tab.hovered {
+                    scene.item_text.fade(220)
+                } else {
+                    scene.item_text.fade(175)
+                };
+                draw_text(
+                    target,
+                    brush,
+                    label,
+                    &text.details_format,
+                    text_box,
+                    color,
+                    scene.text_shadow,
                 );
             }
         }

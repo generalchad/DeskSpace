@@ -94,6 +94,16 @@ pub struct WindowSettings {
     pub animations: Animations,
     /// The defaults a new lens starts with (D17).
     pub new_lens: NewLens,
+    /// Whether zooming out past 16 px crosses into Explorer's non-icon views
+    /// (`SmallIcons`..`Content`) and zooming in past `SmallIcons` re-enters
+    /// smooth icon zoom (D52).
+    pub zoom_switches_views: bool,
+    /// Whether dragging or resizing spaces snaps edges and centers to sibling
+    /// spaces and matches inferred gutters.
+    pub snap_to_spaces: bool,
+    /// Whether live alignment lines and pixel spacing guides appear while
+    /// moving or resizing spaces.
+    pub show_measuring_guides: bool,
 }
 
 /// The defaults a new lens starts with: its view, and what its folder view
@@ -185,6 +195,9 @@ impl Default for WindowSettings {
             skipped_version: None,
             animations: Animations::default(),
             new_lens: NewLens::default(),
+            zoom_switches_views: true,
+            snap_to_spaces: true,
+            show_measuring_guides: true,
         }
     }
 }
@@ -195,10 +208,14 @@ impl WindowSettings {
     /// hand-edited file loads in range.
     pub fn clamped(self) -> Self {
         let size = |value: i32| value.clamp(NEW_SPACE_SIZE_RANGE.0, NEW_SPACE_SIZE_RANGE.1);
+        let mut new_lens = self.new_lens;
+        new_lens.view = new_lens.view.clamped();
         Self {
             new_space_width: size(self.new_space_width),
             new_space_height: size(self.new_space_height),
             new_space_fold: self.new_space_fold.clamped(),
+            new_space_view: self.new_space_view.clamped(),
+            new_lens,
             animations: self.animations.clamped(),
             ..self
         }
@@ -245,6 +262,9 @@ impl Config {
         self.window = self.window.clone().clamped();
         self.desktop.layout = self.desktop.layout.clamped();
         self.desktop.clamp_looks();
+        self.desktop.clamp_space_views();
+        self.desktop.clamp_space_tabs();
+        self.desktop.repair_tab_groups();
         self.desktop.clamp_lens_views();
         // A lens's items are a live view of its folder, never saved; drop any
         // a hand-edited file listed so the next sync fills them again.
@@ -1151,5 +1171,96 @@ show_border = true
         let sort = parsed.desktop.spaces()[0].view().sort;
         assert_eq!(sort.key, SortKey::Modified);
         assert!(sort.descending && sort.folders_first);
+    }
+
+    #[test]
+    fn zoom_switches_views_defaults_true_and_round_trips() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert!(parsed.window.zoom_switches_views);
+
+        let mut config = Config::new();
+        config.window.zoom_switches_views = false;
+        let text = toml::to_string_pretty(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert!(!back.window.zoom_switches_views);
+    }
+
+    #[test]
+    fn snap_to_spaces_defaults_true_and_round_trips() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert!(parsed.window.snap_to_spaces);
+
+        let mut config = Config::new();
+        config.window.snap_to_spaces = false;
+        let text = toml::to_string_pretty(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert!(!back.window.snap_to_spaces);
+    }
+
+    #[test]
+    fn show_measuring_guides_defaults_true_and_round_trips() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert!(parsed.window.show_measuring_guides);
+
+        let mut config = Config::new();
+        config.window.show_measuring_guides = false;
+        let text = toml::to_string_pretty(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert!(!back.window.show_measuring_guides);
+    }
+
+    #[test]
+    fn migrate_clamps_space_view_icon_sizes() {
+        let text = r#"
+            version = 2
+
+            [[desktop.spaces]]
+            id = 1
+            title = "Work"
+            rect = { x = 0, y = 0, width = 240, height = 120 }
+            view = { icon_size = 9999 }
+        "#;
+        let mut parsed: Config = toml::from_str(text).unwrap();
+        parsed.migrate();
+        assert_eq!(
+            parsed.desktop.spaces()[0].view().icon_size,
+            Some(deskspace_core::SPACE_ICON_SIZE_RANGE.1)
+        );
+    }
+
+    #[test]
+    fn migrate_repairs_tab_groups() {
+        let text = r#"
+            version = 2
+
+            [[desktop.spaces]]
+            id = 1
+            title = "Alone"
+            rect = { x = 0, y = 0, width = 240, height = 120 }
+            tab = { group = 5, active = true }
+
+            [[desktop.spaces]]
+            id = 2
+            title = "Work"
+            rect = { x = 0, y = 0, width = 240, height = 120 }
+            tab = { group = 9, order = 3 }
+
+            [[desktop.spaces]]
+            id = 3
+            title = "Games"
+            rect = { x = 500, y = 40, width = 300, height = 200 }
+            tab = { group = 9, order = 3 }
+        "#;
+        let mut parsed: Config = toml::from_str(text).unwrap();
+        parsed.migrate();
+        let desktop = &parsed.desktop;
+        let alone = desktop.space(deskspace_core::SpaceId(1)).unwrap();
+        assert_eq!(alone.tab(), None);
+        let group = deskspace_core::GroupId(9);
+        let members = desktop.tab_members(group);
+        assert_eq!(members.len(), 2);
+        assert_eq!(desktop.active_tab(group), Some(members[0]));
+        let [work, games] = [members[0], members[1]].map(|id| desktop.space(id).unwrap());
+        assert_eq!(work.rect(), games.rect());
     }
 }

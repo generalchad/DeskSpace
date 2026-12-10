@@ -14,13 +14,17 @@ use deskspace_core::{SpaceId, Touched};
 use deskspace_platform::{Play, Ui, Way, set_desktop_icon_size};
 
 use super::animation::EXIT_LIMIT;
-use super::{App, Timer};
+use super::{App, Surface, Timer};
 
 /// One thing an event asks the shell to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Effect {
     /// Repaint the spaces and the desktop layer a command changed.
     Refresh(Touched),
+    /// Re-flow one space and repaint it.
+    ReflowSpace(SpaceId),
+    /// Keep an open settings window's snapshot in sync with `SpaceId`.
+    ResnapshotSettings(SpaceId),
     /// Re-flow every space and repaint the desktop layer.
     RelayoutAll,
     /// Defer a configuration write (`App::schedule_save`).
@@ -67,6 +71,9 @@ impl App {
                     for id in touched.spaces {
                         if self.config.desktop.space(id).is_none() {
                             self.filter.remove(id);
+                            if self.zoom_target == Some(Surface::Space(id)) {
+                                self.zoom_target = None;
+                            }
                         } else {
                             self.filter.mark_dirty(id);
                         }
@@ -75,14 +82,20 @@ impl App {
                     if touched.layer {
                         self.refresh_desktop_layer(ui);
                     }
+                    self.sync_groups(ui);
                 }
+                Effect::ReflowSpace(id) => self.reflow_space(ui, id),
+                Effect::ResnapshotSettings(id) => self.resnapshot_settings(ui, id),
                 Effect::RelayoutAll => self.relayout_all(ui),
                 Effect::ScheduleSave => self.schedule_save(ui),
                 Effect::RefreshSettings => self.refresh_settings(ui),
                 Effect::RefreshTray => self.refresh_tray(ui),
                 Effect::RefreshShellDisplay => self.refresh_shell_display(ui),
                 Effect::ShowZoomBar => self.show_zoom_bar(ui),
-                Effect::HideZoomBar => ui.hide_zoom_bar(),
+                Effect::HideZoomBar => {
+                    self.zoom_target = None;
+                    ui.hide_zoom_bar();
+                }
                 Effect::SetTimer(timer, millis) => Self::set_timer(ui, timer, millis),
                 Effect::ClearTimer(timer) => Self::clear_timer(ui, timer),
                 // A refused size leaves the desktop as it was; the

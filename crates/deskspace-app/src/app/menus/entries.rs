@@ -1,12 +1,13 @@
 //! Pure menu entry list builders and choice mappers over plain data.
 
 use deskspace_core::source::FolderView;
-use deskspace_core::{Column, GroupBy, SortKey, SortRule, Space, SpaceView, Theme};
+use deskspace_core::{Column, GroupBy, SortKey, SortRule, Space, SpaceView, Theme, ViewMode};
 use deskspace_platform::MenuEntry;
 
 use super::super::{
-    COLUMN_MENU_IDS, GROUP_MENU_IDS, ICON_SIZE_PRESETS, MenuId, NEW_SHORTCUT_ENTRIES, NewShortcut,
-    OPACITY_PRESETS, SORT_MENU_IDS, VIEW_PRESETS,
+    ADD_TO_GROUP_MENU, COLUMN_MENU_IDS, FILTER_PRESETS, GROUP_MENU_IDS, ICON_SIZE_PRESETS, MenuId,
+    NEW_SHORTCUT_ENTRIES, NewShortcut, OPACITY_PRESETS, SORT_MENU_IDS, TAB_PAGE_MENU, VIEW_PRESETS,
+    icon_size_preset_px,
 };
 use crate::settings::{DETAILS_COLUMNS, GROUP_NONE, SORT_KEYS, VIEW_MODES, sort_keys};
 
@@ -29,7 +30,11 @@ pub(super) fn space_appearance_menu(space: &Space, theme: &Theme) -> MenuEntry {
         "Icon size",
         ICON_SIZE_PRESETS
             .iter()
-            .map(|(id, label, value)| menu_item(*id, *label).checked(theme.icon_size == *value))
+            .map(|(id, label, value)| {
+                let checked = space.view().mode == ViewMode::Icons
+                    && space.view().icon_size == Some(icon_size_preset_px(*value));
+                menu_item(*id, *label).checked(checked)
+            })
             .collect(),
     ));
     entries.push(MenuEntry::Separator);
@@ -70,10 +75,14 @@ pub(super) fn new_shortcut_choice(choice: MenuId) -> Option<NewShortcut> {
 }
 
 /// The "View" submenu: one radio item per icon view, checking the space's
-/// current mode, then the status bar and file-extension checks. The
-/// extension entry checks what the space shows now, which `Automatic`
-/// decides with Explorer's own option.
-pub(super) fn space_view_menu(space: &Space, shows_extensions: bool) -> MenuEntry {
+/// current mode, then the status bar, file-extension, and thumbnail checks.
+/// The extension and thumbnail entries check what the space shows now, which
+/// `Automatic` decides with Explorer's own option.
+pub(super) fn space_view_menu(
+    space: &Space,
+    shows_extensions: bool,
+    shows_thumbnails: bool,
+) -> MenuEntry {
     let mut entries: Vec<MenuEntry> = VIEW_PRESETS
         .iter()
         .map(|(id, mode)| {
@@ -89,8 +98,68 @@ pub(super) fn space_view_menu(space: &Space, shows_extensions: bool) -> MenuEntr
         menu_item(MenuId::CompactView, "Compact view").checked(space.view().compact),
         menu_item(MenuId::StatusBar, "Status bar").checked(space.view().status_bar),
         menu_item(MenuId::FileExtensions, "File name extensions").checked(shows_extensions),
+        menu_item(MenuId::FileThumbnails, "File thumbnails").checked(shows_thumbnails),
     ]);
     MenuEntry::submenu("View", entries)
+}
+
+/// The "Tabs" submenu: Show tabs toggle, Previous/Next page navigation, and
+/// a checked list of up to `TAB_PAGE_MENU`'s limit of pages while enabled.
+pub(super) fn space_tabs_menu(space: &Space, labels: &[String], current_page: usize) -> MenuEntry {
+    let enabled = space.tabs().enabled;
+    let mut entries = vec![menu_item(MenuId::TabsToggle, "Show tabs").checked(enabled)];
+    if enabled {
+        let total = labels.len().max(1);
+        entries.push(MenuEntry::Separator);
+        entries.push(menu_item(MenuId::TabsPrevPage, "Previous page").enabled(current_page > 0));
+        entries
+            .push(menu_item(MenuId::TabsNextPage, "Next page").enabled(current_page + 1 < total));
+        if !labels.is_empty() {
+            entries.push(MenuEntry::Separator);
+            for (index, label) in labels.iter().enumerate() {
+                let Some(id) = TAB_PAGE_MENU.id(index) else {
+                    break;
+                };
+                let text = if label.chars().all(|ch| ch.is_ascii_digit()) {
+                    format!("Page {label}")
+                } else {
+                    label.clone()
+                };
+                entries.push(MenuEntry::item(id, text).checked(index == current_page));
+            }
+        }
+    }
+    MenuEntry::submenu("Tabs", entries)
+}
+
+/// A space that another can join as a tab, for "Add to group".
+pub(in crate::app) struct GroupTarget {
+    pub(in crate::app) title: String,
+    /// A locked space takes no tabs.
+    pub(in crate::app) enabled: bool,
+}
+
+/// The tab group entries of `space`'s menu: "Add to group" with one entry
+/// per `targets` (up to `ADD_TO_GROUP_MENU`'s limit), and "Detach tab" for a
+/// tab of a group. A locked space can do neither.
+pub(super) fn tab_group_entries(space: &Space, targets: &[GroupTarget]) -> Vec<MenuEntry> {
+    let unlocked = !space.locked();
+    let joinable: Vec<MenuEntry> = targets
+        .iter()
+        .enumerate()
+        .map_while(|(index, target)| {
+            let id = ADD_TO_GROUP_MENU.id(index)?;
+            // A `&` in a menu label marks its access key; `&&` shows one.
+            let label = target.title.replace('&', "&&");
+            Some(MenuEntry::item(id, label).enabled(target.enabled))
+        })
+        .collect();
+    let can_join = unlocked && !joinable.is_empty();
+    let mut entries = vec![MenuEntry::submenu("Add to group", joinable).enabled(can_join)];
+    if space.tab().is_some() {
+        entries.push(menu_item(MenuId::DetachTab, "Detach tab").enabled(unlocked));
+    }
+    entries
 }
 
 /// The Details header's menu: a check per column, on for the ones `view` shows,
@@ -293,6 +362,75 @@ pub(super) fn lens_folder_entries(browsed: bool) -> Vec<MenuEntry> {
     entries
 }
 
+/// A lens's "New filter tab" submenu: the presets, then "Custom…". Grey on
+/// a locked lens, which takes no tabs.
+pub(super) fn filter_tab_menu(enabled: bool) -> MenuEntry {
+    let mut entries: Vec<MenuEntry> = FILTER_PRESETS
+        .iter()
+        .map(|&(id, title, _)| menu_item(id, title))
+        .collect();
+    entries.extend([
+        MenuEntry::Separator,
+        menu_item(MenuId::FilterTabCustom, "Custom\u{2026}"),
+    ]);
+    MenuEntry::submenu("New filter tab", entries).enabled(enabled)
+}
+
+/// The tray's update entry: install a downloaded update, or check.
+pub(super) fn update_menu_entry(ready_version: Option<&str>) -> MenuEntry {
+    match ready_version {
+        Some(version) => menu_item(
+            MenuId::InstallUpdate,
+            format!("Restart to update to {version}"),
+        ),
+        None => menu_item(MenuId::CheckUpdates, "Check for updates\u{2026}")
+            .enabled(deskspace_update::is_configured()),
+    }
+}
+
+/// Undo and Redo menu entries for any menu.
+pub(super) fn undo_menu_entries(undo: Option<&str>, redo: Option<&str>) -> [MenuEntry; 2] {
+    let undo_entry = match undo {
+        Some(label) => menu_item(MenuId::Undo, format!("Undo {label}")),
+        None => menu_item(MenuId::Undo, "Undo").enabled(false),
+    };
+    let redo_entry = match redo {
+        Some(label) => menu_item(MenuId::Redo, format!("Redo {label}")),
+        None => menu_item(MenuId::Redo, "Redo").enabled(false),
+    };
+    [undo_entry, redo_entry]
+}
+
+/// The tray popup menu entries.
+pub(super) fn tray_menu_entries(
+    undo: [MenuEntry; 2],
+    has_debug: bool,
+    visibility: MenuEntry,
+    peek: MenuEntry,
+    ready_version: Option<&str>,
+) -> Vec<MenuEntry> {
+    let [undo_entry, redo_entry] = undo;
+    let mut entries = vec![
+        undo_entry,
+        redo_entry,
+        MenuEntry::Separator,
+        menu_item(MenuId::Settings, "Settings\u{2026}"),
+    ];
+    if has_debug {
+        entries.push(menu_item(MenuId::Debug, "Debug\u{2026}"));
+    }
+    entries.push(visibility);
+    entries.push(peek);
+    entries.extend(new_entries());
+    entries.extend([
+        MenuEntry::Separator,
+        update_menu_entry(ready_version),
+        MenuEntry::Separator,
+        menu_item(MenuId::Exit, "Exit DeskSpace"),
+    ]);
+    entries
+}
+
 /// The view a lens's menu `choice` leaves it with, or `None` when the choice
 /// does not change its folder view.
 pub(super) fn lens_view_after(view: &FolderView, choice: MenuId) -> Option<FolderView> {
@@ -369,7 +507,18 @@ mod tests {
     }
 
     fn view_entries(space: &Space, shows_extensions: bool) -> Vec<MenuEntry> {
-        match space_view_menu(space, shows_extensions) {
+        match space_view_menu(space, shows_extensions, false) {
+            MenuEntry::Submenu { entries, .. } => entries,
+            _ => panic!("expected a submenu"),
+        }
+    }
+
+    fn view_entries_with(
+        space: &Space,
+        shows_extensions: bool,
+        shows_thumbnails: bool,
+    ) -> Vec<MenuEntry> {
+        match space_view_menu(space, shows_extensions, shows_thumbnails) {
             MenuEntry::Submenu { entries, .. } => entries,
             _ => panic!("expected a submenu"),
         }
@@ -393,8 +542,8 @@ mod tests {
         let checks = item_checks(&entries);
         assert_eq!(
             checks.len(),
-            VIEW_PRESETS.len() + 3,
-            "the views and the three checks"
+            VIEW_PRESETS.len() + 4,
+            "the views and the four checks"
         );
         assert_eq!(
             checks.iter().filter(|(_, checked)| *checked).count(),
@@ -419,7 +568,29 @@ mod tests {
         expected.push("Compact view");
         expected.push("Status bar");
         expected.push("File name extensions");
+        expected.push("File thumbnails");
         assert_eq!(labels, expected);
+    }
+
+    #[test]
+    fn the_view_menu_thumbnail_check_follows_what_the_space_shows() {
+        use crate::fixtures::create_space;
+        use deskspace_core::Desktop;
+
+        let mut desktop = Desktop::new();
+        let id = create_space(&mut desktop, "A", Rect::new(0, 0, 100, 100));
+        let space = desktop.space(id).unwrap();
+        for (shows, checked) in [(true, true), (false, false)] {
+            let entries = view_entries_with(space, false, shows);
+            assert_eq!(
+                item_checks(&entries)
+                    .into_iter()
+                    .find(|(id, _)| *id == Some(MenuId::FileThumbnails))
+                    .map(|(_, checked)| checked),
+                Some(checked),
+                "the check follows what the space shows now ({shows})"
+            );
+        }
     }
 
     #[test]
@@ -873,5 +1044,188 @@ mod tests {
             filled[3],
             menu_item(MenuId::PasteShortcut, "Paste shortcut").enabled(true)
         );
+    }
+
+    #[test]
+    fn appearance_icon_size_checks_the_per_space_view_override() {
+        use crate::fixtures::{apply, create_space};
+        use deskspace_core::{Command, Desktop};
+
+        let mut desktop = Desktop::new();
+        let id = create_space(&mut desktop, "Work", Rect::new(0, 0, 100, 100));
+        let icon_size_checks = |space: &Space| {
+            let MenuEntry::Submenu { entries, .. } =
+                space_appearance_menu(space, &Theme::default())
+            else {
+                panic!("expected Appearance submenu");
+            };
+            let MenuEntry::Submenu { entries, .. } = entries
+                .into_iter()
+                .find(|entry| matches!(entry, MenuEntry::Submenu { label, .. } if label == "Icon size"))
+                .expect("Icon size submenu")
+            else {
+                unreachable!();
+            };
+            item_checks(&entries)
+        };
+
+        assert!(
+            icon_size_checks(desktop.space(id).unwrap())
+                .into_iter()
+                .all(|(_, checked)| !checked),
+            "inheriting All spaces checks no fixed preset"
+        );
+
+        apply(
+            &mut desktop,
+            Command::SetSpaceView {
+                id,
+                view: SpaceView::default().with_icon_size(Some(icon_size_preset_px(150))),
+            },
+        );
+        assert_eq!(
+            icon_size_checks(desktop.space(id).unwrap()),
+            [
+                (Some(MenuId::IconSizeSmall), false),
+                (Some(MenuId::IconSizeMedium), false),
+                (Some(MenuId::IconSizeLarge), true),
+                (Some(MenuId::IconSizeXLarge), false),
+            ]
+        );
+    }
+
+    #[test]
+    fn tabs_submenu_lists_toggle_and_page_navigation_only_when_enabled() {
+        use crate::fixtures::{apply, create_space};
+        use deskspace_core::{Command, Desktop, TabSettings};
+
+        let mut desktop = Desktop::new();
+        let id = create_space(&mut desktop, "Work", Rect::new(0, 0, 200, 200));
+
+        let MenuEntry::Submenu { entries, .. } =
+            space_tabs_menu(desktop.space(id).unwrap(), &[], 0)
+        else {
+            panic!("expected submenu");
+        };
+        assert_eq!(item_checks(&entries), [(Some(MenuId::TabsToggle), false)]);
+
+        apply(
+            &mut desktop,
+            Command::SetSpaceTabs {
+                id,
+                tabs: TabSettings {
+                    enabled: true,
+                    ..TabSettings::default()
+                },
+            },
+        );
+        let labels = vec!["1".into(), "2".into(), "3".into()];
+        let MenuEntry::Submenu { entries, .. } =
+            space_tabs_menu(desktop.space(id).unwrap(), &labels, 1)
+        else {
+            panic!("expected submenu");
+        };
+        let checks = item_checks(&entries);
+        assert_eq!(checks[0], (Some(MenuId::TabsToggle), true));
+        assert_eq!(checks[1], (Some(MenuId::TabsPrevPage), false));
+        assert_eq!(checks[2], (Some(MenuId::TabsNextPage), false));
+        assert_eq!(checks[3], (None, false));
+        assert_eq!(checks[4], (None, true));
+        assert_eq!(checks[5], (None, false));
+    }
+
+    #[test]
+    fn group_entries_offer_other_spaces_and_detach_only_a_tab() {
+        use crate::fixtures::{apply, create_space};
+        use deskspace_core::{Command, Desktop};
+
+        let mut desktop = Desktop::new();
+        let a = create_space(&mut desktop, "A & B", Rect::new(0, 0, 200, 200));
+        let b = create_space(&mut desktop, "Other", Rect::new(300, 0, 200, 200));
+        let targets = [
+            GroupTarget {
+                title: "A & B".to_owned(),
+                enabled: true,
+            },
+            GroupTarget {
+                title: "Locked".to_owned(),
+                enabled: false,
+            },
+        ];
+        let lone = tab_group_entries(desktop.space(b).unwrap(), &targets);
+        let [
+            MenuEntry::Submenu {
+                entries, enabled, ..
+            },
+        ] = lone.as_slice()
+        else {
+            panic!("a lone space has no Detach tab: {lone:?}");
+        };
+        assert!(enabled);
+        let labels: Vec<(u32, &str, bool)> = entries
+            .iter()
+            .filter_map(|entry| match entry {
+                MenuEntry::Item {
+                    id, label, enabled, ..
+                } => Some((*id, label.as_str(), *enabled)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                (ADD_TO_GROUP_MENU.id(0).unwrap(), "A && B", true),
+                (ADD_TO_GROUP_MENU.id(1).unwrap(), "Locked", false),
+            ]
+        );
+
+        apply(
+            &mut desktop,
+            Command::MergeSpaces {
+                source: b,
+                target: a,
+                index: 1,
+            },
+        );
+        let grouped = tab_group_entries(desktop.space(b).unwrap(), &[]);
+        assert!(
+            matches!(&grouped[0], MenuEntry::Submenu { enabled: false, .. }),
+            "nothing to join"
+        );
+        assert_eq!(
+            item_checks(&grouped[1..]),
+            [(Some(MenuId::DetachTab), false)]
+        );
+
+        apply(&mut desktop, Command::ToggleLock { id: b });
+        let locked = tab_group_entries(desktop.space(b).unwrap(), &targets);
+        assert!(matches!(
+            &locked[0],
+            MenuEntry::Submenu { enabled: false, .. }
+        ));
+        assert!(matches!(&locked[1], MenuEntry::Item { enabled: false, .. }));
+    }
+
+    #[test]
+    fn the_filter_tab_menu_lists_every_preset_then_custom() {
+        let MenuEntry::Submenu {
+            entries, enabled, ..
+        } = filter_tab_menu(true)
+        else {
+            panic!("expected a submenu");
+        };
+        assert!(enabled);
+        let ids: Vec<Option<MenuId>> = item_checks(&entries)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        let mut expected: Vec<Option<MenuId>> =
+            FILTER_PRESETS.iter().map(|&(id, ..)| Some(id)).collect();
+        expected.push(Some(MenuId::FilterTabCustom));
+        assert_eq!(ids, expected);
+        assert!(matches!(
+            filter_tab_menu(false),
+            MenuEntry::Submenu { enabled: false, .. }
+        ));
     }
 }

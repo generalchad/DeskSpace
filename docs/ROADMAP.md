@@ -71,13 +71,17 @@ A native, lightweight, offline Windows desktop organizer that:
     the folder the same way. A lens item dropped on a normal space is an
     ordinary file there and moves into the store. A lens never binds the
     store or a folder inside it.
-  - *Amended 2026-11-15 (maintainer), not built yet:* a lens is a window
-    into a real folder with real files, and a normal space is a container
-    for `.lnk` shortcuts. A shortcut dropped on a space moves into the
-    store; a plain file or a lens item gets a shortcut made for it and
-    stays where it is; real files already in the store keep working.
-    `TASKS.md` C21 holds the decided and the open parts; until it lands,
-    the rules below describe the shipped behavior.
+  - *Amended 2026-11-15 & 2026-12-07 (maintainer), not built yet (`C21`):* a
+    lens is a window into a real folder with real files, and a normal space is
+    a pure container for `.lnk` shortcuts. A `.lnk` (or other shortcut) dropped
+    on a normal space moves into the store; a plain file, folder, or lens item
+    dropped on a normal space gets a `.lnk` created for it through
+    `App::add_shortcuts` and stays where it is. Shift/Alt modifiers, right-drop
+    actions on normal spaces, Paste, "Add files…", and drops on the taken-over
+    desktop (`D7`) all create `.lnk` shortcuts in the store as well (leaving
+    source files in place; real files already in the store keep working with no
+    migration, and `README.md`'s "Real files" feature line is updated to match).
+    Until `C21` lands, the rules below describe the shipped behavior.
   - *Normal spaces* hold individual items. Dropping an item into a normal
     space moves that one item into a managed store. It is an atomic rename on
     the same volume, so nothing is duplicated and no extra disk space is used.
@@ -165,9 +169,19 @@ A native, lightweight, offline Windows desktop organizer that:
     not while the settings window or a rename is open). The tray offers to
     restart sooner. Every install quits through the normal teardown first,
     so the desktop is restored before the installer runs.
-  - *Channels within the updater:* stable only. An opt-in pre-release
-    channel (`-alpha.N`, `-beta.N`, `-rc.N`) is deferred, because GitHub's
-    "latest" feed never serves a pre-release.
+  - *Channels within the updater (amended 2026-12-07, maintainer):* stable by
+    default, plus an opt-in pre-release update channel (`F-97`, `C55`, ahead of
+    v0.4.0 pre-releases) reading a second signed feed published by
+    `release.yml` for every tag and controlled by a `WindowSettings` switch.
+  - *ARM64 builds (2026-12-07, maintainer, `F-82`, `C41`):* ship separate x64
+    and ARM64 installers and portable zips with architecture-keyed update feeds
+    (`windows-x86_64`, `windows-aarch64`), adding `aarch64-pc-windows-msvc` to
+    `rust-toolchain.toml`, CI cross-build checks, and `release.yml`.
+  - *Managed install (2026-12-07, maintainer, `F-86`, `C45`):* ship a WiX MSI
+    via `cargo-packager` for machine-wide silent deployment alongside the
+    per-user NSIS installer, keeping user config/data separate from the install
+    root and auto-disabling in-app self-update when the install root is
+    read-only to standard users, documented in `docs/DEPLOYMENT.md`.
   - *Portable zip:* the same opt-in check, but notify only. It offers to open
     the release page and never replaces its own files.
   - *Signing:* SignPath Foundation (free for open source), wired into
@@ -262,6 +276,10 @@ A native, lightweight, offline Windows desktop organizer that:
     and the column, not the row). Under the `Custom` preset it keeps
     changing DeskSpace's own global icon size. A customized space with its
     own `Custom` look keeps its size either way. Done (`TASKS.md` F13).
+    Amended 2026-12-09 (maintainer, D52; C59): Ctrl+wheel and zoom keys over
+    spaces zoom one space at a time across 16–256 px with optional
+    Explorer-style view crossing; desktop-layer Ctrl+wheel keeps driving
+    Explorer's desktop size.
   - *Rust toolchain:* pinned to an exact version in `rust-toolchain.toml`,
     which CI and the release workflow both use, and bumped deliberately in
     its own commit. `rust-version` in `Cargo.toml` stays the minimum
@@ -406,7 +424,7 @@ A native, lightweight, offline Windows desktop organizer that:
     - **Magic lamp:** a genie returning to its lamp (amended 2026-12-09,
       maintainer). Drawn with bilinear resampling and subpixel edge
       anti-aliasing on a click-through overlay while the space's own window is
-      hidden (`T21`, `T49`). On Fold: when compact-when-folded is enabled, the
+      hidden (`T21`, `T50`). On Fold: when compact-when-folded is enabled, the
       title bar smoothly shrinks to its compact pill (honoring its Left,
       Center, or Right anchor) while the body's edges follow classic Genie
       S-curves into the pill; when full-width, the title bar stays put while
@@ -490,6 +508,22 @@ A native, lightweight, offline Windows desktop organizer that:
     collapsed to its title bar is now **folded**, and the menu says "Fold"
     and "Unfold". The config key stays `rolled_up`, so every config still
     loads, and an older DeskSpace still reads a newer file.
+  - *Recipes, packs, GPU flames, and debug-only effects (amended 2026-12-07,
+    maintainer):*
+    - **Recipes (`T34`–`T39`):** simple effects move to a pure `Recipe` in
+      `deskspace-core/src/animation.rs` reusing the existing `Curve` type and
+      accepting `Detail` and `Direction` parameters so `Fade`, `Roll`, `Fly`,
+      `Gradient`, and `Pixelate` become declarative rows.
+    - **Effect packs (`T40`):** `.deskspace-effect.toml` packs are stored by
+      file name in a kind's settings (falling back to `Fade` with a warning if
+      missing), excluded from Fold unless Roll-compatible, and ship with 1–2
+      example files.
+    - **GPU flames (`T32`):** Step 1 click-through composition spike is
+      approved to verify `WS_EX_LAYERED | WS_EX_TRANSPARENT |
+      WS_EX_NOREDIRECTIONBITMAP` before committing to Step 2.
+    - **Debug-only effects (`T45`):** a `debug_only: bool` flag on `EffectSpec`
+      keeps experimental effects (such as Smoke) out of Settings while leaving
+      them selectable in the Debug window.
   - Work items: `TASKS.md` section T.
 
 - **D13. Graceful startup and exit (2026-10-18).** DeskSpace comes onto
@@ -794,7 +828,9 @@ A native, lightweight, offline Windows desktop organizer that:
     views, Ctrl+wheel and Ctrl+Plus/Minus step through them in the View
     menu's order and stop at the ends; Ctrl+0 returns to "Settings icon
     size". The zoom pop-up does not show for a view step. A space on the
-    default view zooms exactly as D9 says.
+    default view zooms exactly as D9 says. Amended 2026-12-09 (maintainer,
+    D52; C59): unified with per-space 16–256 px zoom behind a toggleable
+    Explorer-style view-crossing setting.
   - *Lens filters:* "Show only" and "Hide" lists of `*` and `?` wildcards,
     separated by `;`, matched without case against names only. "Show
     only" applies to files, so folders stay browsable. "Hide" applies to
@@ -854,11 +890,17 @@ A native, lightweight, offline Windows desktop organizer that:
   test checks that every key the code uses has English text. The rest of
   the design is R18 in `TASKS.md`.
 
-- **D21. Measuring guides (2026-10-29, maintainer).** Decides F-66 (M6
-  item 4). The guides come with snapping (F-35) and share its engine:
-  they show while a space is moved or resized with snapping on. One
-  setting, "Show measuring guides", lives on the General page beside
-  "Snap resized spaces".
+- **D21. Measuring guides (2026-10-29; amended 2026-12-09).** Decides F-66
+  and F-35 (M6 item 4). Moving and resizing snap magnetically to sibling
+  spaces' edges and centers, workspace centers/margins, and an inferred
+  auto-gap gutter (the median existing gutter between neighboring spaces on
+  the same monitor, or the DPI-scaled default gutter) before falling back to
+  the uniform DPI grid (`WindowSettings::snap_to_spaces`); holding `Alt`
+  bypasses both space and grid snapping (and cell-fitting on resize).
+  `WindowSettings::show_measuring_guides` controls live alignment lines and
+  pixel gap badges (with `= N px` for matched equal gutters) rendered in a
+  click-through `UpdateLayeredWindow` overlay (`win32/guide_overlay.rs`). Both
+  toggles sit on the Desktop settings page under "Moving and resizing spaces".
 
 - **D22. Resizing follows the view's grid (2026-10-31, maintainer).**
   Resolves the rest of F-03's whole-cell fit for the views added in D17.
@@ -998,6 +1040,14 @@ A native, lightweight, offline Windows desktop organizer that:
     rectangle from outside, and Explorer's menu carries only DeskSpace's
     registry verbs (F-52), so that half needs a design: `TASKS.md` C13,
     settled before any of the code lands.
+    - *Amended 2026-12-07 (maintainer):* when takeover is off and either
+      Explorer-desktop lasso (`F-69`) or empty-desktop double-click Quick-hide
+      (`F-10`, `D35`) is enabled, one shared `WH_MOUSE_LL` hook on
+      `win32/hook_thread.rs` observes desktop mouse input without ever
+      swallowing or delaying events (auto-reinstalled if dropped). How
+      "New space here" / "New lens here…" / "with these N items" reach
+      Explorer's menu and how icons inside the lasso are read remain `C13`'s
+      technical spike.
   - Work items: `TASKS.md` C13-C16.
 
 - **D28. Items hug as Explorer's do (2026-11-14, maintainer).** An item's
@@ -1085,6 +1135,10 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Trigger & dismissal:* Toggle on a configurable global hotkey
     (`WindowSettings.peek_hotkey`, default empty/unbound; never hardcode
     Windows-reserved `Win+Space`) and a **"Peek spaces"** tray menu entry.
+    *(Amended 2026-12-07, maintainer, `C56`:* an opt-in **"Use Win+Space for
+    Peek"** toggle, off by default, lets the low-level keyboard hook catch
+    `Win+Space` when explicitly enabled, with a note warning that it overrides
+    Windows' input-language switcher.)
     Dismisses on: pressing the hotkey again, `Esc` (caught via a lightweight
     keyboard hook flag even while a maximized app holds foreground focus),
     clicking outside spaces (other apps, Explorer desktop, or the takeover
@@ -1136,27 +1190,42 @@ A native, lightweight, offline Windows desktop organizer that:
     clears a non-empty query first and closes the bar when empty; `Ctrl+F`
     while focused selects all query text (while `Ctrl+F` in other apps is
     untouched); `Alt` or `Win` unfocuses without clearing and passes through.
-- **D34. Acrylic vs. Blur and Mica backdrop (2026-12-09, maintainer).** Decides
-  F-79 (`C38`).
-  - *Acrylic vs. Blur:* On Windows 11 Composition, `Backdrop::Acrylic` layers
-    Windows 11-style subtle frosted noise grain and a light/dark luminosity veil
-    over the live host backdrop blur, while `Backdrop::Blur` remains clean,
-    smooth, grain-free blur (keeping their existing distinction on the Accent
-    fallback path).
-  - *Mica (`Backdrop::Wallpaper`):* Serializes as `"wallpaper"` and displays as
-    **Mica** in Settings, preserving the legacy `#[serde(alias = "mica")]` on
-    `Backdrop::Blur` so older v2 configs keep their look. Renders a
-    wallpaper-sampled heavy Gaussian blur plus luminosity blend modulated by the
-    space's Tint color and opacity slider on both Windows 11 and Windows 10;
-    degrades cleanly to solid theme tint when Windows' *Transparency effects* is
-    off or the desktop background is a solid color.
-  - *Shared wallpaper sampler:* Monitor wallpapers are decoded and blurred once
-    at 1/4 resolution (~2 MB VRAM per 4K monitor) in a shared cache
-    (`win32/wallpaper.rs` + `render/wallpaper.rs`), reloaded on
-    `WM_SETTINGCHANGE`/`SPI_SETDESKWALLPAPER` and `WM_DISPLAYCHANGE`, with zero
-    disk I/O during space move/resize. Reusable by `C39` (Icon tint) and `Y7`
-    (Tint from wallpaper).
-- **D35. Fold open modes, compact folded bars, and title fold button (2026-12-09,
+- **D34. Privacy mode and capture exclusion (2026-12-07, maintainer)** (`F-70`,
+  `F-98`, `C25`):
+  - *Scope & persistence:* A per-space `Space` flag (saved in config, not in
+    `SpaceLook`) plus a session-only global Privacy mode toggle (tray menu,
+    hotkey, and Settings).
+  - *Reveal behavior:* Hovering anywhere over a masked space reveals its icons
+    and labels (with a brief leave delay so moving into a context menu does not
+    flicker). Active keyboard selection or inline rename inside the space also
+    keeps it revealed.
+  - *Masking visuals:* Blurred item icons via Direct2D `CLSID_D2D1GaussianBlur`
+    on the composition / `ID2D1DeviceContext` path with a CPU pixelate fallback
+    on plain `ID2D1HwndRenderTarget`, redacted pill bars for labels, masked
+    Details columns (Date/Type/Size), and suppressed hover info tips while
+    masked.
+  - *Capture exclusion (`F-98`):* A companion toggle on spaces applies
+    `SetWindowDisplayAffinity` with `WDA_EXCLUDEFROMCAPTURE` (Windows 10 2004+)
+    to the space window, its shadow, and its overlays so spaces remain visible
+    to the user on screen while omitted from screen shares and screenshots.
+
+- **D35. Quick-hide (2026-12-07, maintainer)** (`F-10`, `F-11`, `F-77`, `C36`):
+  - *Trigger:* Double-clicking an empty spot of the desktop toggles Quick-hide
+    (alongside a tray entry and global hotkey). On the taken-over desktop the
+    layer handles the double-click; when takeover is off, the shared
+    `WH_MOUSE_LL` hook (`D27`) detects empty-desktop double-clicks without
+    swallowing input.
+  - *Scope & exceptions:* Hides spaces and desktop icons together (hiding the
+    takeover layer, or Explorer's listview via `desktop_icons::hide` with the
+    watchdog armed). A `"Keep loose icons visible"` global option leaves desktop
+    icons visible, and a per-space `#[serde(default)]` `"Never hide"` flag keeps
+    chosen spaces visible.
+  - *Reveal & animation:* Double-clicking empty desktop again, the tray entry,
+    or the hotkey restores hidden spaces and icons using Startup's Out and In
+    animations (`D12`). Peek (`D32`) remains a temporary reveal while hidden.
+    Idle auto-hide (`F-11`) is kept as a separate follow-up task (`C36d`).
+
+- **D36. Fold open modes, compact folded bars, and title fold button (2026-12-09,
   maintainer).** Decides F-04 and F-78 (`C37`).
   - *Per-space policy:* `FoldSettings` lives on `Space` (with new-space defaults
     in `WindowSettings.new_space_fold`): `open_mode` (`Manual`, `Hover`, or
@@ -1179,9 +1248,336 @@ A native, lightweight, offline Windows desktop organizer that:
     measured title, fold button, and lock glyph, anchored `Left`, `Center`, or
     `Right` inside `Space.rect`. Dragging the compact pill translates
     `Space.rect` by the same delta, and starting inline rename (`F2`)
-    temporarily expands the bar to fit.
+    temporarily expands the bar to fit; grouped spaces keep full width so tabs
+    stay usable.
   - *Supersedes Y14:* Hover-unfold covers peeking into a folded space without
-    moving neighbours, so Y14 is retired.
+    moving neighbours, while pop-up peeking without unfolding (`Y14`) remains
+    deferred.
+
+- **D37. Acrylic vs. Blur, Mica-style backdrop, icon tint, and wallpaper tint
+  (2026-12-07, amended 2026-12-09, maintainer)** (`F-79`, `F-80`, `F-91`, `C38`,
+  `C39`, `C50`):
+  - *Acrylic vs. Blur (`C38`):* On Windows 11 Composition, `Backdrop::Acrylic`
+    layers Windows 11-style subtle frosted noise grain and a light/dark
+    luminosity veil over the live host backdrop blur, while `Backdrop::Blur`
+    remains clean, smooth, grain-free blur (keeping their existing distinction
+    on the Accent fallback path).
+  - *Mica-style backdrop (`C38`):* `Backdrop::Wallpaper` serializes as
+    `"wallpaper"` and displays as **Mica** in Settings, preserving the legacy
+    `#[serde(alias = "mica")]` on `Backdrop::Blur` so older v2 configs keep
+    their look. Renders a 1/4-resolution wallpaper-sampled Gaussian blur plus
+    luminosity stabilization modulated by the space's Tint color and opacity
+    slider on both Windows 11 and Windows 10 (never showing other windows),
+    degrading cleanly to solid theme tint when Windows' *Transparency effects*
+    is off or the desktop background is a solid color.
+  - *Shared wallpaper sampler (`C38`):* Monitor wallpapers are decoded and
+    blurred once at 1/4 resolution (~2 MB VRAM per 4K monitor) in a shared cache
+    (`win32/wallpaper.rs` + `render/wallpaper.rs`), reloaded on
+    `WM_SETTINGCHANGE`/`SPI_SETDESKWALLPAPER` and `WM_DISPLAYCHANGE`, with zero
+    disk I/O during space move/resize. Reusable by `C39` (Icon tint) and `Y7`
+    (Tint from wallpaper).
+  - *Icon tint (`C39`):* A `Theme` look setting (`Off`, solid color, or from the
+    wallpaper with strength) that tints item icons only (leaving thumbnails,
+    space title icons, and the desktop layer untinted). Tinted bitmaps are cached
+    in `IconCache` within its LRU bound so every render target gets the same
+    appearance.
+  - *Wallpaper tint (`F-91`, `C50`):* Adds a `"From the wallpaper"` tint source
+    that computes a softened average color of the wallpaper under each space,
+    sharing `C38`'s `IDesktopWallpaper` sampler.
+
+- **D38. Multi-monitor and display-topology resilience (2026-12-07,
+  maintainer)** (`F-19`, `C26`):
+  - *Monitor identity:* Identifies monitors stably across reconnects and
+    sleep/wake using `QueryDisplayConfig` target/EDID IDs with `MONITORINFOEXW`
+    device-name and geometry fallback.
+  - *Affinity & drift prevention:* Stores `#[serde(default)]` monitor affinity
+    and logical 96-DPI work-area-relative home coordinates on `Space` to avoid
+    cumulative rounding drift across mixed-DPI `WM_DISPLAYCHANGE`,
+    `WM_DPICHANGED`, and sleep/wake cycles.
+  - *Disconnect recovery:* Spaces on a disconnected monitor clamp and park onto
+    an available monitor in session state without overwriting their saved home
+    coordinates, and return to their home monitor when it reconnects.
+
+- **D39. Layout and store snapshots (2026-12-07, maintainer)** (`F-20`, `C27`):
+  - *Format:* `.deskspace-snapshot.toml` pack sharing `N3`'s `PackHeader` and
+    holding the full layout plus a manifest of managed-store entries (no binary
+    file copies).
+  - *Retention & restore safety:* Retains rolling automatic snapshots (last 10)
+    before bulk operations. Restore never deletes or overwrites user files
+    (`D3`) and reports any stored items missing from disk. Can optionally
+    combine with `D50`'s settings backup as a "Full backup" (settings + layout
+    + store manifest).
+
+- **D40. Multi-page desktop layouts and virtual desktops (2026-12-07,
+  maintainer)** (`F-12`, `F-94`, `C28`, `C53`):
+  - *Pages (`C28`):* Named pages per monitor (`Work`, `Gaming`, `Media`) plus a
+    per-space `"Pin to all pages"` flag (`#[serde(default)]`). Stored items stay
+    in the single shared store so switching never moves files on disk.
+  - *Switching & transitions:* Switches via a data-driven page-switcher bar,
+    hotkeys, space/tray menus, and optional empty-desktop swipe or mouse tilt
+    (without conflicting with scrolling or marquee drags), using Instant or
+    `D12` Fly/Fade transitions.
+  - *Virtual desktops (`F-94`, `C53`):* Runs a spike first to confirm
+    `IVirtualDesktopManager` works on DeskSpace's never-activated tool windows;
+    if viable, ships per-space `"All virtual desktops vs. one"` independently of
+    Pages.
+
+- **D41. Event-driven auto-consolidate rules (2026-12-07, maintainer)** (`F-21`,
+  `C29`):
+  - *Rule engine:* Ordered first-match-wins rules matching extension,
+    `wildcard::matches` filename glob, or creation/age, with actions to route
+    to a target space/lens, create a new space, or leave loose / ignore.
+  - *Alignment with `D3`/`C21`:* Targeting a Lens moves real files into its
+    folder (clearing the desktop); targeting a normal space moves `.lnk` files
+    into the store and creates `.lnk` shortcuts for non-`.lnk` files without
+    deleting the originals.
+  - *Safety:* Watches the Desktop via `ReadDirectoryChangesW` whenever enabled
+    (even with takeover off), skips partial downloads (`.tmp`, `.crdownload`,
+    `.part`), locked files, and paths recently dragged out or returned by
+    space deletion, takes an automatic `F-20` snapshot before `"Run rules now"`,
+    records undo, and shows `SpaceScene::notice`.
+
+- **D42. Multi-space selection and group movement (2026-12-07, maintainer)**
+  (`F-74`, `C33`):
+  - *Selection & visuals:* Ctrl+click on title bars everywhere, plus a marquee
+    enclosing whole spaces on the taken-over desktop only (Ctrl+click only on
+    Explorer's desktop). Selected spaces show a steady accent outline.
+  - *Group movement & actions:* `Command::MoveSpaces { ids, delta }` refuses
+    locked spaces, clamps the group's union rect to the work area, integrates
+    with `F-35` snapping and `F-66` measuring guides, and records one undo
+    entry. Space-menu Lock, Fold, and Delete act on the whole selection.
+
+- **D43. Clickable lens breadcrumbs (2026-12-07, maintainer)** (`F-75`, `C34`):
+  - *Hit-testing & cues:* Computes per-segment hit rects from the painter's
+    DirectWrite cluster metrics (`D18`), showing an underline and hand cursor on
+    hover; clicking a leading `…` jumps to the lens root folder.
+  - *Drops:* Breadcrumb segments also act as drop targets to move or copy
+    dropped items into that ancestor folder.
+
+- **D44. Single-click to open (2026-12-07, maintainer)** (`F-81`, `C40`):
+  - *Setting:* `WindowSettings` choice: `Automatic` (follows Explorer's
+    `"Single-click to open an item"` via `SHGetSetSettings`), `SingleClick`, or
+    `DoubleClick`.
+  - *Behavior:* In single-click mode, hovering selects after the system hover
+    delay and underlines hovered item labels while keeping drag-past-threshold,
+    Ctrl/Shift clicks, marquee, and rename working; the desktop layer follows
+    the same setting.
+
+- **D45. Tabs in spaces (2026-12-07, maintainer)** (`F-49`, `TASKS.md`
+  section J):
+  - *Two-phase rollout:* Phase 1 (`J1`–`J6`) ships per-space pagination with a
+    `TabSettings.paginate: Paginate` rule (`Fit`, `ByGroup`), keeping
+    `ViewLayout` rule-free and storing tab chrome settings on `Space`. Phase 2
+    (`J8`) adds merged tabbed container groups where multiple spaces or lenses
+    share one window frame and tab strip with drag-tab-to-merge and detach.
+  - *Phase 2 design (2026-12-09, maintainer):* the members' titles are the
+    tabs, after Fences' tabbed fences, studied from public descriptions only
+    and built clean-room (none of its code, art, or text). Each member keeps
+    its own window, items, folder watch, view, and look, and records its
+    membership on itself (`TabMembership`: group, order, active), so undo,
+    save, and delete need nothing new. Members share one frame: moving,
+    resizing, fold, and lock apply to the whole group. Only the active
+    member's window shows, and switching is instant. The title bar holds
+    one tab per member in equal shares, each the member's icon and title,
+    the active one a lighter pill in its member's tint. Tabs shorten with an
+    ellipsis to a minimum width, then the bar scrolls; the wheel over it
+    switches tabs. Merge by dropping a space's title on another's title bar
+    or with the menu's "Add to group"; a tab dragged along the bar reorders
+    and off it detaches. Each is one undo step; switching tabs is not.
+    Phase 1's page strip stays, inside each member.
+  - *Filter tabs (`F-102`, 2026-12-09, maintainer):* a filter tab is a lens
+    on the same folder with Show only patterns, made from a lens's "New
+    filter tab" presets or Custom… (which opens its Folder page). Any lens
+    with Show only patterns and no icon of its own shows a magnifier instead
+    of its folder's icon, a deliberate change for existing lenses.
+  - *Moving a group (2026-12-09, maintainer):* since a drag on a tab
+    reorders or detaches it, tabs share the bar equally only up to a
+    maximum width, and a grip at the bar's end is always left free; a drag
+    there, or on the bar beside few tabs, moves the group. Tab drags start
+    on the shown tab (a press on another tab still shows it at once).
+  - *Custom filter tab (2026-12-09, maintainer):* the settings window gains
+    `Ui::focus_settings_field`, so "Custom…" makes an unfiltered tab titled
+    "Filter" and opens its Folder page with "Show only" focused, its text
+    selected.
+
+- **D46. Packs, colour schemes, and scripting verbs (2026-12-07, maintainer)**
+  (`F-59`, `N3`, `N4`, `N5`, `R16`):
+  - *Shared pack loader (`N3`):* `deskspace-config/src/pack.rs` holds
+    `PackHeader { format, name, author }`, `read_capped`, `list`, and `PackKind`
+    (with `ConfigStore::pack_dir(kind)` replacing `themes_dir`).
+  - *Colour schemes (`N4`):* Dedicated `ColorScheme` type in `deskspace-core`
+    (`Theme::colors` and `Theme::with_colors`) saved in `.deskspace-colors.toml`
+    packs.
+  - *Scripting verbs (`N5`, `R16`):* `WM_COPYDATA` with `SendMessageTimeoutW`
+    (4 KiB UTF-8 payload, same-session + UIPI trust check) and a `Verb` /
+    `VERBS` table (`--verb`), keeping `--show`, `--new-space`, and legacy
+    `SHOW_SPACES`/`NEW_SPACE` messages working.
+
+- **D47. Item presets and table-driven settings (2026-12-07, maintainer)**
+  (`F-48`, `C6`, `R14`):
+  - *Presets (`C6`):* Keeps `Preset` inside `Theme` (so `SpaceLook` inherits it
+    per space). `Compact` and `Spacious` supply built-in icon/spacing/padding
+    values and grey those fields like `MatchExplorer`, seeding `Custom` from the
+    current preset's values when switching to `Custom`.
+  - *Table-driven settings (`R14`):* Migrates settings fields to a declarative
+    row table carrying label keys (for `R18`), scope/greyed predicates, and
+    `Effect`, prioritized ahead of adding new M5/M6 settings.
+  - *The row (`R14a`, 2026-12-09, maintainer):* `Setting<T>`, generic over
+    what it edits, so its table is its scope. Labels stay English text in the
+    row until `R18` settles keys. A setter that seeds from the screen gets an
+    `Env` context. Fields fed by the session (themes, fonts, hotkeys, lens
+    filters, OneDrive-only sort keys) stay hand-written.
+
+- **D48. Workplace policies, layout templates, and shared-device cleanup
+  (2026-12-07, maintainer)** (`F-83`, `F-84`, `F-85`, `C42`–`C44`):
+  - *Policies (`F-83`, `C42`):* `HKLM\SOFTWARE\Policies\DeskSpace` (winning over
+    `HKCU`), overlaid as a pure `Policy` in `deskspace-config` without writing
+    to user config, plus ADMX/ADML templates verified by a completeness test,
+    `"Set by your organization"` UI states, and `Command` enforcement.
+  - *Layout templates (`F-84`, `C43`):* `.deskspace-layout.toml` pack via `N3`'s
+    loader sharing `C27`'s layout schema without the store manifest, supporting
+    known-folder tokens (`{Documents}`, `{Downloads}`, `{OneDrive}`,
+    `%USERPROFILE%`), `Locked`/`Flexible`/`Unlocked` modes, UNC read-only cached
+    fallback, and `apply-layout` / `export-layout` verbs.
+  - *Shared-device cleanup (`F-85`, `C44`):* Triggers at logon, by item age, or
+    via `clean-desktop`, routing items to a space, an archive folder, or the
+    Recycle Bin only when policy (`C42`) permits (never permanent delete), with a
+    pre-run snapshot (`C27`), dry-run preview, single undo entry, and per-file
+    log.
+
+- **D49. OneDrive Shared status icon deferred (2026-12-07, maintainer)**
+  (`F-73`, `C32`):
+  - Deferred after the 2026-12-04 Windows 11 / OneDrive spike confirmed no
+    documented Win32 Shell or Cloud Files API exposes OneDrive sharing status
+    to unpackaged callers. Revisit when Windows or OneDrive exposes it.
+
+- **D50. Settings import/export and reset (2026-12-07, maintainer)** (`F-99`,
+  `C57`):
+  - *Scope & separation from `D39`:* Lightweight settings backup covering global
+    `Theme`, `GridSpec` (`desktop.layout`), `Typography`, `Animations`, hotkeys,
+    new-space/new-lens defaults, `recent_colors`, and behavior preferences —
+    without touching spaces, lenses, or the managed store (`F-20` / `D39` handles
+    full layout + store-manifest snapshots and optional combined "Full
+    backup").
+  - *Machine-state exclusions & safety:* Excludes ephemeral machine/update
+    state (`last_update_check`, `skipped_version`). Importing a backup that
+    would toggle `start_with_windows` or `take_over_desktop` confirms with the
+    user before applying those system side-effects.
+  - *Format & validation:* Versioned `.deskspace-settings.toml` pack sharing
+    `N3`'s `PackHeader` (`format`, `name`, `author`), read through
+    `read_capped` (256 KiB cap), `Config::migrate`, clamping, and lenient enum
+    fallback (`known_or_default`). Wrong-type values fail the load, unknown
+    keys are ignored, and a newer `format` loads with a warning.
+  - *UI, preview, & rollback:* Lives under `Settings > DeskSpace > Backup &
+    Reset` (or a Backup & Reset card on General) with **"Export settings…"**,
+    **"Import settings…"**, and **"Reset to defaults"** buttons using the
+    native Save/Open file dialogs (`C10b`). Import stages into `SettingsSession`
+    so visual changes preview live, **Cancel** undoes cleanly, and **Apply**
+    writes an automatic timestamped `.bak` of `deskspace.toml` before
+    committing and syncing hotkeys, Run key, and takeover.
+  - *Scripting:* Adds `export-settings <path>` and `import-settings <path>` CLI
+    verbs once `N5` lands.
+
+- **D51. File and folder thumbnails (2026-12-09, maintainer)** (`F-100`,
+  `C58`):
+  - *Scope & surfaces:* Inline Explorer-style thumbnails only (a larger
+    hover/Spacebar preview pop-up is left as a separate future feature).
+    Applies across every surface — lenses, normal spaces, and the taken-over
+    desktop layer — matching Explorer.
+  - *Source & folders:* Uses Windows Shell's `IShellItemImageFactory::GetImage`
+    (`SIIGBF_THUMBNAILONLY | SIIGBF_RESIZETOFIT`, falling back to
+    `SIIGBF_ICONONLY`) for files and folders alike (images, videos, PDFs,
+    Office docs, folder-cover previews, and any installed shell thumbnail
+    handler), sharing Windows' system thumbnail cache with zero new crate
+    dependencies.
+  - *Views & size threshold:* Shown in grid icon views (`ExtraLargeIcons`,
+    `LargeIcons`, `MediumIcons`, and `Icons` when the effective icon size is
+    at least `32` logical px at 96 DPI) and `Tiles`. `SmallIcons`, `List`,
+    `Details`, `Content` (16 px), and zoomed `Icons` below `32` logical px
+    stay plain icons.
+  - *Per-space setting & Explorer parity:* Adds `SpaceView.thumbnails:
+    Thumbnails` (`Automatic` default, `Show`, `Hide`,
+    `#[serde(skip_serializing_if = "Thumbnails::is_default",
+    deserialize_with = "known_or_default")]`), mirroring `Extensions` (`D18`).
+    `Automatic` follows Windows Explorer's `"Always show icons, never
+    thumbnails"` setting (`SSF_ICONSONLY` via `SHGetSetSettings` into
+    `ShellDisplay::icons_only`) on every surface, including the taken-over
+    desktop layer. Exposed as a `"File thumbnails"` check item in the space
+    `View ▸` menu (undoable `"Change view"`) and a `"Thumbnails"` dropdown
+    (`Automatic` / `Show` / `Hide`) on `This space > View` in Settings.
+  - *Rendering, alpha, & `D37` compatibility:* `Icon` carries an
+    `is_thumbnail: bool` flag so `C39` (Icon tint, `D37`) leaves thumbnails
+    untinted. Non-square thumbnails preserve their natural aspect ratio inside
+    the icon box — centered horizontally and bottom-aligned in
+    `ItemLayout::Grid` (resting cleanly above the label baseline like
+    Explorer) and centered in `ItemLayout::Tiles` — with a subtle 1 px
+    translucent frame on opaque thumbnails and shortcut/shell overlays
+    anchored to the fitted thumbnail bounds. `decode_bitmap` handles opaque
+    32-bit DIBs with all-zero alpha bytes (common from JPEG/video handlers)
+    while preserving true alpha for transparent PNGs/SVGs/folder covers.
+  - *Async pipeline, OneDrive safety, & memory budget:* Two-phase loading off
+    the UI thread: `deskspace-icons` serves fast icons and already-cached
+    thumbnails (`SIIGBF_INCACHEONLY`) immediately, while uncached thumbnail
+    extraction runs on a dedicated `deskspace-thumbs` STA worker sharing
+    `IconQueue` (dropping scrolled-out paths and stopping without blocking
+    exit so slow video/PDF codecs or dead UNC shares never stall icons or
+    shutdown). `CloudStatus::OnlineOnly` placeholders always pass
+    `SIIGBF_INCACHEONLY` and never hydrate cloud files. `IconCache` keys
+    icon-only and thumbnail entries separately and adds a byte budget (default
+    64 MiB soft cap, floored by active on-screen demand) so 256 px thumbnails
+    stay memory-bounded; `icon_now` (drag images) reuses an already-cached
+    thumbnail or falls back to the icon without blocking.
+
+- **D52. Per-space zoom and Explorer-style view crossing (2026-12-09,
+  maintainer)** (`F-101`, `C59`; amends `D9` and `D18`):
+  - *Target priority:* Keyboard zoom (`Ctrl+Plus`, `Ctrl+Minus`, `Ctrl+0`) acts
+    on the current (last-clicked) surface (`selection.surface`). Mouse
+    `Ctrl+Scroll` gives precedence to the last-clicked space
+    (`selection.surface` when it is a space); when no space is focused, it zooms
+    the surface under the cursor (the hovered space, or the desktop layer when
+    over empty desktop). Folded spaces ignore zoom.
+  - *Global zoom:* Remains on empty-desktop / desktop-layer `Ctrl+Scroll`
+    (driving Explorer's desktop icon size under `MatchExplorer` or global
+    `Theme.icon_size` under `Custom`, which all spaces without a per-space
+    override inherit) and `Settings > All spaces > Icons & labels`. No extra
+    global scroll modifier over spaces.
+  - *Model (`SpaceView`, never `SpaceLook`):* Per-space icon size lives on
+    `SpaceView` as `icon_size: Option<u16>` in logical 96-DPI pixels
+    (`16..=256`, `#[serde(default, skip_serializing_if = "Option::is_none")]`),
+    with `None` meaning "inherit All spaces / Explorer". Zooming a space never
+    sets `Space.custom = true`, so it keeps following All spaces' colors,
+    backdrop, borders, and shadows. Also fixes right-click `Appearance > Icon
+    size` so it sets the space's view icon size instead of mutating
+    `SpaceLook.theme.icon_size` while leaving `Preset::MatchExplorer` active.
+  - *Range & Explorer-style view crossing:* Matches Explorer's full `16–256 px`
+    range at 96 DPI (`33 %`–`533 %`, with `48 px = 100 %`), supporting large
+    `D51` thumbnails. A `WindowSettings.zoom_switches_views: bool` toggle
+    (default `true`, under `Settings > DeskSpace > Desktop`) controls view
+    crossing:
+    - *On (default, Explorer-window style):* Zooming in any icon view
+      (`Icons`, `ExtraLargeIcons`, `LargeIcons`, `MediumIcons`) scales smoothly
+      across `16–256 px` (transitioning fixed icon views into `Icons` from
+      their pixel size). Scrolling out past `16 px` crosses into `SmallIcons
+      → List → Details → Tiles → Content`; scrolling back in past `SmallIcons`
+      re-enters smooth icon zoom at `16 px`.
+    - *Off:* Icon views zoom smoothly across `16–256 px` and stop at the ends
+      without switching layout; non-icon views (`SmallIcons`..`Content`) step
+      only among themselves.
+    - *Reset (`Ctrl+0` or zoom-bar Reset):* Clears `view.icon_size` to `None`
+      and returns the space to `ViewMode::Icons` (inheriting All spaces /
+      Explorer again).
+  - *Window sizing & bursts:* Keeps `keep_size_on_zoom` (`Command::KeepSize`),
+    so zooming pins a self-sizing space's outer rectangle and reflows
+    columns/scrolls (`Fit to contents` still re-fits it). Rapid wheel/key
+    bursts reflow only the target space, debounce config writes via
+    `schedule_save`, and do not push one undo entry per wheel notch.
+  - *Floating zoom pop-up (`F-57`):* Tracks its target `Surface` so clicking
+    `-`, `+`, or `Reset` acts on that space or the desktop. For a space, anchors
+    centered just above the space (falling back below/inside and clamped to
+    the monitor's work area) and displays the elided space title plus zoom
+    percentage (or view name such as `"Details"` when crossed into a non-icon
+    view). When no space is focused and zooming the desktop, keeps the
+    existing compact bar centered at the top of the monitor.
 
 ## 3. Guiding principles
 
@@ -1214,8 +1610,11 @@ v0.2.4 (animations, F-33, and the debug window, F-61), v0.3.0
 (2026-11-13, "Lenses": M4 and everything else built since v0.2.4, and the
 first release with an update feed; section 6 lists it), v0.3.1
 (2026-12-01, post-v0.3.0 fixes, Burn and CRT animation improvements, Scroll,
-and Settings regrouping), and v0.3.2 (2026-12-01, Win+D and Aero Peek
-protection and centered update dialogs). Takeover ships
+and Settings regrouping), v0.3.2 (2026-12-01, Win+D and Aero Peek
+protection and centered update dialogs), and v0.4.0 (2026-12-09, tab groups,
+filter tabs, per-space pagination tabs, space alignment and measuring guides,
+thumbnails, per-space zoom, Peek overlay, inline `Ctrl+F` filter, OneDrive
+status, smart lenses, Magic lamp, and Black hole). Takeover ships
 opt-in (D8, D9). v0.3.0 followed the pre-release v0.3.0-alpha.1
 (2026-11-05). It was tagged (maintainer) with every fix of its gate landed
 and the gate's checks still open: the lens, file, undo, install, and update
@@ -1344,6 +1743,12 @@ Remaining:
    space here" or "New lens here…" at the drawn rectangle, on the taken-over
    desktop and on Explorer's (`TASKS.md` C13-C16). Not scheduled: it is not
    in section 4's "Next" list.
+7. Settings import/export and reset (F-99, D50, `TASKS.md` C57): export and
+   import `.deskspace-settings.toml` packs and reset global settings to
+   defaults without touching spaces or stored files.
+8. Per-space zoom and space-anchored zoom pop-up (F-101, D52, `TASKS.md` C59):
+   focused/hovered per-space Ctrl+scroll across 16–256 px, toggleable
+   Explorer-style view crossing, and a space-anchored zoom bar with title.
 
 Exit criteria: every runtime setting can be edited in the UI, and the tray
 menu can show and hide spaces and open settings.
@@ -1397,6 +1802,11 @@ Remaining:
    protecting sensitive items during screen shares or in shared workspaces.
    Complements hover opacity (F-32) and Y5; needs a design decision before
    building.
+9. File and folder thumbnails (F-100, D51, `TASKS.md` C58): inline
+   Explorer-style thumbnails via `IShellItemImageFactory` across lenses,
+   normal spaces, and the taken-over desktop layer, with per-space
+   `Automatic` / `Show` / `Hide` control following Explorer's `"Always show
+   icons, never thumbnails"` setting.
 
 Exit criteria: hide-all and peek are instant and reversible, and the fold
 policy can be set per space.
@@ -1419,7 +1829,8 @@ Remaining:
    `I9`).
 2. Snapshots: export and import the full layout plus a manifest of the managed
    store, and restore from them (F-20, `TASKS.md` C27). Take a snapshot before
-   bulk operations.
+   bulk operations; optionally combines with `F-99` (`D50`) for a full
+   settings + layout + store-manifest backup.
 3. Pages: several named layouts per monitor, with horizontal swipe or toggle
    switching between distinct workspace layouts (for example Work, Gaming,
    Media) via a page switcher (F-12, `TASKS.md` C28). A page is a stored
@@ -1442,12 +1853,12 @@ Remaining:
      data-driven.
    - It comes after items 1 and 3, so it is built on the final monitor and
      page model.
-6. Tabs in spaces (F-49, `TASKS.md` section J, starting with J7). Off by
+6. Tabs in spaces (F-49, `TASKS.md` section J; D45). Off by
    default. When on, a space is paginated: its items split across pages, one
    page shown at a time, so a space holds more icons without scrolling; or
    multiple spaces can be merged into one tabbed container group to conserve
-   screen real estate while keeping related categories together (whether to
-   offer one or both needs a design decision before building). A tab strip
+   screen real estate while keeping related categories together (D45 offers
+   both; a group's tabs are its members' titles). A tab strip
    drawn on a chosen edge (top, bottom, left, right) switches tabs or pages,
    and its size is set per space. A per-space "Tabs" settings section carries
    the basic options now (enable, orientation, size), with room for advanced
@@ -1633,7 +2044,10 @@ with a report and an undo.
   2026-10-31). It also ships everything else built since v0.2.4: undo (D11),
   drawn shadows (D15), theme files (F-58), space icons (D16), the settings
   window's polish (D26), and the first update feed (D6).
-- **v0.4 "Flow"**: M5.
+- **v0.4** (`v0.4.0` shipped 2026-12-09): tab groups and per-space tabs,
+  space alignment and live measuring guides, thumbnails, per-space zoom, Peek
+  overlay, inline search/filter, OneDrive sync status, smart lenses, Magic lamp,
+  Black hole, and `Win+D`/DPI polish; remaining M5/M6 items stay tracked below.
 - **v0.5 "Rooms"**: M6, M7.
 - **v1.0**: M8.
 - **Translation (M9)** is not yet assigned to a release. Extraction (item 2)
@@ -1658,28 +2072,28 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-01 | Spaces / icon groups | M2 | Done; the desktop takeover is opt-in and its on-screen checks are pending |
 | F-02 | Create / rename / delete space | M2 | Done; undo of a delete awaits its on-screen check (U5) |
 | F-03 | Resize space | M2, M4 | Done (edges/corners, scroll, fit to contents); whole-column and whole-row fit checked 2026-10-12, gated by the General page's "Snap resized spaces" (`GridSpec.fit_to_grid`), and since D22 it fits the current view's cells (Details and Content rows only); Fit to contents is also on an item's menu and capped to the work area (D23) |
-| F-04 | Fold spaces (formerly roll-up) | M2 (manual), M5 (policy) | Built (D35); checks pending (`TASKS.md` V: C37) |
+| F-04 | Fold spaces (formerly roll-up) | M2 (manual), M5 (policy) | Built (D36); checks pending (`TASKS.md` V: C37) |
 | F-05 | Lock space | M2 | Done |
 | F-06 | Drag icons in / out / between spaces | M2 | Done for spaces and for loose items on the takeover layer (opt-in); a drop on the takeover desktop opens a new space (D7, amended 2026-10-17); checks pending for the layer |
 | F-07 | Lenses (folder portals) | M4 | Done: lenses work end to end and phase 4 added the views, sort rules, status bar, and lens settings (M4 phases 1-4, W1-W23, 2026-10-24); on-screen checks in `TASKS.md` section V |
 | F-08 | Lens sort rules | M4 | Done: one `SortRule`, Explorer's Sort by (W14), and Keep sorted (W15); check pending (`TASKS.md` V: W15) |
 | F-09 | Lens show-as / icon size | M4 | Done: show-as (W11) and all eight Explorer views (W12, W16-W22), with Ctrl+wheel stepping through them (W39); checks pending (`TASKS.md` section V) |
-| F-10 | Hide all on desktop double-click | M5 | Open |
-| F-11 | Auto-hide | M5 | Open |
-| F-12 | Pages / multi-page desktop layouts (swipe or toggle between workspaces) | M6 | Open (`TASKS.md` C28; after C26, C27) |
-| F-13 | Quick peek overlay (elevate spaces above open windows on a hotkey) / transparency toggle | M5 | Built (D32); check pending (`TASKS.md` section V: C24) |
+| F-10 | Hide all on desktop double-click | M5 | Open; decided in D35 (`TASKS.md` C36) |
+| F-11 | Auto-hide | M5 | Open; decided in D35 (`TASKS.md` C36d) |
+| F-12 | Pages / multi-page desktop layouts (swipe or toggle between workspaces) | M6 | Open; decided in D40 (`TASKS.md` C28; after C26, C27) |
+| F-13 | Quick peek overlay (elevate spaces above open windows on a hotkey) / transparency toggle | M5 | Built (D32); opt-in `Win+Space` (`C56`) decided; check pending (`TASKS.md` section V: C24) |
 | F-14 | Right-click context menu | M2 (basic), M3 (full) | Space menu, Explorer item menu, and the takeover desktop menu done (desktop menu check pending); lens and arrange entries open |
 | F-15 | Snap to grid / auto-arrange | Core | Done |
 | F-16 | System tray | M3 | Done; a pause-takeover entry is open, snapshot entries wait for M6 |
 | F-17 | Settings window | M3, M4 | Done: a scopes/pages/page layout and the Lens, View, and Lenses pages (W10, W20, W23); checks pending (`TASKS.md` section V) |
 | F-18 | Hotkeys | M3 | Done; check pending (Hotkeys page binds show/hide, new space, and settings) |
-| F-19 | Multi-monitor & display-topology resilience | M1, M6 | Partial: per-monitor work areas and DPI (`WM_DPICHANGED`); sleep/wake z-order and takeover re-hide built (check pending, `TASKS.md` V: I9); monitor assignment and `WM_DISPLAYCHANGE` topology resilience open (`TASKS.md` C26) |
-| F-20 | Backup / restore / snapshots | M6 | Open (config file only; `TASKS.md` C27) |
-| F-21 | Event-driven auto-consolidate rules for incoming desktop icons | M7 | Open (`TASKS.md` C29) |
+| F-19 | Multi-monitor & display-topology resilience | M1, M6 | Partial: per-monitor work areas and DPI (`WM_DPICHANGED`); sleep/wake z-order and takeover re-hide built (check pending, `TASKS.md` V: I9); monitor assignment and `WM_DISPLAYCHANGE` topology resilience decided in D38 (`TASKS.md` C26) |
+| F-20 | Backup / restore / snapshots | M6 | Open; decided in D39 (`TASKS.md` C27) |
+| F-21 | Event-driven auto-consolidate rules for incoming desktop icons | M7 | Open; decided in D41 (`TASKS.md` C29) |
 | F-22 | Exclude rules / filters | M7 | Partial: lens filters are done, check pending (`TASKS.md` V: W35); rules for normal spaces are open; decided in D18 |
 | F-23 | Keyboard navigation | M7 | Partial: within one space (`TASKS.md` G1, G3; check pending); between spaces open |
 | F-24 | Appearance: color, translucency, blur | M1, M3 | Done, globally and per space (a customized space has its own copy of every look setting); border thickness and color and drawn shadows (D15) built 2026-10-19, check pending (`TASKS.md` section V, "Border settings", "Drawn shadows") |
-| F-25 | Icon size | M3 | Done (50-200 %, jumbo icons, per-monitor DPI, per space; Ctrl+wheel per D9); check pending (`TASKS.md` V: F13, Display) |
+| F-25 | Icon size | M3 | Done (50-200 %, jumbo icons, per-monitor DPI, per-space 16–256 px; Ctrl+wheel per D9 and D52 / F-101); check pending (`TASKS.md` V: F13, Display, C59) |
 | F-26 | Grid density | M3 | Done (icon spacing and edge padding) |
 | F-27 | Label style | M3 | Done (lines, size, shadow mode) |
 | F-28 | Title bar style | M5 | Open |
@@ -1689,7 +2103,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-32 | Hover opacity | M5 | Open |
 | F-33 | Animations: startup and exit, hide/show, new space, delete, fold | M5 | Partial: built for Startup, Delete, and Fold with the effects in `EFFECTS` (D12; `TASKS.md` section T), awaiting the on-screen checks in section V; Bounce and Scroll are built and await their checks (T19-T20); Magic lamp is ready (T21) |
 | F-34 | Start with Windows | M3, M8 | Done; check pending |
-| F-35 | Snap to other spaces | M6 | Open |
+| F-35 | Snap to other spaces | M6 | Built (`D21`, `WindowSettings::snap_to_spaces`, `snap.rs`); check pending (`TASKS.md` section V: `F-35, F-66 (D21)`) |
 | F-36 | Explorer-parity drag (move default, OLE drop target, right-button drag per D9) | M2 | Done (G5a-G5c); check pending |
 | F-37 | Drag image | M2 | Done; check pending |
 | F-38 | Clipboard cut / copy / paste | M2 | Done; check pending |
@@ -1702,8 +2116,8 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-45 | Auto-update from GitHub Releases | M8 | Done (D6; `TASKS.md` E8-E11); v0.3.0 is the first release with a signed feed, so the first update through it is v0.3.0 to v0.3.1; check pending (`TASKS.md` Z7c) |
 | F-46 | Per-space looks in the settings window (scopes pane, Customize switch, highlight) | M3 | Done; check pending (`TASKS.md` H5, H4) |
 | F-47 | Desktop overview map (monitors, wallpaper, miniature spaces) | M6 | Open; after F-19 and F-12 |
-| F-48 | Item display presets (Match Explorer / Custom; more presets and import/export later) | M3, M6 | Partial: `Match Explorer's display` / `Custom` dropdown (`TASKS.md` C5); named presets open (C6), sharing through theme files (C10) |
-| F-49 | Tabs in spaces (per-space pagination or tabbed container groups, off by default) | M6 | Open (`TASKS.md` section J; J7 decides pagination vs. container groups) |
+| F-48 | Item display presets (Match Explorer / Custom; more presets and import/export later) | M3, M6 | Partial: `Match Explorer's display` / `Custom` dropdown (`TASKS.md` C5); named presets (`C6`) decided in D47, sharing through theme files (C10) |
+| F-49 | Tabs in spaces (per-space pagination or tabbed container groups, off by default) | M6 | Partial: Phase 1 (per-space pagination & ByGroup) built per D45; check pending (`TASKS.md` V: J1-J6); Phase 2 (titles as tabs) per D45: groups, their commands, one shown window per group, and titles as tabs, the menu entries, and the drag gestures built (J9-J14; checks pending, `TASKS.md` V: J11-J14) |
 | F-50 | Accept non-file shell drags (Start menu / taskbar apps) as shortcuts | M2 | Done; check pending (`TASKS.md` V: L2; L1 findings) |
 | F-51 | Modern color picker (replace the dated system `ChooseColor` dialog) | M3 | Done, and redesigned after the mockup: acrylic, hue and opacity sliders, hex/RGB/HSL entry, copy and paste, an eyedropper, and recent colors; check pending (`TASKS.md` V: F14) |
 | F-52 | Spaces entries on the desktop background context menu (New space, DeskSpace Settings, ...) | M3 | Done: New space, DeskSpace Settings, and Show spaces (only while hidden) on the desktop background menu, each handing off to the running instance; check pending (`TASKS.md` section V: C9). M8 item 4 may move them into the Windows 11 top-level menu |
@@ -1711,36 +2125,52 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-54 | "Paste shortcut" into a space, as in Explorer | M3 | Done; check pending (`TASKS.md` L5) |
 | F-55 | "Add files…": pick files to add to a space | M3 | Done; check pending (`TASKS.md` V: L6) |
 | F-56 | Explorer "Send to" / "Add to a DeskSpace space" entry | M3, M8 | Deferred; needs an instance hand-off and, for the Windows 11 menu, M8 item 4 |
-| F-57 | Zoom pop-up: the icon size as a percentage at the top center of the screen, with zoom out, zoom in, and Reset | M3 | Done; check pending (`TASKS.md` V) |
+| F-57 | Zoom pop-up: icon percentage or view name with zoom out, zoom in, and Reset (space-anchored for spaces, top-center for desktop) | M3 | Built (space-anchored update per D52 / F-101); check pending (`TASKS.md` V: C59) |
 | F-58 | Theme files: save, load, and share a look | M3 | Done: the `.deskspace-theme.toml` format, the save/load dialogs, and the Colors page's Save theme, Load theme, and Themes list; check pending (`TASKS.md` section V: C10c) |
-| F-59 | Scripting verbs for the running instance (out-of-process extension point) | M7 | Open; needs design (`TASKS.md` R16) |
+| F-59 | Scripting verbs for the running instance (out-of-process extension point) | M7 | Open; decided in D46 (`TASKS.md` N5, R16) |
 | F-60 | Translation: the UI follows the Windows display language, with a Language override | M9 | Open; format decided in D20, the rest of the design is `TASKS.md` R18 |
 | F-61 | Debug window (`--debug`): live log console, test-space tools, diagnostics, and simulations | Tooling | Built; awaiting on-screen check (`TASKS.md` section V, X4-X20 and extras) |
 | F-62 | Space icons: an icon beside the title, matched from the space's name, changeable in the rename box and the space's settings | M5 | Built (S1-S14), decided in D16; awaiting the on-screen checks in `TASKS.md` section V |
 | F-63 | Details columns: choose, resize, reorder, Date created | M4 | Done; check pending (`TASKS.md` V: W30, W31, W32); decided in D18 |
 | F-64 | Browse into subfolders inside a lens | M4 | Done; check pending (`TASKS.md` V: W42, W43); decided in D18 |
 | F-65 | Group by, as Explorer (every space) | M4 | Done; check pending (`TASKS.md` V: W37, W38); decided in D18 |
-| F-66 | Measuring guides while moving or resizing a space: alignment lines, gaps in pixels, and equal-gap and equal-size marks (optional) | M6 | Open; decided in D21 (M6 item 4) |
+| F-66 | Measuring guides while moving or resizing a space: alignment lines, gaps in pixels, and equal-gap and equal-size marks (optional) | M6 | Built (`D21`, `WindowSettings::show_measuring_guides`, `render/guides.rs`, `win32/guide_overlay.rs`); check pending (`TASKS.md` section V: `F-35, F-66 (D21)`) |
 | F-67 | A lens follows its folder when it is renamed or moved | M4 | Done; check pending (`TASKS.md` V: W45); decided in D19 |
 | F-68 | Settings window polish: a fading highlight, a one-line icon and name header, scrolling long names, and cards | M3 | Done (built; decided in D26; G7 and G8 confirmed; S11, S12, G1-G6, G9, and G10-G12 awaiting on-screen checks in `TASKS.md` section V) |
-| F-69 | Draw a space or lens on the desktop: a right-drag lasso, then "New space here" or "New lens here…" at the drawn rectangle, fitted to the grid | M3 | Open; decided in D27; its design for Explorer's desktop comes first (`TASKS.md` C13) |
-| F-70 | Privacy mode: per-space or global toggle that blurs icons and masks filenames until hovered | M5 | Open; needs design (`TASKS.md` C25) |
+| F-69 | Draw a space or lens on the desktop: a right-drag lasso, then "New space here" or "New lens here…" at the drawn rectangle, fitted to the grid | M3 | Open; decided in D27 (shared mouse hook decided 2026-12-07; Explorer menu spike `TASKS.md` C13) |
+| F-70 | Privacy mode: per-space or global toggle that blurs icons and masks filenames until hovered | M5 | Open; decided in D34 (`TASKS.md` C25) |
 | F-71 | Inline search/filter bar inside a space or lens to narrow visible items live | M7 | Built; decided in D33; check pending (`TASKS.md` V: C30) |
 | F-72 | Smart lenses: show at most N entries, and only those modified in the last N days | M4 | Built; decided in D30; check pending (`TASKS.md` V: Smart lenses) |
-| F-73 | OneDrive Status column in lenses: availability icon, tooltip, sort, and group from file attributes off the UI thread | M4 | Built; check pending (`TASKS.md` V: C18, P56, C31); follow-up `C32` |
-| F-74 | Select several spaces (Ctrl+click title bars, or a marquee on the taken-over desktop) and move them together, as one undo entry | M6 | Open; needs design (`TASKS.md` C33) |
-| F-75 | Lens breadcrumbs: back to the lens's own folder in one step, and a click on any part of `Title › Sub › Sub2` goes there | M4 | Partial: "Go to lens folder" menu entry built (check pending, `TASKS.md` V: C34a); clickable title breadcrumbs open (`TASKS.md` C34b) |
+| F-73 | OneDrive Status column in lenses: availability icon, tooltip, sort, and group from file attributes off the UI thread | M4 | Built; check pending (`TASKS.md` V: C18, P56, C31); Shared icon (`C32`) deferred in D49 |
+| F-74 | Select several spaces (Ctrl+click title bars, or a marquee on the taken-over desktop) and move them together, as one undo entry | M6 | Open; decided in D42 (`TASKS.md` C33) |
+| F-75 | Lens breadcrumbs: back to the lens's own folder in one step, and a click on any part of `Title › Sub › Sub2` goes there | M4 | Partial: "Go to lens folder" menu entry built (check pending, `TASKS.md` V: C34a); clickable title breadcrumbs decided in D43 (`TASKS.md` C34) |
 | F-76 | "Show sync status" per lens: hide a OneDrive lens's status glyphs outside Details | M4 | Built; check pending (`TASKS.md` V: C35) |
-| F-77 | Quick-hide options: keep loose icons visible, and spaces that never hide (with F-10, F-11) | M5 | Open; needs design (`TASKS.md` C36) |
-| F-78 | Fold open modes: open on click or after a pause, beside F-04's open on hover | M5 | Built (D35); checks pending (`TASKS.md` V: C37) |
-| F-79 | Mica-style backdrop: the wallpaper under the space, blurred and tinted, never other windows | M5 | Built (D34); check pending (`TASKS.md` V: C38) |
-| F-80 | Icon tint: every icon drawn in one color, chosen or taken from the wallpaper, globally or per space | M5 | Open; needs design (`TASKS.md` C39) |
-| F-81 | Single-click to open, following Explorer's "Single-click to open an item" by default | M3 | Open; needs design (`TASKS.md` C40) |
-| F-82 | Windows on ARM: native ARM64 builds, installer, and update feed | M8 | Open; needs design (`TASKS.md` C41) |
-| F-83 | Policies: registry policies, with ADMX templates, that set and lock settings | M10 | Open; needs design (`TASKS.md` C42) |
-| F-84 | Layout templates: deploy one layout from a file or a share, in Locked, Flexible, or Unlocked mode | M10 | Open; needs design (`TASKS.md` C43) |
-| F-85 | Shared-device cleanup: rules that file a desktop's clutter at logon or on a verb, with a report and an undo | M10 | Open; needs design (`TASKS.md` C44) |
-| F-86 | Managed install: a machine-wide silent installer and a deployment guide (Intune, Group Policy) | M10, M8 | Open; needs design (`TASKS.md` C45) |
+| F-77 | Quick-hide options: keep loose icons visible, and spaces that never hide (with F-10, F-11) | M5 | Open; decided in D35 (`TASKS.md` C36) |
+| F-78 | Fold open modes: open on click or after a pause, beside F-04's open on hover | M5 | Built (D36); checks pending (`TASKS.md` V: C37) |
+| F-79 | Mica-style backdrop: the wallpaper under the space, blurred and tinted, never other windows | M5 | Built (D37); check pending (`TASKS.md` V: C38) |
+| F-80 | Icon tint: every icon drawn in one color, chosen or taken from the wallpaper, globally or per space | M5 | Open; decided in D37 (`TASKS.md` C39) |
+| F-81 | Single-click to open, following Explorer's "Single-click to open an item" by default | M3 | Open; decided in D44 (`TASKS.md` C40) |
+| F-82 | Windows on ARM: native ARM64 builds, installer, and update feed | M8 | Open; decided in D6 (`TASKS.md` C41) |
+| F-83 | Policies: registry policies, with ADMX templates, that set and lock settings | M10 | Open; decided in D48 (`TASKS.md` C42) |
+| F-84 | Layout templates: deploy one layout from a file or a share, in Locked, Flexible, or Unlocked mode | M10 | Open; decided in D48 (`TASKS.md` C43) |
+| F-85 | Shared-device cleanup: rules that file a desktop's clutter at logon or on a verb, with a report and an undo | M10 | Open; decided in D48 (`TASKS.md` C44) |
+| F-86 | Managed install: a machine-wide silent installer and a deployment guide (Intune, Group Policy) | M10, M8 | Open; decided in D6 (`TASKS.md` C45) |
+| F-87 | Find anything: global hotkey search pop-up across all spaces and lenses | M7 | Open; approved from idea Y1 (`TASKS.md` C46) |
+| F-88 | What's new in a lens: fading dot on newly arrived items and count on folded title | M5 | Open; approved from idea Y3 (`TASKS.md` C47) |
+| F-89 | Step aside while presenting: auto-hide spaces during full-screen apps or presentation mode | M5 | Open; approved from idea Y5 (`TASKS.md` C48) |
+| F-90 | Light and dark theme-file pairs: auto-switch when Windows switches light/dark | M5 | Open; approved from idea Y6 (`TASKS.md` C49) |
+| F-91 | Tint from the wallpaper: average softened wallpaper color under the space as a tint source | M5 | Open; decided in D37, approved from idea Y7 (`TASKS.md` C50) |
+| F-92 | Undo history submenu: "Undo ▸" lists recent entries to roll back to | M5 | Open; approved from idea Y9 (`TASKS.md` C51) |
+| F-93 | Portable mode: `deskspace.portable` marker keeps config and store local with zero registry writes | M8 | Open; approved from idea Y10 (`TASKS.md` C52) |
+| F-94 | Spaces per Windows Virtual Desktop: show a space on all virtual desktops or one | M6 | Open; decided in D40, approved from idea Y11 (`TASKS.md` C53; spike first) |
+| F-95 | Items glide on sort, Arrange, or lens change | M5 | Open; approved from idea Y12 (`TASKS.md` T49; after section T groundwork) |
+| F-96 | Shake to tidy: shake a space by its title while dragging to Arrange it | M5 | Open; approved from idea Y13 (`TASKS.md` C54) |
+| F-97 | Pre-release update channel: opt-in second feed for pre-release updates | M8 | Open; decided in D6, approved from idea Y15 (`TASKS.md` C55) |
+| F-98 | Kept out of screen captures: omit spaces from screen shares and screenshots (`WDA_EXCLUDEFROMCAPTURE`) | M5 | Open; decided in D34, approved from idea Y16 (`TASKS.md` C25) |
+| F-99 | Settings import/export (backup & reset): save/load `.deskspace-settings.toml` packs and reset to defaults without touching spaces or stored files | M3, M6 | Open; decided in D50 (`TASKS.md` C57) |
+| F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Built; decided in D51; check pending (`TASKS.md` V: C58) |
+| F-101 | Per-space zoom: focused/hovered Ctrl+scroll across 16–256 px with toggleable Explorer-style view crossing and space-anchored zoom pop-up | M3 | Built; decided in D52; check pending (`TASKS.md` V: C59) |
+| F-102 | Filter tabs: a lens on the same folder showing only matching files (presets or custom patterns), merged as a tab or standing alone, marked with a magnifier | M6 | Built per D45; check pending (`TASKS.md` V: J15, J16) |
 
 
 ## 8. Open questions
@@ -1767,88 +2197,22 @@ commit.
 
 #### Features
 
-- **Y1. Find anything.** **[needs decision]** A hotkey opens a search box
-  over every space and lens; typing narrows a list of items by name, and
-  Enter opens the chosen one, or Shift+Enter scrolls its space to it and
-  selects it. Fit: the icon picker's `SearchIndex` (B46) is the matcher, a
-  `HOTKEY_BINDINGS` row is the hotkey, and the box is a never-activated
-  pop-up like the zoom pop-up's. Large. Recommended for M7 (keyboard): it is
-  the biggest step toward "a full workflow without a mouse". Complements
-  per-space inline filtering (F-71).
-- **Y3. What's new in a lens.** **[needs decision]** Items that arrived since
-  you last looked carry a small dot that fades once seen, and a folded lens's
-  title says "3 new". Fit: the listing already reconciles by path (B37), so
-  "new" is a path not in the last seen set, kept per lens in session state. A
-  scene field draws the dot. Medium.
-- **Y4. Shell-folder lenses.** **[needs decision]** Lenses on the Recycle
+- **Y4. Shell-folder lenses.** **Deferred (2026-12-07).** Lenses on the Recycle
   Bin, This PC (drives with a free-space bar), and Quick access. Fit: a
   `SpaceSource` variant whose listing comes from `IShellFolder` on the
   worker; D3's file rules need a line for each (Delete in the Recycle Bin
   deletes for good). Large; seniors only.
-- **Y5. Step aside while presenting.** **[needs decision]** When a
-  full-screen app runs, or Windows reports presentation mode
-  (`SHQueryUserNotificationState`), the spaces hide with Startup's Out and
-  return with its In afterwards. Fit: `app/visibility.rs` and one
-  `WindowSettings` switch. Small. Recommended: it removes a reason to quit
-  DeskSpace before a meeting (complements F-70 Privacy mode).
-- **Y6. Light and dark themes.** **[needs decision]** A scope can name two
-  theme files, one for light and one for dark, and switches when Windows
-  does. Fit: C10's theme files and `Event::SystemThemeChanged`, which
-  exists. Small.
-- **Y7. Tint from the wallpaper.** **[needs decision]** A tint choice "From
-  the wallpaper": the average colour of the wallpaper under the space,
-  softened, so spaces sit in any desktop. Fit: T22's spike already reads the
-  wallpaper and its placement (`IDesktopWallpaper`); a colour source like
-  `border_source`. Medium; take it after T22 decides.
-- **Y8. Colour labels.** **[needs decision]** Tag an item with a colour, drawn
-  as a dot beside its label; a lens keeps its labels by path, capped. Fit: an
-  `Item` field, a `Command`, a scene field, and an item-menu entry. Medium.
-- **Y9. An undo history.** **[needs decision]** "Undo ▸" lists the last
-  entries by label, and choosing one undoes back to it, one entry at a time,
-  stopping at a stale one as undo does. Fit: `UndoStack` already labels every
-  entry; one menu entry by the recipe. Small; a junior task once approved.
-- **Y10. Portable mode.** **[needs decision]** A `deskspace.portable` file
-  beside the exe keeps the config and the store beside it, and writes no Run
-  value, desktop verb, or registry entry. Fit: `ConfigStore`'s paths and
-  `bootstrap.rs`; opt-in, so no user's install changes. Small to medium.
-- **Y11. Spaces per virtual desktop.** **[needs decision]** A space shows on
-  every virtual desktop, as now, or on one. Fit: `IVirtualDesktopManager`
-  (documented: `IsWindowOnCurrentVirtualDesktop`, `MoveWindowToDesktop`).
-  Whether it works on DeskSpace's never-activated tool windows needs a spike
-  first. Medium; it touches F-12 (pages), so decide them together.
-- **Y15. A pre-release channel.** **[needs decision]** A setting lets an
-  install follow pre-releases too, so one pre-release can update to the
-  next and a release's update can be rehearsed before it is cut (found
-  2026-11-05: GitHub's "latest" never names a pre-release). Fit: a second
-  feed beside `UPDATE_ENDPOINT` in `deskspace-update`, which `release.yml`
-  would publish for every tag, and one `WindowSettings` field. Small to
-  medium. Recommended before v0.4.0's first pre-release.
-- **Y16. Kept out of screen captures.** **[needs decision]** A space stays
-  on the user's own screen but is left out of screen shares, recordings, and
-  screenshots (`SetWindowDisplayAffinity` with `WDA_EXCLUDEFROMCAPTURE`,
-  Windows 10 2004 and later). Comparable tools' privacy mode only masks.
-  Fit: a per-space flag beside F-70's privacy setting, which the platform
-  applies to the space, its shadow, and its overlays. Small to medium;
-  decide it with C25a.
-- **Y17. Win+Space for Peek.** **[needs decision]** D32 never hard-codes
-  Win+Space: Windows reserves it for the input switcher, and
-  `RegisterHotKey` cannot take it. Comparable tools use it for their peek.
-  Fit: an opt-in binding that the low-level keyboard hook catches
-  (`win32/keyboard.rs`), off by default, whose setting says it replaces the
-  input switcher's shortcut. Small; it needs D32 amended.
+- **Y8. Colour labels.** **Deferred (2026-12-07).** Tag an item with a colour,
+  drawn as a dot beside its label; a lens keeps its labels by path, capped.
+  Fit: an `Item` field, a `Command`, a scene field, and an item-menu entry.
+  Medium.
 
 #### Quirks
 
-- **Y12. Items glide.** **[needs decision]** After a sort, Arrange, or a
-  lens change, items glide from their old cells to their new ones instead of
-  jumping; a deleted item crumples away. Fit: a transition between two
-  `PreparedScene`s keyed by item id, played by the platform from pure frame
-  math as space effects are, so the app still pushes one scene. Large;
-  seniors only, after section T's groundwork.
-- **Y13. Shake to tidy.** **[needs decision]** Shake a space by its title
-  while dragging it, and it arranges itself (the Arrange the menu runs),
-  with one undo entry. Fit: a pure gesture check over the drag's recent
-  points in `app/pointer/`, then the existing `arrange_space`. Small.
+- **Y14. Peek into a folded space.** **Deferred (2026-12-07).** Holding the
+  pointer over a folded space's title shows its items in a pop-up below it,
+  without unfolding it or moving its neighbours. Fit: a pop-up window drawing
+  the space's own scene. Medium; deferred in favour of D36's unfold-on-hover.
 
 ## 9. Risks
 

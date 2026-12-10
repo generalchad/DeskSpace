@@ -9,6 +9,7 @@ mod item_ops;
 mod layer_ops;
 mod lens_ops;
 mod space_ops;
+mod tab_ops;
 mod touched;
 
 use std::path::PathBuf;
@@ -25,6 +26,7 @@ use crate::layout::{GridSpec, arrange_space, clamp_to_bounds, position_items};
 use crate::sort::SortRule;
 use crate::source::{FolderView, LensTitle};
 use crate::space::{ResizeEdges, Space, SpaceLook};
+use crate::tabs::TabSettings;
 use crate::view::SpaceView;
 use crate::view_layout::ViewMetrics;
 
@@ -94,6 +96,17 @@ pub enum Command {
         id: SpaceId,
         view: SpaceView,
     },
+    /// Configures a space's per-space tab strip chrome (D45), clamping `size`
+    /// inside `TAB_SIZE_RANGE`.
+    SetSpaceTabs {
+        id: SpaceId,
+        tabs: TabSettings,
+    },
+    /// Sets a space's active tab page index (0-based).
+    SetSpacePage {
+        id: SpaceId,
+        page: usize,
+    },
     /// Sets a space's icon. A locked space still takes it, as it takes a
     /// rename.
     SetSpaceIcon {
@@ -111,6 +124,14 @@ pub enum Command {
     SetSpaceRect {
         id: SpaceId,
         rect: Rect,
+    },
+    /// Places an unlocked space's rect directly inside `bounds` without
+    /// re-snapping to the uniform grid (used for space-to-space magnetic
+    /// placement and free Alt-drag placement).
+    PlaceSpace {
+        id: SpaceId,
+        rect: Rect,
+        resized: bool,
     },
     /// Drags the grabbed `edges` of a space to `to` (desktop coordinates).
     /// The space becomes user-sized and its items reflow to the new width.
@@ -192,6 +213,35 @@ pub enum Command {
     SetSpaceFold {
         id: SpaceId,
         fold: FoldSettings,
+    },
+    /// Makes `source` a tab of `target`'s group (D45), at tab `index` among
+    /// the target group's tabs (past the end appends), shown. A source that
+    /// is itself a tab brings its whole group, in its order. Every tab takes
+    /// the target's frame and keeps its size from then on. Starts a group
+    /// when `target` is alone. `Rejected` for the same space or group, or a
+    /// locked side.
+    MergeSpaces {
+        source: SpaceId,
+        target: SpaceId,
+        index: usize,
+    },
+    /// Takes tab `id` out of its group to stand alone at `rect`, snapped and
+    /// kept inside the bounds. A shown tab hands its place to a neighbour; a
+    /// group left with one member dissolves. `Rejected` for a space that is
+    /// no tab, or a locked group.
+    DetachTab {
+        id: SpaceId,
+        rect: Rect,
+    },
+    /// Shows tab `id` in its group. `Rejected` for a space that is no tab.
+    SelectTab {
+        id: SpaceId,
+    },
+    /// Moves tab `id` to tab `index` in its group (past the end moves it
+    /// last). `Rejected` for a space that is no tab, or a locked group.
+    ReorderTab {
+        id: SpaceId,
+        index: usize,
     },
     /// Lists `path` in `space`. The caller reads `facts` from the file
     /// system; core does no IO. A lens is `Rejected`: its items come from its
@@ -290,9 +340,12 @@ impl Command {
             | Self::MoveToDesktop { .. } => true,
             Self::DeleteSpace { .. }
             | Self::RenameSpace { .. }
+            | Self::SetSpaceTabs { .. }
+            | Self::SetSpacePage { .. }
             | Self::SetSpaceIcon { .. }
             | Self::MoveSpace { .. }
             | Self::SetSpaceRect { .. }
+            | Self::PlaceSpace { .. }
             | Self::ResizeSpace { .. }
             | Self::FitToContents { .. }
             | Self::KeepSize { .. }
@@ -303,6 +356,10 @@ impl Command {
             | Self::ToggleFold { .. }
             | Self::SetFolded { .. }
             | Self::SetSpaceFold { .. }
+            | Self::MergeSpaces { .. }
+            | Self::DetachTab { .. }
+            | Self::SelectTab { .. }
+            | Self::ReorderTab { .. }
             | Self::SetLensTitle { .. }
             | Self::SetLensView { .. }
             | Self::AutoArrange { .. }
@@ -345,9 +402,14 @@ impl Desktop {
         layout: GridSpec,
         bounds: Rect,
     ) -> CommandOutcome {
-        let touched = command.mutates_items().then(|| self.touched_by(&command));
+        let touched = command
+            .mutates_items()
+            .then(|| self.touched_directly(&command));
+        let frames = self.group_frames();
         let outcome = match command {
             Command::SetSpaceView { id, view } => self.apply_set_space_view(id, view, layout),
+            Command::SetSpaceTabs { id, tabs } => self.apply_set_space_tabs(id, tabs),
+            Command::SetSpacePage { id, page } => self.apply_set_space_page(id, page),
             Command::SetSpaceIcon { id, icon } => self.apply_set_space_icon(id, icon),
             Command::CreateSpace {
                 title,
@@ -391,6 +453,9 @@ impl Desktop {
             Command::SetSpaceRect { id, rect } => {
                 self.apply_set_space_rect(id, rect, layout, bounds)
             }
+            Command::PlaceSpace { id, rect, resized } => {
+                self.apply_place_space(id, rect, resized, layout, bounds)
+            }
             Command::ResizeSpace {
                 id,
                 edges,
@@ -414,6 +479,14 @@ impl Desktop {
             Command::ToggleFold { id } => self.apply_toggle_fold(id),
             Command::SetFolded { id, folded } => self.apply_set_folded(id, folded),
             Command::SetSpaceFold { id, fold } => self.apply_set_space_fold(id, fold),
+            Command::MergeSpaces {
+                source,
+                target,
+                index,
+            } => self.apply_merge_spaces(source, target, index, layout),
+            Command::DetachTab { id, rect } => self.apply_detach_tab(id, rect, layout, bounds),
+            Command::SelectTab { id } => self.apply_select_tab(id),
+            Command::ReorderTab { id, index } => self.apply_reorder_tab(id, index),
             Command::AutoArrange { id } => self.apply_auto_arrange(id, layout, bounds),
             Command::SnapAll => self.apply_snap_all(layout, bounds),
             Command::AddItem { space, path, facts } => {
@@ -435,9 +508,11 @@ impl Desktop {
                 self.apply_set_desktop_item_position(item, position)
             }
         };
-        if outcome.is_applied()
-            && let Some(touched) = touched
-        {
+        if !outcome.is_applied() {
+            return outcome;
+        }
+        self.keep_groups_whole(&frames, layout);
+        if let Some(touched) = touched {
             for id in touched.spaces {
                 self.bump_items_revision(id);
             }
@@ -3141,5 +3216,146 @@ mod tests {
                 .is_applied()
         );
         assert!(rev(&desktop, lens) > lens_synced);
+    }
+
+    #[test]
+    fn set_space_view_clamps_per_space_icon_size() {
+        let (mut desktop, id) = space_with_items(vec![]);
+        let (min_px, max_px) = crate::SPACE_ICON_SIZE_RANGE;
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpaceView {
+                    id,
+                    view: SpaceView {
+                        icon_size: Some(4),
+                        ..SpaceView::default()
+                    },
+                },
+                bounds()
+            ),
+            CommandOutcome::Applied
+        );
+        assert_eq!(desktop.space(id).unwrap().view().icon_size, Some(min_px));
+
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpaceView {
+                    id,
+                    view: SpaceView {
+                        icon_size: Some(900),
+                        ..SpaceView::default()
+                    },
+                },
+                bounds()
+            ),
+            CommandOutcome::Applied
+        );
+        assert_eq!(desktop.space(id).unwrap().view().icon_size, Some(max_px));
+    }
+
+    #[test]
+    fn set_space_tabs_clamps_size_and_rejects_missing_space() {
+        let (mut desktop, id) = space_with_items(vec![]);
+        let (min_sz, max_sz) = crate::TAB_SIZE_RANGE;
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpaceTabs {
+                    id,
+                    tabs: TabSettings {
+                        enabled: true,
+                        size: 5,
+                        orientation: crate::TabOrientation::Bottom,
+                        ..TabSettings::default()
+                    },
+                },
+                bounds()
+            ),
+            CommandOutcome::Applied
+        );
+        let tabs = desktop.space(id).unwrap().tabs();
+        assert!(tabs.enabled);
+        assert_eq!(tabs.size, min_sz);
+        assert_eq!(tabs.orientation, crate::TabOrientation::Bottom);
+
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpaceTabs {
+                    id: SpaceId(999),
+                    tabs: TabSettings {
+                        enabled: true,
+                        size: 200,
+                        orientation: crate::TabOrientation::Top,
+                        ..TabSettings::default()
+                    },
+                },
+                bounds()
+            ),
+            CommandOutcome::NotFound
+        );
+        assert_eq!(
+            TabSettings {
+                enabled: true,
+                size: 200,
+                orientation: crate::TabOrientation::Top,
+                paginate: crate::Paginate::Fit,
+            }
+            .clamped()
+            .size,
+            max_sz
+        );
+    }
+
+    #[test]
+    fn set_space_page_updates_current_page_and_checks_missing_space() {
+        let (mut desktop, id) = space_with_items(vec![]);
+        assert_eq!(
+            desktop.apply(Command::SetSpacePage { id, page: 3 }, bounds()),
+            CommandOutcome::Applied
+        );
+        assert_eq!(desktop.space(id).unwrap().current_page(), 3);
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpacePage {
+                    id: SpaceId(999),
+                    page: 1,
+                },
+                bounds()
+            ),
+            CommandOutcome::NotFound
+        );
+    }
+
+    #[test]
+    fn place_space_preserves_non_grid_coordinates_and_updates_user_sized_only_on_resize() {
+        let (mut desktop, id) = space_with_items(vec![]);
+        assert_eq!(
+            desktop.apply(
+                Command::PlaceSpace {
+                    id,
+                    rect: Rect::new(37, 41, 250, 175),
+                    resized: false,
+                },
+                bounds()
+            ),
+            CommandOutcome::Applied
+        );
+        let space = desktop.space(id).unwrap();
+        assert_eq!(space.rect(), Rect::new(37, 41, 250, 175));
+        assert!(!space.user_sized());
+
+        assert_eq!(
+            desktop.apply(
+                Command::PlaceSpace {
+                    id,
+                    rect: Rect::new(37, 41, 311, 193),
+                    resized: true,
+                },
+                bounds()
+            ),
+            CommandOutcome::Applied
+        );
+        let space = desktop.space(id).unwrap();
+        assert_eq!(space.rect(), Rect::new(37, 41, 311, 193));
+        assert!(space.user_sized());
     }
 }

@@ -23,10 +23,11 @@ pub use input::{
 };
 pub use render::{
     CheckBoxAnchor, ColumnAlign, Content, DetailsColumnKind, DetailsColumnVisual, DetailsView,
-    DropInto, FilterBarVisual, FoldButton, Geometry, GroupHeaderVisual, ITEM_ICON_SIZE, Icon,
-    ItemLayout, ItemMetrics, ItemState, ItemVisual, Mask, Play, ShadowStyle, Side, SpaceScene,
-    SpaceStyle, StatusBar, StatusButtonVisual, TitleIcon, Transition, TransitionFrame, Way,
-    ZoomBar, item_check_box, item_check_box_hit,
+    DropInto, FilterBarVisual, FoldButton, Geometry, GroupHeaderVisual, GuidesVisual,
+    ITEM_ICON_SIZE, Icon, ItemLayout, ItemMetrics, ItemState, ItemVisual, Mask, Play, ShadowStyle,
+    Side, SpaceScene, SpaceStyle, StatusBar, StatusButtonVisual, TabStripVisual, TabVisual,
+    TitleIcon, TitlePicture, TitleTab, TitleTabs, Transition, TransitionFrame, Way, ZoomBar,
+    item_check_box, item_check_box_hit,
 };
 pub use startup::{millis as startup_millis, start as start_startup_clock};
 pub use ui::{
@@ -63,13 +64,13 @@ pub use win32::file_move::move_no_replace;
 pub use win32::file_op::OnCollision;
 pub use win32::glyphs::GlyphCache;
 pub use win32::hotkey::{Hotkey, HotkeySpec, hotkey_id, parse as parse_hotkey};
-pub use win32::icons::{IconCache, IconUser};
+pub use win32::icons::{IconCache, IconUser, ThumbnailMode};
 pub use win32::instance::{InstanceGuard, claim as claim_instance, instance_key};
 pub use win32::names::{is_inside, same_name_ignoring_case, upper_name};
 pub use win32::shell_items::{DragEffect, DragResult, ItemMenuChoice};
 pub use win32::shortcuts::{create_custom_shortcut, create_shortcut, resolve_path};
 pub use win32::system::{
-    cursor_pos, drag_threshold, idle_time, system_accent_color, system_animations,
+    alt_key_down, cursor_pos, drag_threshold, idle_time, system_accent_color, system_animations,
     system_uses_dark_mode, transparency_enabled, user_is_presenting, virtual_desktop_rect,
     windows_build, work_area_at,
 };

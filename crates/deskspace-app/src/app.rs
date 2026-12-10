@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use deskspace_config::{Config, ConfigStore, IconDownloads, IconSetSpec, default_set};
 use deskspace_core::geometry::Point;
-use deskspace_core::{Command, Desktop, ItemId, SpaceId, UnavailableReason};
+use deskspace_core::{Command, ItemId, SpaceId, UnavailableReason};
 use deskspace_platform::{
     ClipboardAction, Event, EventHandler, FactBatch, IconCache, IconUser, Play, SelectionKey,
     TrayEvent, Ui, WatchKey, Way, ZoomAction, cursor_pos, desktop_display_since, profile_directory,
@@ -25,6 +25,7 @@ mod effect;
 mod facts;
 mod files;
 mod filter;
+mod filter_tabs;
 mod fold;
 mod fonts;
 mod hit;
@@ -38,7 +39,11 @@ mod pointer;
 mod rename;
 mod selection;
 mod settings_session;
+mod snap;
 mod space_icons;
+mod tab_drag;
+mod tab_groups;
+mod tabs;
 mod title_icon;
 mod undo;
 mod update;
@@ -242,8 +247,11 @@ pub struct App {
     edit: EditState,
     /// Session-only per-space inline filter bars (`app/filter.rs`, D33).
     filter: filter::FilterBarState,
-    /// Session-only fold runtime state (`app/fold.rs`, D35).
+    /// Session-only fold runtime state (`app/fold.rs`, D36).
     fold: fold::FoldRuntime,
+    /// Target surface of the active zoom pop-up, so its buttons act on the
+    /// space or desktop being zoomed (D52).
+    zoom_target: Option<Surface>,
     /// Pending configuration write, debounced by `Timer::Autosave`.
     autosave: Autosave,
     /// Per-space view state that is not persisted: scroll and icon factor.
@@ -315,6 +323,7 @@ impl App {
             edit: EditState::default(),
             filter: filter::FilterBarState::default(),
             fold: fold::FoldRuntime::default(),
+            zoom_target: None,
             autosave: Autosave::default(),
             view_cache: ViewCache::default(),
             unavailable_lenses: HashMap::new(),
@@ -360,7 +369,8 @@ impl App {
         match key {
             SelectionKey::Open => self.open_selected_item(ui),
             SelectionKey::Clear => {
-                if !self.cancel_column_gesture(ui)
+                if !self.cancel_title_drag(ui)
+                    && !self.cancel_column_gesture(ui)
                     && !self.dismiss_peek(ui, visibility::PeekDismiss::Escape)
                     && !self.escape_current_filter(ui)
                 {
@@ -782,20 +792,14 @@ impl EventHandler for App {
     }
 }
 
-pub(crate) fn tray_tooltip(desktop: &Desktop) -> String {
-    let spaces = desktop.spaces().len();
-    let items = desktop.space_item_count();
-    let space_word = if spaces == 1 { "space" } else { "spaces" };
-    let item_word = if items == 1 { "item" } else { "items" };
-    format!("DeskSpace \u{2014} {spaces} {space_word}, {items} {item_word}")
-}
+pub(crate) use visibility::tray_tooltip;
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::fixtures;
     use deskspace_core::ItemFacts;
-    use deskspace_core::{ItemId, Rect, Space};
+    use deskspace_core::{Desktop, ItemId, Rect, Space};
     use std::path::PathBuf;
 
     #[test]

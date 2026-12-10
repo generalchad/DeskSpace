@@ -139,6 +139,13 @@ impl UndoStack {
         }
     }
 
+    /// Closes the open entry (even if nested) without recording it, and
+    /// returns the state each space it noted had before it opened, so the
+    /// caller can put them back: a drag abandoned half way.
+    pub(in crate::app) fn abort(&mut self) -> Vec<(SpaceId, Option<(usize, Space)>)> {
+        self.open.take().map(|open| open.spaces).unwrap_or_default()
+    }
+
     /// Turns recording off or on (used while a debug-window tool runs).
     pub(in crate::app) fn set_suppressed(&mut self, suppressed: bool) {
         self.suppressed = suppressed;
@@ -315,6 +322,29 @@ mod tests {
         );
         assert!(!entry.can_undo(&desktop, |_| false));
         assert!(entry.can_redo(&desktop, |_| false));
+    }
+
+    #[test]
+    fn an_aborted_entry_hands_back_the_before_states_and_records_nothing() {
+        let mut desktop = Desktop::default();
+        let id = create_space(&mut desktop, "Work", sample_rect(16));
+        let mut stack = UndoStack::default();
+        stack.begin("Move space");
+        stack.note_space(&desktop, id);
+        apply(
+            &mut desktop,
+            Command::SetSpaceRect {
+                id,
+                rect: sample_rect(160),
+            },
+        );
+        let before = stack.abort();
+        assert_eq!(before.len(), 1);
+        assert_eq!(before[0].1.as_ref().unwrap().1.rect().x, 16);
+        assert!(!stack.is_recording());
+        stack.finish(&desktop);
+        assert!(stack.undo.is_empty(), "nothing to undo");
+        assert!(stack.abort().is_empty(), "nothing open");
     }
 
     #[test]

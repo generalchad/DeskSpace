@@ -1,6 +1,7 @@
 //! `App` visibility: showing and hiding spaces, the desktop entry, and
 //! start-with-Windows.
 
+use deskspace_core::Desktop;
 use deskspace_core::animation::Kind;
 use deskspace_platform::{
     DesktopVerb, MenuEntry, Ui, Way, set_desktop_verbs, set_start_with_windows,
@@ -8,6 +9,14 @@ use deskspace_platform::{
 
 use super::menus::menu_item;
 use super::{App, MenuId};
+
+pub(crate) fn tray_tooltip(desktop: &Desktop) -> String {
+    let spaces = desktop.spaces().len();
+    let items = desktop.space_item_count();
+    let space_word = if spaces == 1 { "space" } else { "spaces" };
+    let item_word = if items == 1 { "item" } else { "items" };
+    format!("DeskSpace \u{2014} {spaces} {space_word}, {items} {item_word}")
+}
 
 /// Why an active Peek session ended (D32).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -10,7 +10,8 @@ use super::ids::field;
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, EDGES, EXTENSIONS_OPTIONS, HOTKEY_BINDINGS, HOTKEY_HINT,
     ICON_DOWNLOAD_OPTIONS, LENS_LIMITS, LENS_TITLES, LENS_WINDOWS, MODES, NEW_SPACE_ICON_OPTIONS,
-    STARTUP_ORDERS, limit_label, values_with, window_label,
+    STARTUP_ORDERS, TAB_ORIENTATIONS, TAB_PAGINATE_OPTIONS, THUMBNAILS_OPTIONS, limit_label,
+    values_with, window_label,
 };
 use super::view_fields::{LENSES_PAGE_IDS, NEW_SPACES_PAGE_IDS, VIEW_PAGE_IDS, view_fields};
 use super::*;
@@ -106,6 +107,31 @@ pub(super) fn desktop_page(config: &Config) -> SettingsPage {
                 field::FIT_TO_GRID,
                 "Snap resized spaces to whole columns and rows",
                 layout.fit_to_grid,
+            ),
+            Field::toggle(
+                field::SNAP_TO_SPACES,
+                "Snap spaces to align and match gaps",
+                config.window.snap_to_spaces,
+            ),
+            Field::toggle(
+                field::SHOW_MEASURING_GUIDES,
+                "Show alignment and gap guides while moving or resizing",
+                config.window.show_measuring_guides,
+            ),
+            Field::note(
+                field::SNAP_TO_SPACES_NOTE,
+                "Hold Alt while dragging or resizing to bypass snapping.",
+            ),
+            Field::heading(field::ZOOM_HEADING, "Zoom"),
+            Field::toggle(
+                field::ZOOM_SWITCHES_VIEWS,
+                "Switch views when zooming past icon sizes",
+                config.window.zoom_switches_views,
+            ),
+            Field::note(
+                field::ZOOM_SWITCHES_VIEWS_NOTE,
+                "Scrolling out past 16 px crosses into Small icons, List, Details, Tiles, \
+                 and Content. Off, icon zoom stops at 16\u{2013}256 px.",
             ),
         ],
     }
@@ -230,6 +256,15 @@ pub(super) fn view_page(space: Option<&Space>, include_status: bool) -> Settings
             "File name extensions",
             &labels(&EXTENSIONS_OPTIONS),
             index_of(&EXTENSIONS_OPTIONS, view.extensions),
+        ),
+    );
+    fields.insert(
+        after_status + 2,
+        Field::choice(
+            field::VIEW_THUMBNAILS,
+            "Thumbnails",
+            &labels(&THUMBNAILS_OPTIONS),
+            index_of(&THUMBNAILS_OPTIONS, view.thumbnails),
         ),
     );
     let after_keep_sorted = fields
@@ -617,6 +652,47 @@ pub(super) fn items_page(preview: SpacePreview) -> SettingsPage {
                  right away.",
             ),
             Field::space_preview(field::SPACE_PREVIEW, preview),
+        ],
+    }
+}
+
+/// A space's Tabs page: enable per-space pagination, tab strip edge, and strip
+/// thickness.
+pub(super) fn tabs_page(space: Option<&Space>) -> SettingsPage {
+    let defaults = TabSettings::default();
+    let tabs = space.map_or(&defaults, Space::tabs);
+    SettingsPage {
+        title: "Tabs".into(),
+        fields: vec![
+            Field::heading(field::TABS_HEADING, "Tabs"),
+            Field::toggle(field::TABS_ENABLED, "Show tabs", tabs.enabled),
+            Field::choice(
+                field::TABS_ORIENTATION,
+                "Tab strip position",
+                &labels(&TAB_ORIENTATIONS),
+                index_of(&TAB_ORIENTATIONS, tabs.orientation),
+            )
+            .enabled(tabs.enabled),
+            Field::slider(
+                field::TABS_SIZE,
+                "Tab strip size",
+                (TAB_SIZE_RANGE.0.into(), TAB_SIZE_RANGE.1.into()),
+                tabs.size.into(),
+            )
+            .suffix(" px")
+            .enabled(tabs.enabled),
+            Field::choice(
+                field::TABS_PAGINATE,
+                "Split pages",
+                &labels(&TAB_PAGINATE_OPTIONS),
+                index_of(&TAB_PAGINATE_OPTIONS, tabs.paginate),
+            )
+            .enabled(tabs.enabled),
+            Field::note(
+                field::TABS_NOTE,
+                "Fit to space splits items across pages to fit without scrolling. By group \
+                 puts each group on its own tab (falling back to Fit to space when not grouped).",
+            ),
         ],
     }
 }

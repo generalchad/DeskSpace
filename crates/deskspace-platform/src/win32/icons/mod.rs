@@ -21,7 +21,7 @@ use load::{
     load_network_folder_icon,
 };
 pub(crate) use load::{resample, shell_item_icon};
-use worker::{Worker, start_worker};
+use worker::{Worker, start_thumb_worker, start_worker};
 
 /// The window a loaded icon's scene goes to.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
@@ -33,13 +33,29 @@ pub enum IconUser {
     SettingsPreview(u64),
 }
 
+/// How an item icon should be fetched from the shell.
+#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ThumbnailMode {
+    /// Always extract the file-type or shortcut icon, never a thumbnail.
+    #[default]
+    IconOnly,
+    /// Return a thumbnail only if Windows' thumbnail cache already holds one
+    /// (`SIIGBF_INCACHEONLY`); otherwise fall back to the icon without queuing
+    /// thumbnail extraction. Used for OneDrive online-only placeholders.
+    CacheOnly,
+    /// Check cached thumbnails on `deskspace-icons` first, falling back to the
+    /// icon while `deskspace-thumbs` extracts any uncached thumbnail.
+    Full,
+}
+
 /// What a cached icon was rendered for, so two uses of one path never share
-/// the wrong pixels: an item with the shell's overlays, or an available lens
-/// title's folder icon.
+/// the wrong pixels: an item with the shell's overlays and thumbnail mode, or
+/// an available lens title's folder icon.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum IconKind {
     Item {
         overlay_size: u8,
+        mode: ThumbnailMode,
     },
     /// A folder's own shell icon for a lens title bar.
     Folder,
@@ -74,13 +90,13 @@ impl GenericIcon {
     }
 }
 
-/// Icons decoded per path, pixel size, and overlay size, bounded by a
-/// least-recently-used limit. Evicting is always safe: scenes hold their own
-/// reference-counted `Icon`s. The size is part of the key, so a per-monitor DPI
-/// or icon-size change does not hand out stale pixels, and the same holds for a
-/// changed overlay size.
+/// Icons decoded per path, pixel size, overlay size, and thumbnail mode,
+/// bounded by both an entry-count limit and a soft byte budget. Evicting is
+/// always safe: scenes hold their own reference-counted `Icon`s.
 pub struct IconCache {
     capacity: usize,
+    max_bytes: usize,
+    cached_bytes: usize,
     clock: u64,
     entries: HashMap<Key, CachedIcon>,
     /// The entries' keys by last use, so the oldest is the first and eviction
@@ -89,55 +105,84 @@ pub struct IconCache {
     /// The generic icon per kind and size, including a failed shell read, so a
     /// missing one is not asked for again on every item.
     generic: HashMap<(GenericIcon, i32), Option<Icon>>,
-    /// The scene being built, and the icons it found missing or out of date.
+    /// The scene being built, and the icons/thumbnails it found missing or
+    /// out of date.
     scene: Option<IconUser>,
     wanted: Vec<Key>,
+    thumb_wanted: Vec<Key>,
     scene_items: usize,
-    /// How many icons each window's last scene drew. The limit never falls
-    /// below their sum, or a repaint would evict icons still on screen and
-    /// load them again, for as long as the windows stay up.
-    demand: HashMap<IconUser, usize>,
+    scene_bytes: usize,
+    /// How many icons and pixel bytes each window's last scene drew. Limits
+    /// never fall below their sum, or a repaint would evict icons still on
+    /// screen and load them again.
+    demand: HashMap<IconUser, Demand>,
     worker: Option<Arc<Worker>>,
+    thumb_worker: Option<Arc<Worker>>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Demand {
+    count: usize,
+    bytes: usize,
 }
 
 struct CachedIcon {
     /// `None` when the shell could not draw it, so it is not asked again.
     icon: Option<Icon>,
+    bytes: usize,
     /// The file changed: draw these pixels until the new ones have loaded,
     /// so a rewritten file does not flash the generic icon.
     stale: bool,
+    /// Phase 1 served an icon fallback while Phase 2 (`deskspace-thumbs`)
+    /// should extract the uncached thumbnail.
+    thumb_pending: bool,
     last_used: u64,
 }
 
 impl IconCache {
     /// Enough for every visible item on a crowded desktop.
     pub const DEFAULT_CAPACITY: usize = 1024;
+    /// Soft memory cap for cached icon and thumbnail pixels (64 MiB), floored
+    /// by active on-screen demand.
+    pub const DEFAULT_MAX_BYTES: usize = 64 * 1024 * 1024;
 
     pub fn new() -> Self {
-        Self::with_capacity(Self::DEFAULT_CAPACITY)
+        Self::with_limits(Self::DEFAULT_CAPACITY, Self::DEFAULT_MAX_BYTES)
     }
 
     pub fn with_capacity(capacity: usize) -> Self {
+        Self::with_limits(capacity, Self::DEFAULT_MAX_BYTES)
+    }
+
+    pub fn with_limits(capacity: usize, max_bytes: usize) -> Self {
         Self {
             capacity: capacity.max(1),
+            max_bytes: max_bytes.max(1),
+            cached_bytes: 0,
             clock: 0,
             entries: HashMap::new(),
             by_age: BTreeMap::new(),
             generic: HashMap::new(),
             scene: None,
             wanted: Vec::new(),
+            thumb_wanted: Vec::new(),
             scene_items: 0,
+            scene_bytes: 0,
             demand: HashMap::new(),
             worker: None,
+            thumb_worker: None,
         }
     }
 
     /// Starts `user`'s scene: `icon_for` now notes what it is missing, and
-    /// `end_scene` asks for those icons. Outside a scene it asks for nothing.
+    /// `end_scene` asks for those icons and thumbnails. Outside a scene it asks
+    /// for nothing.
     pub fn begin_scene(&mut self, user: IconUser) {
         self.scene = Some(user);
         self.wanted.clear();
+        self.thumb_wanted.clear();
         self.scene_items = 0;
+        self.scene_bytes = 0;
     }
 
     /// Ends the scene: asks for what it was missing, and forgets what its
@@ -146,53 +191,117 @@ impl IconCache {
         let Some(user) = self.scene.take() else {
             return;
         };
-        self.demand.insert(user, self.scene_items);
-        if self.worker.is_none() && self.wanted.is_empty() {
-            return;
+        self.demand.insert(
+            user,
+            Demand {
+                count: self.scene_items,
+                bytes: self.scene_bytes,
+            },
+        );
+        if !(self.worker.is_none() && self.wanted.is_empty())
+            && let Some(worker) = self.worker()
+        {
+            worker.lock().queue.set_wanted(&user, &self.wanted);
+            worker.ready.notify_one();
+            self.wanted.clear();
         }
-        let Some(worker) = self.worker() else {
-            return;
-        };
-        worker.lock().queue.set_wanted(&user, &self.wanted);
-        worker.ready.notify_one();
-        self.wanted.clear();
+        if !(self.thumb_worker.is_none() && self.thumb_wanted.is_empty())
+            && let Some(worker) = self.thumb_worker()
+        {
+            worker.lock().queue.set_wanted(&user, &self.thumb_wanted);
+            worker.ready.notify_one();
+            self.thumb_wanted.clear();
+        }
     }
 
-    /// The icon to draw now for an item at `path`, rendered at `size` pixels
-    /// square with the shell's overlay at `overlay_size` percent of that. Never
-    /// touches the item's file: an icon not loaded yet is the generic one for
-    /// `kind`, and `Event::IconsLoaded` says when to draw the scene again.
+    /// The icon or thumbnail to draw now for an item at `path`, rendered up to
+    /// `size` pixels with the shell's overlay at `overlay_size` percent of
+    /// that. Never touches the item's file: missing items fall back to any
+    /// cached icon or the generic one for `kind`, and `Event::IconsLoaded`
+    /// says when to draw the scene again.
     pub fn icon_for(
         &mut self,
         path: &Path,
         kind: ItemKind,
         size: i32,
         overlay_size: u8,
+        mode: ThumbnailMode,
     ) -> Option<Icon> {
-        let key = (path.to_path_buf(), size, IconKind::Item { overlay_size });
+        let key = (
+            path.to_path_buf(),
+            size,
+            IconKind::Item { overlay_size, mode },
+        );
         self.scene_items += 1;
-        let (icon, wanted) = match self.use_entry(&key) {
-            Some(entry) => (entry.icon.clone(), entry.stale),
-            None => (None, true),
+        let (icon, wanted, thumb_wanted) = match self.use_entry(&key) {
+            Some(entry) => (
+                entry.icon.clone(),
+                entry.stale,
+                !entry.stale && entry.thumb_pending,
+            ),
+            None => (None, true, false),
         };
-        if wanted && self.scene.is_some() {
-            self.wanted.push(key);
+        let estimated_bytes = (size.clamp(1, 1024) as usize).pow(2) * 4;
+        self.scene_bytes += icon.as_ref().map_or(estimated_bytes, Icon::byte_len);
+        if self.scene.is_some() {
+            if wanted {
+                self.wanted.push(key);
+            } else if thumb_wanted {
+                self.thumb_wanted.push(key);
+            }
         }
-        icon.or_else(|| self.generic_icon(GenericIcon::for_kind(kind), size))
+        if let Some(icon) = icon {
+            return Some(icon);
+        }
+        if mode != ThumbnailMode::IconOnly {
+            let fallback_key = (
+                path.to_path_buf(),
+                size,
+                IconKind::Item {
+                    overlay_size,
+                    mode: ThumbnailMode::IconOnly,
+                },
+            );
+            if let Some(entry) = self.use_entry(&fallback_key)
+                && let Some(fallback) = &entry.icon
+            {
+                return Some(fallback.clone());
+            }
+        }
+        self.generic_icon(GenericIcon::for_kind(kind), size)
     }
 
-    /// `icon_for`, but loading a missing icon on this thread, for the few uses
-    /// that cannot draw again later: a drag image, and the takeover layer.
+    /// `icon_for`, but returning a cached thumbnail if ready or loading a
+    /// missing fast icon on this thread without blocking on uncached thumbnail
+    /// extraction, for drag images and the takeover layer.
     pub fn icon_now(&mut self, path: &Path, size: i32, overlay_size: u8) -> Option<Icon> {
-        let key = (path.to_path_buf(), size, IconKind::Item { overlay_size });
-        if let Some(entry) = self.use_entry(&key)
-            && !entry.stale
-            && let Some(icon) = &entry.icon
-        {
-            return Some(icon.clone());
+        for mode in [
+            ThumbnailMode::Full,
+            ThumbnailMode::CacheOnly,
+            ThumbnailMode::IconOnly,
+        ] {
+            let key = (
+                path.to_path_buf(),
+                size,
+                IconKind::Item { overlay_size, mode },
+            );
+            if let Some(entry) = self.use_entry(&key)
+                && !entry.stale
+                && let Some(icon) = &entry.icon
+            {
+                return Some(icon.clone());
+            }
         }
+        let key = (
+            path.to_path_buf(),
+            size,
+            IconKind::Item {
+                overlay_size,
+                mode: ThumbnailMode::IconOnly,
+            },
+        );
         let icon = load_icon(path, size, overlay_size);
-        self.store(key, icon.clone(), false);
+        self.store(key, icon.clone(), false, false);
         icon
     }
 
@@ -207,38 +316,74 @@ impl IconCache {
         size: i32,
         overlay_size: u8,
     ) -> Option<Icon> {
-        let key = (path.to_path_buf(), size, IconKind::Item { overlay_size });
+        let key = (
+            path.to_path_buf(),
+            size,
+            IconKind::Item {
+                overlay_size,
+                mode: ThumbnailMode::IconOnly,
+            },
+        );
         let icon = self.use_entry(&key).and_then(|entry| entry.icon.clone());
         icon.or_else(|| self.generic_icon(GenericIcon::for_kind(kind), size))
     }
 
-    /// The requests the current scene still wants. For tests that check how
-    /// many icons a caller asks for.
+    /// The requests the current scene still wants on `deskspace-icons`. For
+    /// tests that check how many icons a caller asks for.
     pub fn wanted_len(&self) -> usize {
         self.wanted.len()
     }
 
-    /// Moves what the worker loaded into the cache, and returns the windows
+    /// Moves what both workers loaded into the cache, and returns the windows
     /// that should draw their scenes again.
     pub fn take_loaded(&mut self) -> Vec<IconUser> {
-        let Some(worker) = self.worker.clone() else {
-            return Vec::new();
-        };
         let mut users = BTreeSet::new();
-        let mut state = worker.lock();
-        state.reported = false;
-        tracing::trace!(count = state.loaded.len(), "icons loaded");
-        for (key, icon) in std::mem::take(&mut state.loaded) {
-            if let Some(finished) = state.queue.finish(&key) {
-                users.extend(finished.users);
-                if !finished.stale || icon.is_some() {
-                    self.store(key, icon, finished.stale);
+        if let Some(worker) = self.worker.clone() {
+            let mut items = Vec::new();
+            {
+                let mut state = worker.lock();
+                state.reported = false;
+                tracing::trace!(count = state.loaded.len(), "icons loaded");
+                for (key, loaded) in std::mem::take(&mut state.loaded) {
+                    if let Some(finished) = state.queue.finish(&key) {
+                        items.push((key, loaded, finished));
+                    }
                 }
             }
+            for (key, loaded, finished) in items {
+                users.extend(finished.users);
+                if !finished.stale || loaded.icon.is_some() {
+                    let thumb_pending = loaded.thumb_pending && !finished.stale;
+                    self.store(key, loaded.icon, finished.stale, thumb_pending);
+                }
+            }
+            // Let the worker re-check whether it has any work left, which is
+            // how the startup timeline sees it first go idle after startup.
+            worker.ready.notify_one();
         }
-        // Let the worker re-check whether it has any work left, which is how
-        // the startup timeline sees it first go idle after the initial batch.
-        worker.ready.notify_one();
+        if let Some(worker) = self.thumb_worker.clone() {
+            let mut items = Vec::new();
+            {
+                let mut state = worker.lock();
+                state.reported = false;
+                tracing::trace!(count = state.loaded.len(), "thumbnails loaded");
+                for (key, loaded) in std::mem::take(&mut state.loaded) {
+                    if let Some(finished) = state.queue.finish(&key) {
+                        items.push((key, loaded, finished));
+                    }
+                }
+            }
+            for (key, loaded, finished) in items {
+                users.extend(finished.users);
+                if let Some(thumb) = loaded.icon {
+                    self.store(key, Some(thumb), finished.stale, false);
+                } else if let Some(entry) = self.entries.get_mut(&key) {
+                    entry.thumb_pending = false;
+                    entry.stale |= finished.stale;
+                }
+            }
+            worker.ready.notify_one();
+        }
         users.into_iter().collect()
     }
 
@@ -286,6 +431,8 @@ impl IconCache {
             Some(entry) => (entry.icon.clone(), entry.stale),
             None => (None, true),
         };
+        let estimated_bytes = (size.clamp(1, 1024) as usize).pow(2) * 4;
+        self.scene_bytes += icon.as_ref().map_or(estimated_bytes, Icon::byte_len);
         if wanted && self.scene.is_some() {
             self.wanted.push(key);
         }
@@ -303,22 +450,28 @@ impl IconCache {
         self.generic_icon(GenericIcon::for_unavailable(reason), size)
     }
 
-    /// Marks every size of the icon for `path` out of date, so the next scene
-    /// reloads it (for example after the file changed).
+    /// Marks every size and thumbnail mode of `path` out of date, so the next
+    /// scene reloads it (for example after the file changed).
     pub fn invalidate(&mut self, path: &Path) {
         let by_age = &mut self.by_age;
+        let cached_bytes = &mut self.cached_bytes;
         self.entries.retain(|key, entry| {
             if key.0 != path {
                 return true;
             }
             entry.stale = true;
+            entry.thumb_pending = false;
             let keep = matches!(key.2, IconKind::Item { .. }) && entry.icon.is_some();
             if !keep {
                 by_age.remove(&entry.last_used);
+                *cached_bytes -= entry.bytes;
             }
             keep
         });
         if let Some(worker) = &self.worker {
+            worker.lock().queue.mark_stale(|key| key.0 == path);
+        }
+        if let Some(worker) = &self.thumb_worker {
             worker.lock().queue.mark_stale(|key| key.0 == path);
         }
     }
@@ -327,7 +480,11 @@ impl IconCache {
     pub fn clear(&mut self) {
         self.entries.clear();
         self.by_age.clear();
+        self.cached_bytes = 0;
         if let Some(worker) = &self.worker {
+            worker.lock().queue.mark_stale(|_| true);
+        }
+        if let Some(worker) = &self.thumb_worker {
             worker.lock().queue.mark_stale(|_| true);
         }
     }
@@ -338,6 +495,9 @@ impl IconCache {
     pub fn forget_user(&mut self, user: IconUser) {
         self.demand.remove(&user);
         if let Some(worker) = &self.worker {
+            worker.lock().queue.set_wanted(&user, &[]);
+        }
+        if let Some(worker) = &self.thumb_worker {
             worker.lock().queue.set_wanted(&user, &[]);
         }
     }
@@ -368,37 +528,48 @@ impl IconCache {
 
     #[cfg(test)]
     fn insert(&mut self, key: Key, icon: Icon) {
-        self.store(key, Some(icon), false);
+        self.store(key, Some(icon), false, false);
     }
 
-    fn store(&mut self, key: Key, icon: Option<Icon>, stale: bool) {
+    fn store(&mut self, key: Key, icon: Option<Icon>, stale: bool, thumb_pending: bool) {
         self.clock += 1;
-        let replaced = self.entries.contains_key(&key);
+        let bytes = icon.as_ref().map_or(0, Icon::byte_len);
         if let Some(entry) = self.entries.get(&key) {
             self.by_age.remove(&entry.last_used);
+            self.cached_bytes -= entry.bytes;
         }
+        self.cached_bytes += bytes;
         self.by_age.insert(self.clock, key.clone());
         self.entries.insert(
             key,
             CachedIcon {
                 icon,
+                bytes,
                 stale,
+                thumb_pending,
                 last_used: self.clock,
             },
         );
-        if replaced {
-            return;
-        }
-        while self.entries.len() > self.limit() {
+        while (self.entries.len() > self.limit() || self.cached_bytes > self.byte_limit())
+            && self.entries.len() > 1
+        {
             let Some((_, oldest)) = self.by_age.pop_first() else {
                 break;
             };
-            self.entries.remove(&oldest);
+            if let Some(removed) = self.entries.remove(&oldest) {
+                self.cached_bytes -= removed.bytes;
+            }
         }
     }
 
     fn limit(&self) -> usize {
-        self.capacity.max(self.demand.values().sum())
+        let count_demand: usize = self.demand.values().map(|demand| demand.count).sum();
+        self.capacity.max(count_demand)
+    }
+
+    fn byte_limit(&self) -> usize {
+        let byte_demand: usize = self.demand.values().map(|demand| demand.bytes).sum();
+        self.max_bytes.max(byte_demand)
     }
 
     fn generic_icon(&mut self, generic: GenericIcon, size: i32) -> Option<Icon> {
@@ -431,6 +602,14 @@ impl IconCache {
         }
         self.worker.clone()
     }
+
+    fn thumb_worker(&mut self) -> Option<Arc<Worker>> {
+        if self.thumb_worker.is_none() {
+            let target = runtime::controller_window()?;
+            self.thumb_worker = start_thumb_worker(target);
+        }
+        self.thumb_worker.clone()
+    }
 }
 
 impl Default for IconCache {
@@ -440,10 +619,11 @@ impl Default for IconCache {
 }
 
 impl Drop for IconCache {
-    /// Asks the worker to stop without waiting for it: a shell call on a dead
-    /// network path can block for a long time, and exit must not wait for that.
+    /// Asks both workers to stop without waiting for them: a shell call on a
+    /// dead network path or a slow codec can block for a long time, and exit
+    /// must not wait for that.
     fn drop(&mut self) {
-        if let Some(worker) = &self.worker {
+        for worker in [&self.worker, &self.thumb_worker].into_iter().flatten() {
             worker.lock().stop = true;
             worker.ready.notify_one();
         }
@@ -452,6 +632,7 @@ impl Drop for IconCache {
 
 #[cfg(test)]
 mod tests {
+    use super::worker::LoadedIcon;
     use super::*;
 
     fn icon() -> Icon {
@@ -459,7 +640,18 @@ mod tests {
     }
 
     fn key(path: &str) -> Key {
-        (PathBuf::from(path), 32, IconKind::Item { overlay_size: 80 })
+        key_with_mode(path, ThumbnailMode::IconOnly)
+    }
+
+    fn key_with_mode(path: &str, mode: ThumbnailMode) -> Key {
+        (
+            PathBuf::from(path),
+            32,
+            IconKind::Item {
+                overlay_size: 80,
+                mode,
+            },
+        )
     }
 
     #[test]
@@ -511,6 +703,7 @@ mod tests {
     fn cache_with_queue() -> IconCache {
         let mut cache = IconCache::new();
         cache.worker = Some(Arc::new(Worker::new()));
+        cache.thumb_worker = Some(Arc::new(Worker::new()));
         // Already known, so these tests never reach the shell.
         cache.generic.insert((GenericIcon::File, 32), Some(icon()));
         cache
@@ -519,7 +712,13 @@ mod tests {
     fn scene(cache: &mut IconCache, user: IconUser, paths: &[&str]) {
         cache.begin_scene(user);
         for path in paths {
-            cache.icon_for(Path::new(path), ItemKind::File, 32, 80);
+            cache.icon_for(
+                Path::new(path),
+                ItemKind::File,
+                32,
+                80,
+                ThumbnailMode::IconOnly,
+            );
         }
         cache.end_scene();
     }
@@ -530,7 +729,30 @@ mod tests {
         let mut state = worker.lock();
         let mut count = 0;
         while let Some(key) = state.queue.pop() {
-            state.loaded.push((key, result.clone()));
+            state.loaded.push((
+                key,
+                LoadedIcon {
+                    icon: result.clone(),
+                    thumb_pending: false,
+                },
+            ));
+            count += 1;
+        }
+        count
+    }
+
+    fn load_all_thumbs(cache: &IconCache, result: Option<Icon>) -> usize {
+        let worker = cache.thumb_worker.as_ref().expect("a thumb worker");
+        let mut state = worker.lock();
+        let mut count = 0;
+        while let Some(key) = state.queue.pop() {
+            state.loaded.push((
+                key,
+                LoadedIcon {
+                    icon: result.clone(),
+                    thumb_pending: false,
+                },
+            ));
             count += 1;
         }
         count
@@ -622,7 +844,13 @@ mod tests {
         cache.insert(key("a"), old.clone());
         cache.invalidate(Path::new("a"));
         cache.begin_scene(SPACE);
-        let drawn = cache.icon_for(Path::new("a"), ItemKind::File, 32, 80);
+        let drawn = cache.icon_for(
+            Path::new("a"),
+            ItemKind::File,
+            32,
+            80,
+            ThumbnailMode::IconOnly,
+        );
         cache.end_scene();
         assert_eq!(drawn.map(|icon| icon.id()), Some(old.id()));
         let new = icon();
@@ -640,7 +868,13 @@ mod tests {
         let worker = cache.worker.clone().expect("a worker");
         let popped = worker.lock().queue.pop().expect("a request");
         cache.invalidate(Path::new("a"));
-        worker.lock().loaded.push((popped, Some(icon())));
+        worker.lock().loaded.push((
+            popped,
+            LoadedIcon {
+                icon: Some(icon()),
+                thumb_pending: false,
+            },
+        ));
         assert_eq!(cache.take_loaded(), [SPACE]);
         scene(&mut cache, SPACE, &["a"]);
         assert_eq!(load_all(&cache, Some(icon())), 1);
@@ -676,7 +910,13 @@ mod tests {
         let worker = cache.worker.clone().expect("a worker");
         let popped = worker.lock().queue.pop().expect("a request");
         cache.invalidate(Path::new("a"));
-        worker.lock().loaded.push((popped, None));
+        worker.lock().loaded.push((
+            popped,
+            LoadedIcon {
+                icon: None,
+                thumb_pending: false,
+            },
+        ));
         assert_eq!(cache.take_loaded(), [SPACE]);
         assert_eq!(cache.touch(&key("a")).map(|icon| icon.id()), Some(old.id()));
         scene(&mut cache, SPACE, &["a"]);
@@ -725,7 +965,13 @@ mod tests {
     #[test]
     fn a_scene_outside_a_window_asks_for_nothing() {
         let mut cache = cache_with_queue();
-        cache.icon_for(Path::new("a"), ItemKind::File, 32, 80);
+        cache.icon_for(
+            Path::new("a"),
+            ItemKind::File,
+            32,
+            80,
+            ThumbnailMode::IconOnly,
+        );
         cache.end_scene();
         assert_eq!(load_all(&cache, Some(icon())), 0);
     }
@@ -765,7 +1011,7 @@ mod tests {
     fn forgetting_a_window_lowers_the_limit_and_evicts_down_to_it() {
         let mut cache = IconCache::with_capacity(2);
         let user = IconUser::Space(1);
-        cache.demand.insert(user, 3);
+        cache.demand.insert(user, Demand { count: 3, bytes: 0 });
         for path in ["a", "b", "c"] {
             cache.insert(key(path), icon());
         }
@@ -840,5 +1086,213 @@ mod tests {
         cache.end_scene();
         assert_eq!(load_all(&cache, Some(icon())), 0);
         assert_eq!(cache.len(), 1);
+    }
+
+    #[test]
+    fn byte_budget_evicts_oldest_and_respects_demand_floor() {
+        let big = || Icon::new_thumbnail(2, 2, vec![255; 16].into_boxed_slice());
+        let mut cache = IconCache::with_limits(100, 20);
+        cache.insert(key("a"), big());
+        cache.insert(key("b"), big());
+        // Adding a third 16-byte entry exceeds 20 bytes, evicting "a" and "b".
+        cache.insert(key("c"), big());
+        assert_eq!(cache.len(), 1);
+        assert_eq!(cache.cached_bytes, 16);
+        assert!(cache.entries.contains_key(&key("c")));
+
+        // On-screen byte demand protects visible entries above max_bytes.
+        cache.demand.insert(
+            SPACE,
+            Demand {
+                count: 3,
+                bytes: 48,
+            },
+        );
+        cache.insert(key("d"), big());
+        cache.insert(key("e"), big());
+        assert_eq!(cache.len(), 3);
+        assert_eq!(cache.cached_bytes, 48);
+
+        cache.forget_user(SPACE);
+        cache.insert(key("f"), big());
+        assert_eq!(cache.len(), 1);
+        assert_eq!(cache.cached_bytes, 16);
+        assert!(cache.entries.contains_key(&key("f")));
+    }
+
+    #[test]
+    fn two_phase_full_thumbnails_upgrade_or_keep_fallback() {
+        let mut cache = cache_with_queue();
+        cache.begin_scene(SPACE);
+        cache.icon_for(
+            Path::new("pic"),
+            ItemKind::File,
+            32,
+            80,
+            ThumbnailMode::Full,
+        );
+        cache.icon_for(
+            Path::new("txt"),
+            ItemKind::File,
+            32,
+            80,
+            ThumbnailMode::Full,
+        );
+        cache.end_scene();
+
+        // Phase 1 on deskspace-icons returns fallback icons with thumb_pending = true.
+        let fallback_pic = icon();
+        let fallback_txt = icon();
+        {
+            let worker = cache.worker.as_ref().unwrap();
+            let mut state = worker.lock();
+            while let Some(k) = state.queue.pop() {
+                let fallback = if k.0 == Path::new("pic") {
+                    fallback_pic.clone()
+                } else {
+                    fallback_txt.clone()
+                };
+                state.loaded.push((
+                    k,
+                    LoadedIcon {
+                        icon: Some(fallback),
+                        thumb_pending: true,
+                    },
+                ));
+            }
+        }
+        assert_eq!(cache.take_loaded(), [SPACE]);
+        assert_eq!(
+            load_all_thumbs(&cache, None),
+            0,
+            "not queued until next scene"
+        );
+
+        // Next scene sees thumb_pending and dispatches Phase 2 to deskspace-thumbs.
+        cache.begin_scene(SPACE);
+        assert_eq!(
+            cache
+                .icon_for(
+                    Path::new("pic"),
+                    ItemKind::File,
+                    32,
+                    80,
+                    ThumbnailMode::Full
+                )
+                .map(|i| i.id()),
+            Some(fallback_pic.id())
+        );
+        assert_eq!(
+            cache
+                .icon_for(
+                    Path::new("txt"),
+                    ItemKind::File,
+                    32,
+                    80,
+                    ThumbnailMode::Full
+                )
+                .map(|i| i.id()),
+            Some(fallback_txt.id())
+        );
+        cache.end_scene();
+
+        let thumb = Icon::new_thumbnail(2, 2, vec![255; 16].into_boxed_slice());
+        {
+            let worker = cache.thumb_worker.as_ref().unwrap();
+            let mut state = worker.lock();
+            while let Some(k) = state.queue.pop() {
+                let loaded_thumb = (k.0 == Path::new("pic")).then(|| thumb.clone());
+                state.loaded.push((
+                    k,
+                    LoadedIcon {
+                        icon: loaded_thumb,
+                        thumb_pending: false,
+                    },
+                ));
+            }
+        }
+        assert_eq!(cache.take_loaded(), [SPACE]);
+        assert_eq!(
+            cache
+                .touch(&key_with_mode("pic", ThumbnailMode::Full))
+                .map(|i| i.id()),
+            Some(thumb.id()),
+            "pic upgrades to thumbnail"
+        );
+        assert_eq!(
+            cache
+                .touch(&key_with_mode("txt", ThumbnailMode::Full))
+                .map(|i| i.id()),
+            Some(fallback_txt.id()),
+            "txt keeps its fallback icon when no thumbnail exists"
+        );
+
+        // Next scene asks neither worker again.
+        cache.begin_scene(SPACE);
+        cache.icon_for(
+            Path::new("pic"),
+            ItemKind::File,
+            32,
+            80,
+            ThumbnailMode::Full,
+        );
+        cache.icon_for(
+            Path::new("txt"),
+            ItemKind::File,
+            32,
+            80,
+            ThumbnailMode::Full,
+        );
+        cache.end_scene();
+        assert_eq!(load_all(&cache, None), 0);
+        assert_eq!(load_all_thumbs(&cache, None), 0);
+    }
+
+    #[test]
+    fn cache_only_never_queues_thumb_worker() {
+        let mut cache = cache_with_queue();
+        cache.begin_scene(SPACE);
+        cache.icon_for(
+            Path::new("cloud"),
+            ItemKind::File,
+            32,
+            80,
+            ThumbnailMode::CacheOnly,
+        );
+        cache.end_scene();
+        assert_eq!(load_all(&cache, Some(icon())), 1);
+        assert_eq!(cache.take_loaded(), [SPACE]);
+
+        cache.begin_scene(SPACE);
+        cache.icon_for(
+            Path::new("cloud"),
+            ItemKind::File,
+            32,
+            80,
+            ThumbnailMode::CacheOnly,
+        );
+        cache.end_scene();
+        assert_eq!(load_all_thumbs(&cache, None), 0);
+    }
+
+    #[test]
+    fn invalidate_marks_both_icon_only_and_thumbnail_entries_stale() {
+        let mut cache = cache_with_queue();
+        let icon_only = key_with_mode("a", ThumbnailMode::IconOnly);
+        let full = key_with_mode("a", ThumbnailMode::Full);
+        cache.insert(icon_only.clone(), icon());
+        cache.insert(full.clone(), icon());
+        cache.invalidate(Path::new("a"));
+        assert!(cache.entries[&icon_only].stale);
+        assert!(cache.entries[&full].stale);
+    }
+
+    #[test]
+    fn icon_now_reuses_cached_thumbnail_without_reloading() {
+        let mut cache = cache_with_queue();
+        let thumb = Icon::new_thumbnail(2, 2, vec![255; 16].into_boxed_slice());
+        cache.insert(key_with_mode("a", ThumbnailMode::Full), thumb.clone());
+        let got = cache.icon_now(Path::new("a"), 32, 80);
+        assert_eq!(got.map(|i| i.id()), Some(thumb.id()));
     }
 }

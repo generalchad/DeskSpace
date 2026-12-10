@@ -20,6 +20,10 @@ pub struct SpaceSnapshot {
     pub look: Option<SpaceLook>,
     /// The space's view settings.
     pub view: SpaceView,
+    /// The space's tab strip chrome settings.
+    pub tabs: TabSettings,
+    /// The space's fold open mode and compact folded bar settings.
+    pub fold: deskspace_core::fold::FoldSettings,
     /// A lens's folder view; `None` for a normal space.
     pub folder: Option<FolderView>,
 }
@@ -32,6 +36,8 @@ impl SpaceSnapshot {
             custom: space.custom(),
             look: space.look().cloned(),
             view: space.view().clone(),
+            tabs: space.tabs().clone(),
+            fold: space.fold(),
             folder: space.folder_view().cloned(),
         }
     }
@@ -50,6 +56,22 @@ impl SpaceSnapshot {
         Command::SetSpaceView {
             id: self.id,
             view: self.view.clone(),
+        }
+    }
+
+    /// The command that puts the space's tab chrome settings back.
+    pub fn restore_tabs(&self) -> Command {
+        Command::SetSpaceTabs {
+            id: self.id,
+            tabs: self.tabs.clone(),
+        }
+    }
+
+    /// The command that puts the space's fold settings back.
+    pub fn restore_fold(&self) -> Command {
+        Command::SetSpaceFold {
+            id: self.id,
+            fold: self.fold,
         }
     }
 
@@ -202,6 +224,13 @@ impl Session {
         let listed = listed_pages(kind);
         if !listed.contains(&self.page) {
             self.page = listed.first().copied().unwrap_or(Page::Theme);
+        }
+    }
+
+    /// Selects `page`, when the scope lists it.
+    pub fn select_page(&mut self, page: Page) {
+        if listed_pages(self.scope_kind).contains(&page) {
+            self.page = page;
         }
     }
 
@@ -531,5 +560,26 @@ mod tests {
         assert_eq!(session.scope, Scope::AllSpaces);
         assert_eq!(session.page, Page::Theme, "View is a space's");
         assert!(session.saved_spaces.is_empty());
+    }
+
+    #[test]
+    fn a_page_is_selected_only_where_the_scope_lists_it() {
+        let (mut config, mut session) = setup();
+        let lens = create_lens(
+            &mut config.desktop,
+            "Lens",
+            Rect::new(0, 0, 200, 200),
+            r"C:\Temp",
+        );
+        let space = create_space(&mut config.desktop, "Space", Rect::new(300, 0, 200, 200));
+        let scope = Scope::Space(space);
+        session.select_scope(scope, scope.kind(&config));
+        let before = session.page;
+        session.select_page(Page::Folder);
+        assert_eq!(session.page, before, "a normal space has no Folder page");
+        let scope = Scope::Space(lens);
+        session.select_scope(scope, scope.kind(&config));
+        session.select_page(Page::Folder);
+        assert_eq!(session.page, Page::Folder);
     }
 }

@@ -276,14 +276,17 @@ impl ViewMetrics {
 /// which a fold empties.
 pub fn fit_size(space: &Space, metrics: ViewMetrics, grouping: Option<Arc<Grouping>>) -> Size {
     let rect = space.rect();
-    let chrome = space.title_height + space.unfolded_status_bar_height();
-    let content = Size::new(rect.width, (rect.height - chrome).max(0));
+    let chrome = space.unfolded_chrome();
+    let content = Size::new(
+        (rect.width - chrome.width).max(0),
+        (rect.height - chrome.height).max(0),
+    );
     let mode = space.view().mode;
     let layout =
         ViewLayout::new(mode, content, space.items().len().max(1), metrics).with_grouping(grouping);
     match layout.axis() {
-        ScrollAxis::Vertical => Size::new(rect.width, chrome + layout.extent()),
-        ScrollAxis::Horizontal => Size::new(layout.extent(), rect.height),
+        ScrollAxis::Vertical => Size::new(rect.width, chrome.height + layout.extent()),
+        ScrollAxis::Horizontal => Size::new(chrome.width + layout.extent(), rect.height),
     }
 }
 
