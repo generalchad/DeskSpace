@@ -1862,11 +1862,7 @@ mod tests {
     }
 
     fn add_theme(session: &mut Session, look: SpaceLook) {
-        session.themes.push(ThemeFile {
-            name: "Sunset".to_owned(),
-            look,
-            ..ThemeFile::default()
-        });
+        session.themes.push(ThemeFile::new("Sunset", look));
     }
 
     #[test]

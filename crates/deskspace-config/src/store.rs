@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use directories::ProjectDirs;
 
 use crate::error::ConfigError;
+use crate::pack::PackKind;
 use crate::schema::Config;
 
 const QUALIFIER: &str = "";
@@ -65,13 +66,13 @@ impl ConfigStore {
         &self.icons
     }
 
-    /// Where theme files live: a `themes` folder beside the config, so a
-    /// scratch `--config` has its own and a real one keeps the user's.
-    pub fn themes_dir(&self) -> PathBuf {
+    /// Where packs of `kind` live: a folder beside the config, so a scratch
+    /// `--config` has its own and a real one keeps the user's.
+    pub fn pack_dir(&self, kind: PackKind) -> PathBuf {
         self.path
             .parent()
             .unwrap_or_else(|| Path::new("."))
-            .join("themes")
+            .join(kind.folder())
     }
 
     pub fn exists(&self) -> bool {
@@ -252,9 +253,12 @@ mod tests {
     }
 
     #[test]
-    fn explicit_configs_keep_their_themes_beside_them() {
+    fn explicit_configs_keep_their_packs_beside_them() {
         let store = ConfigStore::with_path("C:/scratch/deskspace.toml");
-        assert_eq!(store.themes_dir(), Path::new("C:/scratch/themes"));
+        assert_eq!(
+            store.pack_dir(PackKind::Theme),
+            Path::new("C:/scratch/themes")
+        );
     }
 
     #[test]

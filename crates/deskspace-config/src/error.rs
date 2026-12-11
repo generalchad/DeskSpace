@@ -18,8 +18,9 @@ pub enum ConfigError {
         size: u64,
         limit: u64,
     },
-    #[error("theme file {path} is not usable: {reason}")]
-    Theme {
+    #[error("{} file {path} is not usable: {reason}", .kind.noun())]
+    Pack {
+        kind: crate::pack::PackKind,
         path: std::path::PathBuf,
         reason: String,
     },

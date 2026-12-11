@@ -1,194 +1,95 @@
 //! Theme files (ROADMAP F-58): a whole `SpaceLook` in one TOML file, so a
 //! look can be saved, loaded, and shared without forking the configuration.
 //!
-//! The format is `format = 1`, a `name`, an optional `author`, and a `[look]`
-//! table holding a `SpaceLook`. Missing fields default, out-of-range values
-//! clamp on load, and unknown keys are ignored. A newer `format` still loads,
-//! with a warning, as the configuration does.
+//! The format is the pack header (`format = 1`, a `name`, an optional
+//! `author`) and a `[look]` table holding a `SpaceLook`. Missing fields
+//! default, out-of-range values clamp on load, and unknown keys are ignored.
+//! A newer `format` still loads, with a warning, as the configuration does.
 
-use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use deskspace_core::SpaceLook;
 use serde::{Deserialize, Serialize};
 
 use crate::error::ConfigError;
+use crate::pack::{self, PackHeader, PackKind};
 
 /// The theme-file format this build writes.
 pub const FORMAT: u32 = 1;
-
-/// The file name a theme is saved under: `sunset.deskspace-theme.toml`.
-pub const FILE_SUFFIX: &str = ".deskspace-theme.toml";
-
-/// The largest theme file `load` reads: 64 KiB. The `full` reference file is
-/// 799 bytes (2026-11-03), so real files have a wide margin.
-pub const MAX_THEME_BYTES: u64 = 64 * 1024;
-
-/// The most theme files the theme page lists.
-pub const MAX_THEME_FILES: usize = 100;
-
-/// The longest `name` or `author` `load` keeps, in characters.
-const MAX_TEXT_CHARS: usize = 100;
 
 /// One shared look. `look` is the whole theme plus the grid spacing and
 /// padding, the same unit a customized space stores.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ThemeFile {
-    pub format: u32,
-    pub name: String,
-    pub author: Option<String>,
+    #[serde(flatten)]
+    pub header: PackHeader,
     pub look: SpaceLook,
 }
 
 impl Default for ThemeFile {
     fn default() -> Self {
         Self {
-            format: FORMAT,
-            name: String::new(),
-            author: None,
+            header: PackHeader {
+                format: FORMAT,
+                ..PackHeader::default()
+            },
             look: SpaceLook::default(),
         }
     }
 }
 
 impl ThemeFile {
+    /// A theme named `name` holding `look`, in this build's format.
+    pub fn new(name: impl Into<String>, look: SpaceLook) -> Self {
+        let mut theme = Self {
+            look,
+            ..Self::default()
+        };
+        theme.header.name = name.into();
+        theme
+    }
+
     /// Reads and clamps the theme at `path`. A newer format loads with a
     /// warning rather than failing, so an older build still shows the look.
-    /// A file over [`MAX_THEME_BYTES`] is refused before it is parsed, and a
-    /// long `name` or `author` is cut rather than rejected.
+    /// A file over the theme kind's limit is refused before it is parsed, and
+    /// a long `name` or `author` is cut rather than rejected.
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
-        let size = std::fs::metadata(path)
-            .map_err(|source| ConfigError::io(path, source))?
-            .len();
-        if size > MAX_THEME_BYTES {
-            return Err(ConfigError::TooLarge {
-                path: path.to_owned(),
-                size,
-                limit: MAX_THEME_BYTES,
-            });
-        }
-        let text = std::fs::read_to_string(path).map_err(|source| ConfigError::io(path, source))?;
-        let mut theme: Self = toml::from_str(&text).map_err(|error| ConfigError::Theme {
-            path: path.to_owned(),
-            reason: error.to_string(),
-        })?;
-        if theme.format > FORMAT {
-            tracing::warn!(
-                path = %path.display(),
-                format = theme.format,
-                supported = FORMAT,
-                "theme file is newer than this build"
-            );
-        }
-        theme.name = cut_to_limit(&theme.name);
-        theme.author = theme.author.as_deref().map(cut_to_limit);
-        theme.look = theme.look.clamped();
-        Ok(theme)
+        let theme: Self = pack::parse(path, PackKind::Theme)?;
+        theme.header.warn_if_newer(path, FORMAT);
+        Ok(Self {
+            header: theme.header.clamped(),
+            look: theme.look.clamped(),
+        })
     }
 
     /// Writes the theme at `path`, creating its folder.
     pub fn save(&self, path: &Path) -> Result<(), ConfigError> {
-        let text = toml::to_string_pretty(self).map_err(|error| ConfigError::Theme {
-            path: path.to_owned(),
-            reason: error.to_string(),
-        })?;
-        crate::store::write_atomic(path, &text)
+        pack::save(self, path, PackKind::Theme)
     }
 
-    /// Every theme file directly in `dir`, sorted by name. A missing folder is
-    /// empty, and a file that does not load is skipped with a warning, so one
-    /// bad file never hides the others.
+    /// Every theme file directly in `dir`, by name, as `pack::list` finds
+    /// them. A file that does not load is skipped with a warning, so one bad
+    /// file never hides the others.
     pub fn list(dir: &Path) -> Vec<Self> {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return Vec::new();
-        };
-        let mut paths: Vec<PathBuf> = entries
-            .filter_map(|entry| {
-                let path = entry.ok()?.path();
-                is_theme_file(&path).then_some(path)
-            })
-            .collect();
-        // Cap by file name before reading any, so a huge folder stays cheap.
-        paths.sort_by_cached_key(|path| display_key(path));
-        paths.truncate(MAX_THEME_FILES);
-        let mut themes: Vec<Self> = paths
+        pack::list(dir, PackKind::Theme)
             .into_iter()
-            .filter_map(|path| match Self::load(&path) {
-                Ok(mut theme) => {
-                    if theme.name.is_empty() {
-                        theme.name = Self::name_from_path(&path);
-                    }
-                    Some(theme)
-                }
+            .filter_map(|listed| match Self::load(&listed.path) {
+                Ok(theme) => Some(Self {
+                    header: listed.header,
+                    ..theme
+                }),
                 Err(error) => {
                     tracing::warn!(
                         %error,
-                        path = %path.display(),
+                        path = %listed.path.display(),
                         "could not load a theme file"
                     );
                     None
                 }
             })
-            .collect();
-        themes.sort_by_cached_key(|theme| theme.name.to_lowercase());
-        themes
+            .collect()
     }
-
-    /// The name a saved theme takes from `path`: its file name without the
-    /// theme suffix, or without `.toml`, or the whole name.
-    pub fn name_from_path(path: &Path) -> String {
-        let Some(file) = path.file_name().and_then(OsStr::to_str) else {
-            return String::new();
-        };
-        strip_ascii_suffix(file, FILE_SUFFIX)
-            .or_else(|| strip_ascii_suffix(file, ".toml"))
-            .unwrap_or(file)
-            .to_owned()
-    }
-
-    /// `path` with the theme suffix, so a name typed without one still saves
-    /// as a theme the theme page lists. A trailing `.toml` is replaced; any
-    /// other dot in the name stays.
-    pub fn with_suffix(path: &Path) -> PathBuf {
-        let Some(name) = path.file_name().and_then(OsStr::to_str) else {
-            return path.to_owned();
-        };
-        if strip_ascii_suffix(name, FILE_SUFFIX).is_some() {
-            return path.to_owned();
-        }
-        let stem = strip_ascii_suffix(name, ".toml").unwrap_or(name);
-        path.with_file_name(format!("{stem}{FILE_SUFFIX}"))
-    }
-}
-
-/// Whether `path` is named like a theme file.
-fn is_theme_file(path: &Path) -> bool {
-    path.is_file()
-        && path
-            .file_name()
-            .and_then(OsStr::to_str)
-            .is_some_and(|name| strip_ascii_suffix(name, FILE_SUFFIX).is_some())
-}
-
-/// `text` without `suffix`, ignoring case, or `None`.
-fn strip_ascii_suffix<'a>(text: &'a str, suffix: &str) -> Option<&'a str> {
-    let end = text.len().checked_sub(suffix.len())?;
-    text.get(end..)
-        .is_some_and(|tail| tail.eq_ignore_ascii_case(suffix))
-        .then(|| &text[..end])
-}
-
-/// The key that sorts theme files by name without reading them.
-fn display_key(path: &Path) -> String {
-    path.file_name()
-        .map(|name| name.to_string_lossy().to_lowercase())
-        .unwrap_or_default()
-}
-
-/// `text` cut to [`MAX_TEXT_CHARS`] characters, never inside one.
-fn cut_to_limit(text: &str) -> String {
-    text.chars().take(MAX_TEXT_CHARS).collect()
 }
 
 #[cfg(test)]
@@ -200,17 +101,39 @@ mod tests {
         dir.path().join("sunset.deskspace-theme.toml")
     }
 
+    fn named(name: &str) -> ThemeFile {
+        ThemeFile::new(name, SpaceLook::default())
+    }
+
     #[test]
     fn save_then_load_round_trips() {
         let dir = tempfile::tempdir().unwrap();
         let path = theme_path(&dir);
-        let theme = ThemeFile {
-            name: "Sunset".to_owned(),
-            author: Some("me".to_owned()),
-            ..ThemeFile::default()
-        };
+        let mut theme = named("Sunset");
+        theme.header.author = Some("me".to_owned());
         theme.save(&path).unwrap();
         assert_eq!(ThemeFile::load(&path).unwrap(), theme);
+    }
+
+    #[test]
+    fn a_theme_without_an_author_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = theme_path(&dir);
+        let theme = named("Sunset");
+        theme.save(&path).unwrap();
+        assert_eq!(ThemeFile::load(&path).unwrap(), theme);
+    }
+
+    #[test]
+    fn the_header_is_written_at_the_top_of_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = theme_path(&dir);
+        named("Sunset").save(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            text.starts_with("format = 1\nname = \"Sunset\"\n"),
+            "flattening keeps the format theme files were shared in:\n{text}"
+        );
     }
 
     #[test]
@@ -219,10 +142,7 @@ mod tests {
         let path = theme_path(&dir);
         std::fs::write(&path, "name = \"Bare\"\nextra = 3\n[look]\nextra = true\n").unwrap();
         let theme = ThemeFile::load(&path).unwrap();
-        assert_eq!(theme.format, FORMAT);
-        assert_eq!(theme.name, "Bare");
-        assert_eq!(theme.author, None);
-        assert_eq!(theme.look, SpaceLook::default());
+        assert_eq!(theme, named("Bare"));
     }
 
     #[test]
@@ -241,22 +161,26 @@ mod tests {
         let path = theme_path(&dir);
         std::fs::write(&path, "format = 99\nname = \"Future\"\n").unwrap();
         let theme = ThemeFile::load(&path).unwrap();
-        assert_eq!(theme.format, 99);
-        assert_eq!(theme.name, "Future");
+        assert_eq!(theme.header.format, 99);
+        assert_eq!(theme.header.name, "Future");
     }
 
     #[test]
     fn an_oversized_file_is_refused() {
         let dir = tempfile::tempdir().unwrap();
         let path = theme_path(&dir);
-        let padding = " ".repeat(MAX_THEME_BYTES as usize);
+        let limit = PackKind::Theme.max_bytes();
+        let padding = " ".repeat(limit as usize);
         std::fs::write(&path, format!("name = \"Huge\"\n{padding}")).unwrap();
 
-        let error = ThemeFile::load(&path).unwrap_err();
-        match error {
-            ConfigError::TooLarge { size, limit, .. } => {
-                assert!(size > limit);
-                assert_eq!(limit, MAX_THEME_BYTES);
+        match ThemeFile::load(&path).unwrap_err() {
+            ConfigError::TooLarge {
+                size,
+                limit: refused,
+                ..
+            } => {
+                assert!(size > refused);
+                assert_eq!(refused, limit);
             }
             other => panic!("expected TooLarge, got {other:?}"),
         }
@@ -266,104 +190,53 @@ mod tests {
     fn a_long_name_and_author_are_cut() {
         let dir = tempfile::tempdir().unwrap();
         let path = theme_path(&dir);
-        let long = "x".repeat(MAX_TEXT_CHARS + 50);
+        let long = "x".repeat(150);
         std::fs::write(&path, format!("name = \"{long}\"\nauthor = \"{long}\"\n")).unwrap();
 
         let theme = ThemeFile::load(&path).unwrap();
-        assert_eq!(theme.name, "x".repeat(MAX_TEXT_CHARS));
-        assert_eq!(theme.author, Some("x".repeat(MAX_TEXT_CHARS)));
+        assert_eq!(theme.header.name, "x".repeat(100));
+        assert_eq!(theme.header.author, Some("x".repeat(100)));
     }
 
     #[test]
-    fn a_multibyte_name_is_cut_without_splitting_a_character() {
+    fn a_parse_error_names_the_theme_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = theme_path(&dir);
-        let long = "é".repeat(MAX_TEXT_CHARS + 50);
-        std::fs::write(&path, format!("name = \"{long}\"\n")).unwrap();
-
-        let theme = ThemeFile::load(&path).unwrap();
-        assert_eq!(theme.name, "é".repeat(MAX_TEXT_CHARS));
+        std::fs::write(&path, "[look]\ngap = \"wide\"\n").unwrap();
+        let message = ThemeFile::load(&path).unwrap_err().to_string();
+        assert!(
+            message.starts_with("theme file ") && message.contains("is not usable"),
+            "{message}"
+        );
     }
 
     #[test]
-    fn a_listing_is_sorted_and_skips_what_does_not_load() {
+    fn a_listing_loads_each_theme_and_skips_one_whose_look_does_not_load() {
         let dir = tempfile::tempdir().unwrap();
         for name in ["Zebra", "apple"] {
-            ThemeFile {
-                name: name.to_owned(),
-                ..ThemeFile::default()
-            }
-            .save(&theme_path(&dir).with_file_name(format!("{name}{FILE_SUFFIX}")))
-            .unwrap();
+            named(name)
+                .save(&dir.path().join(format!("{name}.deskspace-theme.toml")))
+                .unwrap();
         }
-        std::fs::write(dir.path().join("broken.deskspace-theme.toml"), "not = [").unwrap();
-        std::fs::write(dir.path().join("notes.txt"), "not a theme").unwrap();
+        // The header reads, so only loading the whole file can refuse it.
+        std::fs::write(
+            dir.path().join("bad-look.deskspace-theme.toml"),
+            "name = \"Bad look\"\n[look]\ngap = \"wide\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("wide.deskspace-theme.toml"),
+            "[look]\ngap = 12\n",
+        )
+        .unwrap();
 
         let themes = ThemeFile::list(dir.path());
-        let names: Vec<&str> = themes.iter().map(|theme| theme.name.as_str()).collect();
-        assert_eq!(names, ["apple", "Zebra"], "sorted without case");
-    }
-
-    #[test]
-    fn a_missing_or_empty_folder_lists_nothing() {
-        let dir = tempfile::tempdir().unwrap();
-        assert!(ThemeFile::list(&dir.path().join("missing")).is_empty());
-        assert!(ThemeFile::list(dir.path()).is_empty());
-    }
-
-    #[test]
-    fn a_nameless_theme_takes_its_file_name() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(format!("sunset{FILE_SUFFIX}"));
-        std::fs::write(&path, "[look]\ngap = 1\n").unwrap();
-
-        let themes = ThemeFile::list(dir.path());
-        assert_eq!(themes.len(), 1);
-        assert_eq!(themes[0].name, "sunset");
-    }
-
-    #[test]
-    fn a_name_comes_from_the_file_without_its_extension() {
-        assert_eq!(
-            ThemeFile::name_from_path(Path::new("C:/themes/sunset.deskspace-theme.toml")),
-            "sunset"
-        );
-        assert_eq!(ThemeFile::name_from_path(Path::new("plain.toml")), "plain");
-        assert_eq!(
-            ThemeFile::name_from_path(Path::new("no-extension")),
-            "no-extension"
-        );
-        assert_eq!(
-            ThemeFile::name_from_path(Path::new("SUNSET.DESKSPACE-THEME.TOML")),
-            "SUNSET"
-        );
-    }
-
-    #[test]
-    fn a_saved_name_gets_the_theme_suffix() {
-        assert_eq!(
-            ThemeFile::with_suffix(Path::new("C:/themes/sunset")),
-            Path::new("C:/themes/sunset.deskspace-theme.toml")
-        );
-        assert_eq!(
-            ThemeFile::with_suffix(Path::new("C:/themes/sunset.toml")),
-            Path::new("C:/themes/sunset.deskspace-theme.toml")
-        );
-        assert_eq!(
-            ThemeFile::with_suffix(Path::new("C:/themes/sunset.DESKSPACE-THEME.TOML")),
-            Path::new("C:/themes/sunset.DESKSPACE-THEME.TOML")
-        );
-        assert_eq!(
-            ThemeFile::with_suffix(Path::new("C:/themes/Sunset v1.2")),
-            Path::new("C:/themes/Sunset v1.2.deskspace-theme.toml"),
-            "a dot in the name is not an extension"
-        );
-    }
-
-    #[test]
-    fn a_multibyte_file_name_is_not_split() {
-        let name = "ThèmesThèmesThèmesThèmes.txt";
-        assert_eq!(ThemeFile::name_from_path(Path::new(name)), name);
+        let names: Vec<&str> = themes
+            .iter()
+            .map(|theme| theme.header.name.as_str())
+            .collect();
+        assert_eq!(names, ["apple", "wide", "Zebra"]);
+        assert_eq!(themes[1].look.gap, 12, "the whole theme is loaded");
     }
 
     #[test]
@@ -372,21 +245,5 @@ mod tests {
         let path = dir.path().join("nested/themes/sunset.deskspace-theme.toml");
         ThemeFile::default().save(&path).unwrap();
         assert!(path.is_file());
-    }
-
-    #[test]
-    fn an_uppercase_suffix_is_listed_too() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("UPPER.DESKSPACE-THEME.TOML");
-        ThemeFile {
-            name: "Upper".to_owned(),
-            ..ThemeFile::default()
-        }
-        .save(&path)
-        .unwrap();
-
-        let themes = ThemeFile::list(dir.path());
-        assert_eq!(themes.len(), 1);
-        assert_eq!(themes[0].name, "Upper");
     }
 }

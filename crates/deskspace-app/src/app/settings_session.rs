@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use deskspace_config::{IconDownloads, ThemeFile};
+use deskspace_config::{IconDownloads, PackKind, ThemeFile};
 use deskspace_core::geometry::{Point, Rect};
 use deskspace_core::{Command, ItemKind, Space, SpaceId, SpaceLook, UnavailableReason};
 use deskspace_platform::{
@@ -215,7 +215,7 @@ impl App {
         let fonts = self.fonts.installed();
         let session = self.settings_ui.session.get_or_insert_with(|| {
             let mut session = Session::new(config);
-            session.themes = ThemeFile::list(&self.store.themes_dir());
+            session.themes = ThemeFile::list(&self.store.pack_dir(PackKind::Theme));
             session.fonts = fonts.to_vec();
             session
         });
@@ -543,7 +543,7 @@ impl App {
         else {
             return;
         };
-        let path = ThemeFile::with_suffix(&chosen);
+        let path = PackKind::Theme.with_extension(&chosen);
         if path != chosen
             && path.exists()
             && !ui.confirm(
@@ -566,11 +566,7 @@ impl App {
         let Some(look) = settings::look_to_save(&self.config, scope) else {
             return;
         };
-        let theme = ThemeFile {
-            name: ThemeFile::name_from_path(&path),
-            look,
-            ..ThemeFile::default()
-        };
+        let theme = ThemeFile::new(PackKind::Theme.name_from_path(&path), look);
         match theme.save(&path) {
             Ok(()) => tracing::info!(path = %path.display(), "saved a theme"),
             Err(error) => ui.alert("DeskSpace could not save the theme", &error.to_string()),

@@ -30,11 +30,11 @@ are collected in section V instead of blocking:
 **Recommended next order (2026-12-07):**
 1. **Foundational unblockers:** R14b-R14z (table-driven settings fields,
    D47, section B; `settings/apply.rs` is near the `file_size.rs` limit and
-   nearly every upcoming track adds settings) and N3 (shared pack loader in
-   `deskspace-config`, D46 — unblocks C57, N4, C27, T40, and C43).
+   nearly every upcoming track adds settings). N3's shared pack loader has
+   landed, so C57, N4, C27, T40, and C43 can build on `pack.rs`.
 2. **Pre-v0.4 groundwork:** C55 (pre-release update channel, D6 — ahead of
-   v0.4.0 pre-releases), C57 (settings import/export & reset, D50 — after N3),
-   and C21 (pure shortcut model for normal spaces, D3 — ahead of C29).
+   v0.4.0 pre-releases), C57 (settings import/export & reset, D50), and C21
+   (pure shortcut model for normal spaces, D3 — ahead of C29).
 3. **v0.4 "Flow" (M5) flagships:** C25b-C25d (Privacy mode & capture
    exclusion, D34), C36b-C36c (Quick-hide & shared Explorer mouse hook, D35),
    and C39 / C50 (Icon tint and Wallpaper tint, D37, reusing `C38`'s shared
@@ -1185,22 +1185,6 @@ Rules for every N task:
    so never edit or delete one; add new ones when the format changes.
 5. **A verb calls an existing `App` method.** It is never a second way to change
    the model.
-
-- [ ] **N3. One loader for every pack kind (config).** Approved in
-  `ROADMAP.md` D46 (after N2; lands before any second kind, N4 or T40, so the
-  second kind does not copy the first):
-  - `deskspace-config/src/pack.rs` holds `PackHeader { format, name, author }`,
-    which each kind's file includes with `#[serde(flatten)]`.
-  - `read_capped(path, max)` is N2's size check, moved there.
-  - `list(dir, extension)` returns each pack's path and header, sorted by
-    name. It skips a file that fails to parse, with a `warn`.
-  - `PackKind` is an enum with one row per kind (folder name and file
-    extension). It starts with `Theme` alone; each later kind adds its own
-    variant.
-  - `ConfigStore::pack_dir(kind)` replaces `themes_dir`.
-  - Tests: N1's reference files still load (flattening must not change the
-    format), a listing sorts and skips a broken file, and the cap holds.
-  - If C10c has landed, its "Themes" choice reads `list`.
 
 - [ ] **N4. Colour schemes.** Approved option (a) in `ROADMAP.md` D46: a
   `ColorScheme` type in core holding only the colour fields (`tint`, `text`,

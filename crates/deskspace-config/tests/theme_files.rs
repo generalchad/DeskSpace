@@ -27,21 +27,18 @@ fn reference(name: &str) -> PathBuf {
 #[test]
 fn minimal_loads_as_the_defaults() {
     let theme = ThemeFile::load(&reference("minimal.deskspace-theme.toml")).unwrap();
-    assert_eq!(
-        theme,
-        ThemeFile {
-            name: "Minimal".to_owned(),
-            ..ThemeFile::default()
-        }
-    );
+    assert_eq!(theme, ThemeFile::new("Minimal", SpaceLook::default()));
 }
 
 #[test]
 fn full_loads_with_exactly_the_values_written() {
     let theme = ThemeFile::load(&reference("full.deskspace-theme.toml")).unwrap();
-    assert_eq!(theme.format, 1);
-    assert_eq!(theme.name, "Reference full");
-    assert_eq!(theme.author.as_deref(), Some("DeskSpace contributors"));
+    assert_eq!(theme.header.format, 1);
+    assert_eq!(theme.header.name, "Reference full");
+    assert_eq!(
+        theme.header.author.as_deref(),
+        Some("DeskSpace contributors")
+    );
     assert_eq!(
         theme.look,
         SpaceLook {
@@ -84,7 +81,7 @@ fn full_loads_with_exactly_the_values_written() {
 fn hostile_loads_with_each_value_at_the_edge_of_its_range() {
     let theme = ThemeFile::load(&reference("hostile.deskspace-theme.toml")).unwrap();
     assert_eq!(
-        theme.name.chars().count(),
+        theme.header.name.chars().count(),
         100,
         "the long name still loads, cut to its limit"
     );
@@ -107,8 +104,8 @@ fn hostile_loads_with_each_value_at_the_edge_of_its_range() {
 #[test]
 fn a_newer_format_still_loads() {
     let theme = ThemeFile::load(&reference("newer.deskspace-theme.toml")).unwrap();
-    assert_eq!(theme.format, 99);
-    assert_eq!(theme.name, "Future format");
+    assert_eq!(theme.header.format, 99);
+    assert_eq!(theme.header.name, "Future format");
     assert_eq!(theme.look.gap, 8);
     assert_eq!(theme.look.theme.mode, ThemeMode::Light);
 }

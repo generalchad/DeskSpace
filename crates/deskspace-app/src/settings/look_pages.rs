@@ -50,7 +50,7 @@ impl LookView<'_> {
         } else {
             vec!["Choose a theme\u{2026}"]
         };
-        options.extend(self.themes.iter().map(|theme| theme.name.as_str()));
+        options.extend(self.themes.iter().map(|theme| theme.header.name.as_str()));
         let current = self
             .themes
             .iter()

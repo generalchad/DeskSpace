@@ -672,16 +672,20 @@ default in `Default`.
   revision. The cache is trusted once written: only the download is
   verified, and a cached file that does not parse is deleted so the next
   need fetches it again.
-- `ThemeFile` (`theme_file.rs`, F-58) is the shared-look file: `format = 1`,
-  a `name`, an optional `author`, and a `[look]` table holding a `SpaceLook`.
-  Missing fields default, out-of-range values clamp on load, unknown keys are
-  ignored, and a newer `format` loads with a warning. A file over 64 KiB is
-  refused before it is parsed, a long `name` or `author` is cut to 100
-  characters, and saves share the config's atomic temp-write-and-rename.
-  `themes_dir()` is a `themes` folder beside the config, so a scratch
-  `--config` has its own. The theme page uses the file dialogs (C10b) to
-  save and load one, and lists the folder's files when the window opens
-  (C10c). A word this build does not know in an enum field, in a theme file or
+- Packs (`pack.rs`, D46) are the files a user shares. Every kind starts
+  with a `PackHeader` (`format`, `name`, optional `author`), flattened into
+  its file type, and is one `PackKind` row: its folder, extension, and size
+  limit. A file over its limit is refused before it is parsed, a long `name`
+  or `author` is cut to 100 characters, a newer `format` loads with a
+  warning, and saves share the config's atomic temp-write-and-rename.
+  `pack::list` reads only headers, sorted by name, and skips a file that does
+  not read. `pack_dir(kind)` is a folder beside the config, so a scratch
+  `--config` has its own.
+- `ThemeFile` (`theme_file.rs`, F-58) is the shared-look pack: the header
+  and a `[look]` table holding a `SpaceLook`. Missing fields default,
+  out-of-range values clamp on load, and unknown keys are ignored. The theme
+  page uses the file dialogs (C10b) to save and load one, and lists the
+  folder's files when the window opens (C10c). A word this build does not know in an enum field, in a theme file or
   the config, loads as that field's default through
   `deskspace_core::lenient::known_or_default`, so a file from a newer build
   still opens; a value of the wrong type still fails the file.

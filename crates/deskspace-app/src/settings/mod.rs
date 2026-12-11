@@ -667,10 +667,9 @@ mod tests {
         let (config, id) = config_with_space("Work");
         let mut session = Session::new(&config);
         session.select_scope(Scope::Space(id), ScopeKind::Space);
-        session.themes.push(ThemeFile {
-            name: "Sunset".to_owned(),
-            ..ThemeFile::default()
-        });
+        session
+            .themes
+            .push(ThemeFile::new("Sunset", SpaceLook::default()));
 
         let built = form(&config, &session);
         assert!(built.field(field::THEMES).unwrap().enabled);
@@ -1700,10 +1699,9 @@ mod tests {
         let (config, _) = config_with_space("Work");
         let without = form(&config, &Session::new(&config));
         let mut themed = Session::new(&config);
-        themed.themes.push(ThemeFile {
-            name: "Sunset".to_owned(),
-            ..ThemeFile::default()
-        });
+        themed
+            .themes
+            .push(ThemeFile::new("Sunset", SpaceLook::default()));
         let with = form(&config, &themed);
 
         assert!(without.same_shape(&with));

@@ -7234,3 +7234,4 @@ takes an id listed here or used anywhere above
 - **C37e.** Add Fold settings UI and documentation (junior, app, docs).
 - **C37.** Fold open modes, compact bar, and title fold button (ROADMAP F-04, F-78, D36; core, config, app, platform).
 - **T50.** Redesign Magic lamp with Genie S-curves, compact fold, and bilinear AA (platform, render; commit `8b11757`).
+- **N3.** One loader for every pack kind (config).
