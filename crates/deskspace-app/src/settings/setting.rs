@@ -9,6 +9,7 @@
 //! rows; they keep their own tables.
 
 use super::FieldEffect;
+use super::tables::values_with;
 use deskspace_core::Color;
 use deskspace_platform::{Field, FieldValue, SliderMark};
 
@@ -77,6 +78,15 @@ pub(super) enum Control<T> {
         get: for<'a> fn(&'a T, &Env) -> &'a str,
         set: fn(&mut T, String, &Env),
     },
+    /// A drop-down list of counts: `presets`, in ascending order, with the
+    /// stored count among them when it is not one, so a hand-edited value
+    /// still shows. Each is labelled by `label`.
+    Count {
+        presets: &'static [u32],
+        label: fn(u32) -> String,
+        get: fn(&T, &Env) -> u32,
+        set: fn(&mut T, u32, &Env),
+    },
 }
 
 impl<T> Setting<T> {
@@ -109,6 +119,22 @@ impl<T> Setting<T> {
             Control::Toggle { get, .. } => Field::toggle(self.id, self.label, get(target, env)),
             Control::Color { get, .. } => Field::color(self.id, self.label, get(target, env)),
             Control::Text { get, .. } => Field::text(self.id, self.label, get(target, env)),
+            Control::Count {
+                presets,
+                label,
+                get,
+                ..
+            } => {
+                let current = get(target, env);
+                let counts = values_with(presets, current);
+                let labels: Vec<String> = counts.iter().map(|count| label(*count)).collect();
+                let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+                let selected = counts
+                    .iter()
+                    .position(|count| *count == current)
+                    .unwrap_or(0);
+                Field::choice(self.id, self.label, &labels, selected)
+            }
         };
         field.enabled((self.enabled)(target, env))
     }
@@ -135,6 +161,16 @@ impl<T> Setting<T> {
             (Control::Toggle { set, .. }, FieldValue::Toggle(on)) => set(target, *on, env),
             (Control::Color { set, .. }, FieldValue::Color(color)) => set(target, *color, env),
             (Control::Text { set, .. }, FieldValue::Text(text)) => set(target, text.clone(), env),
+            (
+                Control::Count {
+                    presets, get, set, ..
+                },
+                FieldValue::Choice(index),
+            ) => {
+                if let Some(count) = values_with(presets, get(target, env)).get(*index) {
+                    set(target, *count, env);
+                }
+            }
             _ => return None,
         }
         Some(self.effect)
@@ -222,6 +258,7 @@ mod tests {
         option: usize,
         color: Color,
         text: String,
+        count: u32,
     }
 
     impl Default for Target {
@@ -232,6 +269,7 @@ mod tests {
                 option: 0,
                 color: Color::rgb(0, 0, 0),
                 text: String::new(),
+                count: 0,
             }
         }
     }
@@ -314,7 +352,20 @@ mod tests {
         },
     };
 
-    const TABLE: &[Setting<Target>] = &[RANGE, CHOICE, TOGGLE, COLOR, TEXT];
+    const COUNT: Setting<Target> = Setting {
+        id: 12,
+        label: "Count",
+        effect: FieldEffect::Lens,
+        enabled: |_, _| true,
+        control: Control::Count {
+            presets: &[0, 10, 50],
+            label: |count| format!("{count} items"),
+            get: |target, _| target.count,
+            set: |target, count, _| target.count = count,
+        },
+    };
+
+    const TABLE: &[Setting<Target>] = &[RANGE, CHOICE, TOGGLE, COLOR, TEXT, COUNT];
 
     #[test]
     fn a_range_row_shows_its_value_clamped_with_its_unit_and_marks() {
@@ -509,6 +560,62 @@ mod tests {
         );
     }
 
+    fn count_options(target: &Target) -> FieldKind {
+        COUNT.field(target, &ENV).kind
+    }
+
+    #[test]
+    fn a_count_row_lists_its_presets_with_a_stored_count_among_them() {
+        assert_eq!(
+            count_options(&Target {
+                count: 10,
+                ..Target::default()
+            }),
+            FieldKind::Choice {
+                options: vec!["0 items".into(), "10 items".into(), "50 items".into()],
+                selected: 1,
+            }
+        );
+        assert_eq!(
+            count_options(&Target {
+                count: 25,
+                ..Target::default()
+            }),
+            FieldKind::Choice {
+                options: vec![
+                    "0 items".into(),
+                    "10 items".into(),
+                    "25 items".into(),
+                    "50 items".into(),
+                ],
+                selected: 2,
+            },
+            "a hand-edited count shows in its place"
+        );
+    }
+
+    #[test]
+    fn a_count_edit_sets_the_listed_count_and_one_past_the_list_changes_nothing() {
+        let mut target = Target {
+            count: 25,
+            ..Target::default()
+        };
+        assert_eq!(
+            COUNT.apply(&mut target, &FieldValue::Choice(3), &ENV),
+            Some(FieldEffect::Lens)
+        );
+        assert_eq!(target.count, 50, "the index counts the stored count");
+        assert_eq!(
+            COUNT.apply(&mut target, &FieldValue::Choice(3), &ENV),
+            Some(FieldEffect::Lens)
+        );
+        assert_eq!(target.count, 50);
+        assert_eq!(
+            COUNT.apply(&mut target, &FieldValue::Toggle(true), &ENV),
+            None
+        );
+    }
+
     #[test]
     fn every_test_row_shows_back_what_it_applied() {
         check_rows_show_back_what_they_apply(TABLE, Target::default, &ENV);
@@ -517,7 +624,7 @@ mod tests {
     #[test]
     fn find_returns_the_row_with_the_id() {
         assert!(find(TABLE, 7).is_some());
-        assert!(find(TABLE, 11).is_some());
-        assert!(find(TABLE, 12).is_none());
+        assert!(find(TABLE, 12).is_some());
+        assert!(find(TABLE, 13).is_none());
     }
 }

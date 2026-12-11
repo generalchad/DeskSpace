@@ -10,7 +10,7 @@ use super::ids::field;
 use super::setting::{Control, Env, Setting};
 use super::tables::{
     EXTENSIONS_OPTIONS, LENS_LIMITS, LENS_TITLES, LENS_WINDOWS, TAB_ORIENTATIONS,
-    TAB_PAGINATE_OPTIONS, THUMBNAILS_OPTIONS, limit_label, values_with, window_label,
+    TAB_PAGINATE_OPTIONS, THUMBNAILS_OPTIONS, limit_label, window_label,
 };
 use super::view_fields::{VIEW_PAGE_IDS, view_fields};
 use super::*;
@@ -26,25 +26,6 @@ pub(super) const RESIZE_TO_FIT_NOTE: &str = "For the icon views. Off, a lens kee
 /// How "Show at most" picks: the first items in the lens's order.
 const LENS_LIMIT_NOTE: &str = "A limit keeps the first items in the lens's order. For the \
      newest, sort by Date modified with the newest first.";
-
-/// A lens's dropdown over numbers: `presets` plus the saved `current`, each
-/// labelled by `label`.
-fn lens_number_choice(
-    id: u32,
-    text: &str,
-    presets: &[u32],
-    current: u32,
-    label: fn(u32) -> String,
-) -> Field {
-    let values = values_with(presets, current);
-    let labels: Vec<String> = values.iter().map(|value| label(*value)).collect();
-    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
-    let selected = values
-        .iter()
-        .position(|value| *value == current)
-        .unwrap_or(0);
-    Field::choice(id, text, &labels, selected)
-}
 
 /// A space's View page: its view mode, status bar, extension choice,
 /// sort rule, and Fit to contents. Built for every scope so the form keeps its shape,
@@ -143,8 +124,11 @@ pub(super) fn folder_page(
     unavailable: Option<UnavailableReason>,
     is_onedrive: bool,
     session: &Session,
+    env: &Env,
 ) -> SettingsPage {
     let view = space.and_then(Space::folder_view);
+    let defaults = FolderView::default();
+    let rows_view = view.unwrap_or(&defaults);
     // A filter shows the text as typed while the window is open, so the form
     // never rewrites it mid-edit; otherwise the lens's own list.
     let filter_text = |id: u32, patterns: fn(&FolderView) -> &[String]| {
@@ -180,22 +164,14 @@ pub(super) fn folder_page(
             Field::text(field::LENS_TITLE_TEXT, "Custom title", custom_text)
                 .enabled(title == LensTitle::Custom),
             Field::heading(field::LENS_CONTENTS_HEADING, "Contents"),
-            Field::toggle(
-                field::LENS_SHOW_HIDDEN,
-                "Show hidden files",
-                view.is_some_and(|view| view.show_hidden),
-            ),
+            LENS_SHOW_HIDDEN.field(rows_view, env),
             Field::toggle(
                 field::LENS_SHOW_SYNC_STATUS,
                 "Show sync status",
                 is_onedrive && view.is_some_and(|view| view.show_sync_status),
             )
             .enabled(is_onedrive),
-            Field::toggle(
-                field::LENS_RESIZE_TO_FIT,
-                RESIZE_TO_FIT,
-                view.is_some_and(|view| view.resize_to_fit),
-            ),
+            LENS_RESIZE_TO_FIT.field(rows_view, env),
             Field::note(field::LENS_RESIZE_NOTE, RESIZE_TO_FIT_NOTE),
             Field::heading(field::LENS_FILTER_HEADING, "Filter"),
             Field::text(
@@ -208,24 +184,72 @@ pub(super) fn folder_page(
                 "Hide",
                 filter_text(field::LENS_HIDE, |view| &view.exclude),
             ),
-            lens_number_choice(
-                field::LENS_MODIFIED,
-                "Modified",
-                &LENS_WINDOWS,
-                view.map_or(0, |view| view.modified_within_days),
-                window_label,
-            ),
-            lens_number_choice(
-                field::LENS_LIMIT,
-                "Show at most",
-                &LENS_LIMITS,
-                view.map_or(0, |view| view.limit),
-                limit_label,
-            ),
+            LENS_MODIFIED.field(rows_view, env),
+            LENS_LIMIT.field(rows_view, env),
             Field::note(field::LENS_LIMIT_NOTE, LENS_LIMIT_NOTE),
         ],
     }
 }
+
+/// The Folder page's rows, over the selected lens's `FolderView`. Its title
+/// fields send `SetLensTitle` with the title's text, and Show sync status
+/// has a meaning only on a OneDrive lens, so they are not rows.
+pub(super) const FOLDER_SETTINGS: &[Setting<FolderView>] = &[
+    LENS_SHOW_HIDDEN,
+    LENS_RESIZE_TO_FIT,
+    LENS_MODIFIED,
+    LENS_LIMIT,
+];
+
+const LENS_SHOW_HIDDEN: Setting<FolderView> = Setting {
+    id: field::LENS_SHOW_HIDDEN,
+    label: "Show hidden files",
+    effect: FieldEffect::Lens,
+    enabled: |_, _| true,
+    control: Control::Toggle {
+        get: |view, _| view.show_hidden,
+        set: |view, on, _| view.show_hidden = on,
+    },
+};
+
+/// The folder's next change resizes the lens, not the toggle, so Cancel has
+/// no size to put back.
+const LENS_RESIZE_TO_FIT: Setting<FolderView> = Setting {
+    id: field::LENS_RESIZE_TO_FIT,
+    label: RESIZE_TO_FIT,
+    effect: FieldEffect::None,
+    enabled: |_, _| true,
+    control: Control::Toggle {
+        get: |view, _| view.resize_to_fit,
+        set: |view, on, _| view.resize_to_fit = on,
+    },
+};
+
+const LENS_MODIFIED: Setting<FolderView> = Setting {
+    id: field::LENS_MODIFIED,
+    label: "Modified",
+    effect: FieldEffect::Lens,
+    enabled: |_, _| true,
+    control: Control::Count {
+        presets: &LENS_WINDOWS,
+        label: window_label,
+        get: |view, _| view.modified_within_days,
+        set: |view, days, _| view.modified_within_days = days,
+    },
+};
+
+const LENS_LIMIT: Setting<FolderView> = Setting {
+    id: field::LENS_LIMIT,
+    label: "Show at most",
+    effect: FieldEffect::Lens,
+    enabled: |_, _| true,
+    control: Control::Count {
+        presets: &LENS_LIMITS,
+        label: limit_label,
+        get: |view, _| view.limit,
+        set: |view, limit, _| view.limit = limit,
+    },
+};
 
 /// A space's Items page: a preview of the space whose items can be
 /// deleted (the X on each) and added to (the + tile; F-53).
@@ -338,6 +362,11 @@ mod tests {
                 .all(|row| (row.enabled)(&enabled(), &Env::default()))
         );
         check_rows_show_back_what_they_apply(TAB_SETTINGS, enabled, &Env::default());
+    }
+
+    #[test]
+    fn the_folder_rows_show_back_what_they_apply() {
+        check_rows_show_back_what_they_apply(FOLDER_SETTINGS, FolderView::default, &Env::default());
     }
 
     #[test]

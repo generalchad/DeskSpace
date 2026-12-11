@@ -5,14 +5,13 @@ use super::config_pages::{ANIMATION_SETTINGS, CONFIG_SETTINGS};
 use super::fold_fields::{NEW_SPACE_FOLD_IDS, apply_fold_field, fold_edit};
 use super::ids::field;
 use super::look_pages::{LOOK_SETTINGS, SHADOW_SETTINGS};
-use super::pages::{TAB_SETTINGS, parse_patterns};
+use super::pages::{FOLDER_SETTINGS, TAB_SETTINGS, parse_patterns};
 use super::session::Session;
 use super::setting;
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, EDGES, EXTENSIONS_OPTIONS, HOTKEY_BINDINGS, LENS_TITLES,
     THUMBNAILS_OPTIONS, is_hotkey_field,
 };
-use super::tables::{LENS_LIMITS, LENS_WINDOWS, values_with};
 use super::tables::{group_from_choice, group_with_order, sort_keys};
 use super::*;
 use super::{FieldEffect, scope_space};
@@ -259,15 +258,18 @@ fn lens_edit(
     profile: &Path,
 ) -> Option<(SpaceId, Command, FieldEffect)> {
     let space = scope_space(config, session).filter(|space| space.is_lens())?;
+    if let Some(row) = setting::find(FOLDER_SETTINGS, id) {
+        let mut view = space.folder_view()?.clone();
+        // The Folder rows read nothing from Windows.
+        let effect = row.apply(&mut view, value, &setting::Env::default())?;
+        session.dirty = true;
+        return Some((
+            space.id,
+            Command::SetLensView { id: space.id, view },
+            effect,
+        ));
+    }
     let (command, effect) = match (id, value) {
-        (field::LENS_SHOW_HIDDEN, FieldValue::Toggle(on)) => {
-            let mut view = space.folder_view()?.clone();
-            view.show_hidden = *on;
-            (
-                Command::SetLensView { id: space.id, view },
-                FieldEffect::Lens,
-            )
-        }
         (field::LENS_SHOW_SYNC_STATUS, FieldValue::Toggle(on)) => {
             if !session.onedrive_lenses.contains(&space.id) {
                 return None;
@@ -279,16 +281,6 @@ fn lens_edit(
                 FieldEffect::Appearance,
             )
         }
-        // The folder's next change resizes the lens, not the toggle, so Cancel
-        // has no size to put back.
-        (field::LENS_RESIZE_TO_FIT, FieldValue::Toggle(on)) => {
-            let mut view = space.folder_view()?.clone();
-            view.resize_to_fit = *on;
-            (
-                Command::SetLensView { id: space.id, view },
-                FieldEffect::None,
-            )
-        }
         (field::LENS_SHOW_ONLY | field::LENS_HIDE, FieldValue::Text(text)) => {
             let mut view = space.folder_view()?.clone();
             let patterns = parse_patterns(text);
@@ -298,19 +290,6 @@ fn lens_edit(
                 view.exclude = patterns;
             }
             session.filter_texts.insert((space.id, id), text.clone());
-            (
-                Command::SetLensView { id: space.id, view },
-                FieldEffect::Lens,
-            )
-        }
-        (field::LENS_LIMIT | field::LENS_MODIFIED, FieldValue::Choice(index)) => {
-            let mut view = space.folder_view()?.clone();
-            if id == field::LENS_LIMIT {
-                view.limit = *values_with(&LENS_LIMITS, view.limit).get(*index)?;
-            } else {
-                view.modified_within_days =
-                    *values_with(&LENS_WINDOWS, view.modified_within_days).get(*index)?;
-            }
             (
                 Command::SetLensView { id: space.id, view },
                 FieldEffect::Lens,
@@ -553,7 +532,7 @@ pub fn apply_space_theme(
 
 #[cfg(test)]
 mod tests {
-    use super::super::tables::BORDER_SOURCES;
+    use super::super::tables::{BORDER_SOURCES, LENS_LIMITS, LENS_WINDOWS};
     use super::*;
     use crate::fixtures::{apply, create_lens, create_space};
     use deskspace_config::ThemeFile;

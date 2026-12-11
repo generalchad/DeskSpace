@@ -483,11 +483,11 @@ Rules for every task here:
    before (id, label, kind, enabled rule) and applies the same value with the
    same `FieldEffect`. The handler tests (`every_editable_*_has_a_handler`)
    keep passing until R14z. `field::` ids keep their values.
-2. **Add a control kind only when a page needs it.** `Control` has `Range`,
-   `Choice`, `Toggle`, `Color`, and `Text`; a page that needs another adds that
-   variant, with `field` and `apply` arms and tests in `setting.rs`. A
-   `Choice` reads and writes an index into the existing `(value, label)`
-   table in `tables.rs`, so the table stays the one list.
+2. **Add a control kind only when a page needs it.** A page that needs a
+   control `Control` lacks adds that variant, with `field` and `apply` arms
+   and tests in `setting.rs`, as the Folder page added `Count`. A `Choice`
+   reads and writes an index into the existing `(value, label)` table in
+   `tables.rs`, so the table stays the one list.
 3. **One table per target.** `LOOK_SETTINGS: &[Setting<SpaceLook>]` holds
    the look pages' rows, `CONFIG_SETTINGS: &[Setting<Config>]` those of
    DeskSpace's pages and the new-space defaults, and `ANIMATION_SETTINGS`
@@ -504,12 +504,14 @@ Rules for every task here:
    option greys by `system_animations` (`STAGGER`).
 6. **Not rows.** Fields whose options come from the session stay
    hand-written: `THEMES`, the Fonts page, the hotkeys (`HOTKEY_BINDINGS`),
-   the lens filter text, and sort and group choices whose list depends on a
-   OneDrive lens. So do headings, notes, buttons, and the Items preview.
+   the lens filter text, and the fields that depend on a OneDrive lens (sort
+   and group choices whose list has Status, and Show sync status). So do a
+   lens's title fields, which send `SetLensTitle` with the title's text, and
+   headings, notes, buttons, and the Items preview.
 
-- [ ] **R14g. A space's View and Folder pages (junior).** One table per
-  target (rule 3); the choices rule 6 names stay. The Tabs page is done
-  (`TAB_SETTINGS`).
+- [ ] **R14g. A space's View page (junior).** One table per target (rule
+  3); the choices rule 6 names stay. The Tabs and Folder pages are done
+  (`TAB_SETTINGS`, `FOLDER_SETTINGS`).
   - The view and fold groups are shared: `view_fields` and `fold_fields`
     build them on the View page, New spaces, and New lenses, each with its
     own ids (`ViewIds`, `FoldFieldIds`), and `apply_field` still holds the
