@@ -3,15 +3,15 @@
 
 use super::fold_fields::{NEW_SPACE_FOLD_IDS, apply_fold_field, fold_edit};
 use super::ids::field;
-use super::look_pages::LOOK_SETTINGS;
+use super::look_pages::{LOOK_SETTINGS, SHADOW_SETTINGS};
 use super::pages::parse_patterns;
 use super::session::Session;
 use super::setting;
 use super::tables::{
-    ANIMATION_CARDS, AnimationCard, BACKDROPS, BORDER_SOURCES, EDGES, EXTENSIONS_OPTIONS,
-    FOLD_BUTTON_VISIBILITIES, HOTKEY_BINDINGS, ICON_DOWNLOAD_OPTIONS, LABEL_LINES_OPTIONS,
-    LABEL_SHADOW_OPTIONS, LENS_TITLES, MODES, NEW_SPACE_ICON_OPTIONS, PRESETS, STARTUP_ORDERS,
-    TAB_ORIENTATIONS, TAB_PAGINATE_OPTIONS, THUMBNAILS_OPTIONS, is_hotkey_field,
+    ANIMATION_CARDS, AnimationCard, EDGES, EXTENSIONS_OPTIONS, HOTKEY_BINDINGS,
+    ICON_DOWNLOAD_OPTIONS, LABEL_LINES_OPTIONS, LABEL_SHADOW_OPTIONS, LENS_TITLES, MODES,
+    NEW_SPACE_ICON_OPTIONS, PRESETS, STARTUP_ORDERS, TAB_ORIENTATIONS, TAB_PAGINATE_OPTIONS,
+    THUMBNAILS_OPTIONS, is_hotkey_field,
 };
 use super::tables::{LENS_LIMITS, LENS_WINDOWS, values_with};
 use super::tables::{group_from_choice, group_with_order, sort_keys};
@@ -31,56 +31,6 @@ fn apply_look_field(
     }
     let theme = &mut look.theme;
     Some(match (id, value) {
-        (field::BACKDROP, FieldValue::Choice(index)) => {
-            theme.backdrop = BACKDROPS
-                .get(*index)
-                .map_or(theme.backdrop, |entry| entry.0);
-            FieldEffect::Appearance
-        }
-        (field::CORNERS, FieldValue::Slider(radius)) => {
-            theme.corner_radius = (*radius).clamp(0, corner::MAX.into()) as u8;
-            FieldEffect::Appearance
-        }
-        (field::TINT_OPACITY, FieldValue::Slider(value)) => {
-            theme.tint_opacity =
-                (*value).clamp(TINT_OPACITY_RANGE.0.into(), TINT_OPACITY_RANGE.1.into()) as u8;
-            FieldEffect::Appearance
-        }
-        (field::TITLE_SHADING, FieldValue::Slider(value)) => {
-            theme.title_shading =
-                (*value).clamp(TITLE_SHADING_RANGE.0.into(), TITLE_SHADING_RANGE.1.into()) as u8;
-            FieldEffect::Appearance
-        }
-        (field::BORDER, FieldValue::Toggle(on)) => {
-            theme.show_border = *on;
-            FieldEffect::Appearance
-        }
-        (field::BORDER_WIDTH, FieldValue::Slider(value)) => {
-            theme.border_width =
-                (*value).clamp(BORDER_WIDTH_RANGE.0.into(), BORDER_WIDTH_RANGE.1.into()) as u8;
-            FieldEffect::Appearance
-        }
-        (field::BORDER_SOURCE, FieldValue::Choice(index)) => {
-            let source = BORDER_SOURCES
-                .get(*index)
-                .map_or(theme.border_source, |entry| entry.0);
-            if source == BorderSource::Custom && theme.border_source != BorderSource::Custom {
-                // Start from the border on screen rather than a stale color.
-                theme.border_color = theme.palette(system_dark).border.with_alpha(255);
-            }
-            theme.border_source = source;
-            FieldEffect::Appearance
-        }
-        (field::BORDER_COLOR, FieldValue::Color(color)) => {
-            theme.border_color = color.with_alpha(255);
-            FieldEffect::Appearance
-        }
-        (field::BORDER_OPACITY, FieldValue::Slider(value)) => {
-            theme.border_opacity =
-                (*value).clamp(BORDER_OPACITY_RANGE.0.into(), BORDER_OPACITY_RANGE.1.into()) as u8;
-            FieldEffect::Appearance
-        }
-        (id, value) if apply_shadow_edit(theme, id, value.clone()) => FieldEffect::Appearance,
         (field::PRESET, FieldValue::Choice(index)) => {
             theme.preset = PRESETS.get(*index).map_or(theme.preset, |entry| entry.0);
             // Mirroring also imports Explorer's icon size and item spacing, so
@@ -116,12 +66,6 @@ fn apply_look_field(
         (field::GRID_PADDING, FieldValue::Slider(value)) => {
             look.padding = (*value).clamp(GAP_RANGE.0, GAP_RANGE.1);
             FieldEffect::Layout
-        }
-        (field::THEME_FOLD_BUTTON, FieldValue::Choice(index)) => {
-            theme.fold_button = FOLD_BUTTON_VISIBILITIES
-                .get(*index)
-                .map_or(theme.fold_button, |entry| entry.0);
-            FieldEffect::Appearance
         }
         _ => return None,
     })
@@ -356,22 +300,24 @@ pub fn apply_field(
 }
 
 /// Applies an edit to a shadow field (`SHADOW`, `SHADOW_SIZE`, or
-/// `SHADOW_OPACITY`). Returns whether `id` and `value` were one. The
-/// settings window and the debug window (ROADMAP D15) both edit through it.
+/// `SHADOW_OPACITY`) through its row. Returns whether `id` and `value` were
+/// one. The settings window and the debug window (ROADMAP D15) both edit
+/// through the rows; the debug window edits the global `Theme`, so the row
+/// is applied to a look holding it for the moment.
 pub fn apply_shadow_edit(theme: &mut Theme, id: u32, value: FieldValue) -> bool {
-    match (id, value) {
-        (field::SHADOW, FieldValue::Toggle(on)) => theme.show_shadow = on,
-        (field::SHADOW_SIZE, FieldValue::Slider(value)) => {
-            theme.shadow_size =
-                value.clamp(SHADOW_SIZE_RANGE.0.into(), SHADOW_SIZE_RANGE.1.into()) as u8;
-        }
-        (field::SHADOW_OPACITY, FieldValue::Slider(value)) => {
-            theme.shadow_opacity =
-                value.clamp(SHADOW_OPACITY_RANGE.0.into(), SHADOW_OPACITY_RANGE.1.into()) as u8;
-        }
-        _ => return false,
-    }
-    true
+    let Some(row) = SHADOW_SETTINGS.into_iter().find(|row| row.id == id) else {
+        return false;
+    };
+    let mut look = SpaceLook {
+        theme: std::mem::take(theme),
+        ..SpaceLook::default()
+    };
+    // The shadow rows read nothing from the screen.
+    let applied = row
+        .apply(&mut look, &value, &setting::Env::default())
+        .is_some();
+    *theme = look.theme;
+    applied
 }
 
 /// Applies an edit to an animation field: a kind's page, or the startup
@@ -747,6 +693,7 @@ pub fn apply_space_theme(
 
 #[cfg(test)]
 mod tests {
+    use super::super::tables::BORDER_SOURCES;
     use super::*;
     use crate::fixtures::{apply, create_lens, create_space};
     use deskspace_config::ThemeFile;

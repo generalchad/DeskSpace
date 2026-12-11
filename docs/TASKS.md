@@ -28,7 +28,7 @@ are collected in section V instead of blocking:
   section D.
 
 **Recommended next order (2026-12-07):**
-1. **Foundational unblockers:** R14c-R14z (table-driven settings fields,
+1. **Foundational unblockers:** R14d-R14z (table-driven settings fields,
    D47, section B; `settings/apply.rs` is near the `file_size.rs` limit and
    nearly every upcoming track adds settings). N3's shared pack loader has
    landed, so C57, N4, C27, T40, and C43 can build on `pack.rs`.
@@ -504,11 +504,7 @@ Rules for every task here:
    the lens filter text, and sort and group choices whose list depends on a
    OneDrive lens. So do headings, notes, buttons, and the Items preview.
 
-- [ ] **R14c. Background and Border & shadow pages (junior).**
-  `BORDER_SOURCE` seeds through `Env`. The debug window edits shadows through
-  `apply_shadow_edit(theme, ..)` on a `Theme`; keep that working through the
-  shadow rows, and if no shape reads well, stop and ask.
-- [ ] **R14d. Icons & labels page (junior).** After: R14c. The rest of the
+- [ ] **R14d. Icons & labels page (junior).** The rest of the
   page; `GRID_GAP` and `GRID_PADDING` are why the look rows edit `SpaceLook`
   rather than `Theme`.
 - [ ] **R14e. DeskSpace's pages (junior).** After: R14d. General, Desktop,

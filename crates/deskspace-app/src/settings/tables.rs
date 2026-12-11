@@ -342,14 +342,13 @@ pub const STATUS_BUTTONS: [StatusButton; 2] = [
     },
 ];
 
-pub(super) fn corner_marks() -> Vec<SliderMark> {
-    vec![
-        SliderMark::new(corner::SQUARE.into(), "None"),
-        SliderMark::new(corner::WINDOWS.into(), "Windows 11"),
-        SliderMark::new(corner::ROUND.into(), "Round"),
-        SliderMark::new(corner::MAX.into(), "Max"),
-    ]
-}
+/// The corner radius slider's marks.
+pub(super) const CORNER_MARKS: &[(i32, &str)] = &[
+    (corner::SQUARE as i32, "None"),
+    (corner::WINDOWS as i32, "Windows 11"),
+    (corner::ROUND as i32, "Round"),
+    (corner::MAX as i32, "Max"),
+];
 
 pub(super) const HOTKEY_HINT: &str = "These work in any program. Combine Ctrl, Alt, Shift, or Win with a \
      letter, digit, or F1-F24, for example Ctrl+Alt+D. Empty leaves the action unbound.";

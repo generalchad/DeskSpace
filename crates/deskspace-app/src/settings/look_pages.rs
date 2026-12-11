@@ -5,8 +5,8 @@
 use super::ids::field;
 use super::setting::{Control, Env, Setting};
 use super::tables::{
-    BACKDROPS, BORDER_SOURCES, FOLD_BUTTON_VISIBILITIES, LABEL_LINES_OPTIONS, LABEL_SHADOW_OPTIONS,
-    MODES, PRESETS, corner_marks,
+    BACKDROPS, BORDER_SOURCES, CORNER_MARKS, FOLD_BUTTON_VISIBILITIES, LABEL_LINES_OPTIONS,
+    LABEL_SHADOW_OPTIONS, MODES, PRESETS,
 };
 use super::*;
 
@@ -88,57 +88,23 @@ impl LookView<'_> {
     }
 
     pub(super) fn background_page(&self) -> SettingsPage {
-        let theme = &self.look.theme;
+        let (look, env) = (self.look, &self.env);
         self.page(
             "Background",
             vec![
                 Field::heading(field::MATERIAL_HEADING, "Material"),
-                Field::choice(
-                    field::BACKDROP,
-                    "Background material",
-                    &labels(&BACKDROPS),
-                    index_of(&BACKDROPS, theme.backdrop),
-                ),
+                BACKDROP.field(look, env),
                 Field::note(
                     field::COMPATIBILITY_NOTE,
                     "Clear glass at 0% tint and 0% title shading, without a border, \
                      shows only the icons and labels. Solid has no tint opacity. \
                      Desktop-hosted spaces are drawn opaque.",
                 ),
-                Field::slider(
-                    field::TINT_OPACITY,
-                    "Tint opacity",
-                    (TINT_OPACITY_RANGE.0.into(), TINT_OPACITY_RANGE.1.into()),
-                    theme
-                        .tint_opacity
-                        .clamp(TINT_OPACITY_RANGE.0, TINT_OPACITY_RANGE.1)
-                        as i32,
-                )
-                .enabled(theme.backdrop != Backdrop::Solid),
-                Field::slider(
-                    field::TITLE_SHADING,
-                    "Title bar shading",
-                    (TITLE_SHADING_RANGE.0.into(), TITLE_SHADING_RANGE.1.into()),
-                    theme
-                        .title_shading
-                        .clamp(TITLE_SHADING_RANGE.0, TITLE_SHADING_RANGE.1)
-                        as i32,
-                ),
-                Field::choice(
-                    field::THEME_FOLD_BUTTON,
-                    "Fold button",
-                    &labels(&FOLD_BUTTON_VISIBILITIES),
-                    index_of(&FOLD_BUTTON_VISIBILITIES, theme.fold_button),
-                ),
+                TINT_OPACITY.field(look, env),
+                TITLE_SHADING.field(look, env),
+                THEME_FOLD_BUTTON.field(look, env),
                 Field::heading(field::CORNERS_HEADING, "Corners"),
-                Field::slider(
-                    field::CORNERS,
-                    "Corner radius",
-                    (corner::SQUARE.into(), corner::MAX.into()),
-                    theme.corner_radius.min(corner::MAX).into(),
-                )
-                .suffix(" px")
-                .marks(corner_marks()),
+                CORNERS.field(look, env),
                 Field::note(
                     field::CORNERS_NOTE,
                     "Acrylic and blur use Windows 11's own corners, up to 8 px; larger \
@@ -149,69 +115,20 @@ impl LookView<'_> {
     }
 
     pub(super) fn border_page(&self) -> SettingsPage {
-        let theme = &self.look.theme;
-        let palette = theme.palette(self.env.system_dark);
+        let (look, env) = (self.look, &self.env);
         self.page(
             "Border & shadow",
             vec![
                 Field::heading(field::BORDER_HEADING, "Border"),
-                Field::toggle(field::BORDER, "Show window border", theme.show_border),
-                Field::slider(
-                    field::BORDER_WIDTH,
-                    "Border thickness",
-                    (BORDER_WIDTH_RANGE.0.into(), BORDER_WIDTH_RANGE.1.into()),
-                    theme
-                        .border_width
-                        .clamp(BORDER_WIDTH_RANGE.0, BORDER_WIDTH_RANGE.1)
-                        as i32,
-                )
-                .suffix(" px")
-                .enabled(theme.show_border),
-                Field::choice(
-                    field::BORDER_SOURCE,
-                    "Border color",
-                    &labels(&BORDER_SOURCES),
-                    index_of(&BORDER_SOURCES, theme.border_source),
-                )
-                .enabled(theme.show_border),
-                Field::color(
-                    field::BORDER_COLOR,
-                    "Custom border color",
-                    palette.border.with_alpha(255),
-                )
-                .enabled(theme.show_border && theme.border_source == BorderSource::Custom),
-                Field::slider(
-                    field::BORDER_OPACITY,
-                    "Border opacity",
-                    (BORDER_OPACITY_RANGE.0.into(), BORDER_OPACITY_RANGE.1.into()),
-                    theme
-                        .border_opacity
-                        .clamp(BORDER_OPACITY_RANGE.0, BORDER_OPACITY_RANGE.1)
-                        as i32,
-                )
-                .enabled(theme.show_border),
+                BORDER.field(look, env),
+                BORDER_WIDTH.field(look, env),
+                BORDER_SOURCE.field(look, env),
+                BORDER_COLOR.field(look, env),
+                BORDER_OPACITY.field(look, env),
                 Field::heading(field::SHADOW_HEADING, "Shadow"),
-                Field::toggle(field::SHADOW, "Show shadow", theme.show_shadow),
-                Field::slider(
-                    field::SHADOW_SIZE,
-                    "Shadow size",
-                    (SHADOW_SIZE_RANGE.0.into(), SHADOW_SIZE_RANGE.1.into()),
-                    theme
-                        .shadow_size
-                        .clamp(SHADOW_SIZE_RANGE.0, SHADOW_SIZE_RANGE.1) as i32,
-                )
-                .suffix(" px")
-                .enabled(theme.show_shadow),
-                Field::slider(
-                    field::SHADOW_OPACITY,
-                    "Shadow opacity",
-                    (SHADOW_OPACITY_RANGE.0.into(), SHADOW_OPACITY_RANGE.1.into()),
-                    theme
-                        .shadow_opacity
-                        .clamp(SHADOW_OPACITY_RANGE.0, SHADOW_OPACITY_RANGE.1)
-                        as i32,
-                )
-                .enabled(theme.show_shadow),
+                SHADOW.field(look, env),
+                SHADOW_SIZE.field(look, env),
+                SHADOW_OPACITY.field(look, env),
             ],
         )
     }
@@ -308,8 +225,25 @@ pub(super) const LOOK_SETTINGS: &[Setting<SpaceLook>] = &[
     USE_ACCENT,
     MARQUEE_COLOR,
     MARQUEE_BORDER,
+    BACKDROP,
+    TINT_OPACITY,
+    TITLE_SHADING,
+    THEME_FOLD_BUTTON,
+    CORNERS,
+    BORDER,
+    BORDER_WIDTH,
+    BORDER_SOURCE,
+    BORDER_COLOR,
+    BORDER_OPACITY,
+    SHADOW,
+    SHADOW_SIZE,
+    SHADOW_OPACITY,
     ICON_SIZE,
 ];
+
+/// The shadow rows, which the debug window edits too (`apply_shadow_edit`).
+pub(super) const SHADOW_SETTINGS: [&Setting<SpaceLook>; 3] =
+    [&SHADOW, &SHADOW_SIZE, &SHADOW_OPACITY];
 
 const MODE: Setting<SpaceLook> = Setting {
     id: field::MODE,
@@ -402,6 +336,191 @@ const MARQUEE_BORDER: Setting<SpaceLook> = Setting {
     },
 };
 
+const BACKDROP: Setting<SpaceLook> = Setting {
+    id: field::BACKDROP,
+    label: "Background material",
+    effect: FieldEffect::Appearance,
+    enabled: |_| true,
+    control: Control::Choice {
+        options: || labels(&BACKDROPS),
+        get: |look, _| index_of(&BACKDROPS, look.theme.backdrop),
+        set: |look, index, _| look.theme.backdrop = BACKDROPS[index].0,
+    },
+};
+
+/// A solid background has no tint opacity.
+const TINT_OPACITY: Setting<SpaceLook> = Setting {
+    id: field::TINT_OPACITY,
+    label: "Tint opacity",
+    effect: FieldEffect::Appearance,
+    enabled: |look| look.theme.backdrop != Backdrop::Solid,
+    control: Control::Range {
+        range: (TINT_OPACITY_RANGE.0 as i32, TINT_OPACITY_RANGE.1 as i32),
+        get: |look, _| look.theme.tint_opacity.into(),
+        set: |look, value, _| look.theme.tint_opacity = value as u8,
+        suffix: "%",
+        editable: false,
+        marks: &[],
+    },
+};
+
+const TITLE_SHADING: Setting<SpaceLook> = Setting {
+    id: field::TITLE_SHADING,
+    label: "Title bar shading",
+    effect: FieldEffect::Appearance,
+    enabled: |_| true,
+    control: Control::Range {
+        range: (TITLE_SHADING_RANGE.0 as i32, TITLE_SHADING_RANGE.1 as i32),
+        get: |look, _| look.theme.title_shading.into(),
+        set: |look, value, _| look.theme.title_shading = value as u8,
+        suffix: "%",
+        editable: false,
+        marks: &[],
+    },
+};
+
+const THEME_FOLD_BUTTON: Setting<SpaceLook> = Setting {
+    id: field::THEME_FOLD_BUTTON,
+    label: "Fold button",
+    effect: FieldEffect::Appearance,
+    enabled: |_| true,
+    control: Control::Choice {
+        options: || labels(&FOLD_BUTTON_VISIBILITIES),
+        get: |look, _| index_of(&FOLD_BUTTON_VISIBILITIES, look.theme.fold_button),
+        set: |look, index, _| look.theme.fold_button = FOLD_BUTTON_VISIBILITIES[index].0,
+    },
+};
+
+const CORNERS: Setting<SpaceLook> = Setting {
+    id: field::CORNERS,
+    label: "Corner radius",
+    effect: FieldEffect::Appearance,
+    enabled: |_| true,
+    control: Control::Range {
+        range: (corner::SQUARE as i32, corner::MAX as i32),
+        get: |look, _| look.theme.corner_radius.into(),
+        set: |look, value, _| look.theme.corner_radius = value as u8,
+        suffix: " px",
+        editable: false,
+        marks: CORNER_MARKS,
+    },
+};
+
+const BORDER: Setting<SpaceLook> = Setting {
+    id: field::BORDER,
+    label: "Show window border",
+    effect: FieldEffect::Appearance,
+    enabled: |_| true,
+    control: Control::Toggle {
+        get: |look, _| look.theme.show_border,
+        set: |look, on, _| look.theme.show_border = on,
+    },
+};
+
+const BORDER_WIDTH: Setting<SpaceLook> = Setting {
+    id: field::BORDER_WIDTH,
+    label: "Border thickness",
+    effect: FieldEffect::Appearance,
+    enabled: |look| look.theme.show_border,
+    control: Control::Range {
+        range: (BORDER_WIDTH_RANGE.0 as i32, BORDER_WIDTH_RANGE.1 as i32),
+        get: |look, _| look.theme.border_width.into(),
+        set: |look, value, _| look.theme.border_width = value as u8,
+        suffix: " px",
+        editable: false,
+        marks: &[],
+    },
+};
+
+/// Choosing a custom border starts it from the border on screen rather than
+/// a stale color.
+const BORDER_SOURCE: Setting<SpaceLook> = Setting {
+    id: field::BORDER_SOURCE,
+    label: "Border color",
+    effect: FieldEffect::Appearance,
+    enabled: |look| look.theme.show_border,
+    control: Control::Choice {
+        options: || labels(&BORDER_SOURCES),
+        get: |look, _| index_of(&BORDER_SOURCES, look.theme.border_source),
+        set: |look, index, env| {
+            let theme = &mut look.theme;
+            let source = BORDER_SOURCES[index].0;
+            if source == BorderSource::Custom && theme.border_source != BorderSource::Custom {
+                theme.border_color = theme.palette(env.system_dark).border.with_alpha(255);
+            }
+            theme.border_source = source;
+        },
+    },
+};
+
+/// Shows the border on screen, greyed, unless the border is a custom one.
+const BORDER_COLOR: Setting<SpaceLook> = Setting {
+    id: field::BORDER_COLOR,
+    label: "Custom border color",
+    effect: FieldEffect::Appearance,
+    enabled: |look| look.theme.show_border && look.theme.border_source == BorderSource::Custom,
+    control: Control::Color {
+        get: |look, env| look.theme.palette(env.system_dark).border.with_alpha(255),
+        set: |look, color, _| look.theme.border_color = color.with_alpha(255),
+    },
+};
+
+const BORDER_OPACITY: Setting<SpaceLook> = Setting {
+    id: field::BORDER_OPACITY,
+    label: "Border opacity",
+    effect: FieldEffect::Appearance,
+    enabled: |look| look.theme.show_border,
+    control: Control::Range {
+        range: (BORDER_OPACITY_RANGE.0 as i32, BORDER_OPACITY_RANGE.1 as i32),
+        get: |look, _| look.theme.border_opacity.into(),
+        set: |look, value, _| look.theme.border_opacity = value as u8,
+        suffix: "%",
+        editable: false,
+        marks: &[],
+    },
+};
+
+const SHADOW: Setting<SpaceLook> = Setting {
+    id: field::SHADOW,
+    label: "Show shadow",
+    effect: FieldEffect::Appearance,
+    enabled: |_| true,
+    control: Control::Toggle {
+        get: |look, _| look.theme.show_shadow,
+        set: |look, on, _| look.theme.show_shadow = on,
+    },
+};
+
+const SHADOW_SIZE: Setting<SpaceLook> = Setting {
+    id: field::SHADOW_SIZE,
+    label: "Shadow size",
+    effect: FieldEffect::Appearance,
+    enabled: |look| look.theme.show_shadow,
+    control: Control::Range {
+        range: (SHADOW_SIZE_RANGE.0 as i32, SHADOW_SIZE_RANGE.1 as i32),
+        get: |look, _| look.theme.shadow_size.into(),
+        set: |look, value, _| look.theme.shadow_size = value as u8,
+        suffix: " px",
+        editable: false,
+        marks: &[],
+    },
+};
+
+const SHADOW_OPACITY: Setting<SpaceLook> = Setting {
+    id: field::SHADOW_OPACITY,
+    label: "Shadow opacity",
+    effect: FieldEffect::Appearance,
+    enabled: |look| look.theme.show_shadow,
+    control: Control::Range {
+        range: (SHADOW_OPACITY_RANGE.0 as i32, SHADOW_OPACITY_RANGE.1 as i32),
+        get: |look, _| look.theme.shadow_opacity.into(),
+        set: |look, value, _| look.theme.shadow_opacity = value as u8,
+        suffix: "%",
+        editable: false,
+        marks: &[],
+    },
+};
+
 /// Explorer's display, while matched, sets the icon size.
 const ICON_SIZE: Setting<SpaceLook> = Setting {
     id: field::ICON_SIZE,
@@ -480,10 +599,16 @@ mod tests {
         let env = Env { system_dark: true };
         for row in LOOK_SETTINGS {
             // Every control enabled, so a color shows its own value rather
-            // than the color mode's.
+            // than the color mode's or the border source's.
             let mut look = SpaceLook::default();
             look.theme.custom_colors = true;
             look.theme.use_accent = false;
+            look.theme.show_border = true;
+            look.theme.border_source = BorderSource::Custom;
+            look.theme.backdrop = Backdrop::Acrylic;
+            look.theme.show_shadow = true;
+            look.theme.preset = Preset::Custom;
+            assert!(row.field(&look, &env).enabled, "{}", row.label);
             for (value, shown) in edits(&row.field(&look, &env).kind) {
                 assert_eq!(
                     row.apply(&mut look, &value, &env),
@@ -506,6 +631,36 @@ mod tests {
             assert_eq!(look.theme.tint, on_screen.tint.with_alpha(255));
             assert_eq!(look.theme.text, on_screen.title_text);
         }
+    }
+
+    #[test]
+    fn a_custom_border_starts_from_the_border_on_screen() {
+        for system_dark in [false, true] {
+            let env = Env { system_dark };
+            let mut look = SpaceLook::default();
+            let on_screen = look.theme.palette(system_dark).border.with_alpha(255);
+            let custom = index_of(&BORDER_SOURCES, BorderSource::Custom);
+            BORDER_SOURCE.apply(&mut look, &FieldValue::Choice(custom), &env);
+            assert_eq!(look.theme.border_source, BorderSource::Custom);
+            assert_eq!(look.theme.border_color, on_screen);
+
+            look.theme.border_color = Color::rgb(9, 8, 7);
+            BORDER_SOURCE.apply(&mut look, &FieldValue::Choice(custom), &env);
+            assert_eq!(
+                look.theme.border_color,
+                Color::rgb(9, 8, 7),
+                "choosing it again keeps the chosen color"
+            );
+        }
+    }
+
+    #[test]
+    fn the_shadow_rows_are_the_shadow_fields() {
+        let ids = SHADOW_SETTINGS.map(|row| row.id);
+        assert_eq!(
+            ids,
+            [field::SHADOW, field::SHADOW_SIZE, field::SHADOW_OPACITY]
+        );
     }
 
     #[test]
