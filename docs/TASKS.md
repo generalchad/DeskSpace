@@ -125,7 +125,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | Cut / copy / paste | `deskspace-app/src/app/clipboard.rs` |
 | Space, item, and tray menus | `deskspace-app/src/app/menus/` (`mod.rs`, `new_space.rs`, `entries.rs`) |
 | Settings window behavior (open, preview, Apply, Cancel) | `deskspace-app/src/app/settings_session.rs` |
-| Settings pages, fields, `field::` ids (pure) | `deskspace-app/src/settings/` (`mod.rs`, `ids.rs`, `setting.rs` (`Setting`, a field as one row), `tables.rs`, `nav_groups.rs` (`Page`), `look_pages.rs`, `pages.rs`, `apply.rs`, `session.rs`) |
+| Settings pages, fields, `field::` ids (pure) | `deskspace-app/src/settings/` (`mod.rs`, `ids.rs`, `setting.rs` (`Setting`, a field as one row), `tables.rs`, `nav_groups.rs` (`Page`), `look_pages.rs` the look's pages, `config_pages.rs` DeskSpace's and the new-space defaults, `pages.rs` a space's own, `apply.rs`, `session.rs`) |
 | Show/hide, desktop verb, start with Windows | `deskspace-app/src/app/visibility.rs` |
 | Update checks, downloads, automatic installs | `deskspace-app/src/app/update.rs`, `deskspace-update/src/lib.rs` |
 | Model → `SpaceScene` (pure) | `deskspace-app/src/scene/` (`mod.rs`, `details.rs`, `status.rs`, `chrome.rs`, `thumbnails.rs`) |
@@ -176,9 +176,10 @@ The pattern used by `Theme.icon_size` / `Theme.overlay_size`:
    or `TINT`), shown on its page with `ROW.field(look, env)`. It is fed the
    look being edited, so it is per space with no further work, and the row
    applies its own edits, so it needs no arm. Any other setting is a `Field`
-   on its page in `pages.rs`, and the match arm in `apply_field` that clamps
-   and returns the `Effect` (`None`, `Appearance` to restyle, `Layout` to
-   re-flow, `Pending` for apply-on-OK). A button instead gets a
+   on its page in `config_pages.rs` or `pages.rs`, and the match arm in
+   `apply_field` that clamps and returns the `Effect` (`None`, `Appearance`
+   to restyle, `Layout` to re-flow, `Pending` for apply-on-OK). A button
+   instead gets a
    `ButtonAction` variant (`settings/mod.rs`), a line in `button_action`,
    and an arm in `App::on_settings_button`. The tests `field_ids_are_unique`,
    `every_editable_global_field_has_a_handler`,
@@ -503,7 +504,7 @@ Rules for every task here:
    OneDrive lens. So do headings, notes, buttons, and the Items preview.
 
 - [ ] **R14e. DeskSpace's pages (junior).** General, Desktop,
-  New spaces, and New lenses, as rows over `Config` in `pages.rs`. Most are
+  New spaces, and New lenses, as rows over `Config` in `config_pages.rs`. Most are
   `FieldEffect::Pending`.
 - [ ] **R14f. Animations page (junior).** After: R14e. `ANIMATION_CARDS`
   already drives the cards, and the debug window shares

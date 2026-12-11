@@ -1,0 +1,426 @@
+//! The pages built from the configuration itself rather than a space or a
+//! look: DeskSpace's own pages (General, Desktop, Animations, Hotkeys, and
+//! Updates & About) and All spaces' New spaces and New lenses.
+
+use deskspace_config::ICON_SETS;
+
+use super::fold_fields::{NEW_SPACE_FOLD_IDS, fold_fields};
+use super::ids::field;
+use super::pages::{RESIZE_TO_FIT, RESIZE_TO_FIT_NOTE};
+use super::tables::{
+    ANIMATION_CARDS, AnimationCard, HOTKEY_BINDINGS, HOTKEY_HINT, ICON_DOWNLOAD_OPTIONS,
+    LENS_TITLES, MODES, NEW_SPACE_ICON_OPTIONS, STARTUP_ORDERS,
+};
+use super::view_fields::{LENSES_PAGE_IDS, NEW_SPACES_PAGE_IDS, view_fields};
+use super::*;
+use super::{index_of, labels};
+
+pub(super) fn general_page(config: &Config) -> SettingsPage {
+    SettingsPage {
+        title: "General".into(),
+        fields: vec![
+            Field::heading(field::BEHAVIOR_HEADING, "Startup"),
+            Field::toggle(
+                field::START_WITH_WINDOWS,
+                "Start DeskSpace when you sign in",
+                config.window.start_with_windows,
+            ),
+            Field::toggle(
+                field::START_HIDDEN,
+                "Start with spaces hidden",
+                config.window.start_hidden,
+            ),
+            Field::heading(field::LOOK_HEADING, "Settings and menus"),
+            Field::choice(
+                field::UI_MODE,
+                "DeskSpace color mode",
+                &labels(&MODES),
+                index_of(&MODES, config.theme.ui_mode),
+            ),
+            Field::heading(field::SPACE_ICONS_HEADING, "Space icons"),
+            Field::choice(
+                field::ICON_DOWNLOADS,
+                "Icon downloads",
+                &labels(&ICON_DOWNLOAD_OPTIONS),
+                index_of(&ICON_DOWNLOAD_OPTIONS, config.window.icon_downloads),
+            )
+            .enabled(deskspace_update::is_configured()),
+            Field::note(field::ICON_DOWNLOADS_NOTE, icon_downloads_note()),
+            Field::button(field::SUGGEST_ICONS, "", "Suggest icons")
+                .enabled(config.window.icon_downloads != IconDownloads::Declined),
+        ],
+    }
+}
+
+pub(super) fn desktop_page(config: &Config) -> SettingsPage {
+    let layout = &config.desktop.layout;
+    SettingsPage {
+        title: "Desktop".into(),
+        fields: vec![
+            Field::heading(field::DESKTOP_HEADING, "Desktop icons"),
+            Field::toggle(
+                field::TAKE_OVER_DESKTOP,
+                "Take over the desktop (hide Explorer's icons)",
+                config.window.take_over_desktop,
+            ),
+            Field::heading(field::SNAP_HEADING, "Moving and resizing spaces"),
+            Field::slider(
+                field::SNAP,
+                "Grid size",
+                (SNAP_RANGE.0, SNAP_RANGE.1),
+                layout.snap.clamp(SNAP_RANGE.0, SNAP_RANGE.1),
+            )
+            .suffix(" px"),
+            Field::toggle(
+                field::FIT_TO_GRID,
+                "Snap resized spaces to whole columns and rows",
+                layout.fit_to_grid,
+            ),
+            Field::toggle(
+                field::SNAP_TO_SPACES,
+                "Snap spaces to align and match gaps",
+                config.window.snap_to_spaces,
+            ),
+            Field::toggle(
+                field::SHOW_MEASURING_GUIDES,
+                "Show alignment and gap guides while moving or resizing",
+                config.window.show_measuring_guides,
+            ),
+            Field::note(
+                field::SNAP_TO_SPACES_NOTE,
+                "Hold Alt while dragging or resizing to bypass snapping.",
+            ),
+            Field::heading(field::ZOOM_HEADING, "Zoom"),
+            Field::toggle(
+                field::ZOOM_SWITCHES_VIEWS,
+                "Switch views when zooming past icon sizes",
+                config.window.zoom_switches_views,
+            ),
+            Field::note(
+                field::ZOOM_SWITCHES_VIEWS_NOTE,
+                "Scrolling out past 16 px crosses into Small icons, List, Details, Tiles, \
+                 and Content. Off, icon zoom stops at 16\u{2013}256 px.",
+            ),
+        ],
+    }
+}
+
+/// Automatic installs need the automatic check, and an installed build that
+/// can replace itself (a portable copy only notifies).
+fn can_install_automatically(config: &Config) -> bool {
+    config.window.check_for_updates
+        && deskspace_update::is_configured()
+        && deskspace_update::is_installed()
+}
+
+fn icon_downloads_note() -> &'static str {
+    if deskspace_update::is_configured() {
+        "Space icons come from an icon set downloaded once from DeskSpace's releases \
+         on GitHub, and only after you agree. Nothing about you or your files is sent. \
+         Never also turns off Suggest icons."
+    } else {
+        "This build cannot download space icons."
+    }
+}
+
+fn updates_note() -> &'static str {
+    if !deskspace_update::is_configured() {
+        "This build cannot check for updates. Download new versions from the releases page."
+    } else if !deskspace_update::is_installed() {
+        "The automatic check contacts GitHub about once a day. This portable copy only \
+         tells you about new versions; the installed version can update itself."
+    } else {
+        "The automatic check contacts GitHub about once a day. An automatic update \
+         downloads in the background and installs after you have been away for 10 minutes."
+    }
+}
+
+pub(super) fn new_spaces_page(config: &Config) -> SettingsPage {
+    let window = &config.window;
+    let size_slider = |id, label, value: i32| {
+        Field::slider(
+            id,
+            label,
+            (NEW_SPACE_SIZE_RANGE.0, NEW_SPACE_SIZE_RANGE.1),
+            value.clamp(NEW_SPACE_SIZE_RANGE.0, NEW_SPACE_SIZE_RANGE.1),
+        )
+        .editable()
+    };
+    SettingsPage {
+        title: "New spaces".into(),
+        fields: vec![
+            Field::heading(field::NEW_SPACES_HEADING, "Defaults for new spaces"),
+            Field::note(
+                field::NEW_SPACES_INTRO_NOTE,
+                "Everything not set here follows All spaces.",
+            ),
+            Field::text(
+                field::NEW_SPACE_TITLE,
+                "Default title",
+                &window.new_space_title,
+            ),
+            size_slider(
+                field::NEW_SPACE_WIDTH,
+                "Default width (px)",
+                window.new_space_width,
+            ),
+            size_slider(
+                field::NEW_SPACE_HEIGHT,
+                "Default height (px)",
+                window.new_space_height,
+            ),
+            Field::toggle(
+                field::NEW_SPACE_LOCKED,
+                "Start new spaces locked",
+                window.new_space_locked,
+            ),
+            Field::note(
+                field::NEW_SPACES_NOTE,
+                "A locked space keeps its size and scrolls instead of growing.",
+            ),
+            Field::choice(
+                field::NEW_SPACE_ICON,
+                "Icon",
+                &labels(&NEW_SPACE_ICON_OPTIONS),
+                index_of(&NEW_SPACE_ICON_OPTIONS, window.new_space_icon),
+            ),
+        ]
+        .into_iter()
+        .chain(view_fields(
+            &window.new_space_view,
+            &NEW_SPACES_PAGE_IDS,
+            false,
+            false,
+        ))
+        .chain(fold_fields(window.new_space_fold, &NEW_SPACE_FOLD_IDS))
+        .collect(),
+    }
+}
+
+/// The New lenses page: the defaults a new lens starts with.
+pub(super) fn new_lenses_page(config: &Config) -> SettingsPage {
+    let defaults = &config.window.new_lens;
+    let mut fields = view_fields(&defaults.view, &LENSES_PAGE_IDS, true, false);
+    fields.extend([
+        Field::heading(field::LENSES_TITLE_HEADING, "Folder"),
+        Field::toggle(
+            field::LENSES_SHOW_HIDDEN,
+            "Show hidden files",
+            defaults.show_hidden,
+        ),
+        Field::toggle(
+            field::LENSES_RESIZE_TO_FIT,
+            RESIZE_TO_FIT,
+            defaults.resize_to_fit,
+        ),
+        Field::note(field::LENSES_RESIZE_NOTE, RESIZE_TO_FIT_NOTE),
+        Field::choice(
+            field::LENSES_TITLE_MODE,
+            "Title shows",
+            &labels(&LENS_TITLES),
+            index_of(&LENS_TITLES, defaults.title),
+        ),
+    ]);
+    SettingsPage {
+        title: "New lenses".into(),
+        fields,
+    }
+}
+
+pub(super) fn hotkeys_page(session: &Session) -> SettingsPage {
+    let mut fields = vec![
+        Field::heading(field::HOTKEYS_HEADING, "Hotkeys"),
+        Field::note(field::HOTKEYS_NOTE, HOTKEY_HINT),
+    ];
+    for (slot, binding) in HOTKEY_BINDINGS.iter().enumerate() {
+        fields.push(Field::text(
+            binding.field,
+            binding.label,
+            &session.hotkey_texts[slot],
+        ));
+        fields.push(Field::note(
+            binding.note,
+            session.hotkey_errors[slot].as_deref().unwrap_or_default(),
+        ));
+    }
+    SettingsPage {
+        title: "Hotkeys".into(),
+        fields,
+    }
+}
+
+pub(super) fn about_page(config: &Config, config_path: &Path) -> SettingsPage {
+    SettingsPage {
+        title: "Updates & About".into(),
+        fields: vec![
+            Field::heading(field::UPDATES_HEADING, "Updates"),
+            Field::toggle(
+                field::CHECK_UPDATES,
+                "Check for updates automatically",
+                config.window.check_for_updates,
+            )
+            .enabled(deskspace_update::is_configured()),
+            Field::toggle(
+                field::INSTALL_UPDATES,
+                "Install updates automatically",
+                config.window.install_updates,
+            )
+            .enabled(can_install_automatically(config)),
+            Field::note(field::CHECK_UPDATES_NOTE, updates_note()),
+            Field::button(field::CHECK_UPDATES_NOW, "", "Check for updates now")
+                .enabled(deskspace_update::is_configured()),
+            Field::heading(
+                field::ABOUT_HEADING,
+                format!("DeskSpace {}", env!("CARGO_PKG_VERSION")),
+            ),
+            Field::note(
+                field::ABOUT_SUMMARY,
+                "A free and open-source desktop space organizer for Windows.",
+            ),
+            Field::note(
+                field::ABOUT_LICENSE,
+                "Copyright 2026 Timothy W. Brown. Licensed under the Apache License 2.0.",
+            ),
+            Field::note(field::ABOUT_ICONS, icons_note()),
+            Field::read_only_text(
+                field::CONFIG_PATH,
+                "Configuration file",
+                config_path.display().to_string(),
+            ),
+        ],
+    }
+}
+
+/// One line per icon set: its label, author, and license. A single note
+/// whatever the number of sets, so adding a set never adds a field id.
+fn icons_note() -> String {
+    ICON_SETS
+        .iter()
+        .map(|set| {
+            format!(
+                "Icons: {} by {}, {} License.",
+                set.label, set.author, set.license
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The note atop the Animations page: what is grey while Windows' "Animation
+/// effects" is on, or why everything is when it is off.
+const ANIMATIONS_ON_NOTE: &str = "DeskSpace plays these while Windows' \u{201c}Animation \
+     effects\u{201d} is on. An option the chosen effect does not use is grey.";
+const ANIMATIONS_OFF_NOTE: &str = "Windows' \u{201c}Animation effects\u{201d} is off, so \
+     DeskSpace does not animate. Turn it on in Windows to choose here.";
+
+/// The Animations page: what Windows allows, then a card per kind (ROADMAP
+/// D12) in `ANIMATION_CARDS` order. Each shows the options its kind offers,
+/// greyed while the chosen effect does not use them, and every choice is
+/// greyed while Windows' switch is off.
+pub(super) fn animations_page(animations: &Animations, system_on: bool) -> SettingsPage {
+    let note = if system_on {
+        ANIMATIONS_ON_NOTE
+    } else {
+        ANIMATIONS_OFF_NOTE
+    };
+    let mut fields = vec![
+        Field::note(field::ANIMATIONS_NOTE, note),
+        // Buttons have a fixed width; the note above says what this opens.
+        Field::button(
+            field::ANIMATIONS_OPEN_WINDOWS,
+            "",
+            "Windows settings\u{2026}",
+        ),
+    ];
+    for card in &ANIMATION_CARDS {
+        fields.extend(animation_card(card, animations, system_on));
+    }
+    SettingsPage {
+        title: "Animations".into(),
+        fields,
+    }
+}
+
+fn animation_card(card: &AnimationCard, animations: &Animations, system_on: bool) -> Vec<Field> {
+    let spec = card.kind.spec();
+    let settings = animations.get(card.kind);
+    let resolved = animations.resolve(card.kind);
+    let animates = system_on && resolved.effect != AnimationEffect::None;
+    // A kind that follows another shows that kind's options, greyed: they are
+    // edited on its card.
+    let own = matches!(settings.effect, EffectChoice::Effect(_));
+    let option_enabled = |option| animates && own && resolved.effect.uses(option);
+
+    let choices = card.choices();
+    let choice_labels: Vec<String> = choices
+        .iter()
+        .map(|choice| AnimationCard::choice_label(*choice))
+        .collect();
+    let choice_refs: Vec<&str> = choice_labels.iter().map(String::as_str).collect();
+    let selected = choices
+        .iter()
+        .position(|choice| *choice == settings.effect)
+        .unwrap_or(0);
+
+    let mut fields = vec![
+        Field::heading(card.heading_id, card.heading),
+        Field::choice(card.effect, "Effect", &choice_refs, selected).enabled(system_on),
+        Field::slider(
+            card.duration,
+            "Duration (ms)",
+            (DURATION_MS_RANGE.0.into(), DURATION_MS_RANGE.1.into()),
+            settings.duration_ms.into(),
+        )
+        .editable()
+        .enabled(animates),
+    ];
+    if spec.options.contains(&EffectOption::Detail) {
+        fields.push(
+            Field::slider(
+                card.detail,
+                "Detail",
+                (DETAIL_RANGE.0.into(), DETAIL_RANGE.1.into()),
+                resolved.detail.into(),
+            )
+            .suffix("")
+            .marks(vec![
+                SliderMark::new(DETAIL_RANGE.0.into(), "Fine"),
+                SliderMark::new(DETAIL_RANGE.1.into(), "Coarse"),
+            ])
+            .enabled(option_enabled(EffectOption::Detail)),
+        );
+    }
+    if spec.options.contains(&EffectOption::Direction) {
+        fields.push(
+            Field::choice(
+                card.direction,
+                "Direction",
+                &labels(&EDGES),
+                index_of(&EDGES, resolved.direction),
+            )
+            .enabled(option_enabled(EffectOption::Direction)),
+        );
+    }
+    if spec.startup {
+        fields.push(
+            Field::choice(
+                field::ANIM_STARTUP_ORDER,
+                "At startup",
+                &labels(&STARTUP_ORDERS),
+                index_of(&STARTUP_ORDERS, animations.startup),
+            )
+            .enabled(animates),
+        );
+        fields.push(
+            Field::slider(
+                field::ANIM_STAGGER,
+                "Delay between spaces (ms)",
+                (STAGGER_MS_RANGE.0.into(), STAGGER_MS_RANGE.1.into()),
+                animations.stagger_ms.into(),
+            )
+            .editable()
+            .enabled(animates && animations.startup == StartupOrder::OneAfterAnother),
+        );
+    }
+    fields
+}

@@ -9,6 +9,7 @@
 //! `Desktop` is only changed through them.
 
 mod apply;
+mod config_pages;
 mod fold_fields;
 mod fonts;
 mod ids;
@@ -61,11 +62,12 @@ use deskspace_platform::{
     SettingsScope, SliderMark, SpacePreview,
 };
 
-use look_pages::LookView;
-use pages::{
-    about_page, animations_page, desktop_page, folder_page, general_page, hotkeys_page, items_page,
-    new_lenses_page, new_spaces_page, tabs_page, view_page,
+use config_pages::{
+    about_page, animations_page, desktop_page, general_page, hotkeys_page, new_lenses_page,
+    new_spaces_page,
 };
+use look_pages::LookView;
+use pages::{folder_page, items_page, tabs_page, view_page};
 
 fn index_of<T: PartialEq + Copy>(table: &[(T, &str)], value: T) -> usize {
     table

@@ -1408,10 +1408,11 @@ exact steps, ranges, edge cases, and the code behind them.
   (Windows' 48 px desktop icon), and can be typed as a percentage. The shell
   overlay size is the shortcut arrow badge as a percent of the icon (default
   80 %; 100 % matches Explorer).
-- The look's pages and fields are `settings/look_pages.rs`, the rest
-  `settings/pages.rs`; every editable field has a handler
-  (`settings/apply.rs`), and the uniqueness and coverage tests point at a
-  missing one. Animations are one card per kind from `ANIMATION_CARDS` (D12);
+- The look's pages and fields are `settings/look_pages.rs`, the pages built
+  from the configuration itself `settings/config_pages.rs`, and a space's
+  own `settings/pages.rs`. A field is a `Setting` row that applies its own
+  edits, or has a handler in `settings/apply.rs`; the uniqueness and
+  coverage tests point at a missing one. Animations are one card per kind from `ANIMATION_CARDS` (D12);
   everything greys while Windows' "Animation effects" is off, which
   `Event::SystemAnimationsChanged` follows live.
 
