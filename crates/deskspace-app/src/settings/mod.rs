@@ -273,10 +273,11 @@ pub fn build_form(
         .and_then(Space::active_look)
         .cloned()
         .unwrap_or_else(|| SpaceLook::from_global(shared, &config.desktop.layout));
+    let env = setting::Env { system_dark };
     let look = LookView {
         look: &shown_look,
         themes: &session.themes,
-        env: setting::Env { system_dark },
+        env,
         for_space: space.is_some(),
         editable: space.is_none_or(Space::custom),
     };
@@ -289,13 +290,13 @@ pub fn build_form(
             Page::Border => look.border_page(),
             Page::Icons => look.icons_page(),
             Page::Fonts => fonts::font_page(config, &session.fonts),
-            Page::NewSpaces => new_spaces_page(config),
-            Page::NewLenses => new_lenses_page(config),
-            Page::General => general_page(config),
-            Page::Desktop => desktop_page(config),
+            Page::NewSpaces => new_spaces_page(config, &env),
+            Page::NewLenses => new_lenses_page(config, &env),
+            Page::General => general_page(config, &env),
+            Page::Desktop => desktop_page(config, &env),
             Page::Animations => animations_page(&config.window.animations, system_animations),
             Page::Hotkeys => hotkeys_page(session),
-            Page::About => about_page(config, config_path),
+            Page::About => about_page(config, config_path, &env),
             Page::Folder => folder_page(space, lens_unavailable, is_onedrive, session),
             Page::View => view_page(space, is_onedrive),
             Page::Tabs => tabs_page(space),

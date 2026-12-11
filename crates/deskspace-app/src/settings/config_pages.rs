@@ -7,6 +7,7 @@ use deskspace_config::ICON_SETS;
 use super::fold_fields::{NEW_SPACE_FOLD_IDS, fold_fields};
 use super::ids::field;
 use super::pages::{RESIZE_TO_FIT, RESIZE_TO_FIT_NOTE};
+use super::setting::{Control, Env, Setting};
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, HOTKEY_BINDINGS, HOTKEY_HINT, ICON_DOWNLOAD_OPTIONS,
     LENS_TITLES, MODES, NEW_SPACE_ICON_OPTIONS, STARTUP_ORDERS,
@@ -15,36 +16,17 @@ use super::view_fields::{LENSES_PAGE_IDS, NEW_SPACES_PAGE_IDS, view_fields};
 use super::*;
 use super::{index_of, labels};
 
-pub(super) fn general_page(config: &Config) -> SettingsPage {
+pub(super) fn general_page(config: &Config, env: &Env) -> SettingsPage {
     SettingsPage {
         title: "General".into(),
         fields: vec![
             Field::heading(field::BEHAVIOR_HEADING, "Startup"),
-            Field::toggle(
-                field::START_WITH_WINDOWS,
-                "Start DeskSpace when you sign in",
-                config.window.start_with_windows,
-            ),
-            Field::toggle(
-                field::START_HIDDEN,
-                "Start with spaces hidden",
-                config.window.start_hidden,
-            ),
+            START_WITH_WINDOWS.field(config, env),
+            START_HIDDEN.field(config, env),
             Field::heading(field::LOOK_HEADING, "Settings and menus"),
-            Field::choice(
-                field::UI_MODE,
-                "DeskSpace color mode",
-                &labels(&MODES),
-                index_of(&MODES, config.theme.ui_mode),
-            ),
+            UI_MODE.field(config, env),
             Field::heading(field::SPACE_ICONS_HEADING, "Space icons"),
-            Field::choice(
-                field::ICON_DOWNLOADS,
-                "Icon downloads",
-                &labels(&ICON_DOWNLOAD_OPTIONS),
-                index_of(&ICON_DOWNLOAD_OPTIONS, config.window.icon_downloads),
-            )
-            .enabled(deskspace_update::is_configured()),
+            ICON_DOWNLOADS.field(config, env),
             Field::note(field::ICON_DOWNLOADS_NOTE, icon_downloads_note()),
             Field::button(field::SUGGEST_ICONS, "", "Suggest icons")
                 .enabled(config.window.icon_downloads != IconDownloads::Declined),
@@ -52,50 +34,23 @@ pub(super) fn general_page(config: &Config) -> SettingsPage {
     }
 }
 
-pub(super) fn desktop_page(config: &Config) -> SettingsPage {
-    let layout = &config.desktop.layout;
+pub(super) fn desktop_page(config: &Config, env: &Env) -> SettingsPage {
     SettingsPage {
         title: "Desktop".into(),
         fields: vec![
             Field::heading(field::DESKTOP_HEADING, "Desktop icons"),
-            Field::toggle(
-                field::TAKE_OVER_DESKTOP,
-                "Take over the desktop (hide Explorer's icons)",
-                config.window.take_over_desktop,
-            ),
+            TAKE_OVER_DESKTOP.field(config, env),
             Field::heading(field::SNAP_HEADING, "Moving and resizing spaces"),
-            Field::slider(
-                field::SNAP,
-                "Grid size",
-                (SNAP_RANGE.0, SNAP_RANGE.1),
-                layout.snap.clamp(SNAP_RANGE.0, SNAP_RANGE.1),
-            )
-            .suffix(" px"),
-            Field::toggle(
-                field::FIT_TO_GRID,
-                "Snap resized spaces to whole columns and rows",
-                layout.fit_to_grid,
-            ),
-            Field::toggle(
-                field::SNAP_TO_SPACES,
-                "Snap spaces to align and match gaps",
-                config.window.snap_to_spaces,
-            ),
-            Field::toggle(
-                field::SHOW_MEASURING_GUIDES,
-                "Show alignment and gap guides while moving or resizing",
-                config.window.show_measuring_guides,
-            ),
+            SNAP.field(config, env),
+            FIT_TO_GRID.field(config, env),
+            SNAP_TO_SPACES.field(config, env),
+            SHOW_MEASURING_GUIDES.field(config, env),
             Field::note(
                 field::SNAP_TO_SPACES_NOTE,
                 "Hold Alt while dragging or resizing to bypass snapping.",
             ),
             Field::heading(field::ZOOM_HEADING, "Zoom"),
-            Field::toggle(
-                field::ZOOM_SWITCHES_VIEWS,
-                "Switch views when zooming past icon sizes",
-                config.window.zoom_switches_views,
-            ),
+            ZOOM_SWITCHES_VIEWS.field(config, env),
             Field::note(
                 field::ZOOM_SWITCHES_VIEWS_NOTE,
                 "Scrolling out past 16 px crosses into Small icons, List, Details, Tiles, \
@@ -135,17 +90,8 @@ fn updates_note() -> &'static str {
     }
 }
 
-pub(super) fn new_spaces_page(config: &Config) -> SettingsPage {
+pub(super) fn new_spaces_page(config: &Config, env: &Env) -> SettingsPage {
     let window = &config.window;
-    let size_slider = |id, label, value: i32| {
-        Field::slider(
-            id,
-            label,
-            (NEW_SPACE_SIZE_RANGE.0, NEW_SPACE_SIZE_RANGE.1),
-            value.clamp(NEW_SPACE_SIZE_RANGE.0, NEW_SPACE_SIZE_RANGE.1),
-        )
-        .editable()
-    };
     SettingsPage {
         title: "New spaces".into(),
         fields: vec![
@@ -154,36 +100,15 @@ pub(super) fn new_spaces_page(config: &Config) -> SettingsPage {
                 field::NEW_SPACES_INTRO_NOTE,
                 "Everything not set here follows All spaces.",
             ),
-            Field::text(
-                field::NEW_SPACE_TITLE,
-                "Default title",
-                &window.new_space_title,
-            ),
-            size_slider(
-                field::NEW_SPACE_WIDTH,
-                "Default width (px)",
-                window.new_space_width,
-            ),
-            size_slider(
-                field::NEW_SPACE_HEIGHT,
-                "Default height (px)",
-                window.new_space_height,
-            ),
-            Field::toggle(
-                field::NEW_SPACE_LOCKED,
-                "Start new spaces locked",
-                window.new_space_locked,
-            ),
+            NEW_SPACE_TITLE.field(config, env),
+            NEW_SPACE_WIDTH.field(config, env),
+            NEW_SPACE_HEIGHT.field(config, env),
+            NEW_SPACE_LOCKED.field(config, env),
             Field::note(
                 field::NEW_SPACES_NOTE,
                 "A locked space keeps its size and scrolls instead of growing.",
             ),
-            Field::choice(
-                field::NEW_SPACE_ICON,
-                "Icon",
-                &labels(&NEW_SPACE_ICON_OPTIONS),
-                index_of(&NEW_SPACE_ICON_OPTIONS, window.new_space_icon),
-            ),
+            NEW_SPACE_ICON.field(config, env),
         ]
         .into_iter()
         .chain(view_fields(
@@ -198,28 +123,14 @@ pub(super) fn new_spaces_page(config: &Config) -> SettingsPage {
 }
 
 /// The New lenses page: the defaults a new lens starts with.
-pub(super) fn new_lenses_page(config: &Config) -> SettingsPage {
-    let defaults = &config.window.new_lens;
-    let mut fields = view_fields(&defaults.view, &LENSES_PAGE_IDS, true, false);
+pub(super) fn new_lenses_page(config: &Config, env: &Env) -> SettingsPage {
+    let mut fields = view_fields(&config.window.new_lens.view, &LENSES_PAGE_IDS, true, false);
     fields.extend([
         Field::heading(field::LENSES_TITLE_HEADING, "Folder"),
-        Field::toggle(
-            field::LENSES_SHOW_HIDDEN,
-            "Show hidden files",
-            defaults.show_hidden,
-        ),
-        Field::toggle(
-            field::LENSES_RESIZE_TO_FIT,
-            RESIZE_TO_FIT,
-            defaults.resize_to_fit,
-        ),
+        LENSES_SHOW_HIDDEN.field(config, env),
+        LENSES_RESIZE_TO_FIT.field(config, env),
         Field::note(field::LENSES_RESIZE_NOTE, RESIZE_TO_FIT_NOTE),
-        Field::choice(
-            field::LENSES_TITLE_MODE,
-            "Title shows",
-            &labels(&LENS_TITLES),
-            index_of(&LENS_TITLES, defaults.title),
-        ),
+        LENSES_TITLE_MODE.field(config, env),
     ]);
     SettingsPage {
         title: "New lenses".into(),
@@ -249,23 +160,13 @@ pub(super) fn hotkeys_page(session: &Session) -> SettingsPage {
     }
 }
 
-pub(super) fn about_page(config: &Config, config_path: &Path) -> SettingsPage {
+pub(super) fn about_page(config: &Config, config_path: &Path, env: &Env) -> SettingsPage {
     SettingsPage {
         title: "Updates & About".into(),
         fields: vec![
             Field::heading(field::UPDATES_HEADING, "Updates"),
-            Field::toggle(
-                field::CHECK_UPDATES,
-                "Check for updates automatically",
-                config.window.check_for_updates,
-            )
-            .enabled(deskspace_update::is_configured()),
-            Field::toggle(
-                field::INSTALL_UPDATES,
-                "Install updates automatically",
-                config.window.install_updates,
-            )
-            .enabled(can_install_automatically(config)),
+            CHECK_UPDATES.field(config, env),
+            INSTALL_UPDATES.field(config, env),
             Field::note(field::CHECK_UPDATES_NOTE, updates_note()),
             Field::button(field::CHECK_UPDATES_NOW, "", "Check for updates now")
                 .enabled(deskspace_update::is_configured()),
@@ -423,4 +324,305 @@ fn animation_card(card: &AnimationCard, animations: &Animations, system_on: bool
         );
     }
     fields
+}
+
+/// The fields of DeskSpace's pages and the new-space defaults that are rows,
+/// which `apply_field` applies. Most wait for Apply.
+pub(super) const CONFIG_SETTINGS: &[Setting<Config>] = &[
+    START_WITH_WINDOWS,
+    START_HIDDEN,
+    UI_MODE,
+    ICON_DOWNLOADS,
+    TAKE_OVER_DESKTOP,
+    SNAP,
+    FIT_TO_GRID,
+    SNAP_TO_SPACES,
+    SHOW_MEASURING_GUIDES,
+    ZOOM_SWITCHES_VIEWS,
+    NEW_SPACE_TITLE,
+    NEW_SPACE_WIDTH,
+    NEW_SPACE_HEIGHT,
+    NEW_SPACE_LOCKED,
+    NEW_SPACE_ICON,
+    LENSES_SHOW_HIDDEN,
+    LENSES_RESIZE_TO_FIT,
+    LENSES_TITLE_MODE,
+    CHECK_UPDATES,
+    INSTALL_UPDATES,
+];
+
+const START_WITH_WINDOWS: Setting<Config> = Setting {
+    id: field::START_WITH_WINDOWS,
+    label: "Start DeskSpace when you sign in",
+    effect: FieldEffect::Pending,
+    enabled: |_| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.start_with_windows,
+        set: |config, on, _| config.window.start_with_windows = on,
+    },
+};
+
+const START_HIDDEN: Setting<Config> = Setting {
+    id: field::START_HIDDEN,
+    label: "Start with spaces hidden",
+    effect: FieldEffect::Pending,
+    enabled: |_| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.start_hidden,
+        set: |config, on, _| config.window.start_hidden = on,
+    },
+};
+
+/// DeskSpace's own windows restyle at once, so this one shows live.
+const UI_MODE: Setting<Config> = Setting {
+    id: field::UI_MODE,
+    label: "DeskSpace color mode",
+    effect: FieldEffect::Appearance,
+    enabled: |_| true,
+    control: Control::Choice {
+        options: || labels(&MODES),
+        get: |config, _| index_of(&MODES, config.theme.ui_mode),
+        set: |config, index, _| config.theme.ui_mode = MODES[index].0,
+    },
+};
+
+/// A build that cannot download has nothing to choose.
+const ICON_DOWNLOADS: Setting<Config> = Setting {
+    id: field::ICON_DOWNLOADS,
+    label: "Icon downloads",
+    effect: FieldEffect::Pending,
+    enabled: |_| deskspace_update::is_configured(),
+    control: Control::Choice {
+        options: || labels(&ICON_DOWNLOAD_OPTIONS),
+        get: |config, _| index_of(&ICON_DOWNLOAD_OPTIONS, config.window.icon_downloads),
+        set: |config, index, _| config.window.icon_downloads = ICON_DOWNLOAD_OPTIONS[index].0,
+    },
+};
+
+const TAKE_OVER_DESKTOP: Setting<Config> = Setting {
+    id: field::TAKE_OVER_DESKTOP,
+    label: "Take over the desktop (hide Explorer's icons)",
+    effect: FieldEffect::Pending,
+    enabled: |_| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.take_over_desktop,
+        set: |config, on, _| config.window.take_over_desktop = on,
+    },
+};
+
+const SNAP: Setting<Config> = Setting {
+    id: field::SNAP,
+    label: "Grid size",
+    effect: FieldEffect::Pending,
+    enabled: |_| true,
+    control: Control::Range {
+        range: SNAP_RANGE,
+        get: |config, _| config.desktop.layout.snap,
+        set: |config, value, _| config.desktop.layout.snap = value,
+        suffix: " px",
+        editable: false,
+        marks: &[],
+    },
+};
+
+const FIT_TO_GRID: Setting<Config> = Setting {
+    id: field::FIT_TO_GRID,
+    label: "Snap resized spaces to whole columns and rows",
+    effect: FieldEffect::Pending,
+    enabled: |_| true,
+    control: Control::Toggle {
+        get: |config, _| config.desktop.layout.fit_to_grid,
+        set: |config, on, _| config.desktop.layout.fit_to_grid = on,
+    },
+};
+
+const SNAP_TO_SPACES: Setting<Config> = Setting {
+    id: field::SNAP_TO_SPACES,
+    label: "Snap spaces to align and match gaps",
+    effect: FieldEffect::Pending,
+    enabled: |_| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.snap_to_spaces,
+        set: |config, on, _| config.window.snap_to_spaces = on,
+    },
+};
+
+const SHOW_MEASURING_GUIDES: Setting<Config> = Setting {
+    id: field::SHOW_MEASURING_GUIDES,
+    label: "Show alignment and gap guides while moving or resizing",
+    effect: FieldEffect::Pending,
+    enabled: |_| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.show_measuring_guides,
+        set: |config, on, _| config.window.show_measuring_guides = on,
+    },
+};
+
+const ZOOM_SWITCHES_VIEWS: Setting<Config> = Setting {
+    id: field::ZOOM_SWITCHES_VIEWS,
+    label: "Switch views when zooming past icon sizes",
+    effect: FieldEffect::Pending,
+    enabled: |_| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.zoom_switches_views,
+        set: |config, on, _| config.window.zoom_switches_views = on,
+    },
+};
+
+const NEW_SPACE_TITLE: Setting<Config> = Setting {
+    id: field::NEW_SPACE_TITLE,
+    label: "Default title",
+    effect: FieldEffect::Pending,
+    enabled: |_| true,
+    control: Control::Text {
+        get: |config, _| &config.window.new_space_title,
+        set: |config, text, _| config.window.new_space_title = text,
+    },
+};
+
+const NEW_SPACE_WIDTH: Setting<Config> = Setting {
+    id: field::NEW_SPACE_WIDTH,
+    label: "Default width (px)",
+    effect: FieldEffect::Pending,
+    enabled: |_| true,
+    control: Control::Range {
+        range: NEW_SPACE_SIZE_RANGE,
+        get: |config, _| config.window.new_space_width,
+        set: |config, value, _| config.window.new_space_width = value,
+        suffix: "%",
+        editable: true,
+        marks: &[],
+    },
+};
+
+const NEW_SPACE_HEIGHT: Setting<Config> = Setting {
+    id: field::NEW_SPACE_HEIGHT,
+    label: "Default height (px)",
+    effect: FieldEffect::Pending,
+    enabled: |_| true,
+    control: Control::Range {
+        range: NEW_SPACE_SIZE_RANGE,
+        get: |config, _| config.window.new_space_height,
+        set: |config, value, _| config.window.new_space_height = value,
+        suffix: "%",
+        editable: true,
+        marks: &[],
+    },
+};
+
+const NEW_SPACE_LOCKED: Setting<Config> = Setting {
+    id: field::NEW_SPACE_LOCKED,
+    label: "Start new spaces locked",
+    effect: FieldEffect::Pending,
+    enabled: |_| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.new_space_locked,
+        set: |config, on, _| config.window.new_space_locked = on,
+    },
+};
+
+const NEW_SPACE_ICON: Setting<Config> = Setting {
+    id: field::NEW_SPACE_ICON,
+    label: "Icon",
+    effect: FieldEffect::Pending,
+    enabled: |_| true,
+    control: Control::Choice {
+        options: || labels(&NEW_SPACE_ICON_OPTIONS),
+        get: |config, _| index_of(&NEW_SPACE_ICON_OPTIONS, config.window.new_space_icon),
+        set: |config, index, _| config.window.new_space_icon = NEW_SPACE_ICON_OPTIONS[index].0,
+    },
+};
+
+const LENSES_SHOW_HIDDEN: Setting<Config> = Setting {
+    id: field::LENSES_SHOW_HIDDEN,
+    label: "Show hidden files",
+    effect: FieldEffect::Pending,
+    enabled: |_| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.new_lens.show_hidden,
+        set: |config, on, _| config.window.new_lens.show_hidden = on,
+    },
+};
+
+const LENSES_RESIZE_TO_FIT: Setting<Config> = Setting {
+    id: field::LENSES_RESIZE_TO_FIT,
+    label: RESIZE_TO_FIT,
+    effect: FieldEffect::Pending,
+    enabled: |_| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.new_lens.resize_to_fit,
+        set: |config, on, _| config.window.new_lens.resize_to_fit = on,
+    },
+};
+
+const LENSES_TITLE_MODE: Setting<Config> = Setting {
+    id: field::LENSES_TITLE_MODE,
+    label: "Title shows",
+    effect: FieldEffect::Pending,
+    enabled: |_| true,
+    control: Control::Choice {
+        options: || labels(&LENS_TITLES),
+        get: |config, _| index_of(&LENS_TITLES, config.window.new_lens.title),
+        set: |config, index, _| config.window.new_lens.title = LENS_TITLES[index].0,
+    },
+};
+
+/// A build that cannot check has nothing to turn on.
+const CHECK_UPDATES: Setting<Config> = Setting {
+    id: field::CHECK_UPDATES,
+    label: "Check for updates automatically",
+    effect: FieldEffect::Pending,
+    enabled: |_| deskspace_update::is_configured(),
+    control: Control::Toggle {
+        get: |config, _| config.window.check_for_updates,
+        set: |config, on, _| config.window.check_for_updates = on,
+    },
+};
+
+/// Only an installed copy that checks can install by itself.
+const INSTALL_UPDATES: Setting<Config> = Setting {
+    id: field::INSTALL_UPDATES,
+    label: "Install updates automatically",
+    effect: FieldEffect::Pending,
+    enabled: can_install_automatically,
+    control: Control::Toggle {
+        get: |config, _| config.window.install_updates,
+        set: |config, on, _| config.window.install_updates = on,
+    },
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::setting;
+
+    #[test]
+    fn every_config_row_shows_back_what_it_applied() {
+        setting::check_rows_show_back_what_they_apply(
+            CONFIG_SETTINGS,
+            Config::new,
+            &Env::default(),
+        );
+    }
+
+    #[test]
+    fn the_config_rows_are_on_deskspace_s_pages_and_the_new_space_defaults() {
+        let config = Config::new();
+        let env = Env::default();
+        let pages = [
+            general_page(&config, &env),
+            desktop_page(&config, &env),
+            new_spaces_page(&config, &env),
+            new_lenses_page(&config, &env),
+            about_page(&config, Path::new(""), &env),
+        ];
+        for row in CONFIG_SETTINGS {
+            let shown = pages
+                .iter()
+                .flat_map(|page| &page.fields)
+                .filter(|field| field.id == row.id)
+                .count();
+            assert_eq!(shown, 1, "{} is on one page", row.label);
+        }
+    }
 }

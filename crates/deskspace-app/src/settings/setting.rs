@@ -68,6 +68,11 @@ pub(super) enum Control<T> {
         get: fn(&T, &Env) -> Color,
         set: fn(&mut T, Color, &Env),
     },
+    /// A one-line text box. `set` sees the text as typed.
+    Text {
+        get: for<'a> fn(&'a T, &Env) -> &'a str,
+        set: fn(&mut T, String, &Env),
+    },
 }
 
 impl<T> Setting<T> {
@@ -99,6 +104,7 @@ impl<T> Setting<T> {
             }
             Control::Toggle { get, .. } => Field::toggle(self.id, self.label, get(target, env)),
             Control::Color { get, .. } => Field::color(self.id, self.label, get(target, env)),
+            Control::Text { get, .. } => Field::text(self.id, self.label, get(target, env)),
         };
         field.enabled((self.enabled)(target))
     }
@@ -124,6 +130,7 @@ impl<T> Setting<T> {
             }
             (Control::Toggle { set, .. }, FieldValue::Toggle(on)) => set(target, *on, env),
             (Control::Color { set, .. }, FieldValue::Color(color)) => set(target, *color, env),
+            (Control::Text { set, .. }, FieldValue::Text(text)) => set(target, text.clone(), env),
             _ => return None,
         }
         Some(self.effect)
@@ -133,6 +140,71 @@ impl<T> Setting<T> {
 /// The row in `table` with field id `id`.
 pub(super) fn find<T>(table: &'static [Setting<T>], id: u32) -> Option<&'static Setting<T>> {
     table.iter().find(|setting| setting.id == id)
+}
+
+/// Applies every value each row of `table` can report, on a fresh `target()`,
+/// and checks that the row's field then shows it, so a row whose `get` and
+/// `set` disagree, or a `Choice` whose two closures read different tables,
+/// fails.
+#[cfg(test)]
+pub(super) fn check_rows_show_back_what_they_apply<T>(
+    table: &[Setting<T>],
+    target: impl Fn() -> T,
+    env: &Env,
+) {
+    use deskspace_platform::FieldKind;
+
+    for row in table {
+        let mut edited = target();
+        let shown = row.field(&edited, env).kind;
+        let edits: Vec<(FieldValue, FieldKind)> = match &shown {
+            FieldKind::Choice { options, .. } => (0..options.len())
+                .map(|selected| {
+                    let options = options.clone();
+                    (
+                        FieldValue::Choice(selected),
+                        FieldKind::Choice { options, selected },
+                    )
+                })
+                .collect(),
+            FieldKind::Toggle { .. } => [false, true]
+                .map(|on| (FieldValue::Toggle(on), FieldKind::Toggle { on }))
+                .into(),
+            FieldKind::Color { .. } => {
+                let color = Color::rgb(1, 2, 3);
+                vec![(FieldValue::Color(color), FieldKind::Color { color })]
+            }
+            FieldKind::Slider { min, max, .. } => [*min, *max]
+                .map(|value| {
+                    let mut kind = shown.clone();
+                    if let FieldKind::Slider { value: at, .. } = &mut kind {
+                        *at = value;
+                    }
+                    (FieldValue::Slider(value), kind)
+                })
+                .into(),
+            FieldKind::Text { .. } => {
+                let value = "Typed text".to_owned();
+                vec![(
+                    FieldValue::Text(value.clone()),
+                    FieldKind::Text {
+                        value,
+                        read_only: false,
+                    },
+                )]
+            }
+            other => panic!("{}: a row builds no {other:?}", row.label),
+        };
+        for (value, kind) in edits {
+            assert_eq!(
+                row.apply(&mut edited, &value, env),
+                Some(row.effect),
+                "{}",
+                row.label
+            );
+            assert_eq!(row.field(&edited, env).kind, kind, "{}", row.label);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -145,6 +217,7 @@ mod tests {
         locked: bool,
         option: usize,
         color: Color,
+        text: String,
     }
 
     impl Default for Target {
@@ -154,6 +227,7 @@ mod tests {
                 locked: false,
                 option: 0,
                 color: Color::rgb(0, 0, 0),
+                text: String::new(),
             }
         }
     }
@@ -222,7 +296,18 @@ mod tests {
         },
     };
 
-    const TABLE: &[Setting<Target>] = &[RANGE, CHOICE, TOGGLE, COLOR];
+    const TEXT: Setting<Target> = Setting {
+        id: 11,
+        label: "Text",
+        effect: FieldEffect::Pending,
+        enabled: |_| true,
+        control: Control::Text {
+            get: |target, _| &target.text,
+            set: |target, text, _| target.text = text,
+        },
+    };
+
+    const TABLE: &[Setting<Target>] = &[RANGE, CHOICE, TOGGLE, COLOR, TEXT];
 
     #[test]
     fn a_range_row_shows_its_value_clamped_with_its_unit_and_marks() {
@@ -386,9 +471,35 @@ mod tests {
     }
 
     #[test]
+    fn a_text_row_shows_and_sets_the_text_as_typed() {
+        let mut target = Target::default();
+        assert_eq!(
+            TEXT.apply(&mut target, &FieldValue::Text(" Desk ".into()), &ENV),
+            Some(FieldEffect::Pending)
+        );
+        assert_eq!(target.text, " Desk ");
+        assert_eq!(
+            TEXT.field(&target, &ENV).kind,
+            FieldKind::Text {
+                value: " Desk ".to_owned(),
+                read_only: false,
+            }
+        );
+        assert_eq!(
+            TEXT.apply(&mut target, &FieldValue::Toggle(true), &ENV),
+            None
+        );
+    }
+
+    #[test]
+    fn every_test_row_shows_back_what_it_applied() {
+        check_rows_show_back_what_they_apply(TABLE, Target::default, &ENV);
+    }
+
+    #[test]
     fn find_returns_the_row_with_the_id() {
         assert!(find(TABLE, 7).is_some());
-        assert!(find(TABLE, 10).is_some());
-        assert!(find(TABLE, 11).is_none());
+        assert!(find(TABLE, 11).is_some());
+        assert!(find(TABLE, 12).is_none());
     }
 }

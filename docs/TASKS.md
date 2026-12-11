@@ -28,7 +28,7 @@ are collected in section V instead of blocking:
   section D.
 
 **Recommended next order (2026-12-07):**
-1. **Foundational unblockers:** R14e-R14z (table-driven settings fields,
+1. **Foundational unblockers:** R14f-R14z (table-driven settings fields,
    D47, section B; `settings/apply.rs` is near the `file_size.rs` limit and
    nearly every upcoming track adds settings). N3's shared pack loader has
    landed, so C57, N4, C27, T40, and C43 can build on `pack.rs`.
@@ -175,12 +175,13 @@ The pattern used by `Theme.icon_size` / `Theme.overlay_size`:
    `LOOK_SETTINGS` (`look_pages.rs`; copy `ICON_SIZE`, `MODE`, `USE_ACCENT`,
    or `TINT`), shown on its page with `ROW.field(look, env)`. It is fed the
    look being edited, so it is per space with no further work, and the row
-   applies its own edits, so it needs no arm. Any other setting is a `Field`
-   on its page in `config_pages.rs` or `pages.rs`, and the match arm in
-   `apply_field` that clamps and returns the `Effect` (`None`, `Appearance`
-   to restyle, `Layout` to re-flow, `Pending` for apply-on-OK). A button
-   instead gets a
-   `ButtonAction` variant (`settings/mod.rs`), a line in `button_action`,
+   applies its own edits, so it needs no arm. A setting over `Config` on
+   DeskSpace's pages or the new-space defaults is likewise a row in
+   `CONFIG_SETTINGS` (`config_pages.rs`; copy `START_HIDDEN` or `SNAP`), with
+   the `Effect` it returns (`None`, `Appearance` to restyle, `Layout` to
+   re-flow, `Pending` for apply-on-OK). Any other setting is a `Field` on its
+   page and a match arm in `apply_field` or `space_edit` that clamps and
+   returns the `Effect`. A button instead gets a `ButtonAction` variant (`settings/mod.rs`), a line in `button_action`,
    and an arm in `App::on_settings_button`. The tests `field_ids_are_unique`,
    `every_editable_global_field_has_a_handler`,
    `every_editable_space_field_has_a_handler`, and `every_button_has_an_action`
@@ -488,11 +489,11 @@ Rules for every task here:
    `Choice` reads and writes an index into the existing `(value, label)`
    table in `tables.rs`, so the table stays the one list.
 3. **One table per target.** `LOOK_SETTINGS: &[Setting<SpaceLook>]` holds
-   the look pages' rows. The DeskSpace pages get one table over `Config`, a
-   space's View page one over `SpaceView`, its Tabs page one over
-   `TabSettings`, and a lens's Folder page one over `FolderView`. Each
-   `apply_*`/`*_edit` function tries its table first, as `apply_look_field`
-   does.
+   the look pages' rows, and `CONFIG_SETTINGS: &[Setting<Config>]` those of
+   DeskSpace's pages and the new-space defaults. A space's View page gets
+   one over `SpaceView`, its Tabs page one over `TabSettings`, and a lens's
+   Folder page one over `FolderView`. Each `apply_*`/`*_edit` function tries
+   its table first, as `apply_look_field` and `apply_field` do.
 4. **Labels are English text in the row.** Translation (R18) later swaps
    them there; add no key field now.
 5. **Seeding from the screen.** A row that reads the colors on screen, which
@@ -503,15 +504,19 @@ Rules for every task here:
    the lens filter text, and sort and group choices whose list depends on a
    OneDrive lens. So do headings, notes, buttons, and the Items preview.
 
-- [ ] **R14e. DeskSpace's pages (junior).** General, Desktop,
-  New spaces, and New lenses, as rows over `Config` in `config_pages.rs`. Most are
-  `FieldEffect::Pending`.
-- [ ] **R14f. Animations page (junior).** After: R14e. `ANIMATION_CARDS`
+- [ ] **R14f. Animations page (junior).** `ANIMATION_CARDS`
   already drives the cards, and the debug window shares
   `apply_animation_edit`; move `ANIM_STARTUP_ORDER` and `ANIM_STAGGER` to
   rows, and stop and ask before changing how a card is built.
 - [ ] **R14g. A space's View, Tabs, and Folder pages (junior).** After:
   R14f. One table per target (rule 3); the choices rule 6 names stay.
+  - The view and fold groups are shared: `view_fields` and `fold_fields`
+    build them on the View page, New spaces, and New lenses, each with its
+    own ids (`ViewIds`, `FoldFieldIds`), and `apply_field` still holds the
+    New spaces and New lenses arms for them. R14e left them for this task to
+    decide together with the View page (maintainer, 2026-12-11). How a group
+    shared across pages with different ids becomes rows is not decided:
+    bring a proposal to the maintainer before building it.
 - [ ] **R14z. Retire the arms (junior).** After: R14b-R14g. Replace the
   handler tests with one test that every editable field on a page is either
   a row or one of rule 6's, delete the arms left in `apply.rs`, and rewrite

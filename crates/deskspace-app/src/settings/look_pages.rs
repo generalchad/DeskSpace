@@ -621,46 +621,13 @@ fn is_current_look(entry: &ThemeFile, look: &SpaceLook) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use deskspace_platform::FieldKind;
-
-    /// Each value a row's control can report, with what its field shows back.
-    fn edits(kind: &FieldKind) -> Vec<(FieldValue, FieldKind)> {
-        match kind {
-            FieldKind::Choice { options, .. } => (0..options.len())
-                .map(|selected| {
-                    let options = options.clone();
-                    (
-                        FieldValue::Choice(selected),
-                        FieldKind::Choice { options, selected },
-                    )
-                })
-                .collect(),
-            FieldKind::Toggle { .. } => [false, true]
-                .map(|on| (FieldValue::Toggle(on), FieldKind::Toggle { on }))
-                .into(),
-            FieldKind::Color { .. } => {
-                let color = Color::rgb(1, 2, 3);
-                vec![(FieldValue::Color(color), FieldKind::Color { color })]
-            }
-            FieldKind::Slider { min, max, .. } => [*min, *max]
-                .map(|value| {
-                    let mut shown = kind.clone();
-                    if let FieldKind::Slider { value: shown, .. } = &mut shown {
-                        *shown = value;
-                    }
-                    (FieldValue::Slider(value), shown)
-                })
-                .into(),
-            other => panic!("a look row builds no {other:?}"),
-        }
-    }
+    use crate::settings::setting;
 
     #[test]
     fn every_look_row_shows_back_what_it_applied() {
-        let env = Env { system_dark: true };
-        for row in LOOK_SETTINGS {
-            // Every control enabled, so a color shows its own value rather
-            // than the color mode's or the border source's.
+        // Every control enabled, so a color shows its own value rather than
+        // the color mode's or the border source's.
+        let look = || {
             let mut look = SpaceLook::default();
             look.theme.custom_colors = true;
             look.theme.use_accent = false;
@@ -669,17 +636,13 @@ mod tests {
             look.theme.backdrop = Backdrop::Acrylic;
             look.theme.show_shadow = true;
             look.theme.preset = Preset::Custom;
-            assert!(row.field(&look, &env).enabled, "{}", row.label);
-            for (value, shown) in edits(&row.field(&look, &env).kind) {
-                assert_eq!(
-                    row.apply(&mut look, &value, &env),
-                    Some(row.effect),
-                    "{}",
-                    row.label
-                );
-                assert_eq!(row.field(&look, &env).kind, shown, "{}", row.label);
-            }
+            look
+        };
+        let env = Env { system_dark: true };
+        for row in LOOK_SETTINGS {
+            assert!(row.field(&look(), &env).enabled, "{}", row.label);
         }
+        setting::check_rows_show_back_what_they_apply(LOOK_SETTINGS, look, &env);
     }
 
     #[test]

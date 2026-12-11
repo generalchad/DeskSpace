@@ -1,6 +1,7 @@
 //! Applying form edits to the configuration: global edits write it
 //! directly, and a space's edits become Commands.
 
+use super::config_pages::CONFIG_SETTINGS;
 use super::fold_fields::{NEW_SPACE_FOLD_IDS, apply_fold_field, fold_edit};
 use super::ids::field;
 use super::look_pages::{LOOK_SETTINGS, SHADOW_SETTINGS};
@@ -8,9 +9,8 @@ use super::pages::parse_patterns;
 use super::session::Session;
 use super::setting;
 use super::tables::{
-    ANIMATION_CARDS, AnimationCard, EDGES, EXTENSIONS_OPTIONS, HOTKEY_BINDINGS,
-    ICON_DOWNLOAD_OPTIONS, LENS_TITLES, MODES, NEW_SPACE_ICON_OPTIONS, STARTUP_ORDERS,
-    TAB_ORIENTATIONS, TAB_PAGINATE_OPTIONS, THUMBNAILS_OPTIONS, is_hotkey_field,
+    ANIMATION_CARDS, AnimationCard, EDGES, EXTENSIONS_OPTIONS, HOTKEY_BINDINGS, LENS_TITLES,
+    STARTUP_ORDERS, TAB_ORIENTATIONS, TAB_PAGINATE_OPTIONS, THUMBNAILS_OPTIONS, is_hotkey_field,
 };
 use super::tables::{LENS_LIMITS, LENS_WINDOWS, values_with};
 use super::tables::{group_from_choice, group_with_order, sort_keys};
@@ -48,28 +48,16 @@ pub fn apply_field(
         return effect;
     }
     let mut look = SpaceLook::from_global(&config.theme, &config.desktop.layout);
-    let effect = match apply_look_field(&mut look, id, &value, system_dark) {
-        Some(effect) => {
-            config.theme = look.theme;
-            config.desktop.layout.gap = look.gap;
-            config.desktop.layout.padding = look.padding;
-            effect
-        }
-        None => match (id, value) {
-            (field::UI_MODE, FieldValue::Choice(index)) => {
-                config.theme.ui_mode = MODES
-                    .get(index)
-                    .map_or(config.theme.ui_mode, |entry| entry.0);
-                FieldEffect::Appearance
-            }
-            (field::START_WITH_WINDOWS, FieldValue::Toggle(on)) => {
-                config.window.start_with_windows = on;
-                FieldEffect::Pending
-            }
-            (field::TAKE_OVER_DESKTOP, FieldValue::Toggle(on)) => {
-                config.window.take_over_desktop = on;
-                FieldEffect::Pending
-            }
+    let effect = if let Some(row) = setting::find(CONFIG_SETTINGS, id) {
+        let env = setting::Env { system_dark };
+        row.apply(config, &value, &env).unwrap_or(FieldEffect::None)
+    } else if let Some(effect) = apply_look_field(&mut look, id, &value, system_dark) {
+        config.theme = look.theme;
+        config.desktop.layout.gap = look.gap;
+        config.desktop.layout.padding = look.padding;
+        effect
+    } else {
+        match (id, value) {
             (id, FieldValue::Text(text)) if is_hotkey_field(id) => {
                 let slot = HOTKEY_BINDINGS
                     .iter()
@@ -77,62 +65,6 @@ pub fn apply_field(
                     .expect("a hotkey field is in the table");
                 session.hotkey_texts[slot] = text;
                 session.hotkey_errors[slot] = None;
-                FieldEffect::Pending
-            }
-            (field::START_HIDDEN, FieldValue::Toggle(on)) => {
-                config.window.start_hidden = on;
-                FieldEffect::Pending
-            }
-            (field::CHECK_UPDATES, FieldValue::Toggle(on)) => {
-                config.window.check_for_updates = on;
-                FieldEffect::Pending
-            }
-            (field::INSTALL_UPDATES, FieldValue::Toggle(on)) => {
-                config.window.install_updates = on;
-                FieldEffect::Pending
-            }
-            (field::SNAP, FieldValue::Slider(value)) => {
-                config.desktop.layout.snap = value.clamp(SNAP_RANGE.0, SNAP_RANGE.1);
-                FieldEffect::Pending
-            }
-            (field::FIT_TO_GRID, FieldValue::Toggle(on)) => {
-                config.desktop.layout.fit_to_grid = on;
-                FieldEffect::Pending
-            }
-            (field::SNAP_TO_SPACES, FieldValue::Toggle(on)) => {
-                config.window.snap_to_spaces = on;
-                FieldEffect::Pending
-            }
-            (field::SHOW_MEASURING_GUIDES, FieldValue::Toggle(on)) => {
-                config.window.show_measuring_guides = on;
-                FieldEffect::Pending
-            }
-            (field::ZOOM_SWITCHES_VIEWS, FieldValue::Toggle(on)) => {
-                config.window.zoom_switches_views = on;
-                FieldEffect::Pending
-            }
-            (field::NEW_SPACE_TITLE, FieldValue::Text(text)) => {
-                config.window.new_space_title = text;
-                FieldEffect::Pending
-            }
-            (field::NEW_SPACE_WIDTH, FieldValue::Slider(value)) => {
-                config.window.new_space_width =
-                    value.clamp(NEW_SPACE_SIZE_RANGE.0, NEW_SPACE_SIZE_RANGE.1);
-                FieldEffect::Pending
-            }
-            (field::NEW_SPACE_HEIGHT, FieldValue::Slider(value)) => {
-                config.window.new_space_height =
-                    value.clamp(NEW_SPACE_SIZE_RANGE.0, NEW_SPACE_SIZE_RANGE.1);
-                FieldEffect::Pending
-            }
-            (field::NEW_SPACE_LOCKED, FieldValue::Toggle(on)) => {
-                config.window.new_space_locked = on;
-                FieldEffect::Pending
-            }
-            (field::NEW_SPACE_ICON, FieldValue::Choice(index)) => {
-                config.window.new_space_icon = NEW_SPACE_ICON_OPTIONS
-                    .get(index)
-                    .map_or(config.window.new_space_icon, |entry| entry.0);
                 FieldEffect::Pending
             }
             // The New spaces page's view defaults apply to the next
@@ -167,12 +99,6 @@ pub fn apply_field(
             }
             (field::NEW_SPACE_KEEP_SORTED, FieldValue::Toggle(on)) => {
                 config.window.new_space_view.keep_sorted = on;
-                FieldEffect::Pending
-            }
-            (field::ICON_DOWNLOADS, FieldValue::Choice(index)) => {
-                config.window.icon_downloads = ICON_DOWNLOAD_OPTIONS
-                    .get(index)
-                    .map_or(config.window.icon_downloads, |entry| entry.0);
                 FieldEffect::Pending
             }
             (id, value)
@@ -226,20 +152,6 @@ pub fn apply_field(
                 *group = group_with_order(*group, index);
                 FieldEffect::Pending
             }
-            (field::LENSES_SHOW_HIDDEN, FieldValue::Toggle(on)) => {
-                config.window.new_lens.show_hidden = on;
-                FieldEffect::Pending
-            }
-            (field::LENSES_RESIZE_TO_FIT, FieldValue::Toggle(on)) => {
-                config.window.new_lens.resize_to_fit = on;
-                FieldEffect::Pending
-            }
-            (field::LENSES_TITLE_MODE, FieldValue::Choice(index)) => {
-                if let Some((title, _)) = LENS_TITLES.get(index) {
-                    config.window.new_lens.title = *title;
-                }
-                FieldEffect::Pending
-            }
             // Animations play only on what comes next, so every edit waits
             // for Apply.
             (id, value) => {
@@ -249,7 +161,7 @@ pub fn apply_field(
                     FieldEffect::None
                 }
             }
-        },
+        }
     };
     if effect != FieldEffect::None {
         session.dirty = true;
