@@ -2,6 +2,7 @@
 //! type-to-select, plus the `Selection` state they share.
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 
 use deskspace_core::{ItemId, Rect, SpaceId};
 use deskspace_platform::{CheckBoxMode, NavDir, NavKey, Ui};
@@ -398,6 +399,25 @@ impl App {
             vec![item]
         }
     }
+
+    /// The files the item menu or Properties opened on `item` acts on: those
+    /// of the items a drag from there would move, `item`'s first, because
+    /// the shell takes a menu's verbs from its first item.
+    pub(super) fn operand_paths(&self, item: ItemId) -> Vec<PathBuf> {
+        pointed_first(self.drag_items(item), item)
+            .into_iter()
+            .filter_map(|id| self.config.desktop.item(id))
+            .map(|entry| entry.path.clone())
+            .collect()
+    }
+}
+
+/// `items` with `item` moved to the front, the rest in their order.
+fn pointed_first(mut items: Vec<ItemId>, item: ItemId) -> Vec<ItemId> {
+    if let Some(index) = items.iter().position(|entry| *entry == item) {
+        items[..=index].rotate_right(1);
+    }
+    items
 }
 
 /// The selection a rubber-band rectangle produces: `base` when additive, plus
@@ -671,6 +691,63 @@ mod tests {
         // With nothing ticked the selection is used.
         app.selection.checked.clear();
         assert_eq!(app.active_items(), vec![ItemId(1)]);
+    }
+
+    #[test]
+    fn the_item_pointed_at_leads_and_the_rest_keep_their_order() {
+        let items = || vec![ItemId(1), ItemId(2), ItemId(3)];
+        assert_eq!(
+            pointed_first(items(), ItemId(3)),
+            [ItemId(3), ItemId(1), ItemId(2)]
+        );
+        assert_eq!(pointed_first(items(), ItemId(1)), items());
+        assert_eq!(
+            pointed_first(items(), ItemId(9)),
+            items(),
+            "an item outside the set is not added"
+        );
+    }
+
+    #[test]
+    fn a_menu_on_a_selected_item_covers_the_selection_and_elsewhere_one_item() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false, false);
+        let id = fixtures::create_space(&mut app.config.desktop, "S", Rect::new(0, 0, 400, 400));
+        let path = |name: &str| format!("C:/missing/{name}.lnk");
+        let [a, b, c] = ["a", "b", "c"]
+            .map(|name| fixtures::add_item(&mut app.config.desktop, id, &path(name)));
+        app.selection.select_items(Surface::Space(id), vec![a, b]);
+
+        let paths = |item| -> Vec<String> {
+            app.operand_paths(item)
+                .iter()
+                .map(|file| file.to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(
+            paths(b),
+            [path("b"), path("a")],
+            "the item pointed at first"
+        );
+        assert_eq!(paths(c), [path("c")], "an unselected item stands alone");
+    }
+
+    #[test]
+    fn independent_ticks_are_what_a_menu_on_a_ticked_item_covers() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false, false);
+        app.system.set_shell(ShellDisplay {
+            check_boxes: CheckBoxMode::Independent,
+            ..ShellDisplay::default()
+        });
+        let id = fixtures::create_space(&mut app.config.desktop, "S", Rect::new(0, 0, 400, 400));
+        let [a, b, c] = ["a", "b", "c"].map(|name| {
+            fixtures::add_item(&mut app.config.desktop, id, &format!("C:/missing/{name}"))
+        });
+        app.selection.select_only(Surface::Space(id), a);
+        app.selection.checked = vec![b, c];
+        assert_eq!(app.operand_paths(c).len(), 2, "the ticks, as Delete sees");
+        assert_eq!(app.operand_paths(a).len(), 1, "the selection is not ticked");
     }
 
     #[test]

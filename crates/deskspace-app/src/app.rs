@@ -350,19 +350,21 @@ impl App {
         }
     }
 
-    /// Handles Alt+Enter: shows the focused (last-selected) item's shell
-    /// Properties dialog, or DeskSpace Settings when no item is selected.
+    /// Handles Alt+Enter: shows shell Properties for what the item menu on
+    /// the focused (last-selected) item acts on, merged for several, or
+    /// DeskSpace Settings when no item is selected.
     fn show_properties(&mut self, ui: &mut Ui) {
-        if let Some(entry) = self
+        let paths = self
             .selection
             .items
             .last()
-            .and_then(|item| self.config.desktop.item(*item))
-        {
-            ui.show_properties(&entry.path);
-            return;
+            .map(|item| self.operand_paths(*item))
+            .unwrap_or_default();
+        if paths.is_empty() {
+            self.open_settings(ui);
+        } else {
+            ui.show_properties(&paths);
         }
-        self.open_settings(ui);
     }
 
     /// Handles a watched selection key (see `SelectionKey`).

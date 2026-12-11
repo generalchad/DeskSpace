@@ -1608,6 +1608,24 @@ A native, lightweight, offline Windows desktop organizer that:
     view). When no space is focused and zooming the desktop, keeps the
     existing compact bar centered at the top of the monitor.
 
+- **D53. The item menu and Properties act on the selection (2026-12-11,
+  maintainer)** (`F-14`):
+  - *Menu:* Right-clicking an item that belongs to the set Delete acts on
+    (the selection, or the independent check-box ticks) shows Explorer's
+    menu for that whole set, as Explorer does for its selection: Open, Cut,
+    Copy, Delete, Send to, Properties, and the rest act on every item.
+    Right-clicking any other item selects it alone first, as before. The
+    Menu key and Shift+F10 open the same menu on the focused item.
+    DeskSpace's own Rename still renames the item right-clicked.
+  - *Order and fallback:* The item right-clicked comes first, so the shell
+    takes the menu's verbs from its type. When the shell cannot make one
+    menu for the whole set (items in different folders, for example), the
+    menu is that item's alone.
+  - *Properties:* For several items it is Explorer's merged dialog, whose
+    shared values (Read-only and Hidden among them) change every item at
+    once. Alt+Enter opens it for the set the menu on the focused item
+    covers.
+
 ## 3. Guiding principles
 
 - **Keep the domain pure.** All new behavior is a `Command` variant in
@@ -2111,7 +2129,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-11 | Auto-hide | M5 | Open; decided in D35 (`TASKS.md` C36d) |
 | F-12 | Pages / multi-page desktop layouts (swipe or toggle between workspaces) | M6 | Open; decided in D40 (`TASKS.md` C28; after C26, C27) |
 | F-13 | Quick peek overlay (elevate spaces above open windows on a hotkey) / transparency toggle | M5 | Built (D32); opt-in `Win+Space` (`C56`) decided; check pending (`TASKS.md` section V: C24) |
-| F-14 | Right-click context menu | M2 (basic), M3 (full) | Space menu, Explorer item menu, and the takeover desktop menu done (desktop menu check pending); lens and arrange entries open |
+| F-14 | Right-click context menu | M2 (basic), M3 (full) | Space menu, Explorer item menu (for the whole selection, with merged Properties, per D53), and the takeover desktop menu done (desktop menu and selection menu checks pending); lens and arrange entries open |
 | F-15 | Snap to grid / auto-arrange | Core | Done |
 | F-16 | System tray | M3 | Done; a pause-takeover entry is open, snapshot entries wait for M6 |
 | F-17 | Settings window | M3, M4 | Done: a scopes/pages/page layout and the Lens, View, and Lenses pages (W10, W20, W23); checks pending (`TASKS.md` section V) |

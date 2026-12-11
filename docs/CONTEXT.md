@@ -1214,10 +1214,10 @@ in `ui.rs`. What spans them:
   cached shell thumbnails ahead of `"deskspace-thumbs"` generating uncached
   `IShellItemImageFactory` thumbnails without blocking), and `fact_jobs.rs` for the item
   facts it reads behind the icons), and the tracking tooltip.
-- `shell_items.rs` is Explorer behavior for an item: open, the item menu,
-  and drag out. Its module doc and `drag_out` own the foreground hand-off,
-  the data object, and the image. Drag and drop is why the runtime uses
-  `OleInitialize`.
+- `shell_items.rs` is Explorer behavior for items: open, Properties, the
+  item menu, and drag out, the last three for one item or a selection. Its
+  module doc and `drag_out` own the foreground hand-off, the data object,
+  and the image. Drag and drop is why the runtime uses `OleInitialize`.
 - `dpi.rs` sets per-monitor v2 awareness and `system.rs` wraps the Windows
   queries; use them rather than reading the registry or metrics again.
 - `hotkey.rs` parses and registers, and `settings::HOTKEY_BINDINGS` is the
@@ -1377,7 +1377,11 @@ exact steps, ranges, edge cases, and the code behind them.
   the space is empty, and when it holds stored files its prompt chooses
   where they go (`STORED_FILES_CHOICES`, `app/files/delete.rs`; ROADMAP D3); a lens's Change folder… refuses a folder
   `ItemStore::allows_lens` rejects with a message, a browsed lens adds "Go to lens folder" above "Open folder" to jump straight back to its own folder, and its Sort by… and Show
-  hidden files rebuild the list on the worker. With `--debug`, the tray adds
+  hidden files rebuild the list on the worker. The item menu and Alt+Enter
+  act on the set a drag from the item would move, that item first
+  (`App::operand_paths`, D53); when the shell cannot make one menu for the
+  set, `shell_items::track_item_menu` shows that item's alone, while
+  Properties stays merged. With `--debug`, the tray adds
   Debug… (D14). The tray's "Peek spaces" / "Dismiss peek" entry toggles Peek
   (`App::toggle_peek`), temporarily showing hidden spaces if needed and
   dismissing on the hotkey, `Esc`, a click outside spaces (including the

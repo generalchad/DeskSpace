@@ -17,6 +17,7 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ### Changed
 
+- **Edit several items at once**: right-clicking an item that is part of a selection now shows Explorer's menu for every selected item, as Explorer does, so Open, Cut, Copy, Delete, Send to, and Properties act on all of them. Properties opens one merged dialog where shared settings such as Read-only and Hidden change every item at once. `Alt+Enter` opens the same dialog for the selection.
 - **Magic lamp** animation effect for Startup/Exit, Delete, and Fold: upgraded with Genie S-curve funnels, premultiplied-alpha bilinear resampling, and subpixel edge anti-aliasing—compact fold smoothly shrinks the title bar into its anchored pill while the body pours into it, full-width fold pinches the body through a centered genie waist (~22%) into the title bar, and Hide/Show/Delete streams continuously along a curved funnel straight into DeskSpace's tray icon (with primary-taskbar and bottom-edge fallbacks).
 
 ## [0.4.0] - 2026-12-09

@@ -318,6 +318,9 @@ impl App {
         )
     }
 
+    /// The menu for `item`: Explorer's menu for the items a drag from it
+    /// would move, as Explorer shows one for its selection (D53), after
+    /// DeskSpace's own entries, which act on `item` and its space.
     pub(super) fn show_item_menu(
         &mut self,
         ui: &mut Ui,
@@ -325,9 +328,10 @@ impl App {
         item: ItemId,
         at: Point,
     ) {
-        let Some(path) = self.config.desktop.item(item).map(|item| item.path.clone()) else {
+        let paths = self.operand_paths(item);
+        if paths.is_empty() {
             return;
-        };
+        }
         // Removing an item is Explorer's own Delete in the same menu (to the
         // Recycle Bin, as the Delete key does), and taking one back to the
         // desktop is a drag, so DeskSpace adds its inline Rename, which
@@ -339,7 +343,7 @@ impl App {
             entries.push(menu_item(MenuId::Fit, "Fit to contents").enabled(can_fit));
         }
         self.fold.set_menu_open(true);
-        let choice = ui.item_menu(&path, &entries, at);
+        let choice = ui.item_menu(&paths, &entries, at);
         self.fold.set_menu_open(false);
         self.arm_fold_timer(ui, std::time::Instant::now());
         match choice {
@@ -356,7 +360,9 @@ impl App {
                 _ => {}
             },
             Some(ItemMenuChoice::Shell) => {
-                self.icons.invalidate(&path);
+                for path in &paths {
+                    self.icons.invalidate(path);
+                }
                 match surface {
                     Surface::Space(id) => {
                         self.prune_missing(ui, id);

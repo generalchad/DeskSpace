@@ -1,8 +1,8 @@
-//! Explorer behavior for items in spaces: open, the shell context menu, and
-//! dragging items out.
+//! Explorer behavior for items in spaces: open, Properties, the shell context
+//! menu, and dragging items out.
 //!
-//! All three work on `IShellItem`s created from file paths, so the shell
-//! supplies the same verbs, menus, and drag data that Explorer would.
+//! All of them work on shell items created from file paths, so the shell
+//! supplies the same verbs, menus, dialogs, and drag data that Explorer would.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -21,8 +21,9 @@ use windows::Win32::UI::Shell::{
     CMINVOKECOMMANDINFO, CMINVOKECOMMANDINFOEX, IContextMenu, IContextMenu2, IContextMenu3,
     IDataObjectAsyncCapability, IDragSourceHelper, IDragSourceHelper2, ILCreateFromPathW,
     ILFindChild, ILFree, IShellFolder, IShellItem, SEE_MASK_INVOKEIDLIST, SEE_MASK_NOASYNC,
-    SHCreateDataObject, SHCreateItemFromParsingName, SHDRAGIMAGE, SHDoDragDrop, SHELLEXECUTEINFOW,
-    SHGetDesktopFolder, SVGIO_BACKGROUND, ShellExecuteExW,
+    SHCreateDataObject, SHCreateItemFromParsingName, SHCreateShellItemArrayFromIDLists,
+    SHDRAGIMAGE, SHDoDragDrop, SHELLEXECUTEINFOW, SHGetDesktopFolder, SHMultiFileProperties,
+    SVGIO_BACKGROUND, ShellExecuteExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     ASFW_ANY, AllowSetForegroundWindow, CreatePopupMenu, DestroyMenu, GetMenuItemCount, HMENU,
@@ -54,7 +55,7 @@ thread_local! {
 pub enum ItemMenuChoice {
     /// One of the app's own entries.
     App(u32),
-    /// A shell command (Open, Cut, Delete, Properties, ...) ran. The item may
+    /// A shell command (Open, Cut, Delete, Properties, ...) ran. The items may
     /// have been moved or deleted; a desktop background command (New, Paste,
     /// Sort by, ...) may have changed the desktop's items.
     Shell,
@@ -146,9 +147,28 @@ pub(crate) fn open_url(owner: Option<HWND>, url: &str) -> Result<(), PlatformErr
     Ok(())
 }
 
-/// Shows the shell's Properties dialog for `path`, as Alt+Enter does in
-/// Explorer. `owner` parents the dialog.
-pub(crate) fn properties(owner: Option<HWND>, path: &Path) -> Result<(), PlatformError> {
+/// Shows the shell's Properties for `paths`, as Alt+Enter does in Explorer:
+/// one item's own dialog, or one merged dialog for several, whose shared
+/// values (Read-only and Hidden among them) change every item at once.
+/// `owner` parents a single item's dialog.
+pub(crate) fn properties(owner: Option<HWND>, paths: &[PathBuf]) -> Result<(), PlatformError> {
+    match paths {
+        [] => Ok(()),
+        [path] => item_properties(owner, path),
+        _ => {
+            let data = shell_data_object(paths)?;
+            // SAFETY: `data` is a live shell data object carrying the
+            // `CFSTR_SHELLIDLIST` the call requires; the flags are reserved
+            // and must be zero.
+            // https://learn.microsoft.com/windows/win32/api/shlobj_core/nf-shlobj_core-shmultifileproperties
+            unsafe { SHMultiFileProperties(&data, 0)? };
+            Ok(())
+        }
+    }
+}
+
+/// Shows the shell's Properties dialog for one item. `owner` parents it.
+fn item_properties(owner: Option<HWND>, path: &Path) -> Result<(), PlatformError> {
     let file = shell_path(path);
     let verb = wide("properties");
     let mut info = SHELLEXECUTEINFOW {
@@ -168,24 +188,55 @@ pub(crate) fn properties(owner: Option<HWND>, path: &Path) -> Result<(), Platfor
 }
 
 /// Shows the app's `entries`, a separator, and then the shell's context menu
-/// for `path` at `at` (screen coordinates). App entry ids must be non-zero
-/// and below 0x8000.
+/// for `paths` at `at` (screen coordinates), as Explorer shows it for a
+/// selection: its commands act on every item. The first path is the item
+/// pointed at; when the shell cannot make one menu for all of them, the menu
+/// is that item's alone. App entry ids must be non-zero and below 0x8000.
 pub(crate) fn track_item_menu(
     owner: HWND,
-    path: &Path,
+    paths: &[PathBuf],
     entries: &[MenuEntry],
     at: Point,
 ) -> Option<ItemMenuChoice> {
-    let item_menu = || {
-        shell_item(path)
-            .and_then(|item| {
-                // SAFETY: binding a handler on a live shell item.
-                Ok(unsafe { item.BindToHandler(None, &BHID_SFUIObject)? })
-            })
-            .map_err(|error| tracing::debug!(%error, path = %path.display(), "no shell menu"))
-            .ok()
+    let selection = || (paths.len() > 1).then(|| items_menu(paths)).flatten();
+    let pointed = || paths.first().and_then(|path| item_menu(path));
+    track_shell_menu(owner, &[&selection, &pointed], entries, at)
+}
+
+/// One item's shell context menu.
+fn item_menu(path: &Path) -> Option<IContextMenu> {
+    shell_item(path)
+        .and_then(|item| {
+            // SAFETY: binding a handler on a live shell item.
+            Ok(unsafe { item.BindToHandler(None, &BHID_SFUIObject)? })
+        })
+        .map_err(|error| tracing::debug!(%error, path = %path.display(), "no shell menu"))
+        .ok()
+}
+
+/// One shell context menu for several items, in order. The shell takes the
+/// menu's verbs from the first item's type, as Explorer does from the item
+/// right-clicked in a selection.
+fn items_menu(paths: &[PathBuf]) -> Option<IContextMenu> {
+    let Some(items) = paths
+        .iter()
+        .map(|path| Pidl::from_path(path))
+        .collect::<Option<Vec<_>>>()
+    else {
+        tracing::debug!(items = paths.len(), "a selected item has no shell ID list");
+        return None;
     };
-    track_shell_menu(owner, &[&item_menu], entries, at)
+    let ids: Vec<*const ITEMIDLIST> = items.iter().map(Pidl::as_ptr).collect();
+    // SAFETY: every ID list is a live allocation owned by `items`, which
+    // outlives both calls; the array copies the IDs it is given.
+    unsafe {
+        SHCreateShellItemArrayFromIDLists(&ids)
+            .and_then(|array| array.BindToHandler(None, &BHID_SFUIObject))
+    }
+    .map_err(
+        |error| tracing::debug!(%error, items = paths.len(), "no shell menu for the selection"),
+    )
+    .ok()
 }
 
 /// Shows the app's `entries`, a separator, and then the desktop's background

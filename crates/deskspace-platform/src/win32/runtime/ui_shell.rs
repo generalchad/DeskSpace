@@ -23,29 +23,31 @@ impl Ui {
         }
     }
 
-    /// Shows the shell's Properties dialog for `path`, as Alt+Enter does in
-    /// Explorer.
-    pub fn show_properties(&mut self, path: &Path) {
+    /// Shows the shell's Properties for `paths`, as Alt+Enter does in
+    /// Explorer: one dialog, merged when there are several.
+    pub fn show_properties(&mut self, paths: &[PathBuf]) {
         let owner = with_runtime(|runtime| runtime.controller);
-        match shell_items::properties(owner, path) {
-            Ok(()) => tracing::debug!(path = %path.display(), "showing item properties"),
+        let first = paths.first();
+        match shell_items::properties(owner, paths) {
+            Ok(()) => tracing::debug!(?first, items = paths.len(), "showing item properties"),
             Err(error) => {
-                tracing::warn!(%error, path = %path.display(), "could not show item properties")
+                tracing::warn!(%error, ?first, items = paths.len(), "could not show item properties")
             }
         }
     }
 
-    /// Shows `entries` followed by the shell's context menu for `path`.
+    /// Shows `entries` followed by the shell's context menu for `paths`, the
+    /// item pointed at first; the shell's commands act on all of them.
     /// Blocks in a modal loop like `popup_menu`. Entry ids must be below
     /// 0x8000.
     pub fn item_menu(
         &mut self,
-        path: &Path,
+        paths: &[PathBuf],
         entries: &[MenuEntry],
         at: Point,
     ) -> Option<ItemMenuChoice> {
         let owner = with_runtime(|runtime| runtime.controller)?;
-        shell_items::track_item_menu(owner, path, entries, at)
+        shell_items::track_item_menu(owner, paths, entries, at)
     }
 
     /// Shows `entries` followed by Explorer's desktop background menu (View,

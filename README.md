@@ -100,6 +100,7 @@ Download the latest release from the [Releases page](https://github.com/generalc
 | Drag title bar / edge | Move or resize a space |
 | Double-click title bar or click fold chevron | Fold or unfold a space (temporarily open spaces fold right back closed) |
 | Right-click a space | Undo/redo, fold, rename, lock, fit to contents, add shortcuts or files, view/tabs/sort/group, add to a tab group or detach a tab, create space or lens, or open Settings |
+| Right-click an item | Explorer's menu for that item, or for every selected item when it is one of them (select several with `Ctrl` or `Shift` + click); Properties then edits them all at once, such as Read-only or Hidden |
 | Right-click a lens > New filter tab | Add a tab on the same folder showing only pictures, documents, videos, music, archives, or installers, or your own patterns with Custom… |
 | Click or wheel on a tab group's title bar | Show another space of the group; drag the free bar beside the tabs to move the group |
 | Drag a space's title onto another space's title bar | Merge them into one tab group, the tab landing where the mark shows |
@@ -122,7 +123,7 @@ Shortcuts apply while a space or the desktop is active.
 | `Ctrl+Alt+D` | Show or hide all spaces (customizable in Settings > Hotkeys; Peek spaces can also be bound there) |
 | `F2` | Rename selected item, or space title when nothing is selected (click the title icon while renaming to pick an icon) |
 | `Enter` / `Escape` | Open selected item / clear selection |
-| `Alt+Enter` | Open item Properties, or DeskSpace Settings |
+| `Alt+Enter` | Open Properties for the selected items (one dialog for all of them), or DeskSpace Settings |
 | `Delete` / `Shift+Delete` | Send selected items to Recycle Bin / permanently delete |
 | `Ctrl+X` / `Ctrl+C` / `Ctrl+V` | Cut, copy, and paste items |
 | `Ctrl+Z` / `Ctrl+Y` | Undo and redo layout, view, and file actions |
