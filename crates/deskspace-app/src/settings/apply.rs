@@ -9,9 +9,8 @@ use super::session::Session;
 use super::setting;
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, EDGES, EXTENSIONS_OPTIONS, HOTKEY_BINDINGS,
-    ICON_DOWNLOAD_OPTIONS, LABEL_LINES_OPTIONS, LABEL_SHADOW_OPTIONS, LENS_TITLES, MODES,
-    NEW_SPACE_ICON_OPTIONS, PRESETS, STARTUP_ORDERS, TAB_ORIENTATIONS, TAB_PAGINATE_OPTIONS,
-    THUMBNAILS_OPTIONS, is_hotkey_field,
+    ICON_DOWNLOAD_OPTIONS, LENS_TITLES, MODES, NEW_SPACE_ICON_OPTIONS, STARTUP_ORDERS,
+    TAB_ORIENTATIONS, TAB_PAGINATE_OPTIONS, THUMBNAILS_OPTIONS, is_hotkey_field,
 };
 use super::tables::{LENS_LIMITS, LENS_WINDOWS, values_with};
 use super::tables::{group_from_choice, group_with_order, sort_keys};
@@ -19,56 +18,15 @@ use super::*;
 use super::{FieldEffect, scope_space};
 use deskspace_core::source::{LensTitle, lens_title};
 
-/// Applies a look-page edit to `look`. `None` when `id` is not a look field.
+/// Applies a look-page edit to `look` through its row. `None` when `id` is
+/// not a look field.
 fn apply_look_field(
     look: &mut SpaceLook,
     id: u32,
     value: &FieldValue,
     system_dark: bool,
 ) -> Option<FieldEffect> {
-    if let Some(row) = setting::find(LOOK_SETTINGS, id) {
-        return row.apply(look, value, &setting::Env { system_dark });
-    }
-    let theme = &mut look.theme;
-    Some(match (id, value) {
-        (field::PRESET, FieldValue::Choice(index)) => {
-            theme.preset = PRESETS.get(*index).map_or(theme.preset, |entry| entry.0);
-            // Mirroring also imports Explorer's icon size and item spacing, so
-            // the grid has to re-flow, not just restyle.
-            FieldEffect::Layout
-        }
-        (field::LABEL_LINES, FieldValue::Choice(index)) => {
-            theme.label_lines = LABEL_LINES_OPTIONS
-                .get(*index)
-                .map_or(theme.label_lines, |entry| entry.0);
-            FieldEffect::Appearance
-        }
-        (field::LABEL_SIZE, FieldValue::Slider(value)) => {
-            theme.label_size =
-                (*value).clamp(LABEL_SIZE_RANGE.0.into(), LABEL_SIZE_RANGE.1.into()) as u8;
-            FieldEffect::Appearance
-        }
-        (field::LABEL_SHADOW, FieldValue::Choice(index)) => {
-            theme.label_shadow = LABEL_SHADOW_OPTIONS
-                .get(*index)
-                .map_or(theme.label_shadow, |entry| entry.0);
-            FieldEffect::Appearance
-        }
-        (field::OVERLAY_SIZE, FieldValue::Slider(value)) => {
-            theme.overlay_size =
-                (*value).clamp(OVERLAY_SIZE_RANGE.0.into(), OVERLAY_SIZE_RANGE.1.into()) as u8;
-            FieldEffect::Appearance
-        }
-        (field::GRID_GAP, FieldValue::Slider(value)) => {
-            look.gap = (*value).clamp(GAP_RANGE.0, GAP_RANGE.1);
-            FieldEffect::Layout
-        }
-        (field::GRID_PADDING, FieldValue::Slider(value)) => {
-            look.padding = (*value).clamp(GAP_RANGE.0, GAP_RANGE.1);
-            FieldEffect::Layout
-        }
-        _ => return None,
-    })
+    setting::find(LOOK_SETTINGS, id)?.apply(look, value, &setting::Env { system_dark })
 }
 
 /// Applies an edit to the global settings.

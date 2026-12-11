@@ -7237,3 +7237,4 @@ takes an id listed here or used anywhere above
 - **N3.** One loader for every pack kind (config).
 - **R14b.** Theme & colors page (junior).
 - **R14c.** Background and Border & shadow pages (junior).
+- **R14d.** Icons & labels page (junior).

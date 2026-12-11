@@ -134,77 +134,26 @@ impl LookView<'_> {
     }
 
     pub(super) fn icons_page(&self) -> SettingsPage {
-        let look = self.look;
-        let theme = &look.theme;
+        let (look, env) = (self.look, &self.env);
         self.page(
             "Icons & labels",
             vec![
                 Field::heading(field::ICONS_HEADING, "Icons"),
-                Field::choice(
-                    field::PRESET,
-                    "Item preset",
-                    &labels(&PRESETS),
-                    index_of(&PRESETS, theme.preset),
-                ),
+                PRESET.field(look, env),
                 Field::note(
                     field::PRESET_NOTE,
                     "Match Explorer's display sets the icon size, icon spacing, and edge \
                      padding. Choose Custom to set them here.",
                 ),
-                ICON_SIZE.field(look, &self.env),
-                Field::slider(
-                    field::GRID_GAP,
-                    "Icon spacing",
-                    (GAP_RANGE.0, GAP_RANGE.1),
-                    look.gap.clamp(GAP_RANGE.0, GAP_RANGE.1),
-                )
-                .suffix(" px")
-                .enabled(!theme.match_explorer()),
-                Field::slider(
-                    field::GRID_PADDING,
-                    "Edge padding",
-                    (GAP_RANGE.0, GAP_RANGE.1),
-                    look.padding.clamp(GAP_RANGE.0, GAP_RANGE.1),
-                )
-                .suffix(" px")
-                .enabled(!theme.match_explorer()),
+                ICON_SIZE.field(look, env),
+                GRID_GAP.field(look, env),
+                GRID_PADDING.field(look, env),
                 Field::heading(field::LABELS_HEADING, "Labels"),
-                Field::choice(
-                    field::LABEL_LINES,
-                    "Label lines",
-                    &labels(&LABEL_LINES_OPTIONS),
-                    index_of(&LABEL_LINES_OPTIONS, theme.label_lines.clamp(1, 2)),
-                ),
-                Field::slider(
-                    field::LABEL_SIZE,
-                    "Label size",
-                    (LABEL_SIZE_RANGE.0.into(), LABEL_SIZE_RANGE.1.into()),
-                    theme
-                        .label_size
-                        .clamp(LABEL_SIZE_RANGE.0, LABEL_SIZE_RANGE.1) as i32,
-                ),
-                Field::choice(
-                    field::LABEL_SHADOW,
-                    "Label shadow",
-                    &labels(&LABEL_SHADOW_OPTIONS),
-                    index_of(&LABEL_SHADOW_OPTIONS, theme.label_shadow),
-                ),
+                LABEL_LINES.field(look, env),
+                LABEL_SIZE.field(look, env),
+                LABEL_SHADOW.field(look, env),
                 Field::heading(field::OVERLAY_HEADING, "Corner badge"),
-                Field::slider(
-                    field::OVERLAY_SIZE,
-                    "Shortcut overlay size (%)",
-                    (OVERLAY_SIZE_RANGE.0.into(), OVERLAY_SIZE_RANGE.1.into()),
-                    theme
-                        .overlay_size
-                        .clamp(OVERLAY_SIZE_RANGE.0, OVERLAY_SIZE_RANGE.1)
-                        .into(),
-                )
-                .editable()
-                .marks(vec![
-                    SliderMark::new(OVERLAY_SIZE_RANGE.0.into(), "Small"),
-                    SliderMark::new(OVERLAY_SIZE_DEFAULT.into(), "Default"),
-                    SliderMark::new(OVERLAY_SIZE_RANGE.1.into(), "Explorer"),
-                ]),
+                OVERLAY_SIZE.field(look, env),
                 Field::note(
                     field::OVERLAY_NOTE,
                     "How large the shell's corner badge (the shortcut arrow, a sync \
@@ -238,7 +187,14 @@ pub(super) const LOOK_SETTINGS: &[Setting<SpaceLook>] = &[
     SHADOW,
     SHADOW_SIZE,
     SHADOW_OPACITY,
+    PRESET,
     ICON_SIZE,
+    GRID_GAP,
+    GRID_PADDING,
+    LABEL_LINES,
+    LABEL_SIZE,
+    LABEL_SHADOW,
+    OVERLAY_SIZE,
 ];
 
 /// The shadow rows, which the debug window edits too (`apply_shadow_edit`).
@@ -537,6 +493,111 @@ const ICON_SIZE: Setting<SpaceLook> = Setting {
             (ICON_SIZE_RANGE.0 as i32, "Small"),
             (100, "Default"),
             (ICON_SIZE_RANGE.1 as i32, "Large"),
+        ],
+    },
+};
+
+/// Matching Explorer's display also takes its icon size and spacing, so the
+/// grid re-flows rather than only restyling.
+const PRESET: Setting<SpaceLook> = Setting {
+    id: field::PRESET,
+    label: "Item preset",
+    effect: FieldEffect::Layout,
+    enabled: |_| true,
+    control: Control::Choice {
+        options: || labels(&PRESETS),
+        get: |look, _| index_of(&PRESETS, look.theme.preset),
+        set: |look, index, _| look.theme.preset = PRESETS[index].0,
+    },
+};
+
+/// Explorer's display, while matched, sets the spacing.
+const GRID_GAP: Setting<SpaceLook> = Setting {
+    id: field::GRID_GAP,
+    label: "Icon spacing",
+    effect: FieldEffect::Layout,
+    enabled: |look| !look.theme.match_explorer(),
+    control: Control::Range {
+        range: GAP_RANGE,
+        get: |look, _| look.gap,
+        set: |look, value, _| look.gap = value,
+        suffix: " px",
+        editable: false,
+        marks: &[],
+    },
+};
+
+/// Explorer's display, while matched, sets the padding.
+const GRID_PADDING: Setting<SpaceLook> = Setting {
+    id: field::GRID_PADDING,
+    label: "Edge padding",
+    effect: FieldEffect::Layout,
+    enabled: |look| !look.theme.match_explorer(),
+    control: Control::Range {
+        range: GAP_RANGE,
+        get: |look, _| look.padding,
+        set: |look, value, _| look.padding = value,
+        suffix: " px",
+        editable: false,
+        marks: &[],
+    },
+};
+
+/// A stored count outside one or two lines shows as the nearer.
+const LABEL_LINES: Setting<SpaceLook> = Setting {
+    id: field::LABEL_LINES,
+    label: "Label lines",
+    effect: FieldEffect::Appearance,
+    enabled: |_| true,
+    control: Control::Choice {
+        options: || labels(&LABEL_LINES_OPTIONS),
+        get: |look, _| index_of(&LABEL_LINES_OPTIONS, look.theme.label_lines.clamp(1, 2)),
+        set: |look, index, _| look.theme.label_lines = LABEL_LINES_OPTIONS[index].0,
+    },
+};
+
+const LABEL_SIZE: Setting<SpaceLook> = Setting {
+    id: field::LABEL_SIZE,
+    label: "Label size",
+    effect: FieldEffect::Appearance,
+    enabled: |_| true,
+    control: Control::Range {
+        range: (LABEL_SIZE_RANGE.0 as i32, LABEL_SIZE_RANGE.1 as i32),
+        get: |look, _| look.theme.label_size.into(),
+        set: |look, value, _| look.theme.label_size = value as u8,
+        suffix: "%",
+        editable: false,
+        marks: &[],
+    },
+};
+
+const LABEL_SHADOW: Setting<SpaceLook> = Setting {
+    id: field::LABEL_SHADOW,
+    label: "Label shadow",
+    effect: FieldEffect::Appearance,
+    enabled: |_| true,
+    control: Control::Choice {
+        options: || labels(&LABEL_SHADOW_OPTIONS),
+        get: |look, _| index_of(&LABEL_SHADOW_OPTIONS, look.theme.label_shadow),
+        set: |look, index, _| look.theme.label_shadow = LABEL_SHADOW_OPTIONS[index].0,
+    },
+};
+
+const OVERLAY_SIZE: Setting<SpaceLook> = Setting {
+    id: field::OVERLAY_SIZE,
+    label: "Shortcut overlay size (%)",
+    effect: FieldEffect::Appearance,
+    enabled: |_| true,
+    control: Control::Range {
+        range: (OVERLAY_SIZE_RANGE.0 as i32, OVERLAY_SIZE_RANGE.1 as i32),
+        get: |look, _| look.theme.overlay_size.into(),
+        set: |look, value, _| look.theme.overlay_size = value as u8,
+        suffix: "%",
+        editable: true,
+        marks: &[
+            (OVERLAY_SIZE_RANGE.0 as i32, "Small"),
+            (OVERLAY_SIZE_DEFAULT as i32, "Default"),
+            (OVERLAY_SIZE_RANGE.1 as i32, "Explorer"),
         ],
     },
 };

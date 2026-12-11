@@ -28,7 +28,7 @@ are collected in section V instead of blocking:
   section D.
 
 **Recommended next order (2026-12-07):**
-1. **Foundational unblockers:** R14d-R14z (table-driven settings fields,
+1. **Foundational unblockers:** R14e-R14z (table-driven settings fields,
    D47, section B; `settings/apply.rs` is near the `file_size.rs` limit and
    nearly every upcoming track adds settings). N3's shared pack loader has
    landed, so C57, N4, C27, T40, and C43 can build on `pack.rs`.
@@ -170,17 +170,15 @@ The pattern used by `Theme.icon_size` / `Theme.overlay_size`:
    `Default`, and rely on the struct-level `#[serde(default)]`. If it is a
    range, add `pub const <NAME>_RANGE`/`<NAME>_DEFAULT` like `OVERLAY_SIZE_RANGE`,
    and clamp it in `Theme::clamped` so a hand-edited file loads in range.
-2. `deskspace-app/src/settings/`: a `field::` id in `ids.rs` (next free), and
-   a `Field` on the page of the thing it changes: a look setting in
-   `look_pages.rs` (fed the look being edited, so it is per space with no
-   further work), any other in `pages.rs`; option tables go in `tables.rs`.
-   A look setting with a slider, a choice, a toggle, or a color is instead
-   one `Setting` row in `LOOK_SETTINGS` (`look_pages.rs`; copy `ICON_SIZE`,
-   `MODE`, `USE_ACCENT`, or `TINT`), shown with `ROW.field(look, env)`; the row
-   applies its own edits, so it needs no arm. Otherwise the match arm that clamps and returns the `Effect`
-   (`None`, `Appearance` to restyle, `Layout` to re-flow, `Pending` for
-   apply-on-OK) in `apply.rs`: `apply_look_field` for a look setting,
-   `apply_field`'s other arms otherwise. A button instead gets a
+2. `deskspace-app/src/settings/`: a `field::` id in `ids.rs` (next free);
+   option tables go in `tables.rs`. A look setting is one `Setting` row in
+   `LOOK_SETTINGS` (`look_pages.rs`; copy `ICON_SIZE`, `MODE`, `USE_ACCENT`,
+   or `TINT`), shown on its page with `ROW.field(look, env)`. It is fed the
+   look being edited, so it is per space with no further work, and the row
+   applies its own edits, so it needs no arm. Any other setting is a `Field`
+   on its page in `pages.rs`, and the match arm in `apply_field` that clamps
+   and returns the `Effect` (`None`, `Appearance` to restyle, `Layout` to
+   re-flow, `Pending` for apply-on-OK). A button instead gets a
    `ButtonAction` variant (`settings/mod.rs`), a line in `button_action`,
    and an arm in `App::on_settings_button`. The tests `field_ids_are_unique`,
    `every_editable_global_field_has_a_handler`,
@@ -504,10 +502,7 @@ Rules for every task here:
    the lens filter text, and sort and group choices whose list depends on a
    OneDrive lens. So do headings, notes, buttons, and the Items preview.
 
-- [ ] **R14d. Icons & labels page (junior).** The rest of the
-  page; `GRID_GAP` and `GRID_PADDING` are why the look rows edit `SpaceLook`
-  rather than `Theme`.
-- [ ] **R14e. DeskSpace's pages (junior).** After: R14d. General, Desktop,
+- [ ] **R14e. DeskSpace's pages (junior).** General, Desktop,
   New spaces, and New lenses, as rows over `Config` in `pages.rs`. Most are
   `FieldEffect::Pending`.
 - [ ] **R14f. Animations page (junior).** After: R14e. `ANIMATION_CARDS`
