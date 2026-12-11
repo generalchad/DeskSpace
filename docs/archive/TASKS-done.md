@@ -7244,3 +7244,4 @@ takes an id listed here or used anywhere above
 - **R14g.** A space's View, Tabs, and Folder pages (junior).
 - **R14z.** Retire the arms (junior).
 - **R14.** Table-driven settings fields (ROADMAP D47).
+- **C57b.** Export, import, and reset settings in the settings window (senior, app).

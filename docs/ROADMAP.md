@@ -1495,6 +1495,17 @@ A native, lightweight, offline Windows desktop organizer that:
     committing and syncing hotkeys, Run key, and takeover.
   - *Scripting:* Adds `export-settings <path>` and `import-settings <path>` CLI
     verbs once `N5` lands.
+  - *Amended (`C57a`, `C57b`, 2026-12-11, maintainer):* the buttons are a
+    "Backup and reset" card on General, not a page of their own. Apply asks
+    about `start_with_windows` and `take_over_desktop` only when an import or
+    reset changed them, so a box ticked by hand applies as before, and No
+    keeps them and applies the rest. An import or reset replaces the recent
+    colors, and Cancel then puts them back. Reset to defaults resets all a
+    backup covers, the icon-download answer and update preferences too. A
+    backup's grid is clamped like the configuration's, with
+    `GridSpec::clamped` now bounding the cell size, title height, and
+    columns, which no setting shows. Export writes what the window shows,
+    hotkeys as typed, and a failed `.bak` copy stops Apply.
 
 - **D51. File and folder thumbnails (2026-12-09, maintainer)** (`F-100`,
   `C58`):
@@ -2185,7 +2196,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-96 | Shake to tidy: shake a space by its title while dragging to Arrange it | M5 | Open; approved from idea Y13 (`TASKS.md` C54) |
 | F-97 | Pre-release update channel: opt-in second feed for pre-release updates | M8 | Open; decided in D6, approved from idea Y15 (`TASKS.md` C55) |
 | F-98 | Kept out of screen captures: omit spaces from screen shares and screenshots (`WDA_EXCLUDEFROMCAPTURE`) | M5 | Open; decided in D34, approved from idea Y16 (`TASKS.md` C25) |
-| F-99 | Settings import/export (backup & reset): save/load `.deskspace-settings.toml` packs and reset to defaults without touching spaces or stored files | M3, M6 | Open; decided in D50 (`TASKS.md` C57) |
+| F-99 | Settings import/export (backup & reset): save/load `.deskspace-settings.toml` packs and reset to defaults without touching spaces or stored files | M3, M6 | Partial: Export settings…, Import settings…, and Reset to defaults on Settings > General (`TASKS.md` C57b); the CLI verbs wait for N5 (C57c) |
 | F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Built; decided in D51; check pending (`TASKS.md` V: C58) |
 | F-101 | Per-space zoom: focused/hovered Ctrl+scroll across 16–256 px with toggleable Explorer-style view crossing and space-anchored zoom pop-up | M3 | Built; decided in D52; check pending (`TASKS.md` V: C59) |
 | F-102 | Filter tabs: a lens on the same folder showing only matching files (presets or custom patterns), merged as a tab or standing alone, marked with a magnifier | M6 | Built per D45; check pending (`TASKS.md` V: J15, J16) |

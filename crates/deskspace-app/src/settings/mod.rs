@@ -9,6 +9,7 @@
 //! `Desktop` is only changed through them.
 
 mod apply;
+mod backup;
 mod config_pages;
 mod fold_fields;
 mod fonts;
@@ -24,6 +25,9 @@ mod view_fields;
 pub use apply::{
     apply_animation_edit, apply_field, apply_global_theme, apply_shadow_edit, apply_space_theme,
     copy_shared_look, customize_space, look_to_save, reset_appearance, space_edit,
+};
+pub use backup::{
+    Restore, backup_to_export, keep_system_settings, restored_system_changes, stage_backup,
 };
 pub use fonts::reset_fonts;
 pub use ids::field;
@@ -435,6 +439,13 @@ pub enum ButtonAction {
     OpenWindowsAnimationSettings,
     /// The Fonts page's "Reset to defaults".
     ResetFonts,
+    /// The General page's "Export settings…": write the settings to a file.
+    ExportSettings,
+    /// The General page's "Import settings…": open a settings file and
+    /// stage it.
+    ImportSettings,
+    /// The General page's "Reset to defaults": stage every setting's default.
+    ResetSettings,
 }
 
 /// The action of the button with field id `id`, or `None` for any other id.
@@ -450,6 +461,9 @@ pub fn button_action(id: u32) -> Option<ButtonAction> {
         field::LENS_CHANGE => Some(ButtonAction::ChangeLensFolder),
         field::RESET_FONTS => Some(ButtonAction::ResetFonts),
         field::ANIMATIONS_OPEN_WINDOWS => Some(ButtonAction::OpenWindowsAnimationSettings),
+        field::EXPORT_SETTINGS => Some(ButtonAction::ExportSettings),
+        field::IMPORT_SETTINGS => Some(ButtonAction::ImportSettings),
+        field::RESET_SETTINGS => Some(ButtonAction::ResetSettings),
         _ => None,
     }
 }
@@ -745,7 +759,12 @@ mod tests {
             ("Icons & labels", vec!["Icons", "Labels", "Corner badge"]),
             (
                 "General",
-                vec!["Startup", "Settings and menus", "Space icons"],
+                vec![
+                    "Startup",
+                    "Settings and menus",
+                    "Space icons",
+                    "Backup and reset",
+                ],
             ),
             (
                 "Desktop",

@@ -13,6 +13,8 @@ Notable changes to DeskSpace, newest first. The format follows
 - **Mica backdrop**: added **Mica** (`"wallpaper"`) in Background material settings, sampling and blurring the monitor's desktop wallpaper with light/dark luminosity stabilization and the space's Tint color and opacity on both Windows 11 and Windows 10 (falling back to solid theme tint when Transparency effects are off), updating live on move, resize, display change, or wallpaper change.
 - **Distinct Acrylic and Blur backdrops**: on Windows 11 Composition, **Acrylic (frosted)** now adds a subtle frosted noise grain and luminosity veil over the live blur, keeping **Blur** clean and grain-free.
 
+- **Settings backup and reset**: Settings > DeskSpace > General has a **Backup and reset** card. **Export settings…** saves DeskSpace's settings (theme, grid, fonts, recent colors, hotkeys, animations, and preferences, never your spaces) to a `.deskspace-settings.toml` file; **Import settings…** and **Reset to defaults** preview at once and Cancel undoes them. Apply keeps a timestamped `.bak` of the previous configuration and asks before an import or reset turns Start with Windows or Take over the desktop on or off.
+
 ### Changed
 
 - **Magic lamp** animation effect for Startup/Exit, Delete, and Fold: upgraded with Genie S-curve funnels, premultiplied-alpha bilinear resampling, and subpixel edge anti-aliasing—compact fold smoothly shrinks the title bar into its anchored pill while the body pours into it, full-width fold pinches the body through a centered genie waist (~22%) into the title bar, and Hide/Show/Delete streams continuously along a curved funnel straight into DeskSpace's tray icon (with primary-taskbar and bottom-edge fallbacks).

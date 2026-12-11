@@ -72,7 +72,7 @@ Smooth animations accompany hiding, showing, startup, exit, deleting, and foldin
 
 ### Settings and themes
 
-Open Settings from the tray icon or `Alt+Enter` to adjust every option with live preview. Changes are organized clearly by scope (**DeskSpace**, **All spaces**, and each individual space), and the custom color picker includes an eyedropper and recent colors. Save and share any space's look as a `.deskspace-theme.toml` theme file.
+Open Settings from the tray icon or `Alt+Enter` to adjust every option with live preview. Changes are organized clearly by scope (**DeskSpace**, **All spaces**, and each individual space), and the custom color picker includes an eyedropper and recent colors. Save and share any space's look as a `.deskspace-theme.toml` theme file. Export all of DeskSpace's settings to a `.deskspace-settings.toml` file, import them on another PC, or reset them to their defaults, without touching your spaces.
 
 <p align="center">
   <img src="docs/media/settings-window.png" alt="DeskSpace Settings window showing grouped scopes, theme controls, and color picker swatches" width="90%">

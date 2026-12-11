@@ -7,6 +7,7 @@ use deskspace_core::source::FolderView;
 use deskspace_core::typography::Typography;
 use deskspace_core::{Glyph, Rect};
 
+use super::backup::Restore;
 use super::tables::HOTKEY_BINDINGS;
 use super::*;
 
@@ -138,6 +139,13 @@ pub struct Session {
     /// Spaces an icon-size preview pinned at the size they had (`TASKS.md`
     /// F15). Cancel lets those still at that size fit their items again.
     pub pinned: Vec<(SpaceId, Rect)>,
+    /// The color picker's recent colors as the window opened with them, kept
+    /// once an import or reset replaces them, which Cancel then puts back.
+    /// A color picked by hand stays in the list after Cancel.
+    pub saved_recent_colors: Option<Vec<Color>>,
+    /// The settings backup or reset staged since the window opened or was
+    /// last applied, if any.
+    pub restore: Option<Restore>,
 }
 
 /// Every binding's saved text, in `HOTKEY_BINDINGS` order.
@@ -175,6 +183,8 @@ impl Session {
             page: Page::Theme,
             saved_spaces: snapshot_spaces(config),
             pinned: Vec::new(),
+            saved_recent_colors: None,
+            restore: None,
         }
     }
 
@@ -188,6 +198,8 @@ impl Session {
         self.pinned.clear();
         self.hotkey_texts = saved_hotkey_texts(&config.window);
         self.hotkey_errors = Default::default();
+        self.saved_recent_colors = None;
+        self.restore = None;
         self.dirty = false;
     }
 
@@ -198,6 +210,9 @@ impl Session {
         config.window = self.saved_window.clone();
         config.desktop.layout = self.saved_layout;
         config.typography = self.saved_typography.clone();
+        if let Some(colors) = &self.saved_recent_colors {
+            config.recent_colors = colors.clone();
+        }
     }
 
     /// Takes a change made outside the window (the space's context menu,

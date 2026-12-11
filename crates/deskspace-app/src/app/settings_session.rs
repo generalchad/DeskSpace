@@ -464,6 +464,9 @@ impl App {
                 self.sync_typography(ui);
                 self.refresh_settings(ui);
             }
+            (ButtonAction::ExportSettings, _) => self.export_settings(ui),
+            (ButtonAction::ImportSettings, _) => self.import_settings(ui),
+            (ButtonAction::ResetSettings, _) => self.reset_settings(ui),
         }
     }
 
@@ -634,6 +637,9 @@ impl App {
     /// Commits pending settings. Returns false (and keeps the window open)
     /// when the hotkey cannot be used.
     pub(super) fn apply_settings(&mut self, ui: &mut Ui) -> bool {
+        if !self.prepare_restore(ui) {
+            return false;
+        }
         let Some(texts) = self
             .settings_ui
             .session

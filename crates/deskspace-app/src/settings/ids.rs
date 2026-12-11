@@ -238,4 +238,11 @@ pub mod field {
     pub const NEW_SPACE_FOLD_IDLE_SECS: u32 = 271;
     pub const NEW_SPACE_FOLD_COMPACT: u32 = 272;
     pub const NEW_SPACE_FOLD_ANCHOR: u32 = 273;
+
+    // Settings backup and reset (D50).
+    pub const BACKUP_HEADING: u32 = 274;
+    pub const EXPORT_SETTINGS: u32 = 275;
+    pub const IMPORT_SETTINGS: u32 = 276;
+    pub const RESET_SETTINGS: u32 = 277;
+    pub const BACKUP_NOTE: u32 = 278;
 }

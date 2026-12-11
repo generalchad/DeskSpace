@@ -696,7 +696,16 @@ default in `Default`.
   `skipped_version`): `new` clears them, `load` drops any a file holds, and
   `apply_to` keeps the config's own. `load` clamps by passing the backup
   through `Config::migrate`, so a backup loads within the same bounds the
-  config does. Nothing exports or imports one yet (C57b).
+  config does. The General page's Backup and reset card exports what the
+  window shows (`settings::backup_to_export`, hotkeys as typed). Import and
+  Reset to defaults stage a backup as edits (`settings::stage_backup`): the
+  spaces preview it, a hotkey waits in its typed text for Apply to
+  register it, and Cancel puts back the settings and the recent colors the
+  window opened with. Apply then asks before a staged restore turns Start
+  with Windows or Take over the desktop on or off (No keeps them and
+  applies the rest), and copies the saved config to
+  `deskspace.toml.<import|reset>-<millis>.bak` (`ConfigStore::backup`); if
+  that copy fails, it applies nothing.
 - `typography` is the type scale (section 4), outside `theme` because a
   space's look copies the whole `Theme` and fonts are global. It saves only
   the roles that differ from their defaults, as `[typography.<role>]`

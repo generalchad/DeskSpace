@@ -32,7 +32,7 @@ are collected in section V instead of blocking:
    make a new setting one row (the recipe below), and N3's shared pack
    loader lets C57, N4, C27, T40, and C43 build on `pack.rs`.
 2. **Pre-v0.4 groundwork:** C55 (pre-release update channel, D6 — ahead of
-   v0.4.0 pre-releases), C57 (settings import/export & reset, D50), and C21
+   v0.4.0 pre-releases), C57c (settings verbs, D50, after N5c), and C21
    (pure shortcut model for normal spaces, D3 — ahead of C29).
 3. **v0.4 "Flow" (M5) flagships:** C25b-C25d (Privacy mode & capture
    exclusion, D34), C36b-C36c (Quick-hide & shared Explorer mouse hook, D35),
@@ -1014,25 +1014,7 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
 
 - [ ] **C57. Settings import/export and reset (core, config, app).** Design
   in `ROADMAP.md` D50.
-  - [ ] **C57b (senior, app).** Add `"Export settings…"`,
-    `"Import settings…"`, and `"Reset to defaults"` buttons under
-    `Settings > DeskSpace` (using `ButtonAction` and the native file dialogs
-    from `C10b`). Import stages into `SettingsSession` so visual changes
-    preview live, Cancel restores cleanly, and Apply confirms any
-    `start_with_windows` / `take_over_desktop` toggle change, writes a
-    timestamped `.bak` of `deskspace.toml`, commits, and syncs
-    hotkeys/Run/takeover. Reset confirms and stages defaults the same way.
-    C57a's `SettingsBackup` is the file and `SettingsBackup::default()` the
-    defaults Reset stages; its folder is `pack_dir(PackKind::Settings)`, and
-    `ConfigStore::backup` already writes the timestamped `.bak`.
-    Unit tests for staging, Cancel rollback, Apply `.bak`, and confirmation
-    gating. Update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
-    `CHANGELOG.md`. **[needs human]** check: export settings, tweak
-    theme/fonts/hotkeys/animations, import the backup, verify live preview +
-    Cancel rollback + Apply commit + `.bak` creation, and verify confirmation
-    when a backup toggles `start_with_windows` or `take_over_desktop`, plus
-    Reset to defaults.
-  - [ ] **C57c (junior, app).** After: C57b, N5c. Add
+  - [ ] **C57c (junior, app).** After: N5c. Add
     `export-settings <path>` and `import-settings <path>` verbs to `VERBS`
     (`N5`) calling `App`'s backup paths (writing `.bak` before import and
     keeping `start_with_windows` / `take_over_desktop` unchanged unless
@@ -2186,6 +2168,7 @@ that has it.
 | J16 (D45) | At 100 % and 150 %, light and dark: give a lens on a scratch folder a "Show only" pattern on its Folder page: its title icon becomes a magnifier the size of a folder icon, in the title's color; clear the pattern and the folder icon returns. Pick an icon for it (title rename, icon button): the icon wins. Point it at a missing folder: the missing-folder picture shows. In a tab group, the lens's tab shows the magnifier too. With Segoe Fluent Icons absent (Windows 10), Segoe MDL2 Assets draws it. |
 | J1-J6 (D45 Phase 1) | Enable tabs on both a normal space and a grouped lens at 100 % and 150 % DPI (light and dark): test **Top**, **Bottom**, **Left**, and **Right** strip positions and `20–120 px` sizing via **Settings > This space > Tabs** (with Cancel restore) and space menu **Tabs** (`Show tabs`, `Previous page`, `Next page`, page entries); verify palette styling, elided horizontal labels, click & wheel page switching across views (including Details column drag/resize/scroll with `Left`/`Right` tabs and `Ctrl+F` inline filter bar), **Fit to space** vs **By group** tab names and scrolling of overflowing groups, and active page clamping when resizing or changing grouping. |
 | F-35, F-66 (D21) | On single and mixed-DPI monitors (100 % and 150 %), light and dark, with spaces using mixed views and icon sizes: (1) drag a third space near two existing spaces with an established gutter (e.g. 20–24 px) and confirm magnetic edge/center alignment plus inferred auto-gap snapping, clean equal-gap (`= N px`) and pixel (`N px`) measuring guide badges, and balanced outer screen-margin snapping; (2) resize edges with **Snap resized spaces to whole columns and rows** both on and off to verify sibling edge/dimension matching and gap guides; (3) hold `Alt` mid-drag/resize to bypass all snapping cleanly and hide guides; (4) drag a space over another's title bar to confirm guides disappear while the tab-merge drop indicator shows, and confirm guides dismiss immediately on mouse release, `Esc`, and capture loss; (5) toggle **Snap spaces to align and match gaps** and **Show alignment and gap guides while moving or resizing** in **Settings > DeskSpace > Desktop**. |
+| C57b (D50) | With a scratch `--config`, at 100 % and 150 %, light and dark: on Settings > DeskSpace > General, the Backup and reset card shows Export settings…, Import settings…, and Reset to defaults, then a note. Export with a theme, a font, a hotkey typed but not applied, and an animation changed: the save dialog offers `settings.deskspace-settings.toml`, a name typed without the extension gets it, and the file holds what the window showed (the typed hotkey too) and no `last_update_check` or `skipped_version`. Change those settings again, then Import the file: every space restyles and re-flows to it at once, the Hotkeys page shows the file's hotkey while the old one still works, and the color picker's recent colors are the file's. Cancel puts everything back, the recent colors too. Import again and Apply: the new hotkey works, the old one no longer does, and `deskspace.toml.import-<millis>.bak` beside the config holds the previous file. Import a file that turns on Start with Windows and Take over the desktop: Apply lists both with "on"; No keeps both off and applies the rest, Yes turns them on (the sign-in `Run` key is written and Explorer's icons hide). Tick Take over the desktop by hand: Apply asks nothing. Reset to defaults asks first, previews the defaults, keeps every space and item, Cancel undoes it, and Apply writes `deskspace.toml.reset-<millis>.bak`. Import a file that is not a settings file: an alert names it and nothing changes; a hand-edited one with out-of-range values loads clamped. |
 
 ## Found while working
 

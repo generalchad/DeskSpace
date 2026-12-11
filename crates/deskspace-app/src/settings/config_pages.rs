@@ -30,6 +30,16 @@ pub(super) fn general_page(config: &Config, env: &Env) -> SettingsPage {
             Field::note(field::ICON_DOWNLOADS_NOTE, icon_downloads_note()),
             Field::button(field::SUGGEST_ICONS, "", "Suggest icons")
                 .enabled(config.window.icon_downloads != IconDownloads::Declined),
+            Field::heading(field::BACKUP_HEADING, "Backup and reset"),
+            Field::button(field::EXPORT_SETTINGS, "", "Export settings\u{2026}"),
+            Field::button(field::IMPORT_SETTINGS, "", "Import settings\u{2026}"),
+            Field::button(field::RESET_SETTINGS, "", "Reset to defaults"),
+            Field::note(
+                field::BACKUP_NOTE,
+                "A settings file holds DeskSpace's settings, not your spaces or their \
+                 items. An import or reset shows at once; Apply keeps it and Cancel \
+                 undoes it.",
+            ),
         ],
     }
 }
@@ -379,7 +389,7 @@ pub(super) const CONFIG_SETTINGS: &[Setting<Config>] = &[
     INSTALL_UPDATES,
 ];
 
-const START_WITH_WINDOWS: Setting<Config> = Setting {
+pub(super) const START_WITH_WINDOWS: Setting<Config> = Setting {
     id: field::START_WITH_WINDOWS,
     label: "Start DeskSpace when you sign in",
     effect: FieldEffect::Pending,
@@ -427,7 +437,7 @@ const ICON_DOWNLOADS: Setting<Config> = Setting {
     },
 };
 
-const TAKE_OVER_DESKTOP: Setting<Config> = Setting {
+pub(super) const TAKE_OVER_DESKTOP: Setting<Config> = Setting {
     id: field::TAKE_OVER_DESKTOP,
     label: "Take over the desktop (hide Explorer's icons)",
     effect: FieldEffect::Pending,

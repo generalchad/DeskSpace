@@ -38,6 +38,7 @@ mod persist;
 mod pointer;
 mod rename;
 mod selection;
+mod settings_backup;
 mod settings_session;
 mod snap;
 mod space_icons;
