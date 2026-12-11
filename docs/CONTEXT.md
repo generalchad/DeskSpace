@@ -645,7 +645,7 @@ default in `Default`.
   (`clear_legacy_overrides`: opacity, which was a fill alpha, tint, text, and
   icon size), and re-runs `position_items`, because v1 stored absolute item
   positions. Every load also clamps the global theme (`Theme::clamped`), the
-  grid (`GridSpec::clamped`: gap, padding, snap), the new-space size
+  grid (`GridSpec::clamped`, every length and count), the new-space size
   (`WindowSettings::clamped`), and every space's look (`SpaceLook::clamped`),
   so a hand-edited out-of-range value loads within bounds.
 - `WindowSettings`, `GridSpec`, `Theme`, `SpaceLook`, and `DesktopLayer` use

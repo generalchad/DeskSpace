@@ -7,11 +7,19 @@ use crate::space::{DEFAULT_TITLE_HEIGHT, ResizeEdges, Space};
 pub const GAP_RANGE: (i32, i32) = (0, 24);
 /// The bounds grid `snap` is clamped to, in logical pixels.
 pub const SNAP_RANGE: (i32, i32) = (0, 64);
+/// The bounds a grid cell's width and height are clamped to, in logical
+/// pixels. No setting changes them; the range keeps a hand-edited or shared
+/// file from overflowing the layout math.
+pub const CELL_SIZE_RANGE: (i32, i32) = (16, 512);
+/// The bounds a grid's title bar height is clamped to, in logical pixels.
+pub const TITLE_HEIGHT_RANGE: (i32, i32) = (16, 96);
+/// The bounds a grid's column count is clamped to.
+pub const COLUMNS_RANGE: (i32, i32) = (1, 64);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GridSpec {
-    /// One item's cell, icon and label, before the gap.
+    /// One item's cell, icon and label, before the gap (`CELL_SIZE_RANGE`).
     pub cell_width: i32,
     /// See `cell_width`.
     pub cell_height: i32,
@@ -19,9 +27,10 @@ pub struct GridSpec {
     pub gap: i32,
     /// The edge padding inside a space's content area.
     pub padding: i32,
-    /// A space's title bar height.
+    /// A space's title bar height (`TITLE_HEIGHT_RANGE`).
     pub title_height: i32,
-    /// The columns of a space that sizes itself to its items.
+    /// The columns of a space that sizes itself to its items
+    /// (`COLUMNS_RANGE`).
     pub columns: i32,
     /// The step that moved and resized spaces snap to (`SNAP_RANGE`).
     pub snap: i32,
@@ -80,15 +89,19 @@ impl GridSpec {
         Size::new(self.cell_width, self.cell_height)
     }
 
-    /// This grid with `gap`, `padding`, and `snap` brought into range, so a
-    /// hand-edited config loads within the bounds its settings expose.
+    /// This grid with every length and count brought into its range, so a
+    /// hand-edited config or a shared settings file loads within bounds.
     pub fn clamped(self) -> Self {
         let clamp = |value: i32, range: (i32, i32)| value.clamp(range.0, range.1);
         Self {
+            cell_width: clamp(self.cell_width, CELL_SIZE_RANGE),
+            cell_height: clamp(self.cell_height, CELL_SIZE_RANGE),
             gap: clamp(self.gap, GAP_RANGE),
             padding: clamp(self.padding, GAP_RANGE),
+            title_height: clamp(self.title_height, TITLE_HEIGHT_RANGE),
+            columns: clamp(self.columns, COLUMNS_RANGE),
             snap: clamp(self.snap, SNAP_RANGE),
-            ..self
+            fit_to_grid: self.fit_to_grid,
         }
     }
 
@@ -445,6 +458,33 @@ mod tests {
         assert_eq!(spec.padding, GAP_RANGE.0);
         assert_eq!(spec.snap, SNAP_RANGE.1);
         assert_eq!(GridSpec::default().clamped(), GridSpec::default());
+    }
+
+    #[test]
+    fn clamped_bounds_the_lengths_no_setting_shows() {
+        let huge = GridSpec {
+            cell_width: i32::MAX,
+            cell_height: i32::MAX,
+            title_height: i32::MAX,
+            columns: i32::MAX,
+            ..GridSpec::default()
+        }
+        .clamped();
+        assert_eq!(huge.cell(), Size::new(CELL_SIZE_RANGE.1, CELL_SIZE_RANGE.1));
+        assert_eq!(huge.title_height, TITLE_HEIGHT_RANGE.1);
+        assert_eq!(huge.columns, COLUMNS_RANGE.1);
+
+        let tiny = GridSpec {
+            cell_width: i32::MIN,
+            cell_height: -1,
+            title_height: 0,
+            columns: 0,
+            ..GridSpec::default()
+        }
+        .clamped();
+        assert_eq!(tiny.cell(), Size::new(CELL_SIZE_RANGE.0, CELL_SIZE_RANGE.0));
+        assert_eq!(tiny.title_height, TITLE_HEIGHT_RANGE.0);
+        assert_eq!(tiny.columns, COLUMNS_RANGE.0);
     }
 
     #[test]
