@@ -507,15 +507,22 @@ Rules for every task here:
    the lens filter text, and sort and group choices whose list depends on a
    OneDrive lens. So do headings, notes, buttons, and the Items preview.
 
-- [ ] **R14g. A space's View, Tabs, and Folder pages (junior).** One
-  table per target (rule 3); the choices rule 6 names stay.
+- [ ] **R14g. A space's View and Folder pages (junior).** One table per
+  target (rule 3); the choices rule 6 names stay. The Tabs page is done
+  (`TAB_SETTINGS`).
   - The view and fold groups are shared: `view_fields` and `fold_fields`
     build them on the View page, New spaces, and New lenses, each with its
     own ids (`ViewIds`, `FoldFieldIds`), and `apply_field` still holds the
-    New spaces and New lenses arms for them. R14e left them for this task to
-    decide together with the View page (maintainer, 2026-12-11). How a group
-    shared across pages with different ids becomes rows is not decided:
-    bring a proposal to the maintainer before building it.
+    New spaces and New lenses arms for them. Decided (maintainer,
+    2026-12-11): rows are over what they edit (`SpaceView`, `FoldSettings`).
+    Each shared control is a `const fn` from a field id and an effect to its
+    row, written once, and each page's table lists the rows it has with its
+    own ids, so `ViewIds` and `FoldFieldIds` go away. `apply_field` tries the
+    New pages' tables on `window.new_space_view`, `window.new_space_fold`,
+    and `window.new_lens.view`; `view_edit` and `fold_edit` try the space's
+    on a copy. A space's View page keeps Sort by and Group by (rule 6) and
+    Keep sorted, which depends on whether the space is a lens, hand-written;
+    on the New pages, where those lists are fixed, they are rows.
 - [ ] **R14z. Retire the arms (junior).** After: R14g. Replace the
   handler tests with one test that every editable field on a page is either
   a row or one of rule 6's, delete the arms left in `apply.rs`, and rewrite

@@ -7,6 +7,7 @@ use deskspace_core::source::FolderView;
 
 use super::fold_fields::{SPACE_FOLD_IDS, fold_fields};
 use super::ids::field;
+use super::setting::{Control, Env, Setting};
 use super::tables::{
     EXTENSIONS_OPTIONS, LENS_LIMITS, LENS_TITLES, LENS_WINDOWS, TAB_ORIENTATIONS,
     TAB_PAGINATE_OPTIONS, THUMBNAILS_OPTIONS, limit_label, values_with, window_label,
@@ -246,41 +247,114 @@ pub(super) fn items_page(preview: SpacePreview) -> SettingsPage {
 
 /// A space's Tabs page: enable per-space pagination, tab strip edge, and strip
 /// thickness.
-pub(super) fn tabs_page(space: Option<&Space>) -> SettingsPage {
+pub(super) fn tabs_page(space: Option<&Space>, env: &Env) -> SettingsPage {
     let defaults = TabSettings::default();
     let tabs = space.map_or(&defaults, Space::tabs);
     SettingsPage {
         title: "Tabs".into(),
         fields: vec![
             Field::heading(field::TABS_HEADING, "Tabs"),
-            Field::toggle(field::TABS_ENABLED, "Show tabs", tabs.enabled),
-            Field::choice(
-                field::TABS_ORIENTATION,
-                "Tab strip position",
-                &labels(&TAB_ORIENTATIONS),
-                index_of(&TAB_ORIENTATIONS, tabs.orientation),
-            )
-            .enabled(tabs.enabled),
-            Field::slider(
-                field::TABS_SIZE,
-                "Tab strip size",
-                (TAB_SIZE_RANGE.0.into(), TAB_SIZE_RANGE.1.into()),
-                tabs.size.into(),
-            )
-            .suffix(" px")
-            .enabled(tabs.enabled),
-            Field::choice(
-                field::TABS_PAGINATE,
-                "Split pages",
-                &labels(&TAB_PAGINATE_OPTIONS),
-                index_of(&TAB_PAGINATE_OPTIONS, tabs.paginate),
-            )
-            .enabled(tabs.enabled),
+            TABS_ENABLED.field(tabs, env),
+            TABS_ORIENTATION.field(tabs, env),
+            TABS_SIZE.field(tabs, env),
+            TABS_PAGINATE.field(tabs, env),
             Field::note(
                 field::TABS_NOTE,
                 "Fit to space splits items across pages to fit without scrolling. By group \
                  puts each group on its own tab (falling back to Fit to space when not grouped).",
             ),
         ],
+    }
+}
+
+/// The Tabs page's rows, over the selected space's tabs.
+pub(super) const TAB_SETTINGS: &[Setting<TabSettings>] =
+    &[TABS_ENABLED, TABS_ORIENTATION, TABS_SIZE, TABS_PAGINATE];
+
+const TABS_ENABLED: Setting<TabSettings> = Setting {
+    id: field::TABS_ENABLED,
+    label: "Show tabs",
+    effect: FieldEffect::Layout,
+    enabled: |_, _| true,
+    control: Control::Toggle {
+        get: |tabs, _| tabs.enabled,
+        set: |tabs, on, _| tabs.enabled = on,
+    },
+};
+
+const TABS_ORIENTATION: Setting<TabSettings> = Setting {
+    id: field::TABS_ORIENTATION,
+    label: "Tab strip position",
+    effect: FieldEffect::Layout,
+    enabled: |tabs, _| tabs.enabled,
+    control: Control::Choice {
+        options: || labels(&TAB_ORIENTATIONS),
+        get: |tabs, _| index_of(&TAB_ORIENTATIONS, tabs.orientation),
+        set: |tabs, index, _| tabs.orientation = TAB_ORIENTATIONS[index].0,
+    },
+};
+
+const TABS_SIZE: Setting<TabSettings> = Setting {
+    id: field::TABS_SIZE,
+    label: "Tab strip size",
+    effect: FieldEffect::Layout,
+    enabled: |tabs, _| tabs.enabled,
+    control: Control::Range {
+        range: (TAB_SIZE_RANGE.0 as i32, TAB_SIZE_RANGE.1 as i32),
+        get: |tabs, _| tabs.size.into(),
+        set: |tabs, size, _| tabs.size = size as u8,
+        suffix: " px",
+        editable: false,
+        marks: &[],
+    },
+};
+
+const TABS_PAGINATE: Setting<TabSettings> = Setting {
+    id: field::TABS_PAGINATE,
+    label: "Split pages",
+    effect: FieldEffect::Layout,
+    enabled: |tabs, _| tabs.enabled,
+    control: Control::Choice {
+        options: || labels(&TAB_PAGINATE_OPTIONS),
+        get: |tabs, _| index_of(&TAB_PAGINATE_OPTIONS, tabs.paginate),
+        set: |tabs, index, _| tabs.paginate = TAB_PAGINATE_OPTIONS[index].0,
+    },
+};
+
+#[cfg(test)]
+mod tests {
+    use super::super::setting::check_rows_show_back_what_they_apply;
+    use super::*;
+
+    #[test]
+    fn the_tab_rows_show_back_what_they_apply() {
+        let enabled = || TabSettings {
+            enabled: true,
+            ..TabSettings::default()
+        };
+        assert!(
+            TAB_SETTINGS
+                .iter()
+                .all(|row| (row.enabled)(&enabled(), &Env::default()))
+        );
+        check_rows_show_back_what_they_apply(TAB_SETTINGS, enabled, &Env::default());
+    }
+
+    #[test]
+    fn the_tab_strip_rows_grey_while_tabs_are_off() {
+        let off = TabSettings::default();
+        let greyed: Vec<u32> = TAB_SETTINGS
+            .iter()
+            .filter(|row| !(row.enabled)(&off, &Env::default()))
+            .map(|row| row.id)
+            .collect();
+        assert_eq!(
+            greyed,
+            [
+                field::TABS_ORIENTATION,
+                field::TABS_SIZE,
+                field::TABS_PAGINATE
+            ]
+        );
     }
 }

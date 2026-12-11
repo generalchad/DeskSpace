@@ -302,7 +302,7 @@ pub fn build_form(
             Page::About => about_page(config, config_path, &env),
             Page::Folder => folder_page(space, lens_unavailable, is_onedrive, session),
             Page::View => view_page(space, is_onedrive),
-            Page::Tabs => tabs_page(space),
+            Page::Tabs => tabs_page(space, &env),
             Page::Items => items_page(preview.clone()),
         })
         .collect();
