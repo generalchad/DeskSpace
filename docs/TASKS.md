@@ -28,7 +28,7 @@ are collected in section V instead of blocking:
   section D.
 
 **Recommended next order (2026-12-07):**
-1. **Foundational unblockers:** R14b-R14z (table-driven settings fields,
+1. **Foundational unblockers:** R14c-R14z (table-driven settings fields,
    D47, section B; `settings/apply.rs` is near the `file_size.rs` limit and
    nearly every upcoming track adds settings). N3's shared pack loader has
    landed, so C57, N4, C27, T40, and C43 can build on `pack.rs`.
@@ -174,8 +174,9 @@ The pattern used by `Theme.icon_size` / `Theme.overlay_size`:
    a `Field` on the page of the thing it changes: a look setting in
    `look_pages.rs` (fed the look being edited, so it is per space with no
    further work), any other in `pages.rs`; option tables go in `tables.rs`.
-   A ranged look setting is instead one `Setting` row in `LOOK_SETTINGS`
-   (`look_pages.rs`; copy `ICON_SIZE`), shown with `ROW.field(look)`; the row
+   A look setting with a slider, a choice, a toggle, or a color is instead
+   one `Setting` row in `LOOK_SETTINGS` (`look_pages.rs`; copy `ICON_SIZE`,
+   `MODE`, `USE_ACCENT`, or `TINT`), shown with `ROW.field(look, env)`; the row
    applies its own edits, so it needs no arm. Otherwise the match arm that clamps and returns the `Effect`
    (`None`, `Appearance` to restyle, `Layout` to re-flow, `Pending` for
    apply-on-OK) in `apply.rs`: `apply_look_field` for a look setting,
@@ -482,8 +483,8 @@ Rules for every task here:
    before (id, label, kind, enabled rule) and applies the same value with the
    same `FieldEffect`. The handler tests (`every_editable_*_has_a_handler`)
    keep passing until R14z. `field::` ids keep their values.
-2. **Add a control kind only when a page needs it.** `Control` has `Range`
-   only; the first task that moves a toggle, choice, or color adds that
+2. **Add a control kind only when a page needs it.** `Control` has `Range`,
+   `Choice`, `Toggle`, and `Color`; a page that needs another adds that
    variant, with `field` and `apply` arms and tests in `setting.rs`. A
    `Choice` reads and writes an index into the existing `(value, label)`
    table in `tables.rs`, so the table stays the one list.
@@ -495,18 +496,15 @@ Rules for every task here:
    does.
 4. **Labels are English text in the row.** Translation (R18) later swaps
    them there; add no key field now.
-5. **Seeding from the screen.** `CUSTOM_COLORS` and `BORDER_SOURCE` copy
-   the colors on screen, which depend on `system_dark`. The first of them to
-   move adds `Env { system_dark }` as a third argument of every `set`.
+5. **Seeding from the screen.** A row that reads the colors on screen, which
+   depend on `system_dark`, reads them from the `Env` every `get` and `set`
+   is handed, as `CUSTOM_COLORS` and `TINT` do.
 6. **Not rows.** Fields whose options come from the session stay
    hand-written: `THEMES`, the Fonts page, the hotkeys (`HOTKEY_BINDINGS`),
    the lens filter text, and sort and group choices whose list depends on a
    OneDrive lens. So do headings, notes, buttons, and the Items preview.
 
-- [ ] **R14b. Theme & colors page (junior).** `MODE`, `CUSTOM_COLORS`,
-  `TINT`, `TEXT`, `USE_ACCENT`, `MARQUEE_COLOR`, `MARQUEE_BORDER`. Adds
-  `Choice`, `Toggle`, and `Color`, and `Env` (rule 5). `THEMES` stays.
-- [ ] **R14c. Background and Border & shadow pages (junior).** After: R14b.
+- [ ] **R14c. Background and Border & shadow pages (junior).**
   `BORDER_SOURCE` seeds through `Env`. The debug window edits shadows through
   `apply_shadow_edit(theme, ..)` on a `Theme`; keep that working through the
   shadow rows, and if no shape reads well, stop and ask.

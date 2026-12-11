@@ -27,14 +27,10 @@ fn apply_look_field(
     system_dark: bool,
 ) -> Option<FieldEffect> {
     if let Some(row) = setting::find(LOOK_SETTINGS, id) {
-        return row.apply(look, value);
+        return row.apply(look, value, &setting::Env { system_dark });
     }
     let theme = &mut look.theme;
     Some(match (id, value) {
-        (field::MODE, FieldValue::Choice(index)) => {
-            theme.mode = MODES.get(*index).map_or(theme.mode, |entry| entry.0);
-            FieldEffect::Appearance
-        }
         (field::BACKDROP, FieldValue::Choice(index)) => {
             theme.backdrop = BACKDROPS
                 .get(*index)
@@ -120,36 +116,6 @@ fn apply_look_field(
         (field::GRID_PADDING, FieldValue::Slider(value)) => {
             look.padding = (*value).clamp(GAP_RANGE.0, GAP_RANGE.1);
             FieldEffect::Layout
-        }
-        (field::CUSTOM_COLORS, FieldValue::Toggle(on)) => {
-            if *on && !theme.custom_colors {
-                // Start from what is on screen rather than a stale color.
-                let palette = theme.palette(system_dark);
-                theme.tint = palette.tint.with_alpha(255);
-                theme.text = palette.title_text;
-            }
-            theme.custom_colors = *on;
-            FieldEffect::Appearance
-        }
-        (field::TINT, FieldValue::Color(color)) => {
-            theme.tint = color.with_alpha(255);
-            FieldEffect::Appearance
-        }
-        (field::TEXT, FieldValue::Color(color)) => {
-            theme.text = color.with_alpha(255);
-            FieldEffect::Appearance
-        }
-        (field::USE_ACCENT, FieldValue::Toggle(on)) => {
-            theme.use_accent = *on;
-            FieldEffect::Appearance
-        }
-        (field::MARQUEE_COLOR, FieldValue::Color(color)) => {
-            theme.marquee_color = color.with_alpha(255);
-            FieldEffect::Appearance
-        }
-        (field::MARQUEE_BORDER, FieldValue::Toggle(on)) => {
-            theme.show_marquee_border = *on;
-            FieldEffect::Appearance
         }
         (field::THEME_FOLD_BUTTON, FieldValue::Choice(index)) => {
             theme.fold_button = FOLD_BUTTON_VISIBILITIES

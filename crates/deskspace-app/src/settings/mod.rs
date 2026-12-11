@@ -274,7 +274,7 @@ pub fn build_form(
     let look = LookView {
         look: &shown_look,
         themes: &session.themes,
-        system_dark,
+        env: setting::Env { system_dark },
         for_space: space.is_some(),
         editable: space.is_none_or(Space::custom),
     };
