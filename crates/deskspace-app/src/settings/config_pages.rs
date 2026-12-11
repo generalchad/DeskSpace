@@ -218,8 +218,8 @@ const ANIMATIONS_OFF_NOTE: &str = "Windows' \u{201c}Animation effects\u{201d} is
 /// D12) in `ANIMATION_CARDS` order. Each shows the options its kind offers,
 /// greyed while the chosen effect does not use them, and every choice is
 /// greyed while Windows' switch is off.
-pub(super) fn animations_page(animations: &Animations, system_on: bool) -> SettingsPage {
-    let note = if system_on {
+pub(super) fn animations_page(animations: &Animations, env: &Env) -> SettingsPage {
+    let note = if env.system_animations {
         ANIMATIONS_ON_NOTE
     } else {
         ANIMATIONS_OFF_NOTE
@@ -234,7 +234,7 @@ pub(super) fn animations_page(animations: &Animations, system_on: bool) -> Setti
         ),
     ];
     for card in &ANIMATION_CARDS {
-        fields.extend(animation_card(card, animations, system_on));
+        fields.extend(animation_card(card, animations, env));
     }
     SettingsPage {
         title: "Animations".into(),
@@ -242,7 +242,8 @@ pub(super) fn animations_page(animations: &Animations, system_on: bool) -> Setti
     }
 }
 
-fn animation_card(card: &AnimationCard, animations: &Animations, system_on: bool) -> Vec<Field> {
+fn animation_card(card: &AnimationCard, animations: &Animations, env: &Env) -> Vec<Field> {
+    let system_on = env.system_animations;
     let spec = card.kind.spec();
     let settings = animations.get(card.kind);
     let resolved = animations.resolve(card.kind);
@@ -303,28 +304,55 @@ fn animation_card(card: &AnimationCard, animations: &Animations, system_on: bool
         );
     }
     if spec.startup {
-        fields.push(
-            Field::choice(
-                field::ANIM_STARTUP_ORDER,
-                "At startup",
-                &labels(&STARTUP_ORDERS),
-                index_of(&STARTUP_ORDERS, animations.startup),
-            )
-            .enabled(animates),
-        );
-        fields.push(
-            Field::slider(
-                field::ANIM_STAGGER,
-                "Delay between spaces (ms)",
-                (STAGGER_MS_RANGE.0.into(), STAGGER_MS_RANGE.1.into()),
-                animations.stagger_ms.into(),
-            )
-            .editable()
-            .enabled(animates && animations.startup == StartupOrder::OneAfterAnother),
+        fields.extend(
+            ANIMATION_SETTINGS
+                .iter()
+                .map(|row| row.field(animations, env)),
         );
     }
     fields
 }
+
+/// The Startup card's rows after its own options: the order spaces appear
+/// in and the delay between them. `apply_animation_edit` applies them, for
+/// the settings window and the debug window both.
+pub(super) const ANIMATION_SETTINGS: &[Setting<Animations>] = &[STARTUP_ORDER, STAGGER];
+
+/// Whether the startup animation plays: Windows animates, and its effect,
+/// its own or the one it follows, is not None.
+fn startup_animates(animations: &Animations, env: &Env) -> bool {
+    env.system_animations && animations.resolve(Kind::Startup).effect != AnimationEffect::None
+}
+
+const STARTUP_ORDER: Setting<Animations> = Setting {
+    id: field::ANIM_STARTUP_ORDER,
+    label: "At startup",
+    effect: FieldEffect::Pending,
+    enabled: startup_animates,
+    control: Control::Choice {
+        options: || labels(&STARTUP_ORDERS),
+        get: |animations, _| index_of(&STARTUP_ORDERS, animations.startup),
+        set: |animations, index, _| animations.startup = STARTUP_ORDERS[index].0,
+    },
+};
+
+/// Only spaces that appear one after another have a delay between them.
+const STAGGER: Setting<Animations> = Setting {
+    id: field::ANIM_STAGGER,
+    label: "Delay between spaces (ms)",
+    effect: FieldEffect::Pending,
+    enabled: |animations, env| {
+        startup_animates(animations, env) && animations.startup == StartupOrder::OneAfterAnother
+    },
+    control: Control::Range {
+        range: (STAGGER_MS_RANGE.0 as i32, STAGGER_MS_RANGE.1 as i32),
+        get: |animations, _| animations.stagger_ms.into(),
+        set: |animations, value, _| animations.stagger_ms = value as u16,
+        suffix: "%",
+        editable: true,
+        marks: &[],
+    },
+};
 
 /// The fields of DeskSpace's pages and the new-space defaults that are rows,
 /// which `apply_field` applies. Most wait for Apply.
@@ -355,7 +383,7 @@ const START_WITH_WINDOWS: Setting<Config> = Setting {
     id: field::START_WITH_WINDOWS,
     label: "Start DeskSpace when you sign in",
     effect: FieldEffect::Pending,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Toggle {
         get: |config, _| config.window.start_with_windows,
         set: |config, on, _| config.window.start_with_windows = on,
@@ -366,7 +394,7 @@ const START_HIDDEN: Setting<Config> = Setting {
     id: field::START_HIDDEN,
     label: "Start with spaces hidden",
     effect: FieldEffect::Pending,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Toggle {
         get: |config, _| config.window.start_hidden,
         set: |config, on, _| config.window.start_hidden = on,
@@ -378,7 +406,7 @@ const UI_MODE: Setting<Config> = Setting {
     id: field::UI_MODE,
     label: "DeskSpace color mode",
     effect: FieldEffect::Appearance,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Choice {
         options: || labels(&MODES),
         get: |config, _| index_of(&MODES, config.theme.ui_mode),
@@ -391,7 +419,7 @@ const ICON_DOWNLOADS: Setting<Config> = Setting {
     id: field::ICON_DOWNLOADS,
     label: "Icon downloads",
     effect: FieldEffect::Pending,
-    enabled: |_| deskspace_update::is_configured(),
+    enabled: |_, _| deskspace_update::is_configured(),
     control: Control::Choice {
         options: || labels(&ICON_DOWNLOAD_OPTIONS),
         get: |config, _| index_of(&ICON_DOWNLOAD_OPTIONS, config.window.icon_downloads),
@@ -403,7 +431,7 @@ const TAKE_OVER_DESKTOP: Setting<Config> = Setting {
     id: field::TAKE_OVER_DESKTOP,
     label: "Take over the desktop (hide Explorer's icons)",
     effect: FieldEffect::Pending,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Toggle {
         get: |config, _| config.window.take_over_desktop,
         set: |config, on, _| config.window.take_over_desktop = on,
@@ -414,7 +442,7 @@ const SNAP: Setting<Config> = Setting {
     id: field::SNAP,
     label: "Grid size",
     effect: FieldEffect::Pending,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Range {
         range: SNAP_RANGE,
         get: |config, _| config.desktop.layout.snap,
@@ -429,7 +457,7 @@ const FIT_TO_GRID: Setting<Config> = Setting {
     id: field::FIT_TO_GRID,
     label: "Snap resized spaces to whole columns and rows",
     effect: FieldEffect::Pending,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Toggle {
         get: |config, _| config.desktop.layout.fit_to_grid,
         set: |config, on, _| config.desktop.layout.fit_to_grid = on,
@@ -440,7 +468,7 @@ const SNAP_TO_SPACES: Setting<Config> = Setting {
     id: field::SNAP_TO_SPACES,
     label: "Snap spaces to align and match gaps",
     effect: FieldEffect::Pending,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Toggle {
         get: |config, _| config.window.snap_to_spaces,
         set: |config, on, _| config.window.snap_to_spaces = on,
@@ -451,7 +479,7 @@ const SHOW_MEASURING_GUIDES: Setting<Config> = Setting {
     id: field::SHOW_MEASURING_GUIDES,
     label: "Show alignment and gap guides while moving or resizing",
     effect: FieldEffect::Pending,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Toggle {
         get: |config, _| config.window.show_measuring_guides,
         set: |config, on, _| config.window.show_measuring_guides = on,
@@ -462,7 +490,7 @@ const ZOOM_SWITCHES_VIEWS: Setting<Config> = Setting {
     id: field::ZOOM_SWITCHES_VIEWS,
     label: "Switch views when zooming past icon sizes",
     effect: FieldEffect::Pending,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Toggle {
         get: |config, _| config.window.zoom_switches_views,
         set: |config, on, _| config.window.zoom_switches_views = on,
@@ -473,7 +501,7 @@ const NEW_SPACE_TITLE: Setting<Config> = Setting {
     id: field::NEW_SPACE_TITLE,
     label: "Default title",
     effect: FieldEffect::Pending,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Text {
         get: |config, _| &config.window.new_space_title,
         set: |config, text, _| config.window.new_space_title = text,
@@ -484,7 +512,7 @@ const NEW_SPACE_WIDTH: Setting<Config> = Setting {
     id: field::NEW_SPACE_WIDTH,
     label: "Default width (px)",
     effect: FieldEffect::Pending,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Range {
         range: NEW_SPACE_SIZE_RANGE,
         get: |config, _| config.window.new_space_width,
@@ -499,7 +527,7 @@ const NEW_SPACE_HEIGHT: Setting<Config> = Setting {
     id: field::NEW_SPACE_HEIGHT,
     label: "Default height (px)",
     effect: FieldEffect::Pending,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Range {
         range: NEW_SPACE_SIZE_RANGE,
         get: |config, _| config.window.new_space_height,
@@ -514,7 +542,7 @@ const NEW_SPACE_LOCKED: Setting<Config> = Setting {
     id: field::NEW_SPACE_LOCKED,
     label: "Start new spaces locked",
     effect: FieldEffect::Pending,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Toggle {
         get: |config, _| config.window.new_space_locked,
         set: |config, on, _| config.window.new_space_locked = on,
@@ -525,7 +553,7 @@ const NEW_SPACE_ICON: Setting<Config> = Setting {
     id: field::NEW_SPACE_ICON,
     label: "Icon",
     effect: FieldEffect::Pending,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Choice {
         options: || labels(&NEW_SPACE_ICON_OPTIONS),
         get: |config, _| index_of(&NEW_SPACE_ICON_OPTIONS, config.window.new_space_icon),
@@ -537,7 +565,7 @@ const LENSES_SHOW_HIDDEN: Setting<Config> = Setting {
     id: field::LENSES_SHOW_HIDDEN,
     label: "Show hidden files",
     effect: FieldEffect::Pending,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Toggle {
         get: |config, _| config.window.new_lens.show_hidden,
         set: |config, on, _| config.window.new_lens.show_hidden = on,
@@ -548,7 +576,7 @@ const LENSES_RESIZE_TO_FIT: Setting<Config> = Setting {
     id: field::LENSES_RESIZE_TO_FIT,
     label: RESIZE_TO_FIT,
     effect: FieldEffect::Pending,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Toggle {
         get: |config, _| config.window.new_lens.resize_to_fit,
         set: |config, on, _| config.window.new_lens.resize_to_fit = on,
@@ -559,7 +587,7 @@ const LENSES_TITLE_MODE: Setting<Config> = Setting {
     id: field::LENSES_TITLE_MODE,
     label: "Title shows",
     effect: FieldEffect::Pending,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Choice {
         options: || labels(&LENS_TITLES),
         get: |config, _| index_of(&LENS_TITLES, config.window.new_lens.title),
@@ -572,7 +600,7 @@ const CHECK_UPDATES: Setting<Config> = Setting {
     id: field::CHECK_UPDATES,
     label: "Check for updates automatically",
     effect: FieldEffect::Pending,
-    enabled: |_| deskspace_update::is_configured(),
+    enabled: |_, _| deskspace_update::is_configured(),
     control: Control::Toggle {
         get: |config, _| config.window.check_for_updates,
         set: |config, on, _| config.window.check_for_updates = on,
@@ -584,7 +612,7 @@ const INSTALL_UPDATES: Setting<Config> = Setting {
     id: field::INSTALL_UPDATES,
     label: "Install updates automatically",
     effect: FieldEffect::Pending,
-    enabled: can_install_automatically,
+    enabled: |config, _| can_install_automatically(config),
     control: Control::Toggle {
         get: |config, _| config.window.install_updates,
         set: |config, on, _| config.window.install_updates = on,
@@ -603,6 +631,35 @@ mod tests {
             Config::new,
             &Env::default(),
         );
+    }
+
+    #[test]
+    fn every_animation_row_shows_back_what_it_applied() {
+        setting::check_rows_show_back_what_they_apply(
+            ANIMATION_SETTINGS,
+            Animations::default,
+            &Env::default(),
+        );
+    }
+
+    #[test]
+    fn the_startup_rows_grey_while_windows_does_not_animate() {
+        let animations = Animations {
+            startup: StartupOrder::OneAfterAnother,
+            ..Animations::default()
+        };
+        let on = Env {
+            system_animations: true,
+            ..Env::default()
+        };
+        for row in ANIMATION_SETTINGS {
+            assert!(row.field(&animations, &on).enabled, "{}", row.label);
+            assert!(
+                !row.field(&animations, &Env::default()).enabled,
+                "{}",
+                row.label
+            );
+        }
     }
 
     #[test]

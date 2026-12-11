@@ -273,7 +273,10 @@ pub fn build_form(
         .and_then(Space::active_look)
         .cloned()
         .unwrap_or_else(|| SpaceLook::from_global(shared, &config.desktop.layout));
-    let env = setting::Env { system_dark };
+    let env = setting::Env {
+        system_dark,
+        system_animations,
+    };
     let look = LookView {
         look: &shown_look,
         themes: &session.themes,
@@ -294,7 +297,7 @@ pub fn build_form(
             Page::NewLenses => new_lenses_page(config, &env),
             Page::General => general_page(config, &env),
             Page::Desktop => desktop_page(config, &env),
-            Page::Animations => animations_page(&config.window.animations, system_animations),
+            Page::Animations => animations_page(&config.window.animations, &env),
             Page::Hotkeys => hotkeys_page(session),
             Page::About => about_page(config, config_path, &env),
             Page::Folder => folder_page(space, lens_unavailable, is_onedrive, session),

@@ -205,7 +205,7 @@ const MODE: Setting<SpaceLook> = Setting {
     id: field::MODE,
     label: "Color mode",
     effect: FieldEffect::Appearance,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Choice {
         options: || labels(&MODES),
         get: |look, _| index_of(&MODES, look.theme.mode),
@@ -219,7 +219,7 @@ const CUSTOM_COLORS: Setting<SpaceLook> = Setting {
     id: field::CUSTOM_COLORS,
     label: "Use custom colors instead of the color mode's",
     effect: FieldEffect::Appearance,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Toggle {
         get: |look, _| look.theme.custom_colors,
         set: |look, on, env| {
@@ -239,7 +239,7 @@ const TINT: Setting<SpaceLook> = Setting {
     id: field::TINT,
     label: "Background tint",
     effect: FieldEffect::Appearance,
-    enabled: |look| look.theme.custom_colors,
+    enabled: |look, _| look.theme.custom_colors,
     control: Control::Color {
         get: |look, env| look.theme.palette(env.system_dark).tint.with_alpha(255),
         set: |look, color, _| look.theme.tint = color.with_alpha(255),
@@ -251,7 +251,7 @@ const TEXT: Setting<SpaceLook> = Setting {
     id: field::TEXT,
     label: "Text",
     effect: FieldEffect::Appearance,
-    enabled: |look| look.theme.custom_colors,
+    enabled: |look, _| look.theme.custom_colors,
     control: Control::Color {
         get: |look, env| look.theme.palette(env.system_dark).title_text,
         set: |look, color, _| look.theme.text = color.with_alpha(255),
@@ -262,7 +262,7 @@ const USE_ACCENT: Setting<SpaceLook> = Setting {
     id: field::USE_ACCENT,
     label: "Use Windows accent color for the selection",
     effect: FieldEffect::Appearance,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Toggle {
         get: |look, _| look.theme.use_accent,
         set: |look, on, _| look.theme.use_accent = on,
@@ -274,7 +274,7 @@ const MARQUEE_COLOR: Setting<SpaceLook> = Setting {
     id: field::MARQUEE_COLOR,
     label: "Selection box color",
     effect: FieldEffect::Appearance,
-    enabled: |look| !look.theme.use_accent,
+    enabled: |look, _| !look.theme.use_accent,
     control: Control::Color {
         get: |look, _| look.theme.marquee_color.with_alpha(255),
         set: |look, color, _| look.theme.marquee_color = color.with_alpha(255),
@@ -285,7 +285,7 @@ const MARQUEE_BORDER: Setting<SpaceLook> = Setting {
     id: field::MARQUEE_BORDER,
     label: "Show selection box border",
     effect: FieldEffect::Appearance,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Toggle {
         get: |look, _| look.theme.show_marquee_border,
         set: |look, on, _| look.theme.show_marquee_border = on,
@@ -296,7 +296,7 @@ const BACKDROP: Setting<SpaceLook> = Setting {
     id: field::BACKDROP,
     label: "Background material",
     effect: FieldEffect::Appearance,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Choice {
         options: || labels(&BACKDROPS),
         get: |look, _| index_of(&BACKDROPS, look.theme.backdrop),
@@ -309,7 +309,7 @@ const TINT_OPACITY: Setting<SpaceLook> = Setting {
     id: field::TINT_OPACITY,
     label: "Tint opacity",
     effect: FieldEffect::Appearance,
-    enabled: |look| look.theme.backdrop != Backdrop::Solid,
+    enabled: |look, _| look.theme.backdrop != Backdrop::Solid,
     control: Control::Range {
         range: (TINT_OPACITY_RANGE.0 as i32, TINT_OPACITY_RANGE.1 as i32),
         get: |look, _| look.theme.tint_opacity.into(),
@@ -324,7 +324,7 @@ const TITLE_SHADING: Setting<SpaceLook> = Setting {
     id: field::TITLE_SHADING,
     label: "Title bar shading",
     effect: FieldEffect::Appearance,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Range {
         range: (TITLE_SHADING_RANGE.0 as i32, TITLE_SHADING_RANGE.1 as i32),
         get: |look, _| look.theme.title_shading.into(),
@@ -339,7 +339,7 @@ const THEME_FOLD_BUTTON: Setting<SpaceLook> = Setting {
     id: field::THEME_FOLD_BUTTON,
     label: "Fold button",
     effect: FieldEffect::Appearance,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Choice {
         options: || labels(&FOLD_BUTTON_VISIBILITIES),
         get: |look, _| index_of(&FOLD_BUTTON_VISIBILITIES, look.theme.fold_button),
@@ -351,7 +351,7 @@ const CORNERS: Setting<SpaceLook> = Setting {
     id: field::CORNERS,
     label: "Corner radius",
     effect: FieldEffect::Appearance,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Range {
         range: (corner::SQUARE as i32, corner::MAX as i32),
         get: |look, _| look.theme.corner_radius.into(),
@@ -366,7 +366,7 @@ const BORDER: Setting<SpaceLook> = Setting {
     id: field::BORDER,
     label: "Show window border",
     effect: FieldEffect::Appearance,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Toggle {
         get: |look, _| look.theme.show_border,
         set: |look, on, _| look.theme.show_border = on,
@@ -377,7 +377,7 @@ const BORDER_WIDTH: Setting<SpaceLook> = Setting {
     id: field::BORDER_WIDTH,
     label: "Border thickness",
     effect: FieldEffect::Appearance,
-    enabled: |look| look.theme.show_border,
+    enabled: |look, _| look.theme.show_border,
     control: Control::Range {
         range: (BORDER_WIDTH_RANGE.0 as i32, BORDER_WIDTH_RANGE.1 as i32),
         get: |look, _| look.theme.border_width.into(),
@@ -394,7 +394,7 @@ const BORDER_SOURCE: Setting<SpaceLook> = Setting {
     id: field::BORDER_SOURCE,
     label: "Border color",
     effect: FieldEffect::Appearance,
-    enabled: |look| look.theme.show_border,
+    enabled: |look, _| look.theme.show_border,
     control: Control::Choice {
         options: || labels(&BORDER_SOURCES),
         get: |look, _| index_of(&BORDER_SOURCES, look.theme.border_source),
@@ -414,7 +414,7 @@ const BORDER_COLOR: Setting<SpaceLook> = Setting {
     id: field::BORDER_COLOR,
     label: "Custom border color",
     effect: FieldEffect::Appearance,
-    enabled: |look| look.theme.show_border && look.theme.border_source == BorderSource::Custom,
+    enabled: |look, _| look.theme.show_border && look.theme.border_source == BorderSource::Custom,
     control: Control::Color {
         get: |look, env| look.theme.palette(env.system_dark).border.with_alpha(255),
         set: |look, color, _| look.theme.border_color = color.with_alpha(255),
@@ -425,7 +425,7 @@ const BORDER_OPACITY: Setting<SpaceLook> = Setting {
     id: field::BORDER_OPACITY,
     label: "Border opacity",
     effect: FieldEffect::Appearance,
-    enabled: |look| look.theme.show_border,
+    enabled: |look, _| look.theme.show_border,
     control: Control::Range {
         range: (BORDER_OPACITY_RANGE.0 as i32, BORDER_OPACITY_RANGE.1 as i32),
         get: |look, _| look.theme.border_opacity.into(),
@@ -440,7 +440,7 @@ const SHADOW: Setting<SpaceLook> = Setting {
     id: field::SHADOW,
     label: "Show shadow",
     effect: FieldEffect::Appearance,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Toggle {
         get: |look, _| look.theme.show_shadow,
         set: |look, on, _| look.theme.show_shadow = on,
@@ -451,7 +451,7 @@ const SHADOW_SIZE: Setting<SpaceLook> = Setting {
     id: field::SHADOW_SIZE,
     label: "Shadow size",
     effect: FieldEffect::Appearance,
-    enabled: |look| look.theme.show_shadow,
+    enabled: |look, _| look.theme.show_shadow,
     control: Control::Range {
         range: (SHADOW_SIZE_RANGE.0 as i32, SHADOW_SIZE_RANGE.1 as i32),
         get: |look, _| look.theme.shadow_size.into(),
@@ -466,7 +466,7 @@ const SHADOW_OPACITY: Setting<SpaceLook> = Setting {
     id: field::SHADOW_OPACITY,
     label: "Shadow opacity",
     effect: FieldEffect::Appearance,
-    enabled: |look| look.theme.show_shadow,
+    enabled: |look, _| look.theme.show_shadow,
     control: Control::Range {
         range: (SHADOW_OPACITY_RANGE.0 as i32, SHADOW_OPACITY_RANGE.1 as i32),
         get: |look, _| look.theme.shadow_opacity.into(),
@@ -482,7 +482,7 @@ const ICON_SIZE: Setting<SpaceLook> = Setting {
     id: field::ICON_SIZE,
     label: "Icon size (%)",
     effect: FieldEffect::Layout,
-    enabled: |look| !look.theme.match_explorer(),
+    enabled: |look, _| !look.theme.match_explorer(),
     control: Control::Range {
         range: (ICON_SIZE_RANGE.0 as i32, ICON_SIZE_RANGE.1 as i32),
         get: |look, _| look.theme.icon_size.into(),
@@ -503,7 +503,7 @@ const PRESET: Setting<SpaceLook> = Setting {
     id: field::PRESET,
     label: "Item preset",
     effect: FieldEffect::Layout,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Choice {
         options: || labels(&PRESETS),
         get: |look, _| index_of(&PRESETS, look.theme.preset),
@@ -516,7 +516,7 @@ const GRID_GAP: Setting<SpaceLook> = Setting {
     id: field::GRID_GAP,
     label: "Icon spacing",
     effect: FieldEffect::Layout,
-    enabled: |look| !look.theme.match_explorer(),
+    enabled: |look, _| !look.theme.match_explorer(),
     control: Control::Range {
         range: GAP_RANGE,
         get: |look, _| look.gap,
@@ -532,7 +532,7 @@ const GRID_PADDING: Setting<SpaceLook> = Setting {
     id: field::GRID_PADDING,
     label: "Edge padding",
     effect: FieldEffect::Layout,
-    enabled: |look| !look.theme.match_explorer(),
+    enabled: |look, _| !look.theme.match_explorer(),
     control: Control::Range {
         range: GAP_RANGE,
         get: |look, _| look.padding,
@@ -548,7 +548,7 @@ const LABEL_LINES: Setting<SpaceLook> = Setting {
     id: field::LABEL_LINES,
     label: "Label lines",
     effect: FieldEffect::Appearance,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Choice {
         options: || labels(&LABEL_LINES_OPTIONS),
         get: |look, _| index_of(&LABEL_LINES_OPTIONS, look.theme.label_lines.clamp(1, 2)),
@@ -560,7 +560,7 @@ const LABEL_SIZE: Setting<SpaceLook> = Setting {
     id: field::LABEL_SIZE,
     label: "Label size",
     effect: FieldEffect::Appearance,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Range {
         range: (LABEL_SIZE_RANGE.0 as i32, LABEL_SIZE_RANGE.1 as i32),
         get: |look, _| look.theme.label_size.into(),
@@ -575,7 +575,7 @@ const LABEL_SHADOW: Setting<SpaceLook> = Setting {
     id: field::LABEL_SHADOW,
     label: "Label shadow",
     effect: FieldEffect::Appearance,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Choice {
         options: || labels(&LABEL_SHADOW_OPTIONS),
         get: |look, _| index_of(&LABEL_SHADOW_OPTIONS, look.theme.label_shadow),
@@ -587,7 +587,7 @@ const OVERLAY_SIZE: Setting<SpaceLook> = Setting {
     id: field::OVERLAY_SIZE,
     label: "Shortcut overlay size (%)",
     effect: FieldEffect::Appearance,
-    enabled: |_| true,
+    enabled: |_, _| true,
     control: Control::Range {
         range: (OVERLAY_SIZE_RANGE.0 as i32, OVERLAY_SIZE_RANGE.1 as i32),
         get: |look, _| look.theme.overlay_size.into(),
@@ -638,7 +638,10 @@ mod tests {
             look.theme.preset = Preset::Custom;
             look
         };
-        let env = Env { system_dark: true };
+        let env = Env {
+            system_dark: true,
+            ..Env::default()
+        };
         for row in LOOK_SETTINGS {
             assert!(row.field(&look(), &env).enabled, "{}", row.label);
         }
@@ -648,7 +651,10 @@ mod tests {
     #[test]
     fn custom_colors_start_from_the_colors_on_screen() {
         for system_dark in [false, true] {
-            let env = Env { system_dark };
+            let env = Env {
+                system_dark,
+                ..Env::default()
+            };
             let mut look = SpaceLook::default();
             let on_screen = look.theme.palette(system_dark);
             CUSTOM_COLORS.apply(&mut look, &FieldValue::Toggle(true), &env);
@@ -660,7 +666,10 @@ mod tests {
     #[test]
     fn a_custom_border_starts_from_the_border_on_screen() {
         for system_dark in [false, true] {
-            let env = Env { system_dark };
+            let env = Env {
+                system_dark,
+                ..Env::default()
+            };
             let mut look = SpaceLook::default();
             let on_screen = look.theme.palette(system_dark).border.with_alpha(255);
             let custom = index_of(&BORDER_SOURCES, BorderSource::Custom);

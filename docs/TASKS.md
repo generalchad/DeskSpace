@@ -28,7 +28,7 @@ are collected in section V instead of blocking:
   section D.
 
 **Recommended next order (2026-12-07):**
-1. **Foundational unblockers:** R14f-R14z (table-driven settings fields,
+1. **Foundational unblockers:** R14g-R14z (table-driven settings fields,
    D47, section B; `settings/apply.rs` is near the `file_size.rs` limit and
    nearly every upcoming track adds settings). N3's shared pack loader has
    landed, so C57, N4, C27, T40, and C43 can build on `pack.rs`.
@@ -484,32 +484,31 @@ Rules for every task here:
    same `FieldEffect`. The handler tests (`every_editable_*_has_a_handler`)
    keep passing until R14z. `field::` ids keep their values.
 2. **Add a control kind only when a page needs it.** `Control` has `Range`,
-   `Choice`, `Toggle`, and `Color`; a page that needs another adds that
+   `Choice`, `Toggle`, `Color`, and `Text`; a page that needs another adds that
    variant, with `field` and `apply` arms and tests in `setting.rs`. A
    `Choice` reads and writes an index into the existing `(value, label)`
    table in `tables.rs`, so the table stays the one list.
 3. **One table per target.** `LOOK_SETTINGS: &[Setting<SpaceLook>]` holds
-   the look pages' rows, and `CONFIG_SETTINGS: &[Setting<Config>]` those of
-   DeskSpace's pages and the new-space defaults. A space's View page gets
-   one over `SpaceView`, its Tabs page one over `TabSettings`, and a lens's
-   Folder page one over `FolderView`. Each `apply_*`/`*_edit` function tries
-   its table first, as `apply_look_field` and `apply_field` do.
+   the look pages' rows, `CONFIG_SETTINGS: &[Setting<Config>]` those of
+   DeskSpace's pages and the new-space defaults, and `ANIMATION_SETTINGS`
+   the Startup card's, over the `Animations` the debug window edits too. A
+   space's View page gets one over `SpaceView`, its Tabs page one over
+   `TabSettings`, and a lens's Folder page one over `FolderView`. Each
+   `apply_*`/`*_edit` function tries its table first, as `apply_look_field`
+   and `apply_field` do.
 4. **Labels are English text in the row.** Translation (R18) later swaps
    them there; add no key field now.
-5. **Seeding from the screen.** A row that reads the colors on screen, which
-   depend on `system_dark`, reads them from the `Env` every `get` and `set`
-   is handed, as `CUSTOM_COLORS` and `TINT` do.
+5. **Reading Windows.** A row that reads the state of Windows reads it
+   from the `Env` its `enabled`, `get`, and `set` are handed: the colors on
+   screen follow `system_dark` (`CUSTOM_COLORS`, `TINT`), and an animation
+   option greys by `system_animations` (`STAGGER`).
 6. **Not rows.** Fields whose options come from the session stay
    hand-written: `THEMES`, the Fonts page, the hotkeys (`HOTKEY_BINDINGS`),
    the lens filter text, and sort and group choices whose list depends on a
    OneDrive lens. So do headings, notes, buttons, and the Items preview.
 
-- [ ] **R14f. Animations page (junior).** `ANIMATION_CARDS`
-  already drives the cards, and the debug window shares
-  `apply_animation_edit`; move `ANIM_STARTUP_ORDER` and `ANIM_STAGGER` to
-  rows, and stop and ask before changing how a card is built.
-- [ ] **R14g. A space's View, Tabs, and Folder pages (junior).** After:
-  R14f. One table per target (rule 3); the choices rule 6 names stay.
+- [ ] **R14g. A space's View, Tabs, and Folder pages (junior).** One
+  table per target (rule 3); the choices rule 6 names stay.
   - The view and fold groups are shared: `view_fields` and `fold_fields`
     build them on the View page, New spaces, and New lenses, each with its
     own ids (`ViewIds`, `FoldFieldIds`), and `apply_field` still holds the
@@ -517,7 +516,7 @@ Rules for every task here:
     decide together with the View page (maintainer, 2026-12-11). How a group
     shared across pages with different ids becomes rows is not decided:
     bring a proposal to the maintainer before building it.
-- [ ] **R14z. Retire the arms (junior).** After: R14b-R14g. Replace the
+- [ ] **R14z. Retire the arms (junior).** After: R14g. Replace the
   handler tests with one test that every editable field on a page is either
   a row or one of rule 6's, delete the arms left in `apply.rs`, and rewrite
   the "new global setting" recipe as "add a row".

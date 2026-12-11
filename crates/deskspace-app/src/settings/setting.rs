@@ -12,13 +12,17 @@ use super::FieldEffect;
 use deskspace_core::Color;
 use deskspace_platform::{Field, FieldValue, SliderMark};
 
-/// What a row reads besides its target: the state of the screen. A color
-/// shows what is on screen, which follows Windows' dark mode, and a setter
-/// that turns custom colors on starts from it.
+/// What a row reads besides its target: the state of Windows. A color shows
+/// what is on screen, which follows dark mode, and a setter that turns custom
+/// colors on starts from it; an animation option greys while Windows does
+/// not animate. Applying an edit reads only `system_dark`, so the edit paths
+/// fill in only that.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Env {
     /// Windows is in dark mode.
     pub(super) system_dark: bool,
+    /// Windows' "Animation effects" switch is on.
+    pub(super) system_animations: bool,
 }
 
 /// One settings field, edited on a `T`.
@@ -30,12 +34,12 @@ pub(super) struct Setting<T> {
     /// What the app refreshes after an edit.
     pub(super) effect: FieldEffect,
     /// Whether the control can be used now; greyed when not.
-    pub(super) enabled: fn(&T) -> bool,
+    pub(super) enabled: fn(&T, &Env) -> bool,
     pub(super) control: Control<T>,
 }
 
 /// The control a `Setting` shows, with how it reads and writes its value.
-/// Every `get` and `set` is handed the `Env`.
+/// Every `get` and `set`, like `enabled`, is handed the `Env`.
 pub(super) enum Control<T> {
     /// A slider over `range`. An edit is clamped to `range` before `set` sees
     /// it, so `set` may narrow the value to its stored type.
@@ -106,7 +110,7 @@ impl<T> Setting<T> {
             Control::Color { get, .. } => Field::color(self.id, self.label, get(target, env)),
             Control::Text { get, .. } => Field::text(self.id, self.label, get(target, env)),
         };
-        field.enabled((self.enabled)(target))
+        field.enabled((self.enabled)(target, env))
     }
 
     /// Applies an edit to `target`. `None` when `value` is not the kind of
@@ -232,13 +236,16 @@ mod tests {
         }
     }
 
-    const ENV: Env = Env { system_dark: true };
+    const ENV: Env = Env {
+        system_dark: true,
+        system_animations: true,
+    };
 
     const RANGE: Setting<Target> = Setting {
         id: 7,
         label: "Value",
         effect: FieldEffect::Layout,
-        enabled: |target| !target.locked,
+        enabled: |target, _| !target.locked,
         control: Control::Range {
             range: (10, 20),
             get: |target, _| target.value.into(),
@@ -255,7 +262,7 @@ mod tests {
         id: 8,
         label: "Choice",
         effect: FieldEffect::Appearance,
-        enabled: |_| true,
+        enabled: |_, _| true,
         control: Control::Choice {
             options: || OPTIONS.iter().map(|(_, label)| *label).collect(),
             get: |target, _| target.option,
@@ -269,7 +276,7 @@ mod tests {
         id: 9,
         label: "Locked",
         effect: FieldEffect::Pending,
-        enabled: |_| true,
+        enabled: |_, _| true,
         control: Control::Toggle {
             get: |target, _| target.locked,
             set: |target, on, env| {
@@ -283,7 +290,7 @@ mod tests {
         id: 10,
         label: "Color",
         effect: FieldEffect::Appearance,
-        enabled: |target| !target.locked,
+        enabled: |target, _| !target.locked,
         control: Control::Color {
             get: |target, env| {
                 if env.system_dark {
@@ -300,7 +307,7 @@ mod tests {
         id: 11,
         label: "Text",
         effect: FieldEffect::Pending,
-        enabled: |_| true,
+        enabled: |_, _| true,
         control: Control::Text {
             get: |target, _| &target.text,
             set: |target, text, _| target.text = text,
@@ -439,7 +446,10 @@ mod tests {
         TOGGLE.apply(
             &mut target,
             &FieldValue::Toggle(true),
-            &Env { system_dark: false },
+            &Env {
+                system_dark: false,
+                ..ENV
+            },
         );
         assert_eq!(target.value, 2, "the setter read the light screen");
     }
@@ -463,7 +473,15 @@ mod tests {
             }
         );
         assert_eq!(
-            COLOR.field(&target, &Env { system_dark: false }).kind,
+            COLOR
+                .field(
+                    &target,
+                    &Env {
+                        system_dark: false,
+                        ..ENV
+                    }
+                )
+                .kind,
             FieldKind::Color {
                 color: Color::rgb(255, 255, 255)
             }

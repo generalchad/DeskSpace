@@ -7239,3 +7239,4 @@ takes an id listed here or used anywhere above
 - **R14c.** Background and Border & shadow pages (junior).
 - **R14d.** Icons & labels page (junior).
 - **R14e.** DeskSpace's pages (junior).
+- **R14f.** Animations page (junior).

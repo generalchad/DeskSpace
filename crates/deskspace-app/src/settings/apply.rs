@@ -1,7 +1,7 @@
 //! Applying form edits to the configuration: global edits write it
 //! directly, and a space's edits become Commands.
 
-use super::config_pages::CONFIG_SETTINGS;
+use super::config_pages::{ANIMATION_SETTINGS, CONFIG_SETTINGS};
 use super::fold_fields::{NEW_SPACE_FOLD_IDS, apply_fold_field, fold_edit};
 use super::ids::field;
 use super::look_pages::{LOOK_SETTINGS, SHADOW_SETTINGS};
@@ -10,7 +10,7 @@ use super::session::Session;
 use super::setting;
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, EDGES, EXTENSIONS_OPTIONS, HOTKEY_BINDINGS, LENS_TITLES,
-    STARTUP_ORDERS, TAB_ORIENTATIONS, TAB_PAGINATE_OPTIONS, THUMBNAILS_OPTIONS, is_hotkey_field,
+    TAB_ORIENTATIONS, TAB_PAGINATE_OPTIONS, THUMBNAILS_OPTIONS, is_hotkey_field,
 };
 use super::tables::{LENS_LIMITS, LENS_WINDOWS, values_with};
 use super::tables::{group_from_choice, group_with_order, sort_keys};
@@ -26,7 +26,11 @@ fn apply_look_field(
     value: &FieldValue,
     system_dark: bool,
 ) -> Option<FieldEffect> {
-    setting::find(LOOK_SETTINGS, id)?.apply(look, value, &setting::Env { system_dark })
+    let env = setting::Env {
+        system_dark,
+        ..setting::Env::default()
+    };
+    setting::find(LOOK_SETTINGS, id)?.apply(look, value, &env)
 }
 
 /// Applies an edit to the global settings.
@@ -49,7 +53,10 @@ pub fn apply_field(
     }
     let mut look = SpaceLook::from_global(&config.theme, &config.desktop.layout);
     let effect = if let Some(row) = setting::find(CONFIG_SETTINGS, id) {
-        let env = setting::Env { system_dark };
+        let env = setting::Env {
+            system_dark,
+            ..setting::Env::default()
+        };
         row.apply(config, &value, &env).unwrap_or(FieldEffect::None)
     } else if let Some(effect) = apply_look_field(&mut look, id, &value, system_dark) {
         config.theme = look.theme;
@@ -194,21 +201,13 @@ pub fn apply_shadow_edit(theme: &mut Theme, id: u32, value: FieldValue) -> bool 
 /// order and delay. Returns whether `id` and `value` were one. The settings
 /// window and the debug window (ROADMAP D14) both edit through it.
 pub fn apply_animation_edit(animations: &mut Animations, id: u32, value: FieldValue) -> bool {
-    match (id, value) {
-        (field::ANIM_STARTUP_ORDER, FieldValue::Choice(index)) => {
-            let Some((order, _)) = STARTUP_ORDERS.get(index) else {
-                return false;
-            };
-            animations.startup = *order;
-            true
-        }
-        (field::ANIM_STAGGER, FieldValue::Slider(value)) => {
-            animations.stagger_ms = clamp_u16(value, STAGGER_MS_RANGE);
-            true
-        }
-        (id, value) => animation_card_of(id)
-            .is_some_and(|page| apply_animation_field(animations, page, id, value)),
+    if let Some(row) = setting::find(ANIMATION_SETTINGS, id) {
+        // Applying reads nothing from Windows.
+        return row
+            .apply(animations, &value, &setting::Env::default())
+            .is_some();
     }
+    animation_card_of(id).is_some_and(|page| apply_animation_field(animations, page, id, value))
 }
 
 /// The animation page that owns field `id`, if any.

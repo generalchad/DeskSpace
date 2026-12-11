@@ -1427,6 +1427,12 @@ A native, lightweight, offline Windows desktop organizer that:
     row until `R18` settles keys. A setter that seeds from the screen gets an
     `Env` context. Fields fed by the session (themes, fonts, hotkeys, lens
     filters, OneDrive-only sort keys) stay hand-written.
+  - *Amended (`R14e`, `R14f`, 2026-12-11, maintainer):* `Env` also carries
+    Windows' "Animation effects" switch and reaches a row's greyed rule, so
+    the whole rule lives in the row. A table's target is what its rows edit:
+    the Startup card's rows edit `Animations`, which the debug window edits
+    too. The view and fold groups shared across pages, each with its own ids,
+    are decided with `R14g`.
 
 - **D48. Workplace policies, layout templates, and shared-device cleanup
   (2026-12-07, maintainer)** (`F-83`, `F-84`, `F-85`, `C42`–`C44`):
