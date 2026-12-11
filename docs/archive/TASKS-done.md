@@ -7241,3 +7241,4 @@ takes an id listed here or used anywhere above
 - **R14e.** DeskSpace's pages (junior).
 - **R14f.** Animations page (junior).
 - **C57a.** Settings backup pack (junior, config).
+- **R14g.** A space's View, Tabs, and Folder pages (junior).

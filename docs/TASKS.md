@@ -28,7 +28,7 @@ are collected in section V instead of blocking:
   section D.
 
 **Recommended next order (2026-12-07):**
-1. **Foundational unblockers:** R14g-R14z (table-driven settings fields,
+1. **Foundational unblockers:** R14z (table-driven settings fields,
    D47, section B; `settings/apply.rs` is near the `file_size.rs` limit and
    nearly every upcoming track adds settings). N3's shared pack loader has
    landed, so C57, N4, C27, T40, and C43 can build on `pack.rs`.
@@ -125,7 +125,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | Cut / copy / paste | `deskspace-app/src/app/clipboard.rs` |
 | Space, item, and tray menus | `deskspace-app/src/app/menus/` (`mod.rs`, `new_space.rs`, `entries.rs`) |
 | Settings window behavior (open, preview, Apply, Cancel) | `deskspace-app/src/app/settings_session.rs` |
-| Settings pages, fields, `field::` ids (pure) | `deskspace-app/src/settings/` (`mod.rs`, `ids.rs`, `setting.rs` (`Setting`, a field as one row), `tables.rs`, `nav_groups.rs` (`Page`), `look_pages.rs` the look's pages, `config_pages.rs` DeskSpace's and the new-space defaults, `pages.rs` a space's own, `apply.rs`, `session.rs`) |
+| Settings pages, fields, `field::` ids (pure) | `deskspace-app/src/settings/` (`mod.rs`, `ids.rs`, `setting.rs` (`Setting`, a field as one row), `tables.rs`, `nav_groups.rs` (`Page`), `look_pages.rs` the look's pages, `config_pages.rs` DeskSpace's and the new-space defaults, `pages.rs` a space's own, `view_fields.rs` and `fold_fields.rs` the cards those share, `apply.rs`, `session.rs`) |
 | Show/hide, desktop verb, start with Windows | `deskspace-app/src/app/visibility.rs` |
 | Update checks, downloads, automatic installs | `deskspace-app/src/app/update.rs`, `deskspace-update/src/lib.rs` |
 | Model → `SpaceScene` (pure) | `deskspace-app/src/scene/` (`mod.rs`, `details.rs`, `status.rs`, `chrome.rs`, `thumbnails.rs`) |
@@ -491,11 +491,15 @@ Rules for every task here:
 3. **One table per target.** `LOOK_SETTINGS: &[Setting<SpaceLook>]` holds
    the look pages' rows, `CONFIG_SETTINGS: &[Setting<Config>]` those of
    DeskSpace's pages and the new-space defaults, and `ANIMATION_SETTINGS`
-   the Startup card's, over the `Animations` the debug window edits too. A
-   space's View page gets one over `SpaceView`, its Tabs page one over
-   `TabSettings`, and a lens's Folder page one over `FolderView`. Each
-   `apply_*`/`*_edit` function tries its table first, as `apply_look_field`
-   and `apply_field` do.
+   the Startup card's, over the `Animations` the debug window edits too.
+   `TAB_SETTINGS` holds a space's Tabs page's rows over `TabSettings`, and
+   `FOLDER_SETTINGS` a lens's Folder page's over `FolderView`. A group of
+   controls several pages share is a `const fn` per control, from the page's
+   field id and effect to its row, and each page names the rows it shows in
+   a table of its own: the View and Sort cards over `SpaceView`
+   (`view_fields.rs`) and the Fold card over `FoldSettings`
+   (`fold_fields.rs`). Each `apply_*`/`*_edit` function tries its table
+   first, as `apply_look_field` and `apply_field` do.
 4. **Labels are English text in the row.** Translation (R18) later swaps
    them there; add no key field now.
 5. **Reading Windows.** A row that reads the state of Windows reads it
@@ -506,26 +510,11 @@ Rules for every task here:
    hand-written: `THEMES`, the Fonts page, the hotkeys (`HOTKEY_BINDINGS`),
    the lens filter text, and the fields that depend on a OneDrive lens (sort
    and group choices whose list has Status, and Show sync status). So do a
-   lens's title fields, which send `SetLensTitle` with the title's text, and
-   headings, notes, buttons, and the Items preview.
+   lens's title fields, which send `SetLensTitle` with the title's text, a
+   space's Keep sorted, which a lens ticks and greys, and headings, notes,
+   buttons, and the Items preview.
 
-- [ ] **R14g. A space's View page (junior).** One table per target (rule
-  3); the choices rule 6 names stay. The Tabs and Folder pages are done
-  (`TAB_SETTINGS`, `FOLDER_SETTINGS`).
-  - The view and fold groups are shared: `view_fields` and `fold_fields`
-    build them on the View page, New spaces, and New lenses, each with its
-    own ids (`ViewIds`, `FoldFieldIds`), and `apply_field` still holds the
-    New spaces and New lenses arms for them. Decided (maintainer,
-    2026-12-11): rows are over what they edit (`SpaceView`, `FoldSettings`).
-    Each shared control is a `const fn` from a field id and an effect to its
-    row, written once, and each page's table lists the rows it has with its
-    own ids, so `ViewIds` and `FoldFieldIds` go away. `apply_field` tries the
-    New pages' tables on `window.new_space_view`, `window.new_space_fold`,
-    and `window.new_lens.view`; `view_edit` and `fold_edit` try the space's
-    on a copy. A space's View page keeps Sort by and Group by (rule 6) and
-    Keep sorted, which depends on whether the space is a lens, hand-written;
-    on the New pages, where those lists are fixed, they are rows.
-- [ ] **R14z. Retire the arms (junior).** After: R14g. Replace the
+- [ ] **R14z. Retire the arms (junior).** Replace the
   handler tests with one test that every editable field on a page is either
   a row or one of rule 6's, delete the arms left in `apply.rs`, and rewrite
   the "new global setting" recipe as "add a row".

@@ -1431,8 +1431,15 @@ A native, lightweight, offline Windows desktop organizer that:
     Windows' "Animation effects" switch and reaches a row's greyed rule, so
     the whole rule lives in the row. A table's target is what its rows edit:
     the Startup card's rows edit `Animations`, which the debug window edits
-    too. The view and fold groups shared across pages, each with its own ids,
-    are decided with `R14g`.
+    too.
+  - *Amended (`R14g`, 2026-12-11, maintainer):* a group of controls several
+    pages share, each page with its own field ids and effect, is one
+    `const fn` per control that builds its row from the id and the effect.
+    Each page's table names the rows it shows, so the control is written
+    once and the ids never change. Rows are over what they edit
+    (`SpaceView`, `FoldSettings`), and a field that reads which space is
+    selected (a OneDrive lens's sort keys, a lens's Keep sorted) stays
+    hand-written.
 
 - **D48. Workplace policies, layout templates, and shared-device cleanup
   (2026-12-07, maintainer)** (`F-83`, `F-84`, `F-85`, `C42`–`C44`):

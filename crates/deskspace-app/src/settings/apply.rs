@@ -2,17 +2,16 @@
 //! directly, and a space's edits become Commands.
 
 use super::config_pages::{ANIMATION_SETTINGS, CONFIG_SETTINGS};
-use super::fold_fields::{NEW_SPACE_FOLD_IDS, apply_fold_field, fold_edit};
+use super::fold_fields::{NEW_SPACE_FOLD_SETTINGS, fold_edit};
 use super::ids::field;
 use super::look_pages::{LOOK_SETTINGS, SHADOW_SETTINGS};
 use super::pages::{FOLDER_SETTINGS, TAB_SETTINGS, parse_patterns};
 use super::session::Session;
 use super::setting;
 use super::tables::{
-    ANIMATION_CARDS, AnimationCard, EDGES, EXTENSIONS_OPTIONS, HOTKEY_BINDINGS, LENS_TITLES,
-    THUMBNAILS_OPTIONS, is_hotkey_field,
+    ANIMATION_CARDS, AnimationCard, EDGES, HOTKEY_BINDINGS, LENS_TITLES, is_hotkey_field,
 };
-use super::tables::{group_from_choice, group_with_order, sort_keys};
+use super::view_fields::{NEW_LENS_VIEW_SETTINGS, NEW_SPACE_VIEW_SETTINGS, view_edit};
 use super::*;
 use super::{FieldEffect, scope_space};
 use deskspace_core::source::{LensTitle, lens_title};
@@ -62,6 +61,8 @@ pub fn apply_field(
         config.desktop.layout.gap = look.gap;
         config.desktop.layout.padding = look.padding;
         effect
+    } else if let Some(effect) = apply_new_item_field(&mut config.window, id, &value) {
+        effect
     } else {
         match (id, value) {
             (id, FieldValue::Text(text)) if is_hotkey_field(id) => {
@@ -71,91 +72,6 @@ pub fn apply_field(
                     .expect("a hotkey field is in the table");
                 session.hotkey_texts[slot] = text;
                 session.hotkey_errors[slot] = None;
-                FieldEffect::Pending
-            }
-            // The New spaces page's view defaults apply to the next
-            // new space.
-            (field::NEW_SPACE_VIEW_MODE, FieldValue::Choice(index)) => {
-                if let Some((mode, ..)) = VIEW_MODES.get(index) {
-                    config.window.new_space_view.mode = *mode;
-                }
-                FieldEffect::Pending
-            }
-            (field::NEW_SPACE_STATUS_BAR, FieldValue::Toggle(on)) => {
-                config.window.new_space_view.status_bar = on;
-                FieldEffect::Pending
-            }
-            (field::NEW_SPACE_SORT_KEY, FieldValue::Choice(index)) => {
-                if let Some((key, _)) = sort_keys(false).get(index) {
-                    config.window.new_space_view.sort.key = *key;
-                }
-                FieldEffect::Pending
-            }
-            (field::NEW_SPACE_ORDER, FieldValue::Choice(index)) => {
-                match index {
-                    0 => config.window.new_space_view.sort.descending = false,
-                    1 => config.window.new_space_view.sort.descending = true,
-                    _ => {}
-                }
-                FieldEffect::Pending
-            }
-            (field::NEW_SPACE_FOLDERS_FIRST, FieldValue::Toggle(on)) => {
-                config.window.new_space_view.sort.folders_first = on;
-                FieldEffect::Pending
-            }
-            (field::NEW_SPACE_KEEP_SORTED, FieldValue::Toggle(on)) => {
-                config.window.new_space_view.keep_sorted = on;
-                FieldEffect::Pending
-            }
-            (id, value)
-                if apply_fold_field(
-                    &mut config.window.new_space_fold,
-                    &NEW_SPACE_FOLD_IDS,
-                    id,
-                    &value,
-                ) =>
-            {
-                FieldEffect::Pending
-            }
-            // The Lenses page's defaults apply to the next new lens.
-            (field::LENSES_VIEW_MODE, FieldValue::Choice(index)) => {
-                if let Some((mode, ..)) = VIEW_MODES.get(index) {
-                    config.window.new_lens.view.mode = *mode;
-                }
-                FieldEffect::Pending
-            }
-            (field::LENSES_STATUS_BAR, FieldValue::Toggle(on)) => {
-                config.window.new_lens.view.status_bar = on;
-                FieldEffect::Pending
-            }
-            (field::LENSES_SORT_KEY, FieldValue::Choice(index)) => {
-                if let Some((key, _)) = sort_keys(false).get(index) {
-                    config.window.new_lens.view.sort.key = *key;
-                }
-                FieldEffect::Pending
-            }
-            (field::LENSES_ORDER, FieldValue::Choice(index)) => {
-                match index {
-                    0 => config.window.new_lens.view.sort.descending = false,
-                    1 => config.window.new_lens.view.sort.descending = true,
-                    _ => {}
-                }
-                FieldEffect::Pending
-            }
-            (field::LENSES_FOLDERS_FIRST, FieldValue::Toggle(on)) => {
-                config.window.new_lens.view.sort.folders_first = on;
-                FieldEffect::Pending
-            }
-            (field::LENSES_GROUP, FieldValue::Choice(index)) => {
-                let group = &mut config.window.new_lens.view.group;
-                if let Some(next) = group_from_choice(index, *group, false) {
-                    *group = next;
-                }
-                FieldEffect::Pending
-            }
-            (field::LENSES_GROUP_ORDER, FieldValue::Choice(index)) => {
-                let group = &mut config.window.new_lens.view.group;
-                *group = group_with_order(*group, index);
                 FieldEffect::Pending
             }
             // Animations play only on what comes next, so every edit waits
@@ -173,6 +89,24 @@ pub fn apply_field(
         session.dirty = true;
     }
     effect
+}
+
+/// Applies an edit to the view and fold defaults on the New spaces and New
+/// lenses pages through their rows. `None` when `id` is not one of them.
+fn apply_new_item_field(
+    window: &mut WindowSettings,
+    id: u32,
+    value: &FieldValue,
+) -> Option<FieldEffect> {
+    // The defaults' rows read nothing from Windows.
+    let env = setting::Env::default();
+    if let Some(row) = setting::find(NEW_SPACE_VIEW_SETTINGS, id) {
+        row.apply(&mut window.new_space_view, value, &env)
+    } else if let Some(row) = setting::find(NEW_LENS_VIEW_SETTINGS, id) {
+        row.apply(&mut window.new_lens.view, value, &env)
+    } else {
+        setting::find(NEW_SPACE_FOLD_SETTINGS, id)?.apply(&mut window.new_space_fold, value, &env)
+    }
 }
 
 /// Applies an edit to a shadow field (`SHADOW`, `SHADOW_SIZE`, or
@@ -326,61 +260,6 @@ fn lens_edit(
     };
     session.dirty = true;
     Some((space.id, command, effect))
-}
-
-/// The command for an edit on a space's View page. It works on any
-/// space, customized or not, because a view is not part of the look. A lens
-/// cannot turn Keep sorted off, since it always holds its order.
-fn view_edit(
-    config: &Config,
-    session: &mut Session,
-    id: u32,
-    value: &FieldValue,
-) -> Option<(SpaceId, Command, FieldEffect)> {
-    let space = scope_space(config, session)?;
-    let include_status = session.onedrive_lenses.contains(&space.id);
-    let mut view = space.view().clone();
-    match (id, value) {
-        (field::VIEW_MODE, FieldValue::Choice(index)) => {
-            view.mode = VIEW_MODES.get(*index)?.0;
-        }
-        (field::VIEW_STATUS_BAR, FieldValue::Toggle(on)) => view.status_bar = *on,
-        (field::VIEW_COMPACT, FieldValue::Toggle(on)) => view.compact = *on,
-        (field::VIEW_GROUP, FieldValue::Choice(index)) => {
-            view.group = group_from_choice(*index, view.group, include_status)?;
-        }
-        (field::VIEW_GROUP_ORDER, FieldValue::Choice(index)) => {
-            view.group = group_with_order(view.group, *index);
-        }
-        (field::VIEW_EXTENSIONS, FieldValue::Choice(index)) => {
-            view.extensions = EXTENSIONS_OPTIONS.get(*index)?.0;
-        }
-        (field::VIEW_THUMBNAILS, FieldValue::Choice(index)) => {
-            view.thumbnails = THUMBNAILS_OPTIONS.get(*index)?.0;
-        }
-        (field::VIEW_SORT_KEY, FieldValue::Choice(index)) => {
-            view.sort.key = sort_keys(include_status).get(*index)?.0;
-        }
-        (field::VIEW_ORDER, FieldValue::Choice(index)) => match index {
-            0 => view.sort.descending = false,
-            1 => view.sort.descending = true,
-            _ => return None,
-        },
-        (field::VIEW_FOLDERS_FIRST, FieldValue::Toggle(on)) => view.sort.folders_first = *on,
-        (field::VIEW_KEEP_SORTED, FieldValue::Toggle(on)) => {
-            if space.is_lens() {
-                return None;
-            }
-            view.keep_sorted = *on;
-        }
-        _ => return None,
-    }
-    session.dirty = true;
-    Some((
-        space.id,
-        Command::SetSpaceView { id: space.id, view },
-        FieldEffect::Layout,
-    ))
 }
 
 /// The command for an edit on a space's Tabs page, through its row. Works on
@@ -1844,13 +1723,6 @@ mod tests {
                 },
             }
         );
-
-        let fields = super::super::fold_fields::fold_fields(
-            deskspace_core::fold::FoldSettings::default(),
-            &super::super::fold_fields::SPACE_FOLD_IDS,
-        );
-        assert!(!fields[2].enabled, "hover delay disabled unless Hover mode");
-        assert!(!fields[5].enabled, "anchor disabled unless compact");
     }
 
     #[test]

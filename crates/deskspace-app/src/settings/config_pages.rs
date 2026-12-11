@@ -4,7 +4,7 @@
 
 use deskspace_config::ICON_SETS;
 
-use super::fold_fields::{NEW_SPACE_FOLD_IDS, fold_fields};
+use super::fold_fields::{NEW_SPACE_FOLD_SETTINGS, fold_fields};
 use super::ids::field;
 use super::pages::{RESIZE_TO_FIT, RESIZE_TO_FIT_NOTE};
 use super::setting::{Control, Env, Setting};
@@ -12,7 +12,7 @@ use super::tables::{
     ANIMATION_CARDS, AnimationCard, HOTKEY_BINDINGS, HOTKEY_HINT, ICON_DOWNLOAD_OPTIONS,
     LENS_TITLES, MODES, NEW_SPACE_ICON_OPTIONS, STARTUP_ORDERS,
 };
-use super::view_fields::{LENSES_PAGE_IDS, NEW_SPACES_PAGE_IDS, view_fields};
+use super::view_fields::{new_lens_view_fields, new_space_view_fields};
 use super::*;
 use super::{index_of, labels};
 
@@ -111,20 +111,20 @@ pub(super) fn new_spaces_page(config: &Config, env: &Env) -> SettingsPage {
             NEW_SPACE_ICON.field(config, env),
         ]
         .into_iter()
-        .chain(view_fields(
-            &window.new_space_view,
-            &NEW_SPACES_PAGE_IDS,
-            false,
-            false,
+        .chain(new_space_view_fields(&window.new_space_view, env))
+        .chain(fold_fields(
+            field::NEW_SPACE_FOLD_HEADING,
+            NEW_SPACE_FOLD_SETTINGS,
+            &window.new_space_fold,
+            env,
         ))
-        .chain(fold_fields(window.new_space_fold, &NEW_SPACE_FOLD_IDS))
         .collect(),
     }
 }
 
 /// The New lenses page: the defaults a new lens starts with.
 pub(super) fn new_lenses_page(config: &Config, env: &Env) -> SettingsPage {
-    let mut fields = view_fields(&config.window.new_lens.view, &LENSES_PAGE_IDS, true, false);
+    let mut fields = new_lens_view_fields(&config.window.new_lens.view, env);
     fields.extend([
         Field::heading(field::LENSES_TITLE_HEADING, "Folder"),
         LENSES_SHOW_HIDDEN.field(config, env),

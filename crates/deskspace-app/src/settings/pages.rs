@@ -3,16 +3,17 @@
 //! are `config_pages`.
 
 use deskspace_core::UnavailableReason;
+use deskspace_core::fold::FoldSettings;
 use deskspace_core::source::FolderView;
 
-use super::fold_fields::{SPACE_FOLD_IDS, fold_fields};
+use super::fold_fields::{SPACE_FOLD_SETTINGS, fold_fields};
 use super::ids::field;
 use super::setting::{Control, Env, Setting};
 use super::tables::{
-    EXTENSIONS_OPTIONS, LENS_LIMITS, LENS_TITLES, LENS_WINDOWS, TAB_ORIENTATIONS,
-    TAB_PAGINATE_OPTIONS, THUMBNAILS_OPTIONS, limit_label, window_label,
+    LENS_LIMITS, LENS_TITLES, LENS_WINDOWS, TAB_ORIENTATIONS, TAB_PAGINATE_OPTIONS, limit_label,
+    window_label,
 };
-use super::view_fields::{VIEW_PAGE_IDS, view_fields};
+use super::view_fields::space_view_fields;
 use super::*;
 use super::{index_of, labels};
 
@@ -27,62 +28,22 @@ pub(super) const RESIZE_TO_FIT_NOTE: &str = "For the icon views. Off, a lens kee
 const LENS_LIMIT_NOTE: &str = "A limit keeps the first items in the lens's order. For the \
      newest, sort by Date modified with the newest first.";
 
-/// A space's View page: its view mode, status bar, extension choice,
-/// sort rule, and Fit to contents. Built for every scope so the form keeps its shape,
-/// but only a space lists it.
-pub(super) fn view_page(space: Option<&Space>, include_status: bool) -> SettingsPage {
+/// A space's View page: its view, sort rule, and fold settings, and Fit to
+/// contents. Built for every scope so the form keeps its shape, but only a
+/// space lists it.
+pub(super) fn view_page(space: Option<&Space>, include_status: bool, env: &Env) -> SettingsPage {
     let view = space.map_or_else(SpaceView::default, |space| space.view().clone());
-    let mut fields = view_fields(
+    let mut fields = space_view_fields(
         &view,
-        &VIEW_PAGE_IDS,
         space.is_some_and(Space::is_lens),
         include_status,
-    );
-    // The extension choice sits after the status bar, as in the View menu.
-    let after_status = fields
-        .iter()
-        .position(|field| field.id == field::VIEW_STATUS_BAR)
-        .map_or(fields.len(), |index| index + 1);
-    fields.insert(
-        after_status,
-        Field::toggle(field::VIEW_COMPACT, "Compact view", view.compact),
-    );
-    fields.insert(
-        after_status + 1,
-        Field::choice(
-            field::VIEW_EXTENSIONS,
-            "File name extensions",
-            &labels(&EXTENSIONS_OPTIONS),
-            index_of(&EXTENSIONS_OPTIONS, view.extensions),
-        ),
-    );
-    fields.insert(
-        after_status + 2,
-        Field::choice(
-            field::VIEW_THUMBNAILS,
-            "Thumbnails",
-            &labels(&THUMBNAILS_OPTIONS),
-            index_of(&THUMBNAILS_OPTIONS, view.thumbnails),
-        ),
-    );
-    let after_keep_sorted = fields
-        .iter()
-        .position(|field| field.id == field::VIEW_KEEP_SORTED)
-        .map_or(fields.len(), |index| index + 1);
-    fields.insert(
-        after_keep_sorted,
-        Field::note(
-            field::KEEP_SORTED_NOTE,
-            if space.is_some_and(Space::is_lens) {
-                "A lens always keeps its order."
-            } else {
-                "Keeps this order as items come and go."
-            },
-        ),
+        env,
     );
     fields.extend(fold_fields(
-        space.map_or_else(deskspace_core::fold::FoldSettings::default, Space::fold),
-        &SPACE_FOLD_IDS,
+        field::SPACE_FOLD_HEADING,
+        SPACE_FOLD_SETTINGS,
+        &space.map_or_else(FoldSettings::default, Space::fold),
+        env,
     ));
     // Fitting is geometry, not a look, so it does not wait for the space to be
     // customized. It applies only where `Space::can_fit` says.
