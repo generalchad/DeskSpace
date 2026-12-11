@@ -1440,6 +1440,11 @@ A native, lightweight, offline Windows desktop organizer that:
     (`SpaceView`, `FoldSettings`), and a field that reads which space is
     selected (a OneDrive lens's sort keys, a lens's Keep sorted) stays
     hand-written.
+  - *Amended (`R14z`, 2026-12-11, maintainer):* the animation cards stay
+    built per kind from `ANIMATION_CARDS`, not rows: a row's closures cannot
+    hold a card's kind, and the Effect list's labels are built strings. One
+    test (`every_editable_field_is_a_row_or_hand_written`) replaces the
+    per-scope handler tests.
 
 - **D48. Workplace policies, layout templates, and shared-device cleanup
   (2026-12-07, maintainer)** (`F-83`, `F-84`, `F-85`, `C42`–`C44`):

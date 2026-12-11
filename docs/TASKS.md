@@ -28,10 +28,9 @@ are collected in section V instead of blocking:
   section D.
 
 **Recommended next order (2026-12-07):**
-1. **Foundational unblockers:** R14z (table-driven settings fields,
-   D47, section B; `settings/apply.rs` is near the `file_size.rs` limit and
-   nearly every upcoming track adds settings). N3's shared pack loader has
-   landed, so C57, N4, C27, T40, and C43 can build on `pack.rs`.
+1. **Foundational unblockers:** done. Table-driven settings (R14, D47)
+   make a new setting one row (the recipe below), and N3's shared pack
+   loader lets C57, N4, C27, T40, and C43 build on `pack.rs`.
 2. **Pre-v0.4 groundwork:** C55 (pre-release update channel, D6 — ahead of
    v0.4.0 pre-releases), C57 (settings import/export & reset, D50), and C21
    (pure shortcut model for normal spaces, D3 — ahead of C29).
@@ -170,22 +169,34 @@ The pattern used by `Theme.icon_size` / `Theme.overlay_size`:
    `Default`, and rely on the struct-level `#[serde(default)]`. If it is a
    range, add `pub const <NAME>_RANGE`/`<NAME>_DEFAULT` like `OVERLAY_SIZE_RANGE`,
    and clamp it in `Theme::clamped` so a hand-edited file loads in range.
-2. `deskspace-app/src/settings/`: a `field::` id in `ids.rs` (next free);
-   option tables go in `tables.rs`. A look setting is one `Setting` row in
-   `LOOK_SETTINGS` (`look_pages.rs`; copy `ICON_SIZE`, `MODE`, `USE_ACCENT`,
-   or `TINT`), shown on its page with `ROW.field(look, env)`. It is fed the
-   look being edited, so it is per space with no further work, and the row
-   applies its own edits, so it needs no arm. A setting over `Config` on
-   DeskSpace's pages or the new-space defaults is likewise a row in
-   `CONFIG_SETTINGS` (`config_pages.rs`; copy `START_HIDDEN` or `SNAP`), with
-   the `Effect` it returns (`None`, `Appearance` to restyle, `Layout` to
-   re-flow, `Pending` for apply-on-OK). Any other setting is a `Field` on its
-   page and a match arm in `apply_field` or `space_edit` that clamps and
-   returns the `Effect`. A button instead gets a `ButtonAction` variant (`settings/mod.rs`), a line in `button_action`,
-   and an arm in `App::on_settings_button`. The tests `field_ids_are_unique`,
-   `every_editable_global_field_has_a_handler`,
-   `every_editable_space_field_has_a_handler`, and `every_button_has_an_action`
-   fail until the field is wired up.
+2. `deskspace-app/src/settings/`: add a row. A `field::` id goes in `ids.rs`
+   (next free), and an option table in `tables.rs`. The setting is one
+   `Setting` row (`setting.rs`) in the table of what it edits, shown on its
+   page with `ROW.field(target, env)`; the row applies its own edits, so it
+   needs no arm in `apply.rs`.
+   - A look setting is a row in `LOOK_SETTINGS` (`look_pages.rs`; copy
+     `ICON_SIZE`, `MODE`, `USE_ACCENT`, or `TINT`). It is fed the look being
+     edited, so it is per space with no further work.
+   - A setting over `Config` on DeskSpace's pages or the New pages is a row
+     in `CONFIG_SETTINGS` (`config_pages.rs`; copy `START_HIDDEN` or `SNAP`).
+   - A control the View, Sort, or Fold cards share is a `const fn` from a
+     field id and an effect to its row (`view_fields.rs`, `fold_fields.rs`),
+     listed in each page's table with that page's own id.
+
+   A row returns its `Effect` (`None`, `Appearance` to restyle, `Layout` to
+   re-flow, `Pending` for apply-on-OK), keeps its label as English text
+   until translation (R18), and reads the state of Windows only from the
+   `Env` it is handed. A `Choice` trades an index into its `(value, label)`
+   table, so that table stays the one list; a control `Control` lacks is a
+   new variant with `field` and `apply` arms and tests in `setting.rs`. A
+   field that reads the session or which space is selected, or sends
+   another command than its page's, stays a hand-written `Field` with its
+   own handler, and `hand_written` in `settings/mod.rs`'s tests names it
+   (ROADMAP D47). A button instead gets a `ButtonAction` variant
+   (`settings/mod.rs`), a line in `button_action`, and an arm in
+   `App::on_settings_button`. The tests `field_ids_are_unique`,
+   `every_editable_field_is_a_row_or_hand_written`, and
+   `every_button_has_an_action` fail until the field is wired up.
 3. If Cancel must undo a re-flow or restyle, extend `settings::needs_relayout`
    or `needs_restyle` (called from `App::cancel_settings`).
 4. If Apply must act outside the config (registry, hotkeys, takeover), add it
@@ -461,63 +472,6 @@ user-visible change is expected. The exceptions are performance work: B32-B36,
 B39-B43 (the lens-performance costs left by B33/B37), and B44-B50 below.
 Finished ones are in git history and, before 2026-11-09, in
 `archive/TASKS-done.md`.
-
-Not listed here on purpose: `settings/pages.rs` `look_pages` (278 lines),
-`settings/apply.rs` `apply_field` (197) and `apply_look_field` (136), and
-`settings/mod.rs` `build_form` (130), measured 2026-11-04. They are long
-because a field is wired in three places, and R14 (table-driven settings
-fields, below) removes that cause; splitting them first would be undone by
-R14.
-
-### Table-driven settings fields (R14, ROADMAP D47)
-
-A settings field is wired in three places: a `field::` id, a `Field` built
-in a page, and an arm in `apply.rs`. R14a made a field one row instead:
-`Setting<T>` in `settings/setting.rs`, where `T` is what the row edits and so
-its scope. `ICON_SIZE` in `look_pages.rs` is the first row. These tasks move
-the rest, one page per commit in `Page::ALL`'s order.
-
-Rules for every task here:
-
-1. **Same form, same edits.** A moved field builds the `Field` it built
-   before (id, label, kind, enabled rule) and applies the same value with the
-   same `FieldEffect`. The handler tests (`every_editable_*_has_a_handler`)
-   keep passing until R14z. `field::` ids keep their values.
-2. **Add a control kind only when a page needs it.** A page that needs a
-   control `Control` lacks adds that variant, with `field` and `apply` arms
-   and tests in `setting.rs`, as the Folder page added `Count`. A `Choice`
-   reads and writes an index into the existing `(value, label)` table in
-   `tables.rs`, so the table stays the one list.
-3. **One table per target.** `LOOK_SETTINGS: &[Setting<SpaceLook>]` holds
-   the look pages' rows, `CONFIG_SETTINGS: &[Setting<Config>]` those of
-   DeskSpace's pages and the new-space defaults, and `ANIMATION_SETTINGS`
-   the Startup card's, over the `Animations` the debug window edits too.
-   `TAB_SETTINGS` holds a space's Tabs page's rows over `TabSettings`, and
-   `FOLDER_SETTINGS` a lens's Folder page's over `FolderView`. A group of
-   controls several pages share is a `const fn` per control, from the page's
-   field id and effect to its row, and each page names the rows it shows in
-   a table of its own: the View and Sort cards over `SpaceView`
-   (`view_fields.rs`) and the Fold card over `FoldSettings`
-   (`fold_fields.rs`). Each `apply_*`/`*_edit` function tries its table
-   first, as `apply_look_field` and `apply_field` do.
-4. **Labels are English text in the row.** Translation (R18) later swaps
-   them there; add no key field now.
-5. **Reading Windows.** A row that reads the state of Windows reads it
-   from the `Env` its `enabled`, `get`, and `set` are handed: the colors on
-   screen follow `system_dark` (`CUSTOM_COLORS`, `TINT`), and an animation
-   option greys by `system_animations` (`STAGGER`).
-6. **Not rows.** Fields whose options come from the session stay
-   hand-written: `THEMES`, the Fonts page, the hotkeys (`HOTKEY_BINDINGS`),
-   the lens filter text, and the fields that depend on a OneDrive lens (sort
-   and group choices whose list has Status, and Show sync status). So do a
-   lens's title fields, which send `SetLensTitle` with the title's text, a
-   space's Keep sorted, which a lens ticks and greys, and headings, notes,
-   buttons, and the Items preview.
-
-- [ ] **R14z. Retire the arms (junior).** Replace the
-  handler tests with one test that every editable field on a page is either
-  a row or one of rule 6's, delete the arms left in `apply.rs`, and rewrite
-  the "new global setting" recipe as "add a row".
 
 ### The icon picker and other long lists (B44-B50)
 
@@ -1935,8 +1889,8 @@ the ROADMAP decision ids (`D1`-`D9`).
     the layout constants in `settings_window/build.rs`, and from its `DT_CALCRECT`
     call, since D25's measuring is for what Direct2D draws).
 
-  Then split M9 items 2-5 into one-commit tasks here. If R14 lands first, a
-  field's label belongs in its row.
+  Then split M9 items 2-5 into one-commit tasks here. A field's label is
+  in its row (R14).
 - **R19. A space window handle instead of `unsafe fn` contracts.** About
   twenty functions in `win32/space_animation.rs` and
   `win32/space_window/` are `unsafe fn` only for "`window` is a live

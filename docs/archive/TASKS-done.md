@@ -7242,3 +7242,5 @@ takes an id listed here or used anywhere above
 - **R14f.** Animations page (junior).
 - **C57a.** Settings backup pack (junior, config).
 - **R14g.** A space's View, Tabs, and Folder pages (junior).
+- **R14z.** Retire the arms (junior).
+- **R14.** Table-driven settings fields (ROADMAP D47).

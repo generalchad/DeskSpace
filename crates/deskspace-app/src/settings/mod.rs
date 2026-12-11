@@ -554,68 +554,71 @@ mod tests {
         assert_eq!(ids.len(), count, "two settings fields share an id");
     }
 
-    #[test]
-    fn every_editable_global_field_has_a_handler() {
-        let (config, session) = setup();
-        let form = form(&config, &session);
-        let shared = [ScopeKind::App, ScopeKind::AllSpaces];
-        for page in shared.into_iter().flat_map(listed_pages) {
-            let page = &form.pages[page.index()];
-            for field in &page.fields {
-                let Some(value) = edit_value(&field.kind) else {
-                    continue;
-                };
-                let (mut config, mut session) = setup();
-                let effect = apply_field(&mut config, &mut session, field.id, value, true);
-                assert_ne!(
-                    effect,
-                    FieldEffect::None,
-                    "field {} ({:?}) on the {} page has no arm in `apply_field`",
-                    field.id,
-                    field.label,
-                    page.title
-                );
-            }
-        }
+    /// The ids of `table`'s rows.
+    fn row_ids<T>(table: &[setting::Setting<T>]) -> impl Iterator<Item = u32> + '_ {
+        table.iter().map(|row| row.id)
+    }
+
+    /// The fields that are not rows, each with its own handler: they read
+    /// the session or which space is selected, send another command than
+    /// their page's, or are an animation card's, built per kind from
+    /// `ANIMATION_CARDS`.
+    fn hand_written(page: Page, id: u32) -> bool {
+        page == Page::Fonts
+            || tables::is_hotkey_field(id)
+            || tables::ANIMATION_CARDS
+                .iter()
+                .any(|card| [card.effect, card.duration, card.detail, card.direction].contains(&id))
+            || [
+                field::THEMES,
+                field::LENS_SHOW_ONLY,
+                field::LENS_HIDE,
+                field::LENS_SHOW_SYNC_STATUS,
+                field::LENS_TITLE_MODE,
+                field::LENS_TITLE_TEXT,
+                field::VIEW_SORT_KEY,
+                field::VIEW_GROUP,
+                field::VIEW_KEEP_SORTED,
+            ]
+            .contains(&id)
     }
 
     #[test]
-    fn every_editable_space_field_has_a_handler() {
-        let (mut config, id) = config_with_space("A");
-        let seed = SpaceLook::from_global(&config.theme, &config.desktop.layout);
-        apply(
-            &mut config.desktop,
-            Command::CustomizeSpace { id, on: true, seed },
-        );
-        let mut session = Session::new(&config);
-        session.select_scope(Scope::Space(id), ScopeKind::Space);
-        let pages = form(&config, &session).pages;
-        for page in Page::LOOK.map(|page| &pages[page.index()]) {
-            for field in &page.fields {
-                let Some(value) = edit_value(&field.kind) else {
+    fn every_editable_field_is_a_row_or_hand_written() {
+        let rows: std::collections::HashSet<u32> = row_ids(look_pages::LOOK_SETTINGS)
+            .chain(row_ids(config_pages::CONFIG_SETTINGS))
+            .chain(row_ids(config_pages::ANIMATION_SETTINGS))
+            .chain(row_ids(pages::TAB_SETTINGS))
+            .chain(row_ids(pages::FOLDER_SETTINGS))
+            .chain(row_ids(view_fields::SPACE_VIEW_SETTINGS))
+            .chain(row_ids(view_fields::NEW_SPACE_VIEW_SETTINGS))
+            .chain(row_ids(view_fields::NEW_LENS_VIEW_SETTINGS))
+            .chain(row_ids(fold_fields::SPACE_FOLD_SETTINGS))
+            .chain(row_ids(fold_fields::NEW_SPACE_FOLD_SETTINGS))
+            .collect();
+        let (config, session) = setup();
+        let form = form(&config, &session);
+        for page in Page::ALL {
+            let built = &form.pages[page.index()];
+            for field in &built.fields {
+                if edit_value(&field.kind).is_none() {
                     continue;
-                };
+                }
+                let row = rows.contains(&field.id);
+                let hand = hand_written(page, field.id);
                 assert!(
-                    space_edit(&config, &mut session, field.id, value, true, Path::new(""))
-                        .is_some(),
-                    "look field {} ({:?}) has no arm in `apply_look_field`",
+                    row != hand,
+                    "field {} ({:?}) on the {} page is {}",
                     field.id,
-                    field.label
+                    field.label,
+                    built.title,
+                    if row {
+                        "a row and hand-written"
+                    } else {
+                        "neither a row nor hand-written"
+                    }
                 );
             }
-        }
-        let view = &pages[Page::View.index()];
-        assert_eq!(view.title, "View");
-        for field in &view.fields {
-            let Some(value) = edit_value(&field.kind) else {
-                continue;
-            };
-            assert!(
-                space_edit(&config, &mut session, field.id, value, true, Path::new("")).is_some(),
-                "view field {} ({:?}) has no arm in `view_edit`",
-                field.id,
-                field.label
-            );
         }
     }
 
