@@ -1143,12 +1143,9 @@ Rules for every N task:
   - **Never break users:** `--show` and `--new-space` stay flags and become
     verbs inside. The `SHOW_SPACES` and `NEW_SPACE` messages stay decoded,
     since an older install's desktop verb may still send them.
-  - The parts (`Verb` and `VERBS` are in `input.rs`):
-    - [ ] **N5b (senior, platform).** `signal_verb(&Verb) -> bool`
-      over `WM_COPYDATA`, and decoding in `controller.rs`, with the payload
-      check in a pure `decode_verb(&[u8])`. Tests for empty, oversized,
-      non-UTF-8, and unknown payloads.
-    - [ ] **N5c (junior, app).** After N5b. `--show` and `--new-space` go
+  - The parts (`Verb` and `VERBS` are in `input.rs`; `signal_verb` and
+    the controller's side are in `win32/verb_signal.rs`):
+    - [ ] **N5c (junior, app).** `--show` and `--new-space` go
       through verbs, and `bootstrap.rs` hands off any verb the same way. P23's
       row in section V must still pass.
     - [ ] **N5d (junior, app).** After N5c. `hide` and `settings`, one commit

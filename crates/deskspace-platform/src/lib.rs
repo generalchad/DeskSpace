@@ -75,6 +75,7 @@ pub use win32::system::{
     system_uses_dark_mode, transparency_enabled, user_is_presenting, virtual_desktop_rect,
     windows_build, work_area_at,
 };
+pub use win32::verb_signal::{VerbDelivery, signal_verb};
 pub use win32::watchdog::{
     arm as arm_watchdog, is_running as watchdog_running, is_watchdog, run_watchdog,
     signal_clean_exit as signal_watchdog_clean_exit, watchdog_pid,

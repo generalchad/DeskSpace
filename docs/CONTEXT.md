@@ -112,6 +112,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `info_tip` | the hover info tip |
   | `debug` | the debug window's panel and actions, and the log console's feed (ROADMAP D14) |
   | `update` | `UpdateState`, update checks, downloads, the quiet-moment install, `InstallOnExit` |
+  | `verbs` | `on_verb`: answering a `Verb` from a script or another launch (ROADMAP D46) |
 
 ## 4. Domain model (`deskspace-core`)
 
@@ -754,7 +755,7 @@ default in `Default`.
 Crate root (`src/`): `lib.rs` (re-exports; every module is private, so the
 app imports only from here), `input.rs` (`Event`, `SpaceEvent`,
 `SettingsEvent`, `TrayEvent`, `NavKey`, `SelectionKey`, `ClipboardAction`,
-`ZoomAction`), `ui.rs` (`MenuEntry`, `SettingsForm` and its parts,
+`ZoomAction`, and the scripting `Verb` with its `VERBS` table), `ui.rs` (`MenuEntry`, `SettingsForm` and its parts,
 `CursorShape`), `edit.rs` (`TextEdit`), and `error.rs` (`PlatformError`).
 `render/`: `mod.rs` (`Icon`, `ItemMetrics`, check-box geometry), `scene.rs`
 (`SpaceScene`, `SpaceStyle`, `FilterBarVisual`, `FoldButton`), `zoom_bar.rs` (`ZoomBar`, the zoom pop-up's
@@ -764,7 +765,7 @@ Everything with `unsafe` is under `win32/`:
 
 | Area | Modules |
 |------|---------|
-| Runtime and controller | `runtime`, `controller`, `tray`, `console`, `hotkey`, `outside_click`, `desktop_watch` |
+| Runtime and controller | `runtime`, `controller`, `tray`, `console`, `hotkey`, `outside_click`, `desktop_watch`, `verb_signal` (a `Verb` between processes) |
 | Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
 | Input | `keyboard` (the low-level hook), `key_modes` (what the hook is on for), `hook_thread` (the thread both hooks run on), `drop_target`, `drop_formats` |
 | Shell | `desktop_items`, `icons`, `glyphs`, `shell_items`, `shell_view`, `shell_selection`, `display_settings`, `clipboard`, `file_op`, `drag_image`, `folder_watch`, `shortcuts` |
@@ -834,6 +835,11 @@ one arm in `App::on_event`, whose match is exhaustive.
   (`desktop_entry.rs`): New space, DeskSpace Settings, and Show spaces (only
   while hidden) each find the running instance by class and post their
   message, else the new process starts and does it.
+- A script's verb (`Verb`, ROADMAP D46) arrives as `WM_COPYDATA`
+  (`verb_signal.rs`). The controller answers the sender before the app acts
+  on it, so a sender never waits on a window or a question the verb opens.
+  An older launch's `SHOW_SPACES` and `NEW_SPACE` become the same
+  `Event::Verb`.
 - The tray, settings, and debug windows take their icons from the embedded
   resource (`app_icon`); each window owns its big and small sizes, and the
   debug window's copy carries its badge.

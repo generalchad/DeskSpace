@@ -8,7 +8,7 @@
 //! and posts to it instead of starting a second copy.
 //! https://learn.microsoft.com/en-us/windows/win32/shell/context-menu-handlers
 
-use windows::Win32::Foundation::{ERROR_SUCCESS, LPARAM, WPARAM};
+use windows::Win32::Foundation::{ERROR_SUCCESS, HWND, LPARAM, WPARAM};
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey,
     RegCreateKeyExW, RegDeleteTreeW, RegSetValueExW,
@@ -95,23 +95,25 @@ unsafe fn write_verb(verb: &DesktopVerb) -> Result<(), PlatformError> {
     result
 }
 
-/// Posts `message` to the running instance for `key`, if one exists. Returns
-/// whether a controller window was found.
+/// The controller window of the running instance for `key`, if one exists.
 ///
 /// The title is the settings file's key, so with two instances running a
 /// verb or CLI flag reaches only the one for the same file.
-fn signal(message: u32, key: &str) -> bool {
+pub(crate) fn find_controller(key: &str) -> Option<HWND> {
     let title = wide(key);
-    // SAFETY: plain window query; the message id belongs to our controller.
-    unsafe {
-        let Ok(controller) = FindWindowW(controller::CLASS_NAME, PCWSTR(title.as_ptr())) else {
-            return false;
-        };
-        if controller.is_invalid() {
-            return false;
-        }
-        PostMessageW(Some(controller), message, WPARAM(0), LPARAM(0)).is_ok()
-    }
+    // SAFETY: plain window query with a NUL-terminated title.
+    let controller = unsafe { FindWindowW(controller::CLASS_NAME, PCWSTR(title.as_ptr())) }.ok()?;
+    (!controller.is_invalid()).then_some(controller)
+}
+
+/// Posts `message` to the running instance for `key`, if one exists. Returns
+/// whether a controller window was found.
+fn signal(message: u32, key: &str) -> bool {
+    let Some(controller) = find_controller(key) else {
+        return false;
+    };
+    // SAFETY: the message id belongs to our controller.
+    unsafe { PostMessageW(Some(controller), message, WPARAM(0), LPARAM(0)) }.is_ok()
 }
 
 /// Posts the show request to the running instance for `key`.

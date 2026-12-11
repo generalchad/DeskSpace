@@ -16,20 +16,20 @@ use windows::Win32::UI::Shell::NIN_SELECT;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND,
     PostQuitMessage, RegisterWindowMessageW, SPI_SETCLIENTAREAANIMATION, SPI_SETDESKWALLPAPER,
-    WM_CLIPBOARDUPDATE, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE,
+    WM_CLIPBOARDUPDATE, WM_CLOSE, WM_CONTEXTMENU, WM_COPYDATA, WM_DESTROY, WM_DISPLAYCHANGE,
     WM_DWMCOLORIZATIONCOLORCHANGED, WM_ENDSESSION, WM_HOTKEY, WM_INPUT, WM_POWERBROADCAST,
     WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{PCWSTR, w};
 
 use crate::error::PlatformError;
-use crate::input::{Event, TrayEvent};
+use crate::input::{Event, TrayEvent, Verb};
 use crate::win32::system::{hiword, loword, wide};
 use crate::win32::tray;
 use crate::win32::window_class::{self, WindowClass};
 use crate::win32::{
     desktop_icons, desktop_watch, keyboard, messages, outside_click, runtime, shell_items,
-    wallpaper,
+    verb_signal, wallpaper,
 };
 
 pub(crate) const CLASS_NAME: PCWSTR = w!("DeskSpaceController");
@@ -127,8 +127,8 @@ fn event_for(message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<Event> {
         WM_TIMER => Event::Timer { id: wparam.0 },
         WM_CLIPBOARDUPDATE => Event::ClipboardChanged,
         messages::TRAY_CALLBACK => tray_event(wparam, lparam)?,
-        messages::SHOW_SPACES => Event::ShowSpaces,
-        messages::NEW_SPACE => Event::NewSpace,
+        messages::SHOW_SPACES => Event::Verb(Verb::Show),
+        messages::NEW_SPACE => Event::Verb(Verb::NewSpace),
         messages::OPEN_SETTINGS => Event::OpenSettings,
         messages::FOLDER_CHANGE => {
             let (key, folder, listing) = runtime::folder_change(wparam.0)?;
@@ -221,6 +221,7 @@ unsafe extern "system" fn wndproc(
                 desktop_watch::on_reanchor_message();
                 LRESULT(0)
             }
+            WM_COPYDATA => verb_signal::on_copy_data(wparam, lparam),
             WM_INPUT => {
                 desktop_watch::on_raw_input(lparam);
                 DefWindowProcW(window, message, wparam, lparam)
@@ -310,8 +311,14 @@ mod tests {
             event(messages::SELECTION_KEY, keyboard::SEL_OPEN, 0),
             Some(Event::SelectionKey(SelectionKey::Open))
         );
-        assert_eq!(event(messages::SHOW_SPACES, 0, 0), Some(Event::ShowSpaces));
-        assert_eq!(event(messages::NEW_SPACE, 0, 0), Some(Event::NewSpace));
+        assert_eq!(
+            event(messages::SHOW_SPACES, 0, 0),
+            Some(Event::Verb(Verb::Show))
+        );
+        assert_eq!(
+            event(messages::NEW_SPACE, 0, 0),
+            Some(Event::Verb(Verb::NewSpace))
+        );
         assert_eq!(
             event(messages::OPEN_SETTINGS, 0, 0),
             Some(Event::OpenSettings)

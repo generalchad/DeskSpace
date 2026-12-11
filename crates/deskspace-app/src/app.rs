@@ -48,6 +48,7 @@ mod tabs;
 mod title_icon;
 mod undo;
 mod update;
+mod verbs;
 mod view;
 mod visibility;
 mod wheel;
@@ -683,10 +684,7 @@ impl EventHandler for App {
                 }
                 self.dismiss_peek(ui, visibility::PeekDismiss::OutsideClick);
             }
-            Event::ShowSpaces => self.set_visible(ui, true),
-            Event::NewSpace => {
-                self.create_space(ui, cursor_pos());
-            }
+            Event::Verb(verb) => self.on_verb(ui, verb),
             Event::OpenSettings => self.open_settings(ui),
             // A watched folder changed: re-read the shell's loose items
             // and reconcile the layer. A no-op when the layer is not drawn.

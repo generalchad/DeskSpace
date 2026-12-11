@@ -371,12 +371,9 @@ pub enum Event {
         /// item selection. A press on another app keeps it, as Explorer does.
         on_desktop: bool,
     },
-    /// Another launch asked this instance to show its spaces (the desktop
-    /// right-click "Show spaces" entry, or a shortcut).
-    ShowSpaces,
-    /// Another launch asked for a new space on the pointer's monitor (the
-    /// desktop right-click "New space" entry, or `--new-space`).
-    NewSpace,
+    /// A script or another launch sent a verb (`signal_verb`). An older
+    /// launch's `SHOW_SPACES` and `NEW_SPACE` messages arrive as one too.
+    Verb(Verb),
     /// Another launch asked to open Settings (the desktop right-click
     /// "DeskSpace Settings" entry, or `--settings` while running).
     OpenSettings,
