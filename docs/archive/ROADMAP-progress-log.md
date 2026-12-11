@@ -748,3 +748,16 @@ lens over a throwaway folder. Passed and deleted from section V:
   followed and the browse dropped, and Ctrl+Z pointed it back. The 150 %
   part stays in section V. The maintainer asked for the bar as plain
   text: C23.
+
+### 2026-12-11: N5c, verbs to a running instance, agent part
+
+An agent ran a debug build of the N5c change on a scratch config, started
+`--hidden --no-icons`, with no other DeskSpace running. Second launches of
+`--verb new-space`, `--new-space`, `--show`, and a plain launch each exited
+0 within about 50 ms (the first, a cold start, in 555 ms), and the running
+instance logged each verb; the config then held the seeded space and two
+new ones, and no second process stayed. `--verb nope` and `--verb show
+extra` exited 1, logging "unknown verb `nope`; the verbs are show,
+new-space" and "wrong number of arguments; usage: show". The desktop
+entries, a shortcut, a PowerShell script, and starting with none running
+stay in section V's row.

@@ -1,6 +1,6 @@
 //! Every private window message DeskSpace posts to its own windows (the
 //! controller, unless one says otherwise), in one place so no two share a
-//! value. The values are fixed: `SHOW_SPACES` crosses processes (a second
+//! value. The values are fixed: `SHOW_SPACES` crosses processes (an older
 //! launch posts it), and none is ever renumbered.
 //! Payload encodings stay beside the code that posts and decodes them.
 //! https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-app
@@ -29,7 +29,9 @@ pub(crate) const RENAME_KEY: u32 = WM_APP + 6;
 /// Ctrl+A while a space is current.
 pub(crate) const SELECT_ALL_KEY: u32 = WM_APP + 7;
 
-/// Posted by a second launch to ask this instance to show its spaces.
+/// Posted by a second launch from before scripting verbs, to ask this
+/// instance to show its spaces. A launch now sends `Verb::Show` instead
+/// (`verb_signal`); this stays decoded for the older one.
 pub(crate) const SHOW_SPACES: u32 = WM_APP + 8;
 
 /// Alt+Enter while an item is selected or a space is current.
@@ -57,8 +59,9 @@ pub(crate) const FRAME: u32 = WM_APP + 15;
 /// The icon worker loaded icons for `IconCache::take_loaded` to collect.
 pub(crate) const ICONS_LOADED: u32 = WM_APP + 16;
 
-/// Posted by a second launch to ask this instance for a new space
-/// (`--new-space`).
+/// Posted by a second launch from before scripting verbs, to ask this
+/// instance for a new space. A launch now sends `Verb::NewSpace` instead
+/// (`verb_signal`); this stays decoded for the older one.
 pub(crate) const NEW_SPACE: u32 = WM_APP + 17;
 
 /// Posted by a second launch to ask this instance to open Settings

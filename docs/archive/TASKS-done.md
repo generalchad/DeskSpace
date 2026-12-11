@@ -7247,3 +7247,4 @@ takes an id listed here or used anywhere above
 - **C57b.** Export, import, and reset settings in the settings window (senior, app).
 - **N5a.** `Verb`, `VERBS`, `Verb::parse`, and `Verb::to_args` (junior, platform, pure).
 - **N5b.** `signal_verb` over `WM_COPYDATA`, and the controller's side (senior, platform).
+- **N5c.** `--show`, `--new-space`, and `--verb` go through verbs (junior, app).

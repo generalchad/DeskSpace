@@ -5,8 +5,8 @@ use anyhow::Context;
 use deskspace_config::{Config, ConfigError, ConfigStore};
 use deskspace_core::{Command, Desktop, ItemFacts, Rect};
 use deskspace_platform::{
-    Placement, RunOptions, claim_instance, enumerate_desktop_items, instance_key,
-    system_uses_dark_mode, work_area_at,
+    Placement, RunOptions, Verb, VerbDelivery, claim_instance, enumerate_desktop_items,
+    instance_key, system_uses_dark_mode, work_area_at,
 };
 
 use crate::app::{App, DebugTools, LayerState, tray_tooltip};
@@ -115,24 +115,44 @@ fn load_failed_text(path: &Path, error: &ConfigError) -> String {
 const HAND_OFF_TIMEOUT: Duration = Duration::from_secs(5);
 const HAND_OFF_RETRY: Duration = Duration::from_millis(100);
 
-/// Asks the running instance for `key` to show its spaces, retrying while it
-/// makes its controller window. Exits anyway after `HAND_OFF_TIMEOUT`, so a
-/// launch that cannot reach it never starts a second copy.
-fn hand_off(key: &str) {
-    let deadline = Instant::now() + HAND_OFF_TIMEOUT;
-    loop {
-        if deskspace_platform::signal_show_spaces(key) {
-            return;
+/// Hands `verbs` to the running instance for `key`, in order. `Ok(false)`
+/// when none is running, so this launch starts and does them itself; an
+/// error when the instance refuses one or does not answer, so this launch
+/// neither starts a second copy nor pretends it worked.
+fn send_verbs(key: &str, verbs: &[Verb]) -> anyhow::Result<bool> {
+    for verb in verbs {
+        let delivery = deskspace_platform::signal_verb(key, verb);
+        let words = || verb.to_args().join(" ");
+        match delivery {
+            VerbDelivery::Taken => {}
+            VerbDelivery::NoInstance => return Ok(false),
+            VerbDelivery::Refused => {
+                anyhow::bail!("the running DeskSpace refused `{}`", words())
+            }
+            VerbDelivery::NoAnswer => {
+                anyhow::bail!("the running DeskSpace did not answer `{}`", words())
+            }
         }
+    }
+    Ok(true)
+}
+
+/// Hands `verbs` to the running instance for `key`, retrying while it makes
+/// its controller window. Exits anyway after `HAND_OFF_TIMEOUT`, so a launch
+/// that cannot reach it never starts a second copy.
+fn hand_off(key: &str, verbs: &[Verb]) -> anyhow::Result<()> {
+    let deadline = Instant::now() + HAND_OFF_TIMEOUT;
+    while !send_verbs(key, verbs)? {
         if Instant::now() >= deadline {
             tracing::warn!(
                 key,
                 "another DeskSpace holds the settings file but did not answer"
             );
-            return;
+            break;
         }
         std::thread::sleep(HAND_OFF_RETRY);
     }
+    Ok(())
 }
 
 pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
@@ -147,15 +167,12 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
     // controller window.
     let key = instance_key(store.path());
 
-    // `--show` from the desktop menu (or a shortcut): hand it to the running
-    // instance for this settings file and exit, rather than starting a second
-    // copy.
-    if cli.show && deskspace_platform::signal_show_spaces(&key) {
-        return Ok(());
-    }
-    // The other desktop verbs hand off the same way; with no instance running
-    // this process starts and opens the space or the window itself.
-    if cli.new_space && deskspace_platform::signal_new_space(&key) {
+    // `--show`, `--new-space`, and `--verb` from the desktop menu, a shortcut,
+    // or a script: hand them to the running instance for this settings file
+    // and exit, rather than starting a second copy. With no instance running
+    // this process starts and does them itself.
+    let verbs = cli.verbs()?;
+    if !verbs.is_empty() && send_verbs(&key, &verbs)? {
         return Ok(());
     }
     if cli.settings && deskspace_platform::signal_open_settings(&key) {
@@ -166,8 +183,12 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
     // running instance shows its spaces and this process exits. The first
     // instance may not have made its controller yet, so keep trying.
     let Some(guard) = claim_instance(store.path()) else {
-        hand_off(&key);
-        return Ok(());
+        let verbs = if verbs.is_empty() {
+            vec![Verb::Show]
+        } else {
+            verbs
+        };
+        return hand_off(&key, &verbs);
     };
 
     let mut config = if cli.reset {
@@ -227,9 +248,12 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
         tracing::warn!(%error, "could not save the converted space appearance");
     }
 
-    // `--show` also forces them shown when it started a fresh instance, so a
-    // stale desktop entry still works after an unclean exit.
-    let hidden = !cli.show && (cli.hidden || config.window.start_hidden);
+    // Starting is how this instance answers `show`: it forces the spaces
+    // shown, so a stale desktop entry still works after an unclean exit. The
+    // other verbs run once the spaces exist.
+    let (show, verbs): (Vec<Verb>, Vec<Verb>) =
+        verbs.into_iter().partition(|verb| *verb == Verb::Show);
+    let hidden = show.is_empty() && (cli.hidden || config.window.start_hidden);
     let placement = cli.placement().unwrap_or(Placement::TopLevel);
     let options = RunOptions {
         placement,
@@ -242,7 +266,7 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
     let mut app = App::new(config, store, hidden, cli.settings);
     app.layer = LayerState::new(cli.takeover_layer, cli.takeover);
     app.shell_entries = cli.config.is_none();
-    app.new_space_on_start = cli.new_space;
+    app.verbs_on_start = verbs;
     app.debug = debug_log.map(|log| DebugTools::new(log, cli.config.is_none()));
     tracing::info!(
         path = %app.store.path().display(),
@@ -283,6 +307,12 @@ mod tests {
         assert!(text.contains(&path.display().to_string()), "{text}");
         assert!(text.contains(&error.to_string()), "{text}");
         assert!(text.contains("left unchanged"), "{text}");
+    }
+
+    #[test]
+    fn with_no_instance_running_a_launch_does_its_verbs_itself() {
+        let key = instance_key(Path::new(r"C:\no\such\deskspace-bootstrap-test.toml"));
+        assert!(!send_verbs(&key, &[Verb::NewSpace, Verb::Show]).unwrap());
     }
 
     fn entry(path: &str, label: &str, is_folder: bool) -> SeedEntry {

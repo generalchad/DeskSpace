@@ -831,15 +831,16 @@ one arm in `App::on_event`, whose match is exhaustive.
   spaces' Startup Out. A second Exit, a console close, and `WM_ENDSESSION`
   converge on one `CloseRequested`. `console.rs` bounds its wait because
   Windows ends the process soon after a console close handler returns.
-- The desktop verbs and their flags are one re-launch path
+- The desktop entries and their flags are one re-launch path
   (`desktop_entry.rs`): New space, DeskSpace Settings, and Show spaces (only
-  while hidden) each find the running instance by class and post their
-  message, else the new process starts and does it.
-- A script's verb (`Verb`, ROADMAP D46) arrives as `WM_COPYDATA`
-  (`verb_signal.rs`). The controller answers the sender before the app acts
-  on it, so a sender never waits on a window or a question the verb opens.
-  An older launch's `SHOW_SPACES` and `NEW_SPACE` become the same
-  `Event::Verb`.
+  while hidden) each find the running instance by class and hand it the
+  request, else the new process starts and does it.
+- `--show`, `--new-space`, and `--verb` hand the running instance a verb
+  (`Verb`, ROADMAP D46) as `WM_COPYDATA` (`verb_signal.rs`); `--settings`
+  still posts its message. The controller answers the sender before the app
+  acts on the verb, so a sender never waits on a window or a question the
+  verb opens. An older launch's `SHOW_SPACES` and `NEW_SPACE` become the
+  same `Event::Verb`.
 - The tray, settings, and debug windows take their icons from the embedded
   resource (`app_icon`); each window owns its big and small sizes, and the
   debug window's copy carries its badge.
@@ -1237,11 +1238,13 @@ in `ui.rs`. What spans them:
    console layer (`debug_log.rs`) with its own level, and every build logs
    panics at error.
 2. `bootstrap::run`: enables DPI awareness and resolves the settings store.
-   With `--show`, `--new-space`, or `--settings`, it hands off to the running
-   instance for that settings file and exits before loading anything. A plain
-   launch with the same settings file hands off too, as `--show`: it waits up
-   to about 5 seconds for the running instance's controller window, then
-   exits rather than start a second copy. Each settings file is one instance,
+   With `--show`, `--new-space`, `--verb`, or `--settings`, it hands off to
+   the running instance for that settings file and exits before loading
+   anything; an instance that refuses a verb or does not answer ends the
+   launch with an error, never with a second copy. A plain launch with the
+   same settings file hands off too, as `--show`: it waits up to about 5
+   seconds for the running instance's controller window, then exits rather
+   than start a second copy. Each settings file is one instance,
    keyed by its path, so a scratch `--config` runs beside the real one; the
    key titles the controller window, so signals reach only the instance for
    that file. Otherwise it loads or creates
@@ -1262,8 +1265,8 @@ in `ui.rs`. What spans them:
    space with its style and scene, re-flows every space, asks the icon
    worker to read the normal spaces' files again (which refreshes their
    facts and prunes the items whose files are gone, a moment after the
-   spaces appear), creates a space when `--new-space` could not hand off,
-   and optionally opens settings (`--settings`).
+   spaces appear), does the verbs that could not hand off (`show` by
+   starting shown), and optionally opens settings (`--settings`).
 4. Pointer events update selection and hover (re-pushing that space's scene),
    drag spaces through `SetSpaceRect` (moving the window), resize them through
    `ResizeSpace` from the border band, scroll them on the wheel (per-space

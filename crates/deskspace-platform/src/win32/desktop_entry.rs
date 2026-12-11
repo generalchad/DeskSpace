@@ -1,11 +1,12 @@
 //! Desktop integration outside the space windows: the per-user Shell verbs
-//! that put DeskSpace's entries on the desktop's right-click menu, and the
-//! signal a second launch posts to the running instance.
+//! that put DeskSpace's entries on the desktop's right-click menu, and how a
+//! second launch finds the running instance.
 //!
 //! Each verb is a plain `DesktopBackground\Shell` entry, so Explorer shows it
 //! without a shell-extension DLL; its command re-launches this executable with
 //! a flag. While an instance is running the flag finds the controller window
-//! and posts to it instead of starting a second copy.
+//! and hands the request to it (`verb_signal`, or a posted message for
+//! `--settings`) instead of starting a second copy.
 //! https://learn.microsoft.com/en-us/windows/win32/shell/context-menu-handlers
 
 use windows::Win32::Foundation::{ERROR_SUCCESS, HWND, LPARAM, WPARAM};
@@ -114,16 +115,6 @@ fn signal(message: u32, key: &str) -> bool {
     };
     // SAFETY: the message id belongs to our controller.
     unsafe { PostMessageW(Some(controller), message, WPARAM(0), LPARAM(0)) }.is_ok()
-}
-
-/// Posts the show request to the running instance for `key`.
-pub fn signal_show_spaces(key: &str) -> bool {
-    signal(messages::SHOW_SPACES, key)
-}
-
-/// Posts the new-space request to the running instance for `key`.
-pub fn signal_new_space(key: &str) -> bool {
-    signal(messages::NEW_SPACE, key)
 }
 
 /// Posts the open-settings request to the running instance for `key`.

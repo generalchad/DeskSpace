@@ -1145,16 +1145,15 @@ Rules for every N task:
     since an older install's desktop verb may still send them.
   - The parts (`Verb` and `VERBS` are in `input.rs`; `signal_verb` and
     the controller's side are in `win32/verb_signal.rs`):
-    - [ ] **N5c (junior, app).** `--show` and `--new-space` go
-      through verbs, and `bootstrap.rs` hands off any verb the same way. P23's
-      row in section V must still pass.
-    - [ ] **N5d (junior, app).** After N5c. `hide` and `settings`, one commit
+    - [ ] **N5d (junior, app).** `hide` and `settings`, one commit
       each. `apply-theme <path>` follows after C10c. A verb is a row in `VERBS`
-      plus an arm in the app calling the method the menu calls.
+      plus an arm in `App::on_verb` (`app/verbs.rs`) calling the method the
+      menu calls. With no instance running, `bootstrap.rs` starts DeskSpace
+      and runs the verb once the spaces exist (`verbs_on_start`), except
+      `show`, which starting answers by starting shown; `hide` needs the same
+      (start hidden), and `settings` replaces `--settings`' posted message
+      and `open_settings_on_start`.
     - [ ] **N5e (junior, docs).** README: a "Scripting" section with examples.
-  - **[needs human]** check, with N5c: a desktop verb, a shortcut with `--show`,
-    and a PowerShell script all reach a running instance. With none running,
-    `--show` and `--new-space` still start DeskSpace, as today.
 
 ## G. Settings window polish (ROADMAP D26, F-68)
 
@@ -2101,6 +2100,7 @@ that has it.
 | P6 (script) (grouped fit) | Group a space by Type in Details and in List, choose Fit to contents: no scroll and no clipped row. Fold a group and fit again: it shrinks. |
 | P7 (part script) (resize minimum) | Shrink a Details, a Content, and a Tiles space from the bottom and the top, at 100 % and 150 %, with the status bar on and off: each stops at one whole row, and the header is not clipped. |
 | P8 (label size) | Set the label size to 160 % and look at Small icons, List, Details, Tiles, and Content, normal and compact: no clipped text, at 100 % and 150 %. |
+| N5c (D46) | With the real config (the desktop entries are written only without `--config`): the desktop's "New space" and, while hidden, "Show DeskSpace spaces" reach the running instance; a shortcut to `deskspace.exe --show` does too; and a PowerShell `Start-Process deskspace.exe '--verb','new-space' -Wait -PassThru` adds a space and returns exit code 0. With none running, `--show` starts with the spaces shown even when "Start hidden" is on, and `--new-space` starts with one more space. The hand-off itself passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
 | P23 (script) (new space on start) | With DeskSpace not running, `deskspace --config <scratch> --new-space` starts with one more space than the config holds. With it running, the same command adds one space and starts no second process. |
 | P25 (v0.3) (script) (space cap) | Drop items on a space until it reaches the bottom of the monitor: it stops and scrolls. Ctrl+Z puts it back. |
 | P15d (part script) (Details indicator) | Over a Details space with every column on, at 100 % and 150 %: a thin bar shows along the bottom, and slides right as you scroll sideways. Widen the space until the columns fit: it goes. With enough items to scroll vertically, both bars show without touching, and with few items only the bottom one does. Other views show no bottom bar unless they scroll that way. |
@@ -2180,6 +2180,7 @@ refreshed.
 - Idle wake-ups (`scripts/onscreen/idle.ps1`, O5 first run 2026-11-23): idle CPU passed at 0.0478 % (31.3 ms over 65.34 s, limit 0.1 %), while wake-ups failed at 28.17/s (limit 5/s); busiest thread was `unnamed (deskspace/12)` at 16.14/s (followed by `unnamed (deskspace/33)` at 5.81/s, `unnamed (deskspace/13)` at 2.95/s, `deskspace-icons` at 1.61/s, `deskspace-folder-watch` at 1.31/s; `main` was 0.00/s). Suggested task: inspect what wakes those threads (threadpool/DWM/COM vs. our own waits) and either cut the idle wake-ups or tune O5's threshold.
 - `icon_scale` and `space_scale` (`app/view/look.rs`, found 2026-12-01) take the desktop's icon size from `GetViewModeAndIconSize` as physical pixels. In an Explorer window at 125 % the view's icon size is a 96-DPI one: 96 draws an icon of about 120 px. If the desktop's view counts the same way, Match Explorer draws 48 px icons beside Explorer's 60 px at 125 %; not seen on the desktop itself. Suggested task: compare the two at 125 %, and scale the size if they differ.
 - `win32_shield_keeps_spaces_above_rising_desktop_and_releases_cleanly` (`win32/space_window/zorder.rs`, found 2026-12-02) fails every run on the maintainer's machine at `pos1(shadow) < pos1(app)`, at `2e16223` too, while a debug DeskSpace was running. It makes real top-level windows, so the desktop's own z-order may be what it sees. Suggested task: rerun it with no DeskSpace running; if it still fails, scope its z-order reading to its own windows as `647f727` did for the mock shield test. On 2026-12-11 it failed once in a full workspace run on an agent's machine, then passed three runs alone and the next full run, so it is intermittent rather than constant.
+- The icon-download question (`App::ask_icon_consent`, found 2026-12-11 while checking N5c): it takes the foreground with "Download icons" as its default button, about five seconds after a new space asks for an icon. A space a script creates (`--verb new-space`) raises it while the user works in another app, where a keystroke answered it on the agent's run about 0.4 s after it opened. Suggested task: make "No thanks" the default, or hold the question until the user next touches a space.
 - `crates/deskspace-app/src/app/pointer/space_events.rs` (B57, 2026-12-06): 0.0% line coverage (0/77 lines); `Ui`-coupled event routing. Suggested task: extract pure routing decisions or test after R20 introduces a `Ui` seam.
 - `crates/deskspace-app/src/app/debug/simulate.rs` (B57, 2026-12-06): 0.0% line coverage (0/74 lines); debug simulator handlers take `&mut Ui`. Suggested task: cover debug simulator actions after R20 separates `Ui`.
 - `crates/deskspace-app/src/app/debug/system.rs` (B57, 2026-12-06): 0.0% line coverage (0/47 lines); debug system readout formatting. Suggested task: unit-test formatting helpers and cover `Ui` calls after R20.

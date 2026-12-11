@@ -6,7 +6,8 @@ use deskspace_core::geometry::Point;
 use deskspace_core::{Command, ItemId, SpaceId, UnavailableReason};
 use deskspace_platform::{
     ClipboardAction, Event, EventHandler, FactBatch, IconCache, IconUser, Play, SelectionKey,
-    TrayEvent, Ui, WatchKey, Way, ZoomAction, cursor_pos, desktop_display_since, profile_directory,
+    TrayEvent, Ui, Verb, WatchKey, Way, ZoomAction, cursor_pos, desktop_display_since,
+    profile_directory,
 };
 
 use crate::settings::{self, HotkeyAction};
@@ -281,9 +282,9 @@ pub struct App {
     hotkeys: Hotkeys,
     settings_ui: SettingsUi,
     open_settings_on_start: bool,
-    /// Whether `--new-space` started this process rather than handing the
-    /// request to a running one. `Started` consumes it.
-    pub(crate) new_space_on_start: bool,
+    /// The verbs this launch asked for that no running instance took, so
+    /// this process does them once its spaces exist. `Started` consumes them.
+    pub(crate) verbs_on_start: Vec<Verb>,
     /// The desktop layer's flags and the shell entries it draws.
     pub(crate) layer: LayerState,
     /// Whether the per-user registry entries are DeskSpace's to write. False
@@ -339,7 +340,7 @@ impl App {
             hotkeys: Hotkeys::default(),
             settings_ui: SettingsUi::default(),
             open_settings_on_start: open_settings,
-            new_space_on_start: false,
+            verbs_on_start: Vec::new(),
             layer: LayerState::default(),
             shell_entries: false,
             update: UpdateState::default(),
@@ -610,8 +611,8 @@ impl App {
         // their facts and drops the items whose files went while DeskSpace
         // was closed; reading them here would stall on a slow drive.
         self.request_item_facts();
-        if std::mem::take(&mut self.new_space_on_start) {
-            self.create_space(ui, cursor_pos());
+        for verb in std::mem::take(&mut self.verbs_on_start) {
+            self.on_verb(ui, verb);
         }
         if std::mem::take(&mut self.open_settings_on_start) {
             self.open_settings(ui);
