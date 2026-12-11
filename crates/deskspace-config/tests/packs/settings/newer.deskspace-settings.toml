@@ -1,0 +1,14 @@
+format = 99
+name = "Future format"
+future_key = "ignored"
+
+[theme]
+mode = "light"
+future_key = true
+
+[layout]
+gap = 8
+
+[window]
+toggle_hotkey = "Ctrl+Alt+F"
+future_key = 3

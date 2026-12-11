@@ -689,6 +689,14 @@ default in `Default`.
   the config, loads as that field's default through
   `deskspace_core::lenient::known_or_default`, so a file from a newer build
   still opens; a value of the wrong type still fails the file.
+- `SettingsBackup` (`settings_backup.rs`, F-99, D50) is the settings pack:
+  the header and the config's settings tables, with the grid
+  (`desktop.layout`) as `[layout]`, and never a space. It leaves out the
+  state a machine keeps for itself (`last_update_check`,
+  `skipped_version`): `new` clears them, `load` drops any a file holds, and
+  `apply_to` keeps the config's own. `load` clamps by passing the backup
+  through `Config::migrate`, so a backup loads within the same bounds the
+  config does. Nothing exports or imports one yet (C57b).
 - `typography` is the type scale (section 4), outside `theme` because a
   space's look copies the whole `Theme` and fonts are global. It saves only
   the roles that differ from their defaults, as `[typography.<role>]`

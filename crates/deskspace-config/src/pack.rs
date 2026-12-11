@@ -25,6 +25,9 @@ const MAX_TEXT_CHARS: usize = 100;
 pub enum PackKind {
     /// A whole space look (`ThemeFile`, ROADMAP F-58).
     Theme,
+    /// DeskSpace's own settings without the spaces (`SettingsBackup`,
+    /// ROADMAP F-99).
+    Settings,
 }
 
 impl PackKind {
@@ -32,6 +35,7 @@ impl PackKind {
     pub fn noun(self) -> &'static str {
         match self {
             Self::Theme => "theme",
+            Self::Settings => "settings backup",
         }
     }
 
@@ -40,6 +44,7 @@ impl PackKind {
     pub fn folder(self) -> &'static str {
         match self {
             Self::Theme => "themes",
+            Self::Settings => "backups",
         }
     }
 
@@ -47,14 +52,18 @@ impl PackKind {
     pub fn extension(self) -> &'static str {
         match self {
             Self::Theme => ".deskspace-theme.toml",
+            Self::Settings => ".deskspace-settings.toml",
         }
     }
 
     /// The largest file of this kind that is read. The `full` reference
-    /// theme is 799 bytes (2026-11-03), so 64 KiB leaves a wide margin.
+    /// theme is 799 bytes (2026-11-03), so 64 KiB leaves a wide margin; a
+    /// settings backup holds a theme, fonts, and every preference, so it gets
+    /// four times that (ROADMAP D50).
     pub fn max_bytes(self) -> u64 {
         match self {
             Self::Theme => 64 * 1024,
+            Self::Settings => 256 * 1024,
         }
     }
 

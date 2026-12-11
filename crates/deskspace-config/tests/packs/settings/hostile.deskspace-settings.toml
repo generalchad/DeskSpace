@@ -1,0 +1,39 @@
+format = 1
+name = "Hostile reference settings backup with a name far longer than any real backup needs, repeated to make sure a long string still loads without failure: hostile hostile hostile hostile hostile hostile hostile hostile hostile hostile hostile hostile hostile hostile hostile."
+unknown_key = "ignored"
+
+[theme]
+backdrop = "hologram"
+corner_radius = 200
+tint_opacity = 250
+icon_size = 5
+unknown_key = true
+
+[layout]
+cell_width = 2147483647
+cell_height = -2147483648
+title_height = 0
+columns = 100000
+gap = 100000
+padding = -5
+snap = 500
+
+[typography.item_label]
+size = 999.0
+weight = 1
+
+[typography.not_a_role]
+size = 12.0
+
+[window]
+new_space_width = 5
+new_space_height = 99999
+new_space_icon = "sparkles"
+last_update_check = 5
+skipped_version = "9.9.9"
+unknown_key = "ignored"
+
+[[desktop.spaces]]
+id = 1
+title = "Smuggled in"
+rect = { x = 0, y = 0, width = 100, height = 100 }

@@ -7240,3 +7240,4 @@ takes an id listed here or used anywhere above
 - **R14d.** Icons & labels page (junior).
 - **R14e.** DeskSpace's pages (junior).
 - **R14f.** Animations page (junior).
+- **C57a.** Settings backup pack (junior, config).

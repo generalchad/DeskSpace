@@ -4,6 +4,7 @@ pub mod error;
 pub mod icons;
 pub mod pack;
 pub mod schema;
+pub mod settings_backup;
 pub mod store;
 pub mod theme_file;
 
@@ -14,5 +15,6 @@ pub use schema::{
     CURRENT_VERSION, Config, IconDownloads, NEW_SPACE_SIZE_RANGE, NewLens, NewSpaceIcon,
     WindowSettings,
 };
+pub use settings_backup::SettingsBackup;
 pub use store::ConfigStore;
 pub use theme_file::ThemeFile;

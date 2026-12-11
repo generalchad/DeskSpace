@@ -1062,14 +1062,7 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
 
 - [ ] **C57. Settings import/export and reset (core, config, app).** Design
   in `ROADMAP.md` D50.
-  - [ ] **C57a (junior, config).** After: N3. Define `SettingsBackup`
-    (`.deskspace-settings.toml`, `PackKind::Settings`, `PackHeader`) covering
-    `theme`, `layout` (`GridSpec`), `typography`, `recent_colors`, and portable
-    `WindowSettings` fields (excluding `last_update_check`, `skipped_version`),
-    with `read_capped` (256 KiB), `Config::migrate` + clamping +
-    `known_or_default`, atomic save, timestamped `.bak` helper, and
-    round-trip / hostile-file / excluded-field unit tests.
-  - [ ] **C57b (senior, app).** After: C57a. Add `"Export settings…"`,
+  - [ ] **C57b (senior, app).** Add `"Export settings…"`,
     `"Import settings…"`, and `"Reset to defaults"` buttons under
     `Settings > DeskSpace` (using `ButtonAction` and the native file dialogs
     from `C10b`). Import stages into `SettingsSession` so visual changes
@@ -1077,6 +1070,9 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
     `start_with_windows` / `take_over_desktop` toggle change, writes a
     timestamped `.bak` of `deskspace.toml`, commits, and syncs
     hotkeys/Run/takeover. Reset confirms and stages defaults the same way.
+    C57a's `SettingsBackup` is the file and `SettingsBackup::default()` the
+    defaults Reset stages; its folder is `pack_dir(PackKind::Settings)`, and
+    `ConfigStore::backup` already writes the timestamped `.bak`.
     Unit tests for staging, Cancel rollback, Apply `.bak`, and confirmation
     gating. Update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
     `CHANGELOG.md`. **[needs human]** check: export settings, tweak

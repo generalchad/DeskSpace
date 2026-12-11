@@ -1,0 +1,7 @@
+# `start_hidden` is a yes-or-no setting, so the string is the wrong type the
+# test expects: a backup that does not parse is refused whole.
+format = 1
+name = "Wrong type"
+
+[window]
+start_hidden = "yes"
