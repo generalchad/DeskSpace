@@ -1143,12 +1143,8 @@ Rules for every N task:
   - **Never break users:** `--show` and `--new-space` stay flags and become
     verbs inside. The `SHOW_SPACES` and `NEW_SPACE` messages stay decoded,
     since an older install's desktop verb may still send them.
-  - The parts:
-    - [ ] **N5a (junior, platform, pure).** `Verb`, `VERBS`,
-      `Verb::parse(&[String])`, and `Verb::to_args`, starting with `Show` and
-      `NewSpace`. Tests: round trips, an unknown verb, missing and extra
-      arguments.
-    - [ ] **N5b (senior, platform).** After N5a. `signal_verb(&Verb) -> bool`
+  - The parts (`Verb` and `VERBS` are in `input.rs`):
+    - [ ] **N5b (senior, platform).** `signal_verb(&Verb) -> bool`
       over `WM_COPYDATA`, and decoding in `controller.rs`, with the payload
       check in a pure `decode_verb(&[u8])`. Tests for empty, oversized,
       non-UTF-8, and unknown payloads.

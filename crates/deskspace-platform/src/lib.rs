@@ -19,7 +19,8 @@ pub use error::PlatformError;
 pub use fact_jobs::FactBatch;
 pub use input::{
     ClipboardAction, DebugEvent, DropAction, Event, FolderListing, MouseButton, NavDir, NavKey,
-    SelectionKey, SettingsEvent, ShellItem, SpaceEvent, TrayEvent, WatchKey, ZoomAction,
+    SelectionKey, SettingsEvent, ShellItem, SpaceEvent, TrayEvent, VERBS, Verb, VerbError,
+    VerbSpec, WatchKey, ZoomAction,
 };
 pub use render::{
     CheckBoxAnchor, ColumnAlign, Content, DetailsColumnKind, DetailsColumnVisual, DetailsView,

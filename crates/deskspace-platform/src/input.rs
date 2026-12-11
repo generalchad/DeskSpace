@@ -409,3 +409,239 @@ pub enum Event {
     /// Ctrl+C or close, and at logoff/shutdown. Save here.
     CloseRequested,
 }
+
+/// A request a script, a shortcut, or a second launch hands to the running
+/// instance: `deskspace --verb <name> [arguments]` (ROADMAP D46). Each verb
+/// is a row in `VERBS`, and the app answers it with the method its menu
+/// entry calls, so a verb is never a second way to change the model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verb {
+    /// Show the spaces (`--show`, the desktop's "Show DeskSpace spaces").
+    Show,
+    /// Open a new space on the pointer's monitor (`--new-space`, the
+    /// desktop's "New space").
+    NewSpace,
+}
+
+/// One row of `VERBS`: what a script types, and how it becomes a `Verb`.
+#[derive(Debug)]
+pub struct VerbSpec {
+    /// The verb's name, in lowercase words joined by hyphens.
+    pub name: &'static str,
+    /// What each argument is, in order, for the usage line.
+    pub args: &'static [&'static str],
+    /// What the verb does, in one short sentence.
+    pub help: &'static str,
+    /// Builds the verb from exactly `args.len()` arguments.
+    build: fn(&[String]) -> Verb,
+}
+
+impl VerbSpec {
+    /// How to call the verb, such as `show` or `export-settings <path>`.
+    pub fn usage(&self) -> String {
+        std::iter::once(self.name.to_owned())
+            .chain(self.args.iter().map(|arg| format!("<{arg}>")))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+}
+
+const SHOW: VerbSpec = VerbSpec {
+    name: "show",
+    args: &[],
+    help: "Show the spaces.",
+    build: |_| Verb::Show,
+};
+
+const NEW_SPACE: VerbSpec = VerbSpec {
+    name: "new-space",
+    args: &[],
+    help: "Open a new space on the pointer's monitor.",
+    build: |_| Verb::NewSpace,
+};
+
+/// Every verb, in the order the help lists them. `Verb::parse` reads this
+/// table, and its errors name the verbs from it.
+pub const VERBS: &[VerbSpec] = &[SHOW, NEW_SPACE];
+
+/// Why a command line is not a verb.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum VerbError {
+    #[error("no verb given; the verbs are {names}", names = verb_names())]
+    Missing,
+    #[error("unknown verb `{0}`; the verbs are {names}", names = verb_names())]
+    Unknown(String),
+    #[error("wrong number of arguments; usage: {0}")]
+    Arguments(String),
+}
+
+/// The names in `VERBS`, for an error message.
+fn verb_names() -> String {
+    VERBS
+        .iter()
+        .map(|spec| spec.name)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+impl Verb {
+    /// Reads a verb from its name and arguments, as a script types them
+    /// after `--verb`. The name must match a `VERBS` row exactly, and the
+    /// row says how many arguments follow.
+    pub fn parse(args: &[String]) -> Result<Self, VerbError> {
+        Self::parse_in(VERBS, args)
+    }
+
+    fn parse_in(verbs: &[VerbSpec], args: &[String]) -> Result<Self, VerbError> {
+        let [name, rest @ ..] = args else {
+            return Err(VerbError::Missing);
+        };
+        let spec = verbs
+            .iter()
+            .find(|spec| spec.name == name)
+            .ok_or_else(|| VerbError::Unknown(name.clone()))?;
+        if rest.len() != spec.args.len() {
+            return Err(VerbError::Arguments(spec.usage()));
+        }
+        Ok((spec.build)(rest))
+    }
+
+    /// The verb's name and arguments, which `parse` reads back as this verb.
+    pub fn to_args(&self) -> Vec<String> {
+        let (spec, args) = self.parts();
+        std::iter::once(spec.name.to_owned()).chain(args).collect()
+    }
+
+    /// The verb's row in `VERBS`, and its arguments in that row's order.
+    fn parts(&self) -> (&'static VerbSpec, Vec<String>) {
+        match self {
+            Self::Show => (&SHOW, Vec::new()),
+            Self::NewSpace => (&NEW_SPACE, Vec::new()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn strings(args: &[&str]) -> Vec<String> {
+        args.iter().map(|&arg| arg.to_owned()).collect()
+    }
+
+    /// One verb per row of `VERBS`, built from placeholder arguments.
+    fn every_verb() -> Vec<Verb> {
+        VERBS
+            .iter()
+            .map(|spec| {
+                let args: Vec<String> = (0..spec.args.len())
+                    .map(|index| format!("argument {index}"))
+                    .collect();
+                (spec.build)(&args)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_verb_round_trips_through_its_arguments() {
+        for verb in every_verb() {
+            assert_eq!(Verb::parse(&verb.to_args()), Ok(verb.clone()), "{verb:?}");
+        }
+    }
+
+    #[test]
+    fn every_row_builds_the_verb_that_names_it() {
+        for (spec, verb) in VERBS.iter().zip(every_verb()) {
+            assert_eq!(verb.parts().0.name, spec.name);
+        }
+    }
+
+    #[test]
+    fn verb_names_are_unique_lowercase_words() {
+        let mut names: Vec<&str> = VERBS.iter().map(|spec| spec.name).collect();
+        for name in &names {
+            assert!(
+                !name.is_empty()
+                    && !name.starts_with('-')
+                    && !name.ends_with('-')
+                    && name.chars().all(|c| c.is_ascii_lowercase() || c == '-'),
+                "{name}"
+            );
+        }
+        names.sort_unstable();
+        let count = names.len();
+        names.dedup();
+        assert_eq!(names.len(), count, "two verbs share a name");
+    }
+
+    #[test]
+    fn the_first_verbs_are_show_and_new_space() {
+        assert_eq!(Verb::parse(&strings(&["show"])), Ok(Verb::Show));
+        assert_eq!(Verb::parse(&strings(&["new-space"])), Ok(Verb::NewSpace));
+        assert_eq!(Verb::Show.to_args(), ["show"]);
+        assert_eq!(Verb::NewSpace.to_args(), ["new-space"]);
+    }
+
+    #[test]
+    fn nothing_is_not_a_verb() {
+        assert_eq!(Verb::parse(&[]), Err(VerbError::Missing));
+    }
+
+    #[test]
+    fn an_unknown_verb_lists_the_known_ones() {
+        let error = Verb::parse(&strings(&["shw"])).unwrap_err();
+        assert_eq!(error, VerbError::Unknown("shw".to_owned()));
+        let message = error.to_string();
+        for spec in VERBS {
+            assert!(message.contains(spec.name), "{message}");
+        }
+    }
+
+    #[test]
+    fn names_match_exactly() {
+        for name in ["Show", "SHOW", " show", "show "] {
+            assert!(
+                matches!(Verb::parse(&strings(&[name])), Err(VerbError::Unknown(_))),
+                "{name:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn extra_arguments_are_refused_with_the_usage() {
+        assert_eq!(
+            Verb::parse(&strings(&["show", "now"])),
+            Err(VerbError::Arguments("show".to_owned()))
+        );
+    }
+
+    /// A verb with an argument, until `VERBS` has one.
+    const OPEN: VerbSpec = VerbSpec {
+        name: "open",
+        args: &["path"],
+        help: "",
+        build: |_| Verb::Show,
+    };
+
+    #[test]
+    fn missing_arguments_are_refused_with_the_usage() {
+        assert_eq!(
+            Verb::parse_in(&[OPEN], &strings(&["open"])),
+            Err(VerbError::Arguments("open <path>".to_owned()))
+        );
+        assert_eq!(
+            Verb::parse_in(&[OPEN], &strings(&["open", "a", "b"])),
+            Err(VerbError::Arguments("open <path>".to_owned()))
+        );
+        assert_eq!(
+            Verb::parse_in(&[OPEN], &strings(&["open", "a"])),
+            Ok(Verb::Show)
+        );
+    }
+
+    #[test]
+    fn the_usage_names_each_argument() {
+        assert_eq!(OPEN.usage(), "open <path>");
+        assert_eq!(SHOW.usage(), "show");
+    }
+}
