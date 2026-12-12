@@ -1142,8 +1142,7 @@ Rules for every N task:
       plus an arm in `App::on_verb` (`app/verbs.rs`) calling the method the
       Theme & colors page's Load theme… calls. With no instance running,
       `bootstrap.rs` starts DeskSpace and runs the verb once the spaces
-      exist (`verbs_on_start`).
-    - [ ] **N5e (junior, docs).** README: a "Scripting" section with examples.
+      exist (`verbs_on_start`), and README's Scripting section shows it.
 
 ## G. Settings window polish (ROADMAP D26, F-68)
 

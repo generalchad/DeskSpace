@@ -155,7 +155,7 @@ Settings live in `%APPDATA%\DeskSpace\DeskSpace\config\deskspace.toml`, and drop
                          with them open
 --verb <VERB> [ARGS]...  Send a verb to the running instance, or start and do
                          it when none is running, such as show or new-space
-                         (`deskspace --help` lists them all)
+                         (see Scripting below)
 --no-icons               Do not populate spaces from the desktop folder
 --click-through          Make spaces click-through (display only)
 -v, --verbose            More logging: -v debug, -vv trace (RUST_LOG overrides)
@@ -164,6 +164,33 @@ Settings live in `%APPDATA%\DeskSpace\DeskSpace\config\deskspace.toml`, and drop
 Development inspection flags (`--on-top`, `--takeover`, `--takeover-layer`) are also available for testing appearance and desktop layering.
 
 </details>
+
+### Scripting
+
+Scripts, shortcuts, and hotkey tools can drive DeskSpace with `deskspace --verb <verb> [arguments]`. The verb goes to the DeskSpace already running for the same settings file, and the command exits; when none is running, DeskSpace starts and does it. Add `--config <FILE>` to reach a test copy instead. DeskSpace is a windowed program, so PowerShell does not show what it prints; to list every verb with its arguments, run `deskspace.exe --help | more` in Command Prompt.
+
+```powershell
+# The installer puts DeskSpace here; for the portable ZIP, use your own folder.
+$deskspace = "$env:LOCALAPPDATA\DeskSpace.App\deskspace.exe"
+
+# Hide or show the spaces, open a new space under the pointer, or open Settings.
+& $deskspace --verb hide
+& $deskspace --verb show
+& $deskspace --verb new-space
+& $deskspace --verb settings
+
+# Back up the settings, then apply them on another PC.
+& $deskspace --verb export-settings "$HOME\Documents\my-desk"
+& $deskspace --verb import-settings "$HOME\Documents\my-desk.deskspace-settings.toml"
+
+# With DeskSpace running, wait to learn whether the verb worked; any error goes to
+# the file. With none running, this would start DeskSpace and wait until it quits.
+$run = Start-Process $deskspace -ArgumentList '--verb', 'show' -Wait -PassThru `
+    -RedirectStandardOutput "$env:TEMP\deskspace-verb.log"
+if ($run.ExitCode -ne 0) { Get-Content "$env:TEMP\deskspace-verb.log" }
+```
+
+The exit code is 0 when DeskSpace took the verb. It is 1 when the verb is unknown, its arguments are wrong, a settings file to import does not load, or the running DeskSpace refused the verb or did not answer within 5 seconds. A relative path is read from the script's current folder. `export-settings` replaces the file, adding `.deskspace-settings.toml` when the name lacks it. `import-settings` applies the file at once and keeps a copy of the old settings beside them, but leaves **Start with Windows** and **Take over the desktop** as they are. When Settings is open, the import shows there instead, for you to Apply or Cancel.
 
 ## Build from source
 

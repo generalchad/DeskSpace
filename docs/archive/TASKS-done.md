@@ -7250,3 +7250,4 @@ takes an id listed here or used anywhere above
 - **N5c.** `--show`, `--new-space`, and `--verb` go through verbs (junior, app).
 - **C57c.** `export-settings` and `import-settings` verbs (junior, app).
 - **C57.** Settings import/export and reset (ROADMAP F-99, D50; core, config, app).
+- **N5e.** README: a "Scripting" section with examples (junior, docs).
