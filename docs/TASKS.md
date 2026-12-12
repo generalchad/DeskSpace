@@ -1117,33 +1117,6 @@ Rules for every N task:
   - [ ] **N4d (junior, docs).** README: what a colour scheme is, and where the
     files go.
 
-- [ ] **N5. Verbs: scripting the running instance.** Approved in
-  `ROADMAP.md` D46 (settling R16):
-  - **Transport:** `WM_COPYDATA` to the controller window, found by class as
-    `signal_show_spaces` (`win32/desktop_entry.rs`) finds it today. Use a fixed
-    `dwData` tag and one UTF-8 verb line, capped at 4 KiB, sent with
-    `SendMessageTimeoutW`, so a hung instance cannot hang the script.
-  - **Trust:** UIPI already blocks a sender with lower integrity. The
-    controller also refuses a message whose sender window is missing, or whose
-    process is in another session.
-  - **One type:** a `Verb` enum in `deskspace-platform/src/input.rs`, beside
-    `Event`, and an `Event::Verb(Verb)`. `cli.rs` parses `--verb <name> [args]`
-    into it. A `VERBS` table (name, arguments, help) drives parsing and the
-    error that lists the known verbs.
-  - **Never break users:** `--show` and `--new-space` stay flags and become
-    verbs inside. The `SHOW_SPACES` and `NEW_SPACE` messages stay decoded,
-    since an older install's desktop verb may still send them.
-  - The parts (`Verb` and `VERBS` are in `input.rs`; `signal_verb` and
-    the controller's side are in `win32/verb_signal.rs`):
-    - [ ] **N5d (junior, app).** `apply-theme <path>`. Ask the maintainer
-      first which space it themes (All spaces, or one named), and whether
-      it applies at once or stages while Settings is open, as
-      `import-settings` does (`ROADMAP.md` D50). A verb is a row in `VERBS`
-      plus an arm in `App::on_verb` (`app/verbs.rs`) calling the method the
-      Theme & colors page's Load theme… calls. With no instance running,
-      `bootstrap.rs` starts DeskSpace and runs the verb once the spaces
-      exist (`verbs_on_start`), and README's Scripting section shows it.
-
 ## G. Settings window polish (ROADMAP D26, F-68)
 
 All three strands of D26 (fading highlight, cards, and long names) are built;
@@ -2092,6 +2065,7 @@ that has it.
 | N5c (D46) | With the real config (the desktop entries are written only without `--config`): the desktop's "New space" and, while hidden, "Show DeskSpace spaces" reach the running instance; a shortcut to `deskspace.exe --show` does too; and a PowerShell `Start-Process deskspace.exe '--verb','new-space' -Wait -PassThru` adds a space and returns exit code 0. With none running, `--show` starts with the spaces shown even when "Start hidden" is on, and `--new-space` starts with one more space. The hand-off itself passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
 | N5d hide (D46) | With the real config and the spaces shown: `deskspace --verb hide` hides them with the hide animation, the tray menu then offers Show spaces, and the desktop's right-click menu offers Show DeskSpace spaces. Quit DeskSpace, then `deskspace --verb hide` starts it with the spaces hidden even when Start hidden is off. Hiding and showing through a running instance, and starting hidden, passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
 | N5d settings (D46) | With the real config and DeskSpace running: the desktop's right-click "DeskSpace Settings" opens Settings in front, and with Settings already open behind another window, `deskspace --verb settings` brings it forward. Quit DeskSpace, then `deskspace --settings` starts it with Settings open. `--settings` through a running instance passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
+| N5d apply-theme (D46) | With a scratch `--config` that every command passes too, and DeskSpace running: `deskspace --verb apply-theme <file>` with one of the `themes` folder's files restyles every space that follows All spaces at once, leaves a space with its own look as it was, keeps Settings' Light/Dark, and the look stays after a restart. With Settings open on a space's page, the same command shows the theme on All spaces in the window, and Cancel puts the old look back. With none running, it starts DeskSpace with the theme applied. Applying and saving through a running instance passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-12). |
 | P23 (script) (new space on start) | With DeskSpace not running, `deskspace --config <scratch> --new-space` starts with one more space than the config holds. With it running, the same command adds one space and starts no second process. |
 | P25 (v0.3) (script) (space cap) | Drop items on a space until it reaches the bottom of the monitor: it stops and scrolls. Ctrl+Z puts it back. |
 | P15d (part script) (Details indicator) | Over a Details space with every column on, at 100 % and 150 %: a thin bar shows along the bottom, and slides right as you scroll sideways. Widen the space until the columns fit: it goes. With enough items to scroll vertically, both bars show without touching, and with few items only the bottom one does. Other views show no bottom bar unless they scroll that way. |

@@ -179,6 +179,9 @@ $deskspace = "$env:LOCALAPPDATA\DeskSpace.App\deskspace.exe"
 & $deskspace --verb new-space
 & $deskspace --verb settings
 
+# Give All spaces a saved look; a space with its own look keeps it.
+& $deskspace --verb apply-theme "$HOME\Documents\night.deskspace-theme.toml"
+
 # Back up the settings, then apply them on another PC.
 & $deskspace --verb export-settings "$HOME\Documents\my-desk"
 & $deskspace --verb import-settings "$HOME\Documents\my-desk.deskspace-settings.toml"
@@ -190,7 +193,7 @@ $run = Start-Process $deskspace -ArgumentList '--verb', 'show' -Wait -PassThru `
 if ($run.ExitCode -ne 0) { Get-Content "$env:TEMP\deskspace-verb.log" }
 ```
 
-The exit code is 0 when DeskSpace took the verb. It is 1 when the verb is unknown, its arguments are wrong, a settings file to import does not load, or the running DeskSpace refused the verb or did not answer within 5 seconds. A relative path is read from the script's current folder. `export-settings` replaces the file, adding `.deskspace-settings.toml` when the name lacks it. `import-settings` applies the file at once and keeps a copy of the old settings beside them, but leaves **Start with Windows** and **Take over the desktop** as they are. When Settings is open, the import shows there instead, for you to Apply or Cancel.
+The exit code is 0 when DeskSpace took the verb. It is 1 when the verb is unknown, its arguments are wrong, a theme or settings file to load does not load, or the running DeskSpace refused the verb or did not answer within 5 seconds. A relative path is read from the script's current folder. `export-settings` replaces the file, adding `.deskspace-settings.toml` when the name lacks it. `import-settings` applies the file at once and keeps a copy of the old settings beside them, but leaves **Start with Windows** and **Take over the desktop** as they are. When Settings is open, an import or a theme shows there instead, for you to Apply or Cancel.
 
 ## Build from source
 

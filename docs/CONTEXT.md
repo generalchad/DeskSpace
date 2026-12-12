@@ -112,7 +112,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `info_tip` | the hover info tip |
   | `debug` | the debug window's panel and actions, and the log console's feed (ROADMAP D14) |
   | `update` | `UpdateState`, update checks, downloads, the quiet-moment install, `InstallOnExit` |
-  | `verbs` | `on_verb`: answering a `Verb` from a script or another launch (ROADMAP D46) |
+  | `verbs` | `on_verb`: answering a `Verb` from a script or another launch, and `apply_without_window` for a verb that changes settings while the window is closed (ROADMAP D46) |
 
 ## 4. Domain model (`deskspace-core`)
 
@@ -1150,7 +1150,9 @@ in `ui.rs`. What spans them:
   commits at once. The theme page also saves the selected look to a theme file
   and loads one from a file or the `themes` folder; loading is a previewed
   edit that Cancel undoes, a load on a space customizes it, and a theme never
-  changes `ui_mode`.
+  changes `ui_mode`. The `apply-theme` verb loads one on All spaces: in the
+  window when it is open, else applied and saved at once
+  (`App::apply_without_window`).
   These also commit at once, so Cancel does not undo them, and a note beside
   each says so:
   - a space's name and icon from the top line (D16): a double-click on the

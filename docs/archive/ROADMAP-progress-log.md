@@ -792,3 +792,14 @@ launch of `--settings`, now sent as the `settings` verb, exited 0; the
 instance logged the verb and its Settings window was visible. The desktop
 entry, bringing an open window forward, and starting with Settings open
 stay in section V's row.
+
+### 2026-12-12: N5d, the apply-theme verb, agent part
+
+An agent started a debug build on a scratch config, hidden, and sent
+`--verb apply-theme` with the config crate's full reference theme, by a
+relative path. The launch exited 0, the instance logged the verb, saved
+the configuration, and logged "applied a theme"; the saved config then
+held the theme's dark mode, solid backdrop, corner radius 16, gap 4, and
+padding 20, with `ui_mode` still `system`. A missing theme file exited 1,
+naming the path. The on-screen look, the window-open path, and starting
+with none running stay in section V's row.

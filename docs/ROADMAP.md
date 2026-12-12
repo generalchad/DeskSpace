@@ -1412,6 +1412,12 @@ A native, lightweight, offline Windows desktop organizer that:
     (4 KiB UTF-8 payload, same-session + UIPI trust check) and a `Verb` /
     `VERBS` table (`--verb`), keeping `--show`, `--new-space`, and legacy
     `SHOW_SPACES`/`NEW_SPACE` messages working.
+  - *Amended (`N5d`, 2026-12-12, maintainer):* `apply-theme <file>` themes
+    All spaces and applies at once, as `import-settings` does (D50): a
+    space with its own look keeps it, an open Settings window shows the
+    theme for Apply or Cancel instead, and a file that does not load exits
+    1 before anything changes. `--settings` and the legacy `OPEN_SETTINGS`
+    message became the `settings` verb too.
 
 - **D47. Item presets and table-driven settings (2026-12-07, maintainer)**
   (`F-48`, `C6`, `R14`):
@@ -2182,7 +2188,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-56 | Explorer "Send to" / "Add to a DeskSpace space" entry | M3, M8 | Deferred; needs an instance hand-off and, for the Windows 11 menu, M8 item 4 |
 | F-57 | Zoom pop-up: icon percentage or view name with zoom out, zoom in, and Reset (space-anchored for spaces, top-center for desktop) | M3 | Built (space-anchored update per D52 / F-101); check pending (`TASKS.md` V: C59) |
 | F-58 | Theme files: save, load, and share a look | M3 | Done: the `.deskspace-theme.toml` format, the save/load dialogs, and the Colors page's Save theme, Load theme, and Themes list; check pending (`TASKS.md` section V: C10c) |
-| F-59 | Scripting verbs for the running instance (out-of-process extension point) | M7 | Partial: `--verb` over `WM_COPYDATA` with `show`, `hide`, `new-space`, and `settings`, which `--show`, `--new-space`, and `--settings` now use, and the settings backup verbs (F-99); checks pending (`TASKS.md` V: N5c, N5d hide, N5d settings, C57c); README's Scripting section shows them; `apply-theme` next (`TASKS.md` N5d); decided in D46 (R16) |
+| F-59 | Scripting verbs for the running instance (out-of-process extension point) | M7 | Partial: `--verb` over `WM_COPYDATA` with `show`, `hide`, `new-space`, and `settings`, which `--show`, `--new-space`, and `--settings` now use, `apply-theme` (F-58), and the settings backup verbs (F-99); checks pending (`TASKS.md` V: N5c, N5d hide, N5d settings, N5d apply-theme, C57c); README's Scripting section shows them; decided in D46 (R16) |
 | F-60 | Translation: the UI follows the Windows display language, with a Language override | M9 | Open; format decided in D20, the rest of the design is `TASKS.md` R18 |
 | F-61 | Debug window (`--debug`): live log console, test-space tools, diagnostics, and simulations | Tooling | Built; awaiting on-screen check (`TASKS.md` section V, X4-X20 and extras) |
 | F-62 | Space icons: an icon beside the title, matched from the space's name, changeable in the rename box and the space's settings | M5 | Built (S1-S14), decided in D16; awaiting the on-screen checks in `TASKS.md` section V |

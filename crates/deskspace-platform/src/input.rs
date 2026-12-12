@@ -421,6 +421,9 @@ pub enum Verb {
     /// Open the settings window, or bring it forward (`--settings`, the
     /// desktop's "DeskSpace Settings").
     Settings,
+    /// Give All spaces the look in a theme file, as Load theme… on All
+    /// spaces does, and keep it (ROADMAP F-58).
+    ApplyTheme(PathBuf),
     /// Write DeskSpace's settings to a settings file, replacing it, as the
     /// General page's Export settings… does (ROADMAP D50).
     ExportSettings(PathBuf),
@@ -481,6 +484,13 @@ const SETTINGS: VerbSpec = VerbSpec {
     build: |_| Verb::Settings,
 };
 
+const APPLY_THEME: VerbSpec = VerbSpec {
+    name: "apply-theme",
+    args: &["file"],
+    help: "Give All spaces the look in a theme file; a space with its own look keeps it.",
+    build: |args| Verb::ApplyTheme(absolute(&args[0])),
+};
+
 const EXPORT_SETTINGS: VerbSpec = VerbSpec {
     name: "export-settings",
     args: &["file"],
@@ -503,6 +513,7 @@ pub const VERBS: &[VerbSpec] = &[
     HIDE,
     NEW_SPACE,
     SETTINGS,
+    APPLY_THEME,
     EXPORT_SETTINGS,
     IMPORT_SETTINGS,
 ];
@@ -566,6 +577,7 @@ impl Verb {
             Self::Hide => (&HIDE, Vec::new()),
             Self::NewSpace => (&NEW_SPACE, Vec::new()),
             Self::Settings => (&SETTINGS, Vec::new()),
+            Self::ApplyTheme(path) => (&APPLY_THEME, vec![path_arg(path)]),
             Self::ExportSettings(path) => (&EXPORT_SETTINGS, vec![path_arg(path)]),
             Self::ImportSettings(path) => (&IMPORT_SETTINGS, vec![path_arg(path)]),
         }
@@ -678,7 +690,11 @@ mod tests {
 
     #[test]
     fn missing_arguments_are_refused_with_the_usage() {
-        for args in [&["export-settings"][..], &["import-settings", "a", "b"]] {
+        for args in [
+            &["export-settings"][..],
+            &["import-settings", "a", "b"],
+            &["apply-theme"],
+        ] {
             assert!(
                 matches!(Verb::parse(&strings(args)), Err(VerbError::Arguments(usage)) if usage.ends_with(" <file>")),
                 "{args:?}"

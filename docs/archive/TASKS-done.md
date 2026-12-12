@@ -7251,3 +7251,5 @@ takes an id listed here or used anywhere above
 - **C57c.** `export-settings` and `import-settings` verbs (junior, app).
 - **C57.** Settings import/export and reset (ROADMAP F-99, D50; core, config, app).
 - **N5e.** README: a "Scripting" section with examples (junior, docs).
+- **N5d.** `hide`, `settings`, and `apply-theme` verbs (junior, app).
+- **N5.** Verbs: scripting the running instance (ROADMAP F-59, D46).

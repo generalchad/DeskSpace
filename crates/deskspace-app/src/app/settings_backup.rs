@@ -1,14 +1,15 @@
 //! `App`'s settings backups (ROADMAP F-99, D50): the General page's Export
 //! settings…, Import settings…, and Reset to defaults, the
-//! `export-settings` and `import-settings` verbs, and what Apply does first
-//! when a backup was staged.
+//! `export-settings` and `import-settings` verbs (applied through
+//! `apply_without_window`), and what Apply does first when a backup was
+//! staged.
 
 use std::path::Path;
 
 use deskspace_config::{ConfigError, PackKind, SettingsBackup};
 use deskspace_platform::Ui;
 
-use crate::settings::{self, Restore, Session};
+use crate::settings::{self, Restore};
 
 use super::App;
 
@@ -102,39 +103,6 @@ impl App {
         if applied {
             tracing::info!(path = %file.display(), "imported the settings");
         }
-    }
-
-    /// Changes the settings as edits in the window and Apply would, for a
-    /// verb while the window is closed: `stage` edits a session no window
-    /// shows, then Apply keeps them or, when it refuses, Cancel puts back
-    /// what was saved and the reason is shown. False when Apply refused.
-    fn apply_without_window(
-        &mut self,
-        ui: &mut Ui,
-        stage: impl FnOnce(&mut Self, &mut Ui),
-    ) -> bool {
-        debug_assert!(!self.settings_ui.is_open(), "the window has a session");
-        self.settings_ui
-            .set_windowless(Some(Session::new(&self.config)));
-        stage(self, ui);
-        if self.apply_settings(ui) {
-            self.settings_ui.set_windowless(None);
-            return true;
-        }
-        // A failed copy of the configuration has said so already; a hotkey
-        // the window would show beside its field is said here.
-        let hotkey_error = self
-            .settings_ui
-            .session_mut()
-            .and_then(|session| session.hotkey_errors.iter().flatten().next().cloned());
-        self.cancel_settings(ui);
-        if let Some(error) = hotkey_error {
-            ui.alert(
-                "DeskSpace could not apply the settings",
-                &format!("{error}\n\nNothing was applied."),
-            );
-        }
-        false
     }
 
     /// Reads the backup at `path`, saying why when it cannot.

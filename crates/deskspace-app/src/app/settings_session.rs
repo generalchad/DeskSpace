@@ -612,14 +612,7 @@ impl App {
                 };
                 self.apply_space_setting(ui, command);
             }
-            None => {
-                if let Some(session) = self.settings_ui.session.as_mut() {
-                    settings::apply_global_theme(&mut self.config, session, &look);
-                }
-                self.restyle_all(ui);
-                self.relayout_all(ui);
-                self.refresh_settings(ui);
-            }
+            None => self.stage_global_theme(ui, &look),
         }
     }
 

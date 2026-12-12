@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
-use deskspace_config::{Config, ConfigError, ConfigStore, SettingsBackup};
+use deskspace_config::{Config, ConfigError, ConfigStore, SettingsBackup, ThemeFile};
 use deskspace_core::{Command, Desktop, ItemFacts, Rect};
 use deskspace_platform::{
     Placement, RunOptions, Verb, VerbDelivery, claim_instance, enumerate_desktop_items,
@@ -125,6 +125,10 @@ fn check_verb(verb: &Verb) -> anyhow::Result<()> {
             // log shows only the outermost message.
             SettingsBackup::load(file)
                 .map_err(|error| anyhow::anyhow!("cannot import the settings: {error}"))?;
+        }
+        Verb::ApplyTheme(file) => {
+            ThemeFile::load(file)
+                .map_err(|error| anyhow::anyhow!("cannot apply the theme: {error}"))?;
         }
         Verb::Show | Verb::Hide | Verb::NewSpace | Verb::Settings | Verb::ExportSettings(_) => {}
     }
@@ -336,17 +340,36 @@ mod tests {
     }
 
     #[test]
-    fn an_import_whose_file_does_not_load_fails_the_launch() {
+    fn an_import_or_theme_whose_file_does_not_load_fails_the_launch() {
         let missing = std::env::temp_dir().join(format!(
-            "deskspace-bootstrap-no-such-{}.deskspace-settings.toml",
+            "deskspace-bootstrap-no-such-{}.toml",
             std::process::id()
         ));
-        let error = check_verb(&Verb::ImportSettings(missing.clone())).unwrap_err();
-        assert!(
-            error.to_string().contains(&missing.display().to_string()),
-            "{error:#}"
-        );
+        for verb in [
+            Verb::ImportSettings(missing.clone()),
+            Verb::ApplyTheme(missing.clone()),
+        ] {
+            let error = check_verb(&verb).unwrap_err();
+            assert!(
+                error.to_string().contains(&missing.display().to_string()),
+                "{error:#}"
+            );
+        }
         assert!(check_verb(&Verb::ExportSettings(missing)).is_ok());
+    }
+
+    #[test]
+    fn a_theme_whose_file_loads_goes_ahead() {
+        let file = std::env::temp_dir().join(format!(
+            "deskspace-bootstrap-good-{}.deskspace-theme.toml",
+            std::process::id()
+        ));
+        ThemeFile::new("Good", deskspace_core::SpaceLook::default())
+            .save(&file)
+            .unwrap();
+        let checked = check_verb(&Verb::ApplyTheme(file.clone()));
+        let _ = std::fs::remove_file(&file);
+        checked.unwrap();
     }
 
     #[test]
