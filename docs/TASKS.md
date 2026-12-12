@@ -31,8 +31,7 @@ are collected in section V instead of blocking:
 1. **Foundational unblockers:** done. Table-driven settings (R14, D47)
    make a new setting one row (the recipe below), and N3's shared pack
    loader lets C57, N4, C27, T40, and C43 build on `pack.rs`.
-2. **Pre-v0.4 groundwork:** C55 (pre-release update channel, D6 — ahead of
-   v0.4.0 pre-releases) and C21 (pure shortcut model for normal spaces,
+2. **Pre-v0.4 groundwork:** C21 (pure shortcut model for normal spaces,
    D3 — ahead of C29).
 3. **v0.4 "Flow" (M5) flagships:** C25b-C25d (Privacy mode & capture
    exclusion, D34), C36b-C36c (Quick-hide & shared Explorer mouse hook, D35),
@@ -453,8 +452,9 @@ Who takes what:
     itself, and a v0.3.0 install updating to v0.3.1 is its first real
     check. The updater reads `releases/latest/download/latest.json`
     (`UPDATE_ENDPOINT` constant in `deskspace-update/src/lib.rs`), and
-    GitHub's "latest" never names a pre-release, so no pre-release can
-    update to another. A pre-release channel is ROADMAP section 8's Y15.
+    GitHub's "latest" never names a pre-release, so on the stable channel no
+    pre-release can update to another. "Get pre-release updates" reads the
+    `update-prerelease` release's feed instead (C55, since retired).
   - [ ] **Z7a (intern; clean VMs). Install, run, uninstall.** On clean
     Windows 10 and 11 VMs, with v0.3.0, every R12 check except the update
     itself: the zip's contents, the extracted exe, the installer, the
@@ -999,11 +999,6 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
   title-bar drag shake gesture in `app/pointer/` with a pure test and trigger
   `arrange_space` as one undo entry. **[needs human]** check: shake a space
   by its title bar and undo with Ctrl+Z.
-
-- [ ] **C55. Pre-release update channel (ROADMAP F-97, D6; update, config, app,
-  ci).** From idea Y15. Add an opt-in pre-release channel toggle in
-  `WindowSettings`, publish a second signed feed for pre-release tags in
-  `release.yml`, and wire `deskspace-update` to read it.
 
 - [ ] **C56. Opt-in Win+Space for Peek (ROADMAP F-13, D32; config, platform,
   app).** From idea Y17. Add an off-by-default `"Use Win+Space for Peek"`
@@ -2129,6 +2124,7 @@ that has it.
 | Selection menu and Properties (D53) | With `./scripts/dev.ps1 -OnTop`, in a normal space and in a lens on a throwaway folder (its Delete recycles real files): Ctrl+click three items of two types (shortcuts and a text file) and right-click one of them. The menu is Explorer's for all three, its verbs following the item right-clicked; Properties opens one dialog for all three, in front of other windows, where ticking Hidden or Read-only, then OK, changes all three files (check with `attrib` or Explorer showing hidden items), and a value that differs shows mixed. Alt+Enter, the Menu key, and Shift+F10 on that selection open the same dialog and menu. Right-clicking an item outside the selection selects it alone and shows its own menu; Alt+Enter on one item and with nothing selected shows its own Properties and Settings, as before. The menu's Copy, then Paste in Explorer, copies all three; its Delete recycles all three, and they leave the space. With Explorer's check boxes set to independent ticks, right-clicking a ticked item covers the ticked items. Record whether a set from two folders (takeover on: a user Desktop item with a Public Desktop shortcut; or a stored file with one left on another drive) gets one menu for both or the right-clicked item's alone; Alt+Enter shows merged Properties for both either way. |
 | C57b (D50) | With a scratch `--config`, at 100 % and 150 %, light and dark: on Settings > DeskSpace > General, the Backup and reset card shows Export settings…, Import settings…, and Reset to defaults, then a note. Export with a theme, a font, a hotkey typed but not applied, and an animation changed: the save dialog offers `settings.deskspace-settings.toml`, a name typed without the extension gets it, and the file holds what the window showed (the typed hotkey too) and no `last_update_check` or `skipped_version`. Change those settings again, then Import the file: every space restyles and re-flows to it at once, the Hotkeys page shows the file's hotkey while the old one still works, and the color picker's recent colors are the file's. Cancel puts everything back, the recent colors too. Import again and Apply: the new hotkey works, the old one no longer does, and `deskspace.toml.import-<millis>.bak` beside the config holds the previous file. Import a file that turns on Start with Windows and Take over the desktop: Apply lists both with "on"; No keeps both off and applies the rest, Yes turns them on (the sign-in `Run` key is written and Explorer's icons hide). Tick Take over the desktop by hand: Apply asks nothing. Reset to defaults asks first, previews the defaults, keeps every space and item, Cancel undoes it, and Apply writes `deskspace.toml.reset-<millis>.bak`. Import a file that is not a settings file: an alert names it and nothing changes; a hand-edited one with out-of-range values loads clamped. |
 | C57c (D50) | With a scratch `--config` that every command below passes too, and DeskSpace running: `deskspace --verb export-settings backup` writes `backup.deskspace-settings.toml` in the working folder, and running it again replaces the file without asking. Change the theme in the file and run `deskspace --verb import-settings backup.deskspace-settings.toml`: every space restyles at once, nothing asks, Start with Windows and Take over the desktop stay as they were even when the file turns them on, and `deskspace.toml.import-<millis>.bak` holds the previous file. With Settings open, the same import shows in the window instead, and Cancel puts it back. A file whose hotkey another program holds shows an alert and changes nothing. A missing file exits 1 with its path in the message. With none running, each verb starts DeskSpace and does it. The import and export themselves passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
+| C55 (D6) | After the first tag cut with this change (maintainer, on GitHub): the release run's "Refresh the pre-release update feed" step created the `update-prerelease` pre-release, its `latest.json` names that tag, and the Releases page's Latest badge stays on the newest stable release. On an installed build older than a published pre-release: with Settings > Updates & About > "Get pre-release updates" off, "Check for updates now" offers nothing newer than the latest stable release; Apply it on and the same check offers the pre-release, which installs and relaunches. A later stable tag of an older line (a 0.x.y fix after a newer pre-release) leaves the feed on the pre-release, and the run's log says so. |
 
 ## Found while working
 

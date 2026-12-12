@@ -245,4 +245,7 @@ pub mod field {
     pub const IMPORT_SETTINGS: u32 = 276;
     pub const RESET_SETTINGS: u32 = 277;
     pub const BACKUP_NOTE: u32 = 278;
+
+    // The update channel (D6).
+    pub const PRERELEASE_UPDATES: u32 = 279;
 }

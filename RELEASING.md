@@ -24,6 +24,13 @@ builds the feed from that signature, but only when the `DESKSPACE_MINISIGN_KEY`
 Actions secret is set. Without it a release ships no feed, and the app reports
 that no update channel is configured.
 
+The pre-release channel ("Get pre-release updates") reads `latest.json` from
+the `update-prerelease` release instead. `release.yml` creates that release
+the first time and, for every tag, stable or not, replaces its feed unless the
+one there names a newer version. It is a pre-release, so GitHub's "latest"
+never names it. Never delete it: installed copies on that channel read it by
+its tag.
+
 One-time setup (maintainer):
 
 1. `cargo install cargo-packager --locked --version 0.11.8` (matches CI), then
@@ -104,7 +111,10 @@ Never delete an `icons-*` release: shipped builds download it by its revision.
 - **Publish**: `gh release create <tag> <zip> <zip>.sha256 <setup.exe>
   [latest.json] --title "DeskSpace <tag>" --generate-notes`, adding
   `--prerelease` when the tag contains `-`. Any existing release for the tag is
-  deleted first, so re-running after moving a tag is idempotent.
+  deleted first, so re-running after moving a tag is idempotent;
+- **Refresh the pre-release update feed**: with a feed, `gh release upload
+  update-prerelease latest.json --clobber`, unless the feed already there
+  names a newer version.
 
 ## Recovering from a bad release
 

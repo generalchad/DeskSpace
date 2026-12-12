@@ -1614,6 +1614,10 @@ section numbers stable.
     `user_is_presenting`), never while the settings window or a rename is
     open; until then the tray offers "Restart to update to X". A skipped
     version is never installed automatically.
+  - "Get pre-release updates" picks the feed every check reads
+    (`deskspace_update::Channel`): the stable one from GitHub's latest
+    release, or the `update-prerelease` release's, which `release.yml`
+    refreshes on every tag so it also carries stable releases.
   - Every install first quits through the normal teardown (save, restore
     Explorer's icons, signal the watchdog); `bootstrap::run` runs the
     installer (`InstallOnExit`) after `deskspace_platform::run` returns, and

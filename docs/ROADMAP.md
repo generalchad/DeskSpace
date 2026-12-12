@@ -173,6 +173,10 @@ A native, lightweight, offline Windows desktop organizer that:
     default, plus an opt-in pre-release update channel (`F-97`, `C55`, ahead of
     v0.4.0 pre-releases) reading a second signed feed published by
     `release.yml` for every tag and controlled by a `WindowSettings` switch.
+    Amended (`C55`, 2026-12-12, maintainer): the second feed is the
+    `latest.json` asset of a rolling `update-prerelease` GitHub pre-release,
+    which every tag replaces unless it already names a newer version. A
+    pre-release, it never becomes GitHub's "latest".
   - *ARM64 builds (2026-12-07, maintainer, `F-82`, `C41`):* ship separate x64
     and ARM64 installers and portable zips with architecture-keyed update feeds
     (`windows-x86_64`, `windows-aarch64`), adding `aarch64-pc-windows-msvc` to
@@ -2226,7 +2230,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-94 | Spaces per Windows Virtual Desktop: show a space on all virtual desktops or one | M6 | Open; decided in D40, approved from idea Y11 (`TASKS.md` C53; spike first) |
 | F-95 | Items glide on sort, Arrange, or lens change | M5 | Open; approved from idea Y12 (`TASKS.md` T49; after section T groundwork) |
 | F-96 | Shake to tidy: shake a space by its title while dragging to Arrange it | M5 | Open; approved from idea Y13 (`TASKS.md` C54) |
-| F-97 | Pre-release update channel: opt-in second feed for pre-release updates | M8 | Open; decided in D6, approved from idea Y15 (`TASKS.md` C55) |
+| F-97 | Pre-release update channel: opt-in second feed for pre-release updates | M8 | Built: "Get pre-release updates" on Updates & About, and the `update-prerelease` feed `release.yml` refreshes; check pending (`TASKS.md` V: C55); decided in D6 |
 | F-98 | Kept out of screen captures: omit spaces from screen shares and screenshots (`WDA_EXCLUDEFROMCAPTURE`) | M5 | Open; decided in D34, approved from idea Y16 (`TASKS.md` C25) |
 | F-99 | Settings import/export (backup & reset): save/load `.deskspace-settings.toml` packs and reset to defaults without touching spaces or stored files | M3, M6 | Built: Export settings…, Import settings…, and Reset to defaults on Settings > General, and the `export-settings` and `import-settings` verbs; checks pending (`TASKS.md` V: C57b, C57c) |
 | F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Built; decided in D51; check pending (`TASKS.md` V: C58) |

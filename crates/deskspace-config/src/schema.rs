@@ -84,6 +84,10 @@ pub struct WindowSettings {
     /// default; it only takes effect with `check_for_updates` on, in the
     /// installed build.
     pub install_updates: bool,
+    /// Offer pre-releases too: every check, automatic or not, reads the
+    /// pre-release feed, which also carries each stable release. Off by
+    /// default.
+    pub prerelease_updates: bool,
     /// Unix seconds of the last completed update check, so an automatic check
     /// runs at most once a day.
     pub last_update_check: Option<u64>,
@@ -191,6 +195,7 @@ impl Default for WindowSettings {
             new_space_fold: FoldSettings::default(),
             check_for_updates: false,
             install_updates: false,
+            prerelease_updates: false,
             last_update_check: None,
             skipped_version: None,
             animations: Animations::default(),
@@ -860,13 +865,15 @@ mod tests {
         assert_eq!(parsed.window.last_update_check, None);
         assert_eq!(parsed.window.skipped_version, None);
         assert!(!parsed.window.install_updates);
+        assert!(!parsed.window.prerelease_updates);
 
         let parsed: Config = toml::from_str(
-            "version = 2\n[window]\ncheck_for_updates = true\ninstall_updates = true\nlast_update_check = 42\nskipped_version = \"0.3.0\"\n",
+            "version = 2\n[window]\ncheck_for_updates = true\ninstall_updates = true\nprerelease_updates = true\nlast_update_check = 42\nskipped_version = \"0.3.0\"\n",
         )
         .unwrap();
         assert!(parsed.window.check_for_updates);
         assert!(parsed.window.install_updates);
+        assert!(parsed.window.prerelease_updates);
         assert_eq!(parsed.window.last_update_check, Some(42));
         assert_eq!(parsed.window.skipped_version.as_deref(), Some("0.3.0"));
     }

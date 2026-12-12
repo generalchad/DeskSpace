@@ -7253,3 +7253,4 @@ takes an id listed here or used anywhere above
 - **N5e.** README: a "Scripting" section with examples (junior, docs).
 - **N5d.** `hide`, `settings`, and `apply-theme` verbs (junior, app).
 - **N5.** Verbs: scripting the running instance (ROADMAP F-59, D46).
+- **C55.** Pre-release update channel (ROADMAP F-97, D6; update, config, app, ci).

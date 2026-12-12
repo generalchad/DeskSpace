@@ -666,6 +666,20 @@ mod tests {
     }
 
     #[test]
+    fn prerelease_updates_is_pending() {
+        let (mut config, mut session) = setup();
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::PRERELEASE_UPDATES,
+            FieldValue::Toggle(true),
+            true,
+        );
+        assert_eq!(effect, FieldEffect::Pending);
+        assert!(config.window.prerelease_updates);
+    }
+
+    #[test]
     fn preset_choice_applies_live() {
         let (mut config, mut session) = setup();
         assert_eq!(config.theme.preset, Preset::MatchExplorer);

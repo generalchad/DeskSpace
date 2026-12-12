@@ -872,6 +872,9 @@ mod tests {
             install.enabled,
             available && deskspace_update::is_installed()
         );
+        let prerelease = form.field(field::PRERELEASE_UPDATES).unwrap();
+        assert!(matches!(prerelease.kind, FieldKind::Toggle { on: false }));
+        assert_eq!(prerelease.enabled, available);
     }
 
     #[test]

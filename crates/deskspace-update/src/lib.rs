@@ -5,7 +5,9 @@
 //! user asks (the tray's "Check for updates…" or the Settings button) or when
 //! the opt-in "Check for updates automatically" setting is on. It reads a
 //! signed feed (`latest.json`) published as an asset of the latest GitHub
-//! release and verifies it with a minisign public key compiled into the binary.
+//! release, or with the pre-release channel of the `update-prerelease`
+//! release, and verifies it with a minisign public key compiled into the
+//! binary.
 //!
 //! The package is always the full NSIS installer; there are no deltas. An
 //! update is installed in two steps, so the app can shut down cleanly in
@@ -27,9 +29,14 @@ use cargo_packager_updater::{
 };
 use thiserror::Error;
 
-/// The release feed, always served from the latest published release.
+/// The stable feed, always served from the latest published release, which
+/// GitHub never lets be a pre-release.
 const UPDATE_ENDPOINT: &str =
     "https://github.com/generalchad/DeskSpace/releases/latest/download/latest.json";
+/// The release whose `latest.json` is the pre-release feed. `release.yml`
+/// replaces that asset on every tag, stable or not, unless it already names a
+/// newer version, so the feed carries the newest release of either kind.
+const PRERELEASE_TAG: &str = "update-prerelease";
 /// Where release assets other than the update feed (icon sets) are served,
 /// as `{ASSETS_URL}/{tag}/{file}`.
 const ASSETS_URL: &str = "https://github.com/generalchad/DeskSpace/releases/download";
@@ -98,6 +105,30 @@ impl InstallMode {
     }
 }
 
+/// Which releases a check offers (ROADMAP D6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Channel {
+    /// Stable releases only.
+    Stable,
+    /// The newest release, a pre-release or a stable one.
+    PreRelease,
+}
+
+impl Channel {
+    /// The feed this channel reads.
+    fn endpoint(self) -> String {
+        match self {
+            Self::Stable => UPDATE_ENDPOINT.to_owned(),
+            Self::PreRelease => format!("{ASSETS_URL}/{PRERELEASE_TAG}/{}", feed_name()),
+        }
+    }
+}
+
+/// The feed's file name, the same for both channels.
+fn feed_name() -> &'static str {
+    UPDATE_ENDPOINT.rsplit('/').next().unwrap_or_default()
+}
+
 /// Whether this build can check for updates at all. The app disables its
 /// update controls when it cannot, rather than offering a check that always
 /// fails.
@@ -105,14 +136,16 @@ pub fn is_configured() -> bool {
     !UPDATE_PUBKEY.trim().is_empty()
 }
 
-/// Checks the feed for a release newer than the running build. Blocking; call
-/// it on a worker thread. `Ok(None)` means the app is up to date.
-pub fn check() -> Result<Option<Available>, UpdateError> {
+/// Checks `channel`'s feed for a release newer than the running build.
+/// Blocking; call it on a worker thread. `Ok(None)` means the app is up to
+/// date.
+pub fn check(channel: Channel) -> Result<Option<Available>, UpdateError> {
     if !is_configured() {
         return Err(UpdateError::NotConfigured);
     }
     let current = parse(env!("CARGO_PKG_VERSION"))?;
-    let endpoint = UPDATE_ENDPOINT
+    let endpoint = channel
+        .endpoint()
         .parse()
         .map_err(|_| UpdateError::NotConfigured)?;
     let config = Config {
@@ -265,8 +298,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_release_workflow_publishes_the_feed_the_updater_reads() {
-        let feed = UPDATE_ENDPOINT.rsplit('/').next().unwrap();
+    fn the_release_workflow_publishes_the_feeds_the_updater_reads() {
+        let feed = feed_name();
+        assert_eq!(feed, "latest.json");
         let workflow = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.github/workflows/release.yml");
         let workflow = std::fs::read_to_string(workflow).unwrap();
@@ -274,6 +308,25 @@ mod tests {
             workflow.contains(&format!("FEED={feed}")),
             "release.yml must upload `{feed}`"
         );
+        assert!(
+            workflow.contains(&format!("$channel = '{PRERELEASE_TAG}'")),
+            "release.yml must refresh the `{PRERELEASE_TAG}` release"
+        );
+    }
+
+    #[test]
+    fn each_channel_reads_its_own_feed() {
+        assert_eq!(Channel::Stable.endpoint(), UPDATE_ENDPOINT);
+        assert_eq!(
+            Channel::PreRelease.endpoint(),
+            "https://github.com/generalchad/DeskSpace/releases/download/update-prerelease/latest.json"
+        );
+        for channel in [Channel::Stable, Channel::PreRelease] {
+            assert!(
+                channel.endpoint().parse::<reqwest::Url>().is_ok(),
+                "{channel:?}"
+            );
+        }
     }
 
     #[test]

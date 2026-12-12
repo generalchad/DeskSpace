@@ -93,10 +93,12 @@ fn updates_note() -> &'static str {
         "This build cannot check for updates. Download new versions from the releases page."
     } else if !deskspace_update::is_installed() {
         "The automatic check contacts GitHub about once a day. This portable copy only \
-         tells you about new versions; the installed version can update itself."
+         tells you about new versions; the installed version can update itself. \
+         Pre-releases try new features first and may have bugs."
     } else {
         "The automatic check contacts GitHub about once a day. An automatic update \
-         downloads in the background and installs after you have been away for 10 minutes."
+         downloads in the background and installs after you have been away for 10 minutes. \
+         Pre-releases try new features first and may have bugs."
     }
 }
 
@@ -177,6 +179,7 @@ pub(super) fn about_page(config: &Config, config_path: &Path, env: &Env) -> Sett
             Field::heading(field::UPDATES_HEADING, "Updates"),
             CHECK_UPDATES.field(config, env),
             INSTALL_UPDATES.field(config, env),
+            PRERELEASE_UPDATES.field(config, env),
             Field::note(field::CHECK_UPDATES_NOTE, updates_note()),
             Field::button(field::CHECK_UPDATES_NOW, "", "Check for updates now")
                 .enabled(deskspace_update::is_configured()),
@@ -387,6 +390,7 @@ pub(super) const CONFIG_SETTINGS: &[Setting<Config>] = &[
     LENSES_TITLE_MODE,
     CHECK_UPDATES,
     INSTALL_UPDATES,
+    PRERELEASE_UPDATES,
 ];
 
 pub(super) const START_WITH_WINDOWS: Setting<Config> = Setting {
@@ -626,6 +630,19 @@ const INSTALL_UPDATES: Setting<Config> = Setting {
     control: Control::Toggle {
         get: |config, _| config.window.install_updates,
         set: |config, on, _| config.window.install_updates = on,
+    },
+};
+
+/// Every check reads the channel, the manual one too, so it needs only a
+/// build that can check.
+const PRERELEASE_UPDATES: Setting<Config> = Setting {
+    id: field::PRERELEASE_UPDATES,
+    label: "Get pre-release updates",
+    effect: FieldEffect::Pending,
+    enabled: |_, _| deskspace_update::is_configured(),
+    control: Control::Toggle {
+        get: |config, _| config.window.prerelease_updates,
+        set: |config, on, _| config.window.prerelease_updates = on,
     },
 };
 

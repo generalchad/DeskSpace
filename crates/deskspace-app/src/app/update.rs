@@ -23,7 +23,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use deskspace_platform::{Ui, idle_time, user_is_presenting};
-use deskspace_update::{Available, InstallMode, Package};
+use deskspace_update::{Available, Channel, InstallMode, Package};
 
 use super::{App, Timer, UPDATE_DOWNLOADED_WAKE, UPDATE_WAKE, tray_tooltip};
 
@@ -175,9 +175,14 @@ impl App {
         let (sender, receiver) = mpsc::channel();
         self.update.receiver = Some(receiver);
         self.update.manual = manual;
+        let channel = if self.config.window.prerelease_updates {
+            Channel::PreRelease
+        } else {
+            Channel::Stable
+        };
         let waker = ui.waker();
         std::thread::spawn(move || {
-            let result = deskspace_update::check().map_err(|error| error.to_string());
+            let result = deskspace_update::check(channel).map_err(|error| error.to_string());
             let _ = sender.send(Message::Checked(Box::new(result)));
             waker.wake(UPDATE_WAKE);
         });
