@@ -2128,7 +2128,6 @@ refreshed.
 - `crates/deskspace-app/src/app/info_tip.rs` (B57, 2026-12-06): 0.0% line coverage (0/44 lines); hover info-tip target resolution calls `Ui`. Suggested task: extract pure target-and-point selection helper with unit tests, or cover after R20.
 - `crates/deskspace-app/src/app/effect.rs` (B57, 2026-12-06): 0.0% line coverage (0/34 lines); `App::run` dispatches `Effect`s to `&mut Ui`. Suggested task: cover `App::run` against a mock `Ui` once R20 introduces the platform trait.
 - `crates/deskspace-app/src/app/debug/config.rs` (B57, 2026-12-06): 0.0% line coverage (0/31 lines); debug config panel actions take `&mut Ui`. Suggested task: cover after R20 separates `Ui`.
-- `crates/deskspace-app/src/app/title_icon.rs` (B57, 2026-12-06): 0.0% line coverage (0/31 lines); `title_icon_button_at` and `title_icon_pressed` are untested. Suggested task: add unit tests for `title_icon_button_at` and pure press detection.
 - `crates/deskspace-app/src/app/debug/takeover.rs` (B57, 2026-12-06): 0.0% line coverage (0/14 lines); debug takeover controls take `&mut Ui`. Suggested task: cover after R20 separates `Ui`.
 - `crates/deskspace-app/src/watchdog_main.rs` (B57, 2026-12-06): 0.0% line coverage (0/12 lines); `deskspace-watchdog` binary entry point. Suggested task: keep thin; platform watchdog tests already cover its behavior.
 - `crates/deskspace-app/src/cli.rs` (B57, 2026-12-06): 0.0% line coverage (0/9 lines); `Cli::placement()` and `clap` flag parsing are untested. Suggested task: add unit tests for `Cli::try_parse_from` and `Cli::placement()`.
