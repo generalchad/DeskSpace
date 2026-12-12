@@ -40,8 +40,17 @@ pub(super) fn general_page(config: &Config, global_privacy: bool, env: &Env) -> 
             ),
             Field::note(
                 field::GLOBAL_PRIVACY_NOTE,
-                "Blurs every space's icons and hides their names until you point at \
-                 one. Takes effect right away, and lasts until DeskSpace closes.",
+                "Takes effect right away, and lasts until DeskSpace closes.",
+            ),
+            PRIVACY_BLUR_ICONS.field(config, env),
+            PRIVACY_HIDE_NAMES.field(config, env),
+            PRIVACY_HIDE_TITLES.field(config, env),
+            PRIVACY_REVEAL_ON_HOVER.field(config, env),
+            Field::note(
+                field::PRIVACY_CHOICES_NOTE,
+                "What Privacy mode hides in a space, whether its own Privacy mode or \
+                 the one for all spaces is on. Renaming or using the keyboard in a \
+                 space always shows it.",
             ),
             Field::heading(field::BACKUP_HEADING, "Backup and reset"),
             Field::button(field::EXPORT_SETTINGS, "", "Export settings\u{2026}"),
@@ -404,7 +413,57 @@ pub(super) const CONFIG_SETTINGS: &[Setting<Config>] = &[
     CHECK_UPDATES,
     INSTALL_UPDATES,
     PRERELEASE_UPDATES,
+    PRIVACY_BLUR_ICONS,
+    PRIVACY_HIDE_NAMES,
+    PRIVACY_HIDE_TITLES,
+    PRIVACY_REVEAL_ON_HOVER,
 ];
+
+/// What Privacy mode hides (D34): every masked space shows the change at
+/// once, and Cancel puts it back.
+const PRIVACY_BLUR_ICONS: Setting<Config> = Setting {
+    id: field::PRIVACY_BLUR_ICONS,
+    label: "Blur icons",
+    effect: FieldEffect::Appearance,
+    enabled: |_, _| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.privacy.blur_icons,
+        set: |config, on, _| config.window.privacy.blur_icons = on,
+    },
+};
+
+const PRIVACY_HIDE_NAMES: Setting<Config> = Setting {
+    id: field::PRIVACY_HIDE_NAMES,
+    label: "Hide item names and details",
+    effect: FieldEffect::Appearance,
+    enabled: |_, _| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.privacy.hide_names,
+        set: |config, on, _| config.window.privacy.hide_names = on,
+    },
+};
+
+const PRIVACY_HIDE_TITLES: Setting<Config> = Setting {
+    id: field::PRIVACY_HIDE_TITLES,
+    label: "Hide titles and tabs",
+    effect: FieldEffect::Appearance,
+    enabled: |_, _| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.privacy.hide_titles,
+        set: |config, on, _| config.window.privacy.hide_titles = on,
+    },
+};
+
+const PRIVACY_REVEAL_ON_HOVER: Setting<Config> = Setting {
+    id: field::PRIVACY_REVEAL_ON_HOVER,
+    label: "Show a space when you point at it",
+    effect: FieldEffect::Appearance,
+    enabled: |_, _| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.privacy.reveal_on_hover,
+        set: |config, on, _| config.window.privacy.reveal_on_hover = on,
+    },
+};
 
 pub(super) const START_WITH_WINDOWS: Setting<Config> = Setting {
     id: field::START_WITH_WINDOWS,

@@ -520,6 +520,31 @@ mod tests {
     }
 
     #[test]
+    fn each_privacy_choice_shows_at_once_and_cancel_puts_it_back() {
+        let (mut config, mut session) = setup();
+        for (id, on) in [
+            (field::PRIVACY_BLUR_ICONS, false),
+            (field::PRIVACY_HIDE_NAMES, false),
+            (field::PRIVACY_HIDE_TITLES, true),
+            (field::PRIVACY_REVEAL_ON_HOVER, false),
+        ] {
+            let effect = apply_field(&mut config, &mut session, id, FieldValue::Toggle(on), true);
+            assert_eq!(effect, FieldEffect::Appearance, "field {id}");
+        }
+        assert_eq!(
+            config.window.privacy,
+            deskspace_config::PrivacyChoices {
+                blur_icons: false,
+                hide_names: false,
+                hide_titles: true,
+                reveal_on_hover: false,
+            }
+        );
+        session.revert(&mut config);
+        assert_eq!(config.window.privacy, Default::default());
+    }
+
+    #[test]
     fn zoom_switches_views_is_pending() {
         let (mut config, mut session) = setup();
         let effect = apply_field(

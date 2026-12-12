@@ -480,9 +480,15 @@ impl App {
             && let Some(level) = self.space_zoom_level(id)
         {
             let palette = self.palette_for(id);
+            // A title Privacy mode hides stays hidden in the pop-up too.
+            let title = if self.masking(Surface::Space(id)).titles {
+                crate::scene::redacted(space.title())
+            } else {
+                space.title().to_owned()
+            };
             return zoom_bar(
                 level,
-                Some(space.title().to_owned()),
+                Some(title),
                 Some(space.visible_rect()),
                 self.theme_for(id),
                 &palette,
@@ -1029,5 +1035,24 @@ mod tests {
         assert_eq!(locked_bar.readout, "Small icons");
         assert!(!locked_bar.can_zoom_in);
         assert!(locked_bar.can_zoom_out);
+    }
+
+    #[test]
+    fn the_zoom_bar_hides_a_title_privacy_mode_hides() {
+        let mut app = zoom_app(Preset::MatchExplorer, ICON_SIZE_DEFAULT, Some(48));
+        let id = space_in_app(&mut app, "Payroll", ViewMode::Icons);
+        crate::fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetSpacePrivacy { id, on: true },
+        );
+        app.zoom_effects_on(Surface::Space(id), ZoomAction::In);
+        assert_eq!(
+            app.build_zoom_bar().title.as_deref(),
+            Some("Payroll"),
+            "titles show by default"
+        );
+        app.config.window.privacy.hide_titles = true;
+        let hidden = crate::scene::redacted("Payroll");
+        assert_eq!(app.build_zoom_bar().title, Some(hidden));
     }
 }

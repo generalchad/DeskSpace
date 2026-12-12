@@ -679,7 +679,7 @@ impl Painter {
             let bitmap = item
                 .icon
                 .as_ref()
-                .and_then(|icon| self.item_bitmap(ctx.target, icon, scene.masked));
+                .and_then(|icon| self.item_bitmap(ctx.target, icon, scene.masked.icons));
             // SAFETY: caller is inside BeginDraw/EndDraw.
             unsafe { draw_item(ctx, scene, item, text, bitmap.as_ref(), None) };
         }
@@ -699,7 +699,7 @@ impl Painter {
         let bitmap = item
             .icon
             .as_ref()
-            .and_then(|icon| self.item_bitmap(ctx.target, icon, scene.masked));
+            .and_then(|icon| self.item_bitmap(ctx.target, icon, scene.masked.icons));
         // SAFETY: caller is inside BeginDraw/EndDraw.
         unsafe {
             draw_item(
@@ -814,7 +814,7 @@ mod tests {
 
     use super::*;
     use crate::render::ItemMetrics;
-    use crate::render::scene::{DropInto, ItemLayout};
+    use crate::render::scene::{DropInto, ItemLayout, Masking};
 
     /// `D2DERR_WRONG_FACTORY`: an object from another Direct2D factory was
     /// passed to this target.
@@ -856,7 +856,7 @@ mod tests {
             folded: false,
             highlight: false,
             highlight_fades: false,
-            masked: false,
+            masked: Masking::default(),
             exclude_capture: false,
             drop_into: DropInto::Space,
             placeholder: None,
@@ -1058,7 +1058,7 @@ mod tests {
     }
 
     #[test]
-    fn a_masked_scene_blurs_its_icons_and_draws_its_names_as_bars() {
+    fn a_masked_scene_draws_what_it_hides_blurred_or_as_bars_and_the_rest_as_it_is() {
         // SAFETY: initialises COM on the test thread; a repeat call is
         // harmless.
         let _ = unsafe {
@@ -1070,6 +1070,9 @@ mod tests {
         let mut scene = focused_item_scene().scene().clone();
         scene.focused_item = None;
         scene.tint = Color::TRANSPARENT;
+        scene.title_fill = Color::TRANSPARENT;
+        scene.title = "Quarterly".into();
+        let title = Rect::new(0, 0, 160, scene.title_height);
         let metrics = scene.metrics;
         let item = &mut scene.items[0];
         item.state = ItemState::Normal;
@@ -1107,20 +1110,38 @@ mod tests {
             };
             render_snapshot(&PreparedScene::new(scene), frame, 160, 120).expect("a snapshot")
         };
+        let sharp = |snapshot: &Snapshot| {
+            let (low, high) = green_range(snapshot, icon).expect("the icon is drawn");
+            high - low > 200
+        };
+        // "Quarterly" is about 50 px of 12 px text: one bar, where letters
+        // leave gaps.
+        let barred = |snapshot: &Snapshot, rect| longest_run(snapshot, rect) >= 30;
 
-        let plain = render(false);
-        let (low, high) = green_range(&plain, icon).expect("the icon is drawn");
-        assert!(high - low > 200, "the icon itself is sharp: {low}..{high}");
+        let plain = render(Masking::default());
+        assert!(sharp(&plain), "the icon itself is sharp");
+        assert!(!barred(&plain, label), "a plain name is letters");
+        assert!(!barred(&plain, title), "a plain title is letters");
 
-        let masked = render(true);
-        let (low, high) = green_range(&masked, icon).expect("a masked icon is drawn blurred");
+        let all = render(Masking {
+            icons: true,
+            names: true,
+            titles: true,
+        });
+        let (low, high) = green_range(&all, icon).expect("a masked icon is drawn blurred");
         assert!(
             high - low < 40,
             "a masked icon is a soft patch: {low}..{high}"
         );
-        // "Quarterly" is about 50 px of 12 px text: one bar, where letters
-        // would leave gaps.
-        assert!(longest_run(&masked, label) >= 30, "a masked name is a bar");
-        assert!(longest_run(&plain, label) < 30, "a plain name is letters");
+        assert!(barred(&all, label), "a masked name is a bar");
+        assert!(barred(&all, title), "a masked title is a bar");
+
+        let names = render(Masking {
+            names: true,
+            ..Masking::default()
+        });
+        assert!(sharp(&names), "icons not hidden stay sharp");
+        assert!(barred(&names, label), "the names are bars");
+        assert!(!barred(&names, title), "a title not hidden is letters");
     }
 }

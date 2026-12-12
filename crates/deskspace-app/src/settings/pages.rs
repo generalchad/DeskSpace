@@ -68,9 +68,10 @@ pub(super) fn view_page(space: Option<&Space>, include_status: bool, env: &Env) 
 }
 
 /// What the Privacy card's two switches do, and what they leave alone.
-const PRIVACY_NOTE: &str = "Privacy mode blurs this space's icons and hides their names \
-     until you point at it. Hidden from screen capture, the space still shows on your \
-     screen but not in screenshots or screen shares.";
+const PRIVACY_NOTE: &str = "Privacy mode hides what DeskSpace's General page chooses: by \
+     default this space's icons and item names, until you point at it. Hidden from \
+     screen capture, the space still shows on your screen but not in screenshots or \
+     screen shares.";
 
 /// A space's two Privacy switches (D34), which its View page's Privacy card
 /// edits.

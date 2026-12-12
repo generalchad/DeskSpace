@@ -260,4 +260,10 @@ pub mod field {
     pub const GLOBAL_PRIVACY_NOTE: u32 = 286;
     pub const HOTKEY_PRIVACY: u32 = 287;
     pub const HOTKEY_PRIVACY_NOTE: u32 = 288;
+    // What Privacy mode hides and what reveals it, on General (D34).
+    pub const PRIVACY_BLUR_ICONS: u32 = 289;
+    pub const PRIVACY_HIDE_NAMES: u32 = 290;
+    pub const PRIVACY_HIDE_TITLES: u32 = 291;
+    pub const PRIVACY_REVEAL_ON_HOVER: u32 = 292;
+    pub const PRIVACY_CHOICES_NOTE: u32 = 293;
 }

@@ -30,9 +30,9 @@ pub use d2d::{Painter, PreparedScene};
 pub use guides::GuidesVisual;
 pub use scene::{
     ColumnAlign, DetailsColumnKind, DetailsColumnVisual, DetailsView, DropInto, FilterBarVisual,
-    FoldButton, GroupHeaderVisual, ItemLayout, ItemState, ItemVisual, ShadowStyle, SpaceScene,
-    SpaceStyle, StatusBar, StatusButtonVisual, TabStripVisual, TabVisual, TitleIcon, TitlePicture,
-    TitleTab, TitleTabs,
+    FoldButton, GroupHeaderVisual, ItemLayout, ItemState, ItemVisual, Masking, ShadowStyle,
+    SpaceScene, SpaceStyle, StatusBar, StatusButtonVisual, TabStripVisual, TabVisual, TitleIcon,
+    TitlePicture, TitleTab, TitleTabs,
 };
 pub use transition::{Content, Geometry, Mask, Play, Side, Transition, TransitionFrame, Way};
 pub use zoom_bar::ZoomBar;

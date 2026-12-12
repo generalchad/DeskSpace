@@ -1239,6 +1239,16 @@ A native, lightweight, offline Windows desktop organizer that:
     not by its kind. On Windows 10 and 11 a plain `ID2D1HwndRenderTarget`
     also runs effects, so every space blurs, and the CPU pixelate runs only
     where an effect fails. Label bars are sized from the font, not measured.
+  - *Decided 2026-12-12 (maintainer, after `C25d`):* what Privacy mode hides
+    is the user's choice, one for every space, on DeskSpace › General under
+    "Privacy mode for all spaces", saved and backed up with the settings:
+    "Blur icons", "Hide item names and details", and "Hide titles and tabs"
+    (the title and the names of the title bar's and the tab strip's tabs,
+    as bars; the title icon stays), and "Show a space when you point at it".
+    Titles are shown by default; the others are on, so Privacy mode does
+    what it did before. Item info tips follow the names, and a lens's title
+    tip the titles. With pointing off, a rename or the keyboard still
+    reveals a space. The choices preview at once and Cancel puts them back.
 
 - **D35. Quick-hide (2026-12-07, maintainer)** (`F-10`, `F-11`, `F-77`, `C36`):
   - *Trigger:* Double-clicking an empty spot of the desktop toggles Quick-hide

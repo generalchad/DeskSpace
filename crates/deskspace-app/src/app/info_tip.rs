@@ -24,8 +24,10 @@ impl App {
         }
         // The tip was armed before the rename began, so it is held back again
         // here: it would cover the title being edited.
+        // A lens's title tip names its folder, which a hidden title hides.
         if let Some(id) = self.pointer.title_hover
             && self.edit.surface() != Some(Surface::Space(id))
+            && !self.masking(Surface::Space(id)).titles
             && let Some(space) = self.config.desktop.space(id)
             && let Some(shown) = self.lens_folder(id)
             && let Some(text) =
@@ -34,12 +36,12 @@ impl App {
             ui.show_text_tip(&text, space.rect().origin());
             return;
         }
-        // A masked space's items tip nothing: their names and states are
-        // what Privacy mode hides (D34).
+        // A space hiding its names tips nothing about its items: their names
+        // and states are what Privacy mode hides (D34).
         if self
             .pointer
             .hovered()
-            .is_some_and(|(surface, _)| self.is_masked(surface))
+            .is_some_and(|(surface, _)| self.masking(surface).names)
         {
             return;
         }

@@ -819,6 +819,11 @@ mod tests {
             ("View", field::FIT_CONTENTS, field::FIT_NOTE),
             ("View", field::PRIVACY_EXCLUDE_CAPTURE, field::PRIVACY_NOTE),
             ("General", field::GLOBAL_PRIVACY, field::GLOBAL_PRIVACY_NOTE),
+            (
+                "General",
+                field::PRIVACY_REVEAL_ON_HOVER,
+                field::PRIVACY_CHOICES_NOTE,
+            ),
             ("Folder", field::LENS_CHANGE, field::LENS_CHANGE_NOTE),
             (
                 "Desktop",

@@ -86,6 +86,22 @@ pub struct TitleIcon {
     pub hovered: bool,
 }
 
+/// What Privacy mode hides in a space (ROADMAP D34): the parts the user
+/// chose, while the space is masked. The default hides nothing. A hidden
+/// text arrives already replaced by placeholders of the same word lengths,
+/// so the real names never reach the painter, which draws them as bars.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Masking {
+    /// The items' icons are drawn blurred.
+    pub icons: bool,
+    /// The items' names, Details cells, tile and Content lines, and the
+    /// group headers are hidden.
+    pub names: bool,
+    /// The title and the names of the title bar's tabs and of the tab strip
+    /// are hidden.
+    pub titles: bool,
+}
+
 /// What a drop on a window lands in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DropInto {
@@ -152,11 +168,8 @@ pub struct SpaceScene {
     /// Whether the highlight fades in and out rather than switching: off
     /// while Windows' "Animation effects" is off.
     pub highlight_fades: bool,
-    /// Privacy mode (ROADMAP D34): the items are masked, their icons to be
-    /// drawn blurred and their labels and Details cells as redacted bars.
-    /// The text arrives already replaced by placeholders of the same word
-    /// lengths, so the real names never reach the painter.
-    pub masked: bool,
+    /// What Privacy mode hides while it masks the space (ROADMAP D34).
+    pub masked: Masking,
     /// Keep this space's windows out of screenshots and screen shares
     /// (ROADMAP D34, F-98) while the user still sees them.
     pub exclude_capture: bool,

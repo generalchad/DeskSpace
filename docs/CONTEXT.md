@@ -96,7 +96,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `columns` | a Details header: a click sorts on release, a drag reorders, a divider drag resizes |
   | `filter` | `FilterBarState`, per-space session-only inline search/filter bar, live matching, and viewport inset (D33) |
   | `fold` | `FoldRuntime`, hover/click/drag-over temporary unfolding, 400 ms leave grace, idle auto-fold, and compact pill sizing (D36) |
-  | `privacy` | `PrivacyRuntime`: the session-only Privacy mode for every space, the spaces the pointer reveals and their 400 ms re-mask grace, the space the keyboard keeps revealed, `is_masked`, and `hold_for_menu`, which holds fold's re-fold and the re-mask while a menu is open (D34) |
+  | `privacy` | `PrivacyRuntime`: the session-only Privacy mode for every space, the spaces the pointer reveals and their 400 ms re-mask grace, the space the keyboard keeps revealed, `is_masked`, `masking` (what a space hides now), and `hold_for_menu`, which holds fold's re-fold and the re-mask while a menu is open (D34) |
   | `rename` | `EditState`, inline rename of titles and items |
   | `files` | drops, delete, prune, `resync_desktop_layer` |
   | `facts` | reading a normal space's item facts again at startup, and applying what the icon worker hands back |
@@ -196,13 +196,19 @@ the space, outside `SpaceLook`: Privacy mode masks its items until it is
 revealed, and capture exclusion keeps its windows out of screen captures.
 The app decides on every scene whether a space is masked (`App::is_masked`,
 `app/privacy.rs`): by its own switch or the session-only one for every space,
-unless the pointer is over it or left it less than 400 ms ago, a rename is
-open in it, or the keyboard last acted on its selection. A masked scene
-(`scene/privacy.rs`) carries its labels, Details cells, and group headers
-already replaced by block characters of the same word lengths, so the real
-names never reach the painter, and no item info tip shows over it. The
-painter draws those words as bars and the icons blurred (Rendering, section
-6). The desktop layer's loose icons are never masked.
+unless the pointer is over it or left it less than 400 ms ago (while
+`PrivacyChoices::reveal_on_hover` allows), a rename is open in it, or the
+keyboard last acted on its selection. What a masked space hides is one global
+choice, `WindowSettings::privacy` (`PrivacyChoices`, on General): its icons,
+its names (labels, Details cells, tile and Content lines, group headers), and
+its titles (the title and the tab names), the last off by default. The scene
+carries it as `SpaceScene::masked` (`Masking`), and `scene/privacy.rs`
+replaces each hidden text by block characters of the same word lengths, so
+the real names never reach the painter. No item info tip shows while names
+are hidden, nor a lens's title tip while titles are, and the zoom pop-up
+shows a hidden title redacted. The painter draws those
+words as bars and the icons blurred (Rendering, section 6). The desktop
+layer's loose icons are never masked.
 
 `Space.source` (`source.rs`) says what fills the space. `SpaceSource::Items`
 is the default and holds the space's own items, as before. `SpaceSource::Folder`
@@ -1059,10 +1065,11 @@ one arm in `App::on_event`, whose match is exhaustive.
   pixelated on the CPU (`render/privacy.rs`) where that target cannot run an
   effect. The painter keeps the pictures beside its icon cache and drops them
   with the device, so a masked paint never draws an icon itself and
-  allocates nothing. Labels, Details cells, tile lines, and group headers go
-  through `draw_name`, which draws a masked scene's words as one rounded bar
-  each, where the text format would set them and sized from its font rather
-  than measured. The Magic lamp's snapshot blurs the same way.
+  allocates nothing. Labels, Details cells, tile lines, group headers, the
+  title, and tab names go through `draw_name`, which draws the words of a
+  part the scene's `Masking` hides as one rounded bar each, where the text
+  format would set them and sized from its font rather than measured. The
+  Magic lamp's snapshot blurs the same way.
 - Animations are pure frame math in `render/`; the window applies each frame,
   and an effect that draws past the window gets an overlay
   (`win32/overlay.rs`). An effect's row may stretch the chosen duration, which
@@ -1456,7 +1463,9 @@ exact steps, ranges, edge cases, and the code behind them.
   `SetSpaceExcludeCapture`), each one undo step from the menu. The tray's
   Privacy mode, its hotkey, and General's "Privacy mode for all spaces" flip
   the session-only switch for every space (`App::set_global_privacy`), which
-  Settings' Cancel leaves as it is (D34).
+  Settings' Cancel leaves as it is (D34). Below it on General, four saved
+  switches choose what Privacy mode hides and whether pointing reveals a
+  space; they show at once, Cancel puts them back, and Apply keeps them.
 - New space opens beside the monitor's top row, one typical gutter right
   (ROADMAP D10); a space from the tray opens on the pointer's monitor, and
   creating one while hidden shows the spaces. New lens… (`App::create_lens`)

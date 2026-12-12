@@ -111,6 +111,38 @@ pub struct WindowSettings {
     /// Whether live alignment lines and pixel spacing guides appear while
     /// moving or resizing spaces.
     pub show_measuring_guides: bool,
+    /// What Privacy mode hides and what reveals it, for every space it masks
+    /// (ROADMAP D34).
+    pub privacy: PrivacyChoices,
+}
+
+/// What Privacy mode hides in a space it masks, and whether pointing at the
+/// space reveals it (ROADMAP D34). One choice for every space; the defaults
+/// are what Privacy mode did before there was a choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PrivacyChoices {
+    /// Blur the items' icons.
+    pub blur_icons: bool,
+    /// Hide the items' names, Details cells, tile and Content lines, and
+    /// group headers, and their info tips.
+    pub hide_names: bool,
+    /// Hide the space's title and its tabs' names. Off by default.
+    pub hide_titles: bool,
+    /// Pointing at a masked space reveals it. Off, only a rename or the
+    /// keyboard working in it does.
+    pub reveal_on_hover: bool,
+}
+
+impl Default for PrivacyChoices {
+    fn default() -> Self {
+        Self {
+            blur_icons: true,
+            hide_names: true,
+            hide_titles: false,
+            reveal_on_hover: true,
+        }
+    }
 }
 
 /// The defaults a new lens starts with: its view, and what its folder view
@@ -207,6 +239,7 @@ impl Default for WindowSettings {
             zoom_switches_views: true,
             snap_to_spaces: true,
             show_measuring_guides: true,
+            privacy: PrivacyChoices::default(),
         }
     }
 }
@@ -1221,6 +1254,35 @@ show_border = true
         let text = toml::to_string_pretty(&config).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
         assert!(!back.window.show_measuring_guides);
+    }
+
+    #[test]
+    fn privacy_choices_default_to_what_privacy_mode_always_hid_and_round_trip() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        let choices = parsed.window.privacy;
+        assert!(choices.blur_icons && choices.hide_names && choices.reveal_on_hover);
+        assert!(!choices.hide_titles, "titles show unless chosen");
+
+        let partial: Config =
+            toml::from_str("version = 2\n[window.privacy]\nhide_titles = true\n").unwrap();
+        assert_eq!(
+            partial.window.privacy,
+            PrivacyChoices {
+                hide_titles: true,
+                ..PrivacyChoices::default()
+            }
+        );
+
+        let mut config = Config::new();
+        config.window.privacy = PrivacyChoices {
+            blur_icons: false,
+            hide_names: false,
+            hide_titles: true,
+            reveal_on_hover: false,
+        };
+        let text = toml::to_string_pretty(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(back.window.privacy, config.window.privacy);
     }
 
     #[test]

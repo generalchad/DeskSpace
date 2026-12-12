@@ -6,7 +6,9 @@ use deskspace_core::view_layout::{ViewLayout, ViewMetrics};
 use deskspace_core::{
     CloudStatus, Color, DesktopLayer, ItemId, LabelShadow, Point, Rect, Space, ViewMode,
 };
-use deskspace_platform::{DropInto, IconCache, ItemLayout, ItemState, ItemVisual, SpaceScene};
+use deskspace_platform::{
+    DropInto, IconCache, ItemLayout, ItemState, ItemVisual, Masking, SpaceScene,
+};
 
 use super::{
     SurfaceLook, ViewState, compressed_label, contrast_shadow, item_label, shows_cloud_status,
@@ -103,7 +105,7 @@ pub fn desktop_layer_scene(
         folded: false,
         highlight: false,
         highlight_fades: false,
-        masked: false,
+        masked: Masking::default(),
         exclude_capture: false,
         drop_into: DropInto::Space,
         placeholder: None,

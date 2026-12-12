@@ -1,7 +1,7 @@
 //! Privacy mode's drawing (ROADMAP D34): a masked space's icons, blurred or
-//! pixelated, and its names as bars. A masked scene's texts arrive already
-//! redacted (`SpaceScene::masked`), so no name reaches the painter; the bars
-//! keep the placeholders from reading as text.
+//! pixelated, and its names and titles as bars, as `SpaceScene::masked`
+//! says. A hidden text arrives already redacted, so no name reaches the
+//! painter; the bars keep the placeholders from reading as text.
 
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_SIZE_F, D2D1_BORDER_MODE_HARD, D2D1_COMPOSITE_MODE_SOURCE_OVER,
@@ -57,12 +57,12 @@ impl MaskedIcons {
 }
 
 impl Painter {
-    /// Makes the masked picture of each icon a masked `prepared` shows that
-    /// has none yet, through `target`. Blurring draws on a target of its own,
-    /// so this runs before the window's draw begins, as Pixelate's small
-    /// scene does.
+    /// Makes the masked picture of each icon `prepared` shows that has none
+    /// yet, through `target`, when the scene hides its icons. Blurring draws
+    /// on a target of its own, so this runs before the window's draw begins,
+    /// as Pixelate's small scene does.
     pub(super) fn mask_icons(&mut self, target: &ID2D1RenderTarget, prepared: &PreparedScene) {
-        if !prepared.scene.masked {
+        if !prepared.scene.masked.icons {
             return;
         }
         let icons = prepared
@@ -83,9 +83,9 @@ impl Painter {
         }
     }
 
-    /// What an item's `icon` is drawn with: in a masked scene its masked
-    /// picture, and nothing while it has none, since a masked space never
-    /// shows the icon itself.
+    /// What an item's `icon` is drawn with: while `masked` hides icons its
+    /// masked picture, and nothing while it has none, since a masked icon is
+    /// never shown itself.
     pub(super) fn item_bitmap(
         &mut self,
         target: &ID2D1RenderTarget,
@@ -173,14 +173,15 @@ fn blurred(
     }
 }
 
-/// Draws `text` as `draw_text` does, unless `scene` is masked: then each of
-/// its words is a bar (`draw_bars`).
+/// Draws `text` as `draw_text` does, unless it is `hidden`, as the scene's
+/// `Masking` says for the part it names: then each of its words is a bar
+/// (`draw_bars`).
 ///
 /// # Safety
 /// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
 pub(super) unsafe fn draw_name(
     ctx: DrawContext,
-    scene: &SpaceScene,
+    hidden: bool,
     text: &[u16],
     format: &IDWriteTextFormat,
     rect: D2D_RECT_F,
@@ -189,7 +190,7 @@ pub(super) unsafe fn draw_name(
 ) {
     // SAFETY: the caller is inside BeginDraw/EndDraw.
     unsafe {
-        if scene.masked {
+        if hidden {
             draw_bars(ctx, text, format, rect, color, shadow);
         } else {
             draw_text(ctx.target, ctx.brush, text, format, rect, color, shadow);

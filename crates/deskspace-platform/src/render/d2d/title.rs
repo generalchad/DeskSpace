@@ -15,7 +15,8 @@ use windows::Win32::Graphics::DirectWrite::{
 };
 
 use super::edit::{EditArea, draw_edit_title};
-use super::geometry::{color_f, draw_text, fill_rounded, inset, rect_f, to_rect_f};
+use super::geometry::{color_f, fill_rounded, inset, rect_f, to_rect_f};
+use super::privacy::draw_name;
 use super::{DrawContext, Painter, PreparedScene};
 use crate::render::TitlePicture;
 
@@ -229,7 +230,8 @@ impl TitleLayout {
 
 /// Draws the title bar's icon (once its image is ready), the title text or
 /// rename box, and the lock glyph. A grouped space draws its tabs, with its
-/// own icon and title in the active one.
+/// own icon and title in the active one. A title Privacy mode hides is drawn
+/// as bars.
 ///
 /// # Safety
 /// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
@@ -324,9 +326,9 @@ pub(super) unsafe fn draw_title(
             } else {
                 &prepared.title
             };
-            draw_text(
-                target,
-                brush,
+            draw_name(
+                ctx,
+                scene.masked.titles,
                 title,
                 &formats.title_format,
                 text,
@@ -502,9 +504,9 @@ unsafe fn draw_title_tabs(
                 tab.icon_rect,
                 tab.text_color,
             );
-            draw_text(
-                target,
-                brush,
+            draw_name(
+                ctx,
+                scene.masked.titles,
                 label,
                 &formats.title_format,
                 to_rect_f(tab.text),

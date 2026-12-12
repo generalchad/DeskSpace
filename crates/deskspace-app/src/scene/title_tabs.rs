@@ -194,12 +194,13 @@ pub(crate) fn title_tabs(
 }
 
 /// Puts `tabs` in `scene`'s title bar, with the scene's own title icon moved
-/// into its active tab.
+/// into its active tab, and their names hidden if the scene hides titles.
 pub(crate) fn with_title_tabs(scene: &mut SpaceScene, tabs: TitleTabs) {
     if let (Some(icon), Some(active)) = (scene.title_icon.as_mut(), tabs.active()) {
         icon.rect = active.icon_rect;
     }
     scene.title_tabs = Some(tabs);
+    super::privacy::mask_title_tabs(scene);
 }
 
 /// The active tab's pill fill and border colors. Dark tints lighten toward

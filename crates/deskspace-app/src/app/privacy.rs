@@ -7,11 +7,12 @@ use std::time::{Duration, Instant};
 
 use deskspace_core::geometry::Point;
 use deskspace_core::{Command, Space, SpaceId};
-use deskspace_platform::{MenuEntry, Ui};
+use deskspace_platform::{Masking, MenuEntry, Ui};
 
 use super::fold::{FOLD_LEAVE_GRACE_MS, FOLD_TIMER_MIN_MS};
 use super::menus::menu_item;
 use super::{App, MenuId, Surface, Timer};
+use crate::scene;
 
 /// How long a space stays revealed after the pointer leaves it: the grace
 /// hover-fold uses (D36), so moving into its menu does not mask it.
@@ -108,26 +109,39 @@ impl PrivacyRuntime {
 }
 
 impl App {
-    /// Whether `surface` draws its items masked: a space in Privacy mode, its
-    /// own or every space's, that neither the pointer, a rename in it, nor
-    /// the keyboard reveals. The desktop layer's loose icons never are (D34).
+    /// Whether `surface` is masked: a space in Privacy mode, its own or every
+    /// space's, that neither the pointer (while the choices let it), a
+    /// rename in it, nor the keyboard reveals. The desktop layer's loose
+    /// icons never are (D34).
     pub(super) fn is_masked(&self, surface: Surface) -> bool {
         let Surface::Space(id) = surface else {
             return false;
         };
+        let pointed_at =
+            self.config.window.privacy.reveal_on_hover && self.privacy.revealed.contains(&id);
         self.config
             .desktop
             .space(id)
             .is_some_and(|space| self.privacy.wants_mask(space))
-            && !self.privacy.revealed.contains(&id)
+            && !pointed_at
             && self.edit.surface() != Some(surface)
             && !(self.privacy.keyboard == Some(id)
                 && self.selection.surface == Some(surface)
                 && !self.selection.items.is_empty())
     }
 
+    /// What Privacy mode hides on `surface` now: what the user chose while
+    /// it is masked, and nothing otherwise.
+    pub(super) fn masking(&self, surface: Surface) -> Masking {
+        if self.is_masked(surface) {
+            scene::hides(self.config.window.privacy)
+        } else {
+            Masking::default()
+        }
+    }
+
     /// The pointer is over space `id`: a masked space shows its items at
-    /// once.
+    /// once, unless the choices keep pointing from revealing it.
     pub(super) fn reveal_under_pointer(&mut self, ui: &mut Ui, id: SpaceId) {
         let surface = Surface::Space(id);
         let wanted = self
@@ -135,7 +149,7 @@ impl App {
             .desktop
             .space(id)
             .is_some_and(|space| self.privacy.wants_mask(space));
-        if !wanted {
+        if !wanted || !self.config.window.privacy.reveal_on_hover {
             return;
         }
         let was_masked = self.is_masked(surface);
@@ -303,7 +317,10 @@ mod tests {
             Command::SetSpacePrivacy { id, on: true },
         );
         assert!(app.is_masked(surface));
-        assert!(app.view_for(surface).masked);
+        assert_eq!(
+            app.view_for(surface).masked,
+            scene::hides(app.config.window.privacy)
+        );
 
         fixtures::apply(
             &mut app.config.desktop,
@@ -334,6 +351,38 @@ mod tests {
         assert_eq!(app.privacy.due(t0 + MASK_GRACE), vec![id]);
         assert!(app.is_masked(surface));
         assert_eq!(app.privacy.next_deadline(), None);
+    }
+
+    #[test]
+    fn a_masked_space_hides_what_the_choices_say_and_a_revealed_one_nothing() {
+        let (mut app, id) = app_with_space();
+        let surface = Surface::Space(id);
+        app.privacy.set_global(true);
+        app.config.window.privacy.hide_titles = true;
+        app.config.window.privacy.blur_icons = false;
+        assert_eq!(
+            app.masking(surface),
+            Masking {
+                icons: false,
+                names: true,
+                titles: true,
+            }
+        );
+        app.privacy.reveal(id);
+        assert_eq!(app.masking(surface), Masking::default());
+    }
+
+    #[test]
+    fn without_reveal_on_hover_the_pointer_leaves_a_space_masked() {
+        let (mut app, id) = app_with_space();
+        let surface = Surface::Space(id);
+        app.privacy.set_global(true);
+        app.config.window.privacy.reveal_on_hover = false;
+        app.privacy.reveal(id);
+        assert!(app.is_masked(surface), "pointing does not reveal it");
+
+        app.config.window.privacy.reveal_on_hover = true;
+        assert!(!app.is_masked(surface), "with the choice back on, it does");
     }
 
     #[test]

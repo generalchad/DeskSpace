@@ -279,7 +279,7 @@ unsafe fn draw_item_label(
         } else {
             draw_name(
                 ctx,
-                scene,
+                scene.masked.names,
                 label,
                 format,
                 label_rect,
@@ -325,7 +325,7 @@ unsafe fn draw_details_cells(
                     };
                     draw_name(
                         ctx,
-                        scene,
+                        scene.masked.names,
                         text,
                         format,
                         cell_rect,
@@ -424,7 +424,7 @@ unsafe fn draw_tile_lines(
             let top = label_top + (index as f32 + 1.0) * line_height;
             draw_name(
                 ctx,
-                scene,
+                scene.masked.names,
                 text,
                 &formats.details_format,
                 rect_f(
@@ -472,7 +472,7 @@ unsafe fn draw_content_meta(
             };
             draw_name(
                 ctx,
-                scene,
+                scene.masked.names,
                 text,
                 &formats.details_right_format,
                 rect_f(left, cell.top, right, cell.bottom),

@@ -311,14 +311,14 @@ pub fn needs_relayout(saved: &Session, config: &Config) -> bool {
         || saved.saved_theme.preset != config.theme.preset
 }
 
-/// Whether reverting to `saved` needs the spaces restyled. `ui_mode` is
-/// excluded: it only affects DeskSpace's own chrome (the settings window and
-/// menus), which the app updates separately, so a change to it alone must not
-/// repaint the spaces.
+/// Whether reverting to `saved` needs the spaces restyled: their theme, or
+/// what Privacy mode hides in them. `ui_mode` is excluded: it only affects
+/// DeskSpace's own chrome (the settings window and menus), which the app
+/// updates separately, so a change to it alone must not repaint the spaces.
 pub fn needs_restyle(saved: &Session, config: &Config) -> bool {
     let mut saved_theme = saved.saved_theme.clone();
     saved_theme.ui_mode = config.theme.ui_mode;
-    saved_theme != config.theme
+    saved_theme != config.theme || saved.saved_window.privacy != config.window.privacy
 }
 
 #[cfg(test)]
@@ -394,6 +394,14 @@ mod tests {
         let mut restyled = config.clone();
         restyled.theme.tint_opacity = restyled.theme.tint_opacity.wrapping_add(1);
         assert!(needs_restyle(&session, &restyled));
+    }
+
+    #[test]
+    fn needs_restyle_when_privacy_mode_would_hide_something_else() {
+        let (config, session) = setup();
+        let mut titles = config.clone();
+        titles.window.privacy.hide_titles = true;
+        assert!(needs_restyle(&session, &titles), "the titles mask again");
     }
 
     #[test]

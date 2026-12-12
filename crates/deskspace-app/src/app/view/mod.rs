@@ -170,7 +170,7 @@ impl App {
                 .highlighted()
                 .is_some_and(|id| surface == Surface::Space(id)),
             highlight_fades: self.animations_play(),
-            masked: self.is_masked(surface),
+            masked: self.masking(surface),
             focused: (self.selection.surface == Some(surface))
                 .then_some(self.selection.focused)
                 .flatten(),

@@ -19,8 +19,8 @@ use deskspace_core::{
 };
 use deskspace_platform::{
     DropInto, FilterBarVisual, Icon, IconCache, ItemLayout, ItemMetrics, ItemState, ItemVisual,
-    ShadowStyle, SpaceScene, SpaceStyle, TabStripVisual, TitleIcon, format_date, format_kb,
-    type_name,
+    Masking, ShadowStyle, SpaceScene, SpaceStyle, TabStripVisual, TitleIcon, format_date,
+    format_kb, type_name,
 };
 
 pub(crate) use chrome::title_picture;
@@ -39,6 +39,7 @@ pub(crate) use details::{
     DETAILS_CELL_PAD, details_cells, details_columns, details_header_column_at, details_max_scroll,
     details_rule_after, details_view, drop_mark_x, status_cell_at,
 };
+pub(crate) use privacy::{hides, redacted};
 #[cfg(test)]
 use status::status_button_at;
 pub(crate) use status::{status_button_at_when, status_button_rect, status_tip};
@@ -110,9 +111,10 @@ pub struct ViewState {
     /// Whether that outline fades in and out rather than switching, as
     /// Windows' "Animation effects" says.
     pub highlight_fades: bool,
-    /// Privacy mode masks the space's names and icons (ROADMAP D34): its
-    /// own or the session's Privacy mode is on and nothing reveals it.
-    pub masked: bool,
+    /// What Privacy mode hides (ROADMAP D34): the parts the user chose, while
+    /// the space's own or the session's Privacy mode is on and nothing
+    /// reveals it; nothing otherwise.
+    pub masked: Masking,
     /// The item with keyboard focus, drawn with a focus rectangle.
     pub focused: Option<ItemId>,
     /// A lens whose folder cannot be listed (missing, unreachable network
@@ -389,7 +391,7 @@ pub fn space_scene_with_details(
         folded,
         highlight: view.highlight,
         highlight_fades: view.highlight_fades,
-        masked: false,
+        masked: Masking::default(),
         exclude_capture: space.exclude_capture(),
         drop_into: if space.is_lens() {
             DropInto::Folder
@@ -479,9 +481,7 @@ pub fn space_scene_with_details(
             })
             .flatten(),
     };
-    if masked {
-        privacy::mask(&mut scene);
-    }
+    privacy::mask(&mut scene, masked);
     scene
 }
 
@@ -1132,8 +1132,12 @@ pub(crate) mod tests {
                 None,
             )
         };
-        let revealed = scene_with(false);
-        assert!(!revealed.masked);
+        let hide_names = Masking {
+            names: true,
+            ..Masking::default()
+        };
+        let revealed = scene_with(Masking::default());
+        assert_eq!(revealed.masked, Masking::default());
         assert_eq!(revealed.items[0].label, "report");
         assert!(
             revealed.items[0]
@@ -1141,8 +1145,9 @@ pub(crate) mod tests {
                 .contains(&"Text Document".to_owned())
         );
 
-        let masked = scene_with(true);
-        assert!(masked.masked);
+        let masked = scene_with(hide_names);
+        assert_eq!(masked.masked, hide_names);
+        assert_eq!(masked.title, revealed.title, "a title not hidden shows");
         let item = &masked.items[0];
         assert_eq!(item.label, privacy::redacted("report"));
         let names = std::iter::once(&item.label).chain(&item.cells);
@@ -1162,10 +1167,73 @@ pub(crate) mod tests {
                 label: "Text Document (1)".into(),
                 folded: false,
             });
-        privacy::mask(&mut grouped);
+        privacy::mask(&mut grouped, hide_names);
         assert_eq!(
             grouped.group_headers[0].label,
             privacy::redacted("Text Document (1)")
+        );
+    }
+
+    #[test]
+    fn a_space_hiding_its_titles_hides_its_title_and_every_tab_name() {
+        let theme = Theme::default();
+        let palette = theme.palette(true);
+        let space = details_space();
+        let mut scene = space_scene(
+            &space,
+            surface_look(&theme, &palette),
+            ViewState::default(),
+            &mut IconCache::new(),
+        );
+        let title = scene.title.clone();
+        assert!(!title.is_empty());
+        scene.tab_strip = Some(TabStripVisual {
+            rect: Rect::new(0, 0, 100, 20),
+            orientation: deskspace_core::TabOrientation::Top,
+            tabs: vec![deskspace_platform::TabVisual {
+                rect: Rect::new(0, 0, 50, 20),
+                label: "Clients".into(),
+                active: true,
+                hovered: false,
+            }],
+        });
+        let titles = Masking {
+            titles: true,
+            ..Masking::default()
+        };
+        privacy::mask(&mut scene, titles);
+        assert_eq!(scene.title, privacy::redacted(&title));
+        assert_eq!(
+            scene.tab_strip.as_ref().unwrap().tabs[0].label,
+            privacy::redacted("Clients")
+        );
+        assert_eq!(scene.items[0].label, "report", "names not hidden show");
+
+        // Title-bar tabs join a scene after it is masked.
+        let member = |label: &str| TabMember {
+            label: label.to_owned(),
+            icon: None,
+        };
+        let tabs = title_tabs(
+            Rect::new(0, 0, 200, 28),
+            vec![member("Work"), member("Payroll")],
+            (0, 0),
+            None,
+            Color::rgb(32, 32, 32),
+            Color::rgb(255, 255, 255),
+        );
+        with_title_tabs(&mut scene, tabs);
+        let labels: Vec<&str> = scene
+            .title_tabs
+            .as_ref()
+            .unwrap()
+            .tabs
+            .iter()
+            .map(|tab| tab.label.as_str())
+            .collect();
+        assert_eq!(
+            labels,
+            [privacy::redacted("Work"), privacy::redacted("Payroll")]
         );
     }
 

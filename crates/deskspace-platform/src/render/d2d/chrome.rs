@@ -177,7 +177,7 @@ impl Painter {
                 }
                 draw_name(
                     ctx,
-                    scene,
+                    scene.masked.names,
                     label,
                     &text.details_format,
                     rect_f(rect.left + glyph_width, rect.top, rect.right, rect.bottom),
@@ -285,9 +285,9 @@ impl Painter {
                 } else {
                     scene.item_text.fade(175)
                 };
-                draw_text(
-                    target,
-                    brush,
+                draw_name(
+                    ctx,
+                    scene.masked.titles,
                     label,
                     &text.details_format,
                     text_box,
