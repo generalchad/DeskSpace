@@ -103,6 +103,8 @@ pub fn desktop_layer_scene(
         folded: false,
         highlight: false,
         highlight_fades: false,
+        masked: false,
+        exclude_capture: false,
         drop_into: DropInto::Space,
         placeholder: None,
         notice: None,

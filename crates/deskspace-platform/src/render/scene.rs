@@ -152,6 +152,14 @@ pub struct SpaceScene {
     /// Whether the highlight fades in and out rather than switching: off
     /// while Windows' "Animation effects" is off.
     pub highlight_fades: bool,
+    /// Privacy mode (ROADMAP D34): the items are masked, their icons to be
+    /// drawn blurred and their labels and Details cells as redacted bars.
+    /// The text arrives already replaced by placeholders of the same word
+    /// lengths, so the real names never reach the painter.
+    pub masked: bool,
+    /// Keep this space's windows out of screenshots and screen shares
+    /// (ROADMAP D34, F-98) while the user still sees them.
+    pub exclude_capture: bool,
     /// What a drop on this window lands in, which decides the modifiers and
     /// menu entries the drop target offers.
     pub drop_into: DropInto,

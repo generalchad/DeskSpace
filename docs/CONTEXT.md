@@ -96,6 +96,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `columns` | a Details header: a click sorts on release, a drag reorders, a divider drag resizes |
   | `filter` | `FilterBarState`, per-space session-only inline search/filter bar, live matching, and viewport inset (D33) |
   | `fold` | `FoldRuntime`, hover/click/drag-over temporary unfolding, 400 ms leave grace, idle auto-fold, and compact pill sizing (D36) |
+  | `privacy` | `PrivacyRuntime`: the session-only Privacy mode for every space, the spaces the pointer reveals and their 400 ms re-mask grace, the space the keyboard keeps revealed, `is_masked`, and `hold_for_menu`, which holds fold's re-fold and the re-mask while a menu is open (D34) |
   | `rename` | `EditState`, inline rename of titles and items |
   | `files` | drops, delete, prune, `resync_desktop_layer` |
   | `facts` | reading a normal space's item facts again at startup, and applying what the icon worker hands back |
@@ -189,6 +190,18 @@ Per-space `FoldSettings` (`fold.rs`: `open_mode`, `hover_delay_ms`,
 `idle_fold_secs`, `compact`, `anchor`) drives hover/click/idle/compact fold
 policy alongside `Theme.fold_button` (`FoldButtonVisibility`). Item geometry (hit rects, the scroll extent, and the visible
 range) comes from `ViewLayout`, not the space.
+
+`Space::privacy` and `Space::exclude_capture` (D34) are switches saved with
+the space, outside `SpaceLook`: Privacy mode masks its items until it is
+revealed, and capture exclusion keeps its windows out of screen captures.
+The app decides on every scene whether a space is masked (`App::is_masked`,
+`app/privacy.rs`): by its own switch or the session-only one for every space,
+unless the pointer is over it or left it less than 400 ms ago, a rename is
+open in it, or the keyboard last acted on its selection. A masked scene
+(`scene/privacy.rs`) carries its labels, Details cells, and group headers
+already replaced by block characters of the same word lengths, so the real
+names never reach the painter, and no item info tip shows over it. The
+desktop layer's loose icons are never masked.
 
 `Space.source` (`source.rs`) says what fills the space. `SpaceSource::Items`
 is the default and holds the space's own items, as before. `SpaceSource::Folder`
@@ -1420,6 +1433,12 @@ exact steps, ranges, edge cases, and the code behind them.
   dismissing on the hotkey, `Esc`, a click outside spaces (including the
   takeover desktop layer), opening a non-folder item, or finishing a drag out
   (D32).
+- The space menu's Privacy submenu, after Lock position, and the View
+  page's Privacy card set the space's own switches (`SetSpacePrivacy`,
+  `SetSpaceExcludeCapture`), each one undo step from the menu. The tray's
+  Privacy mode, its hotkey, and General's "Privacy mode for all spaces" flip
+  the session-only switch for every space (`App::set_global_privacy`), which
+  Settings' Cancel leaves as it is (D34).
 - New space opens beside the monitor's top row, one typical gutter right
   (ROADMAP D10); a space from the tray opens on the pointer's monitor, and
   creating one while hidden shows the spaces. New lens… (`App::create_lens`)
@@ -1516,7 +1535,8 @@ exact steps, ranges, edge cases, and the code behind them.
 
 - `Space` windows, their shadows, and Peek isolation (`win32/space_window/zorder.rs`, D32): `Ui::set_peek` tracks Peeked spaces in a dedicated `PEEK` table separate from `runtime.on_top` and `SHIELD`, promoting visible non-hosted pinned spaces and shadows into the topmost band directly below foreign topmost windows (taskbars stay above them) and demoting them back above `desktop_shell::icon_host()` on dismiss. `on_window_pos_changing`, `shield_for_show_desktop`, and `reanchor_desktop_stack` skip Peeked spaces so focus/desktop transitions never sink them early.
 - The Hotkeys page binds show/hide (`Ctrl+Alt+D`), a new space on the
-  pointer's monitor, Settings, and Peek spaces; the last three start unbound. The desktop
+  pointer's monitor, Settings, Peek spaces, and Privacy mode for every space;
+  the last four start unbound. The desktop
   background menu offers "New space", "DeskSpace Settings", and, while spaces
   are hidden, "Show DeskSpace spaces"; each runs its flag (`--new-space`,
   `--settings`, `--show`), which signals the running instance instead of

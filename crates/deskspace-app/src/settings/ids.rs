@@ -248,4 +248,16 @@ pub mod field {
 
     // The update channel (D6).
     pub const PRERELEASE_UPDATES: u32 = 279;
+
+    // Privacy mode and capture exclusion (D34): a space's View page card,
+    // the session-only switch for every space on General, and its hotkey.
+    pub const PRIVACY_HEADING: u32 = 280;
+    pub const PRIVACY_MODE: u32 = 281;
+    pub const PRIVACY_EXCLUDE_CAPTURE: u32 = 282;
+    pub const PRIVACY_NOTE: u32 = 283;
+    pub const GLOBAL_PRIVACY_HEADING: u32 = 284;
+    pub const GLOBAL_PRIVACY: u32 = 285;
+    pub const GLOBAL_PRIVACY_NOTE: u32 = 286;
+    pub const HOTKEY_PRIVACY: u32 = 287;
+    pub const HOTKEY_PRIVACY_NOTE: u32 = 288;
 }

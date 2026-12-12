@@ -45,6 +45,9 @@ pub struct WindowSettings {
     pub settings_hotkey: String,
     /// Brings spaces above open windows to peek at items. Empty means unbound.
     pub peek_hotkey: String,
+    /// Turns Privacy mode for every space on or off (ROADMAP D34). Empty
+    /// means unbound.
+    pub privacy_hotkey: String,
     /// Start with the spaces hidden (`--show` overrides it).
     pub start_hidden: bool,
     /// Run DeskSpace at sign-in through the per-user `Run` key.
@@ -182,6 +185,7 @@ impl Default for WindowSettings {
             new_space_hotkey: String::new(),
             settings_hotkey: String::new(),
             peek_hotkey: String::new(),
+            privacy_hotkey: String::new(),
             start_hidden: false,
             start_with_windows: false,
             take_over_desktop: false,
@@ -300,15 +304,18 @@ mod tests {
     }
 
     #[test]
-    fn peek_hotkey_defaults_empty_and_round_trips() {
+    fn peek_and_privacy_hotkeys_default_empty_and_round_trip() {
         let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
         assert!(parsed.window.peek_hotkey.is_empty());
+        assert!(parsed.window.privacy_hotkey.is_empty());
 
         let mut config = Config::new();
         config.window.peek_hotkey = "Ctrl+Alt+P".to_string();
+        config.window.privacy_hotkey = "Ctrl+Alt+H".to_string();
         let text = toml::to_string_pretty(&config).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
         assert_eq!(back.window.peek_hotkey, "Ctrl+Alt+P");
+        assert_eq!(back.window.privacy_hotkey, "Ctrl+Alt+H");
     }
 
     #[test]

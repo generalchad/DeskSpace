@@ -46,10 +46,12 @@ pub(crate) enum Timer {
     LensWindow = 16,
     /// Fold auto-open / auto-refold / idle-fold scheduler (`app/fold.rs`).
     FoldTick = 17,
+    /// Masking a space again after the pointer left it (`app/privacy.rs`).
+    PrivacyMask = 18,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 17] = [
+    pub(crate) const ALL: [Self; 18] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -67,6 +69,7 @@ impl Timer {
         Self::Notice,
         Self::LensWindow,
         Self::FoldTick,
+        Self::PrivacyMask,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {
@@ -206,10 +209,16 @@ pub(crate) enum MenuId {
     FilterTabCustom = 108,
     /// Keeps a temporarily unfolded space permanently open (D36).
     PinUnfolded = 109,
+    /// The space Privacy submenu's "Privacy mode" check (D34).
+    PrivacyMode = 110,
+    /// The space Privacy submenu's "Hide from screen capture" check (D34).
+    HideFromCapture = 111,
+    /// The tray's "Privacy mode" check, for every space (D34).
+    GlobalPrivacy = 112,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 90] = [
+    pub(crate) const ALL: [Self; 93] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -300,6 +309,9 @@ impl MenuId {
         Self::FilterTabInstallers,
         Self::FilterTabCustom,
         Self::PinUnfolded,
+        Self::PrivacyMode,
+        Self::HideFromCapture,
+        Self::GlobalPrivacy,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {

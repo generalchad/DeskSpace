@@ -20,7 +20,7 @@ use super::{App, Surface, Timer};
 pub(super) const FOLD_LEAVE_GRACE_MS: u64 = 400;
 /// Delay before an accepted OLE drag hovering over a folded space opens it.
 pub(super) const FOLD_DRAG_OPEN_MS: u64 = 400;
-const FOLD_TIMER_MIN_MS: u32 = 16;
+pub(super) const FOLD_TIMER_MIN_MS: u32 = 16;
 
 /// Actions due on a `Timer::FoldTick` wakeup.
 #[derive(Debug, Default, PartialEq, Eq)]

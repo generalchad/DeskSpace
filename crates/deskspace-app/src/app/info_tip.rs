@@ -34,6 +34,15 @@ impl App {
             ui.show_text_tip(&text, space.rect().origin());
             return;
         }
+        // A masked space's items tip nothing: their names and states are
+        // what Privacy mode hides (D34).
+        if self
+            .pointer
+            .hovered()
+            .is_some_and(|(surface, _)| self.is_masked(surface))
+        {
+            return;
+        }
         if let Some((id, item, anchor)) = self.pointer.status_cell_hover
             && let Some(space) = self.config.desktop.space(id)
             && let Some(text) = self

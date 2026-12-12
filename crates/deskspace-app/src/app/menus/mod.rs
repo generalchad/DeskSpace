@@ -22,9 +22,9 @@ use super::{
 use entries::{
     column_choice, details_header_menu, filter_tab_menu, group_after, keep_sorted_after,
     lens_folder_entries, lens_view_after, new_entries, new_shortcut_choice, new_shortcut_entries,
-    new_shortcut_menu, sort_rule_after, space_appearance_menu, space_group_menu, space_sort_menu,
-    space_tabs_menu, space_view_menu, tab_group_entries, tray_menu_entries, undo_menu_entries,
-    view_after,
+    new_shortcut_menu, privacy_menu, sort_rule_after, space_appearance_menu, space_group_menu,
+    space_sort_menu, space_tabs_menu, space_view_menu, tab_group_entries, tray_menu_entries,
+    undo_menu_entries, view_after,
 };
 
 pub(super) use entries::GroupTarget;
@@ -342,10 +342,9 @@ impl App {
             let can_fit = self.config.desktop.space(id).is_some_and(Space::can_fit);
             entries.push(menu_item(MenuId::Fit, "Fit to contents").enabled(can_fit));
         }
-        self.fold.set_menu_open(true);
+        self.hold_for_menu(ui, true);
         let choice = ui.item_menu(&paths, &entries, at);
-        self.fold.set_menu_open(false);
-        self.arm_fold_timer(ui, std::time::Instant::now());
+        self.hold_for_menu(ui, false);
         match choice {
             Some(ItemMenuChoice::App(choice)) => match MenuId::from_id(choice) {
                 Some(MenuId::RenameItem) => self.begin_item_rename(ui, surface, item),
@@ -408,10 +407,9 @@ impl App {
             return;
         };
         let entries = details_header_menu(space.view(), self.is_onedrive_lens(id));
-        self.fold.set_menu_open(true);
+        self.hold_for_menu(ui, true);
         let picked = ui.popup_menu(&entries, at);
-        self.fold.set_menu_open(false);
-        self.arm_fold_timer(ui, std::time::Instant::now());
+        self.hold_for_menu(ui, false);
         let Some(choice) = picked.and_then(MenuId::from_id) else {
             return;
         };
@@ -453,6 +451,7 @@ impl App {
             menu_item(MenuId::FilterItems, "Filter items\u{2026}")
                 .enabled(!self.is_effectively_folded(id)),
             menu_item(MenuId::Lock, "Lock position").checked(space.locked()),
+            privacy_menu(space),
         ]);
         if space.can_fit() {
             entries.push(menu_item(MenuId::Fit, "Fit to contents"));
@@ -542,10 +541,9 @@ impl App {
         let Some(entries) = self.space_menu_entries(id, can_paste_shortcut) else {
             return;
         };
-        self.fold.set_menu_open(true);
+        self.hold_for_menu(ui, true);
         let picked = ui.popup_menu(&entries, at);
-        self.fold.set_menu_open(false);
-        self.arm_fold_timer(ui, std::time::Instant::now());
+        self.hold_for_menu(ui, false);
         let Some(raw) = picked else {
             return;
         };
@@ -585,6 +583,8 @@ impl App {
                 let effects = self.toggle_space_lock(id, at);
                 self.run(ui, effects);
             }
+            Some(MenuId::PrivacyMode) => self.toggle_space_privacy(ui, id, at),
+            Some(MenuId::HideFromCapture) => self.toggle_space_exclude_capture(ui, id, at),
             Some(MenuId::SpaceTint) => self.pick_space_color(ui, id, at, SpaceColor::Tint),
             Some(MenuId::SpaceText) => self.pick_space_color(ui, id, at, SpaceColor::Text),
             Some(MenuId::ResetAppearance) => self.follow_all_spaces(ui, id, at),
@@ -753,11 +753,13 @@ impl App {
             self.debug.is_some(),
             self.visibility_entry(),
             self.peek_entry(),
+            self.privacy_entry(),
             self.update.ready_version(),
         );
         if let Some(choice) = ui.popup_menu(&entries, at).and_then(MenuId::from_id) {
             match choice {
                 MenuId::Debug => return self.open_debug(ui),
+                MenuId::GlobalPrivacy => return self.toggle_global_privacy(ui),
                 MenuId::CheckUpdates => return self.start_update_check(ui, true),
                 MenuId::InstallUpdate => {
                     return self.install_ready_update(ui, InstallMode::Passive);

@@ -131,6 +131,7 @@ impl App {
         session.glyphs = glyphs;
         session.lens_icons = lens_icons;
         session.onedrive_lenses = self.onedrive_lenses.clone();
+        session.global_privacy = self.privacy.is_global();
         let scope = session.scope.space();
         let preview = self.space_preview(scope);
         self.settings_ui.session.as_ref().map(|session| {
@@ -316,6 +317,11 @@ impl App {
             SettingsEvent::Changed { field, value } if editing_space => {
                 self.on_space_field(ui, field, value);
             }
+            // Session-only and outside the config, so Cancel leaves it (D34).
+            SettingsEvent::Changed {
+                field: settings::field::GLOBAL_PRIVACY,
+                value: FieldValue::Toggle(on),
+            } => self.set_global_privacy(ui, on),
             SettingsEvent::Changed { field, value } => {
                 let effect = settings::apply_field(
                     &mut self.config,
@@ -767,12 +773,17 @@ impl App {
             let title_restored = snapshot
                 .restore_title()
                 .is_some_and(|command| self.dispatch(command, at).is_applied());
+            let privacy_restored = snapshot
+                .restore_privacy()
+                .map(|command| self.dispatch(command, at).is_applied())
+                .contains(&true);
             if look_restored
                 || view_restored
                 || tabs_restored
                 || fold_restored
                 || folder_restored
                 || title_restored
+                || privacy_restored
             {
                 self.restyle_space(ui, snapshot.id);
                 self.reflow_space(ui, snapshot.id);

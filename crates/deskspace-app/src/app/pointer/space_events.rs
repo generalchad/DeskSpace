@@ -144,6 +144,7 @@ impl App {
             self.pointer.back_press = None;
             self.pointer.fold_press = None;
             self.dismiss_info_tip(ui);
+            self.end_keyboard_reveal(ui);
             self.refresh_shell_display(ui);
             ui.on_desktop_click();
         }

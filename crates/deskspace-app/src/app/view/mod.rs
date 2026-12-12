@@ -107,6 +107,7 @@ impl App {
             let stale_id = SpaceId(*stale);
             self.fold.clear_space(stale_id);
             self.fold.invalidate_title(stale_id);
+            self.privacy.forget(stale_id);
             ui.destroy_space(*stale, delete);
         }
         self.refresh_tray(ui);
@@ -169,6 +170,7 @@ impl App {
                 .highlighted()
                 .is_some_and(|id| surface == Surface::Space(id)),
             highlight_fades: self.animations_play(),
+            masked: self.is_masked(surface),
             focused: (self.selection.surface == Some(surface))
                 .then_some(self.selection.focused)
                 .flatten(),

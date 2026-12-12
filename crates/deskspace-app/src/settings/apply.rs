@@ -5,7 +5,7 @@ use super::config_pages::{ANIMATION_SETTINGS, CONFIG_SETTINGS};
 use super::fold_fields::{NEW_SPACE_FOLD_SETTINGS, fold_edit};
 use super::ids::field;
 use super::look_pages::{LOOK_SETTINGS, SHADOW_SETTINGS};
-use super::pages::{FOLDER_SETTINGS, TAB_SETTINGS, parse_patterns};
+use super::pages::{FOLDER_SETTINGS, TAB_SETTINGS, parse_patterns, privacy_edit};
 use super::session::Session;
 use super::setting;
 use super::tables::{
@@ -299,6 +299,9 @@ pub fn space_edit(
         return Some(edit);
     }
     if let Some(edit) = fold_edit(config, session, id, &value) {
+        return Some(edit);
+    }
+    if let Some(edit) = privacy_edit(config, session, id, &value) {
         return Some(edit);
     }
     if let Some(edit) = tabs_edit(config, session, id, &value) {
@@ -1133,6 +1136,33 @@ mod tests {
             .is_none(),
             "General is DeskSpace's"
         );
+    }
+
+    #[test]
+    fn each_privacy_switch_sends_its_own_command() {
+        let (mut config, id) = config_with_space("Work");
+        let mut session = Session::new(&config);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
+        let mut edit = |config: &Config, field: u32| {
+            space_edit(
+                config,
+                &mut session,
+                field,
+                FieldValue::Toggle(true),
+                true,
+                Path::new("C:/Users/me"),
+            )
+            .unwrap()
+        };
+        let (space, command, effect) = edit(&config, field::PRIVACY_MODE);
+        assert_eq!(space, id);
+        assert_eq!(effect, FieldEffect::Appearance);
+        assert_eq!(command, Command::SetSpacePrivacy { id, on: true });
+        apply(&mut config.desktop, command);
+
+        // Privacy mode is on now, and stays as it is.
+        let (_, command, _) = edit(&config, field::PRIVACY_EXCLUDE_CAPTURE);
+        assert_eq!(command, Command::SetSpaceExcludeCapture { id, on: true });
     }
 
     #[test]

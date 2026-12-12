@@ -27,6 +27,10 @@ pub struct SpaceSnapshot {
     pub fold: deskspace_core::fold::FoldSettings,
     /// A lens's folder view; `None` for a normal space.
     pub folder: Option<FolderView>,
+    /// The space's own Privacy mode (D34).
+    pub privacy: bool,
+    /// Whether the space is kept out of screen captures (D34).
+    pub exclude_capture: bool,
 }
 
 impl SpaceSnapshot {
@@ -40,6 +44,8 @@ impl SpaceSnapshot {
             tabs: space.tabs().clone(),
             fold: space.fold(),
             folder: space.folder_view().cloned(),
+            privacy: space.privacy(),
+            exclude_capture: space.exclude_capture(),
         }
     }
 
@@ -74,6 +80,21 @@ impl SpaceSnapshot {
             id: self.id,
             fold: self.fold,
         }
+    }
+
+    /// The commands that put the space's Privacy mode and capture exclusion
+    /// back.
+    pub fn restore_privacy(&self) -> [Command; 2] {
+        [
+            Command::SetSpacePrivacy {
+                id: self.id,
+                on: self.privacy,
+            },
+            Command::SetSpaceExcludeCapture {
+                id: self.id,
+                on: self.exclude_capture,
+            },
+        ]
     }
 
     /// The command that puts a lens's folder view back, if it had one.
@@ -125,6 +146,9 @@ pub struct Session {
     /// build so `Status` appears in Sort by / Group by and `Show sync status`
     /// is enabled on the Folder page only for them.
     pub onedrive_lenses: HashSet<SpaceId>,
+    /// Privacy mode for every space, the app's session-only switch (D34),
+    /// synced before each form build so General shows it.
+    pub global_privacy: bool,
     pub dirty: bool,
     /// The scope being edited.
     pub scope: Scope,
@@ -177,6 +201,7 @@ impl Session {
             glyphs: BTreeMap::new(),
             lens_icons: BTreeMap::new(),
             onedrive_lenses: HashSet::new(),
+            global_privacy: false,
             dirty: false,
             scope: Scope::AllSpaces,
             scope_kind: ScopeKind::AllSpaces,

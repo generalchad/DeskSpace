@@ -114,6 +114,7 @@ impl App {
         let previous_fold_title = self.fold.title_hovered;
         if let Surface::Space(id) = surface {
             self.record_fold_activity(ui, id);
+            self.reveal_under_pointer(ui, id);
             let title_hit = self
                 .config
                 .desktop
@@ -306,6 +307,7 @@ impl App {
                 self.fold.schedule_leave(id, now);
             }
             self.arm_fold_timer(ui, now);
+            self.mask_after_leave(ui, id);
         }
         if self
             .pointer

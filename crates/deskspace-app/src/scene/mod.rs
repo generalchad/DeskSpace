@@ -1,6 +1,7 @@
 mod chrome;
 mod details;
 mod layer;
+mod privacy;
 mod status;
 mod tabs;
 mod thumbnails;
@@ -109,6 +110,9 @@ pub struct ViewState {
     /// Whether that outline fades in and out rather than switching, as
     /// Windows' "Animation effects" says.
     pub highlight_fades: bool,
+    /// Privacy mode masks the space's names and icons (ROADMAP D34): its
+    /// own or the session's Privacy mode is on and nothing reveals it.
+    pub masked: bool,
     /// The item with keyboard focus, drawn with a focus rectangle.
     pub focused: Option<ItemId>,
     /// A lens whose folder cannot be listed (missing, unreachable network
@@ -226,6 +230,7 @@ pub fn space_scene_with_details(
     icons: &mut IconCache,
     glyph: Option<Icon>,
 ) -> SpaceScene {
+    let masked = view.masked;
     let SurfaceLook {
         theme,
         palette,
@@ -335,7 +340,7 @@ pub fn space_scene_with_details(
 
     let browsed = !view.subfolder.as_os_str().is_empty();
     let back = browsed.then(|| back_button_rect(space.title_height));
-    SpaceScene {
+    let mut scene = SpaceScene {
         chrome: true,
         title: browse_title(space.title(), &view.subfolder),
         title_keeps_end: browsed,
@@ -384,6 +389,8 @@ pub fn space_scene_with_details(
         folded,
         highlight: view.highlight,
         highlight_fades: view.highlight_fades,
+        masked: false,
+        exclude_capture: space.exclude_capture(),
         drop_into: if space.is_lens() {
             DropInto::Folder
         } else {
@@ -471,7 +478,11 @@ pub fn space_scene_with_details(
                 )
             })
             .flatten(),
+    };
+    if masked {
+        privacy::mask(&mut scene);
     }
+    scene
 }
 
 /// Whether items on `space` carry their `CloudStatus` into the scene:
@@ -1101,6 +1112,82 @@ pub(crate) mod tests {
         );
         assert!(scene.highlight);
         assert!(!ViewState::default().highlight);
+    }
+
+    #[test]
+    fn a_masked_space_carries_no_name_and_a_revealed_one_does() {
+        let space = details_space();
+        let theme = Theme::default();
+        let scene_with = |masked| {
+            let mut cells = |_: &Item| vec!["10/24/2026".into(), "Text Document".into()];
+            space_scene_with_details(
+                &space,
+                surface_look(&theme, &theme.palette(true)),
+                ViewState {
+                    masked,
+                    ..ViewState::default()
+                },
+                Some(&mut cells),
+                &mut IconCache::new(),
+                None,
+            )
+        };
+        let revealed = scene_with(false);
+        assert!(!revealed.masked);
+        assert_eq!(revealed.items[0].label, "report");
+        assert!(
+            revealed.items[0]
+                .cells
+                .contains(&"Text Document".to_owned())
+        );
+
+        let masked = scene_with(true);
+        assert!(masked.masked);
+        let item = &masked.items[0];
+        assert_eq!(item.label, privacy::redacted("report"));
+        let names = std::iter::once(&item.label).chain(&item.cells);
+        assert!(
+            names
+                .flat_map(|text| text.chars())
+                .all(|c| !c.is_alphanumeric())
+        );
+        assert_eq!(item.cells.len(), revealed.items[0].cells.len());
+
+        // A group header names its items' type or initials, so it masks too.
+        let mut grouped = revealed.clone();
+        grouped
+            .group_headers
+            .push(deskspace_platform::GroupHeaderVisual {
+                rect: Rect::new(0, 0, 100, 20),
+                label: "Text Document (1)".into(),
+                folded: false,
+            });
+        privacy::mask(&mut grouped);
+        assert_eq!(
+            grouped.group_headers[0].label,
+            privacy::redacted("Text Document (1)")
+        );
+    }
+
+    #[test]
+    fn capture_exclusion_reaches_the_scene() {
+        let mut desktop = Desktop::new();
+        let id = crate::fixtures::create_space(&mut desktop, "Work", Rect::new(0, 0, 240, 200));
+        let theme = Theme::default();
+        let scene_of = |desktop: &Desktop| {
+            space_scene(
+                desktop.space(id).unwrap(),
+                surface_look(&theme, &theme.palette(true)),
+                ViewState::default(),
+                &mut IconCache::new(),
+            )
+        };
+        assert!(!scene_of(&desktop).exclude_capture);
+        apply(
+            &mut desktop,
+            Command::SetSpaceExcludeCapture { id, on: true },
+        );
+        assert!(scene_of(&desktop).exclude_capture);
     }
 
     #[test]

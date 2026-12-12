@@ -7261,3 +7261,4 @@ takes an id listed here or used anywhere above
 - **C21.** Spaces hold shortcuts; lenses hold files (ROADMAP D3; app, platform, docs).
 - **K19.** Split `space.rs`: its chrome geometry into `space_chrome.rs` (core).
 - **C25b.** Privacy and capture-exclusion fields and commands on `Space` (junior, core).
+- **C25c.** Privacy mode and capture exclusion in the app: toggles, reveal, and masked scenes (junior, app).

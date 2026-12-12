@@ -300,7 +300,7 @@ pub fn build_form(
             Page::Fonts => fonts::font_page(config, &session.fonts),
             Page::NewSpaces => new_spaces_page(config, &env),
             Page::NewLenses => new_lenses_page(config, &env),
-            Page::General => general_page(config, &env),
+            Page::General => general_page(config, session.global_privacy, &env),
             Page::Desktop => desktop_page(config, &env),
             Page::Animations => animations_page(&config.window.animations, &env),
             Page::Hotkeys => hotkeys_page(session),
@@ -594,6 +594,7 @@ mod tests {
                 field::VIEW_SORT_KEY,
                 field::VIEW_GROUP,
                 field::VIEW_KEEP_SORTED,
+                field::GLOBAL_PRIVACY,
             ]
             .contains(&id)
     }
@@ -610,6 +611,7 @@ mod tests {
             .chain(row_ids(view_fields::NEW_LENS_VIEW_SETTINGS))
             .chain(row_ids(fold_fields::SPACE_FOLD_SETTINGS))
             .chain(row_ids(fold_fields::NEW_SPACE_FOLD_SETTINGS))
+            .chain(row_ids(pages::SPACE_PRIVACY_SETTINGS))
             .collect();
         let (config, session) = setup();
         let form = form(&config, &session);
@@ -764,6 +766,7 @@ mod tests {
                     "Startup",
                     "Settings and menus",
                     "Space icons",
+                    "Privacy",
                     "Backup and reset",
                 ],
             ),
@@ -775,9 +778,24 @@ mod tests {
                 "New spaces",
                 vec!["Defaults for new spaces", "View", "Sort", "Fold"],
             ),
-            ("View", vec!["View", "Sort", "Fold", "Size"]),
+            ("View", vec!["View", "Sort", "Fold", "Privacy", "Size"]),
         ] {
             assert_eq!(headings(page_named(&built, page)), groups, "{page}");
+        }
+    }
+
+    #[test]
+    fn general_shows_the_session_only_privacy_switch() {
+        let (config, mut session) = setup();
+        for on in [false, true] {
+            session.global_privacy = on;
+            let built = form(&config, &session);
+            let switch = page_named(&built, "General")
+                .fields
+                .iter()
+                .find(|candidate| candidate.id == field::GLOBAL_PRIVACY)
+                .expect("General lists the switch");
+            assert!(matches!(switch.kind, FieldKind::Toggle { on: shown } if shown == on));
         }
     }
 
@@ -799,6 +817,8 @@ mod tests {
             ),
             ("View", field::VIEW_KEEP_SORTED, field::KEEP_SORTED_NOTE),
             ("View", field::FIT_CONTENTS, field::FIT_NOTE),
+            ("View", field::PRIVACY_EXCLUDE_CAPTURE, field::PRIVACY_NOTE),
+            ("General", field::GLOBAL_PRIVACY, field::GLOBAL_PRIVACY_NOTE),
             ("Folder", field::LENS_CHANGE, field::LENS_CHANGE_NOTE),
             (
                 "Desktop",

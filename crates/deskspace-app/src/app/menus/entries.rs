@@ -376,6 +376,19 @@ pub(super) fn filter_tab_menu(enabled: bool) -> MenuEntry {
     MenuEntry::submenu("New filter tab", entries).enabled(enabled)
 }
 
+/// A space's "Privacy" submenu (D34): its own Privacy mode, and keeping it
+/// out of screen captures.
+pub(super) fn privacy_menu(space: &Space) -> MenuEntry {
+    MenuEntry::submenu(
+        "Privacy",
+        vec![
+            menu_item(MenuId::PrivacyMode, "Privacy mode").checked(space.privacy()),
+            menu_item(MenuId::HideFromCapture, "Hide from screen capture")
+                .checked(space.exclude_capture()),
+        ],
+    )
+}
+
 /// The tray's update entry: install a downloaded update, or check.
 pub(super) fn update_menu_entry(ready_version: Option<&str>) -> MenuEntry {
     match ready_version {
@@ -407,6 +420,7 @@ pub(super) fn tray_menu_entries(
     has_debug: bool,
     visibility: MenuEntry,
     peek: MenuEntry,
+    privacy: MenuEntry,
     ready_version: Option<&str>,
 ) -> Vec<MenuEntry> {
     let [undo_entry, redo_entry] = undo;
@@ -419,8 +433,7 @@ pub(super) fn tray_menu_entries(
     if has_debug {
         entries.push(menu_item(MenuId::Debug, "Debug\u{2026}"));
     }
-    entries.push(visibility);
-    entries.push(peek);
+    entries.extend([visibility, peek, privacy]);
     entries.extend(new_entries());
     entries.extend([
         MenuEntry::Separator,
@@ -1227,5 +1240,30 @@ mod tests {
             filter_tab_menu(false),
             MenuEntry::Submenu { enabled: false, .. }
         ));
+    }
+
+    #[test]
+    fn the_privacy_menu_checks_the_space_s_own_switches() {
+        use crate::fixtures::{apply, create_space};
+        use deskspace_core::{Command, Desktop};
+
+        let mut desktop = Desktop::new();
+        let id = create_space(&mut desktop, "A", Rect::new(0, 0, 100, 100));
+        apply(
+            &mut desktop,
+            Command::SetSpaceExcludeCapture { id, on: true },
+        );
+        let MenuEntry::Submenu { label, entries, .. } = privacy_menu(desktop.space(id).unwrap())
+        else {
+            panic!("expected a submenu");
+        };
+        assert_eq!(label, "Privacy");
+        assert_eq!(
+            item_checks(&entries),
+            [
+                (Some(MenuId::PrivacyMode), false),
+                (Some(MenuId::HideFromCapture), true),
+            ]
+        );
     }
 }

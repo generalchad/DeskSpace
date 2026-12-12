@@ -37,6 +37,7 @@ mod lens;
 mod menus;
 mod persist;
 mod pointer;
+mod privacy;
 mod rename;
 mod selection;
 mod settings_backup;
@@ -252,6 +253,8 @@ pub struct App {
     filter: filter::FilterBarState,
     /// Session-only fold runtime state (`app/fold.rs`, D36).
     fold: fold::FoldRuntime,
+    /// Session-only Privacy mode state (`app/privacy.rs`, D34).
+    privacy: privacy::PrivacyRuntime,
     /// Target surface of the active zoom pop-up, so its buttons act on the
     /// space or desktop being zoomed (D52).
     zoom_target: Option<Surface>,
@@ -325,6 +328,7 @@ impl App {
             edit: EditState::default(),
             filter: filter::FilterBarState::default(),
             fold: fold::FoldRuntime::default(),
+            privacy: privacy::PrivacyRuntime::default(),
             zoom_target: None,
             autosave: Autosave::default(),
             view_cache: ViewCache::default(),
@@ -540,6 +544,7 @@ impl App {
             Timer::Notice => self.clear_notices(ui),
             Timer::LensWindow => self.sync_watches(ui),
             Timer::FoldTick => self.on_fold_tick(ui, std::time::Instant::now()),
+            Timer::PrivacyMask => self.on_privacy_tick(ui, std::time::Instant::now()),
         }
     }
 
@@ -558,6 +563,7 @@ impl App {
             }
             HotkeyAction::OpenSettings => self.open_settings(ui),
             HotkeyAction::Peek => self.toggle_peek(ui),
+            HotkeyAction::TogglePrivacy => self.toggle_global_privacy(ui),
         }
     }
 
@@ -631,9 +637,7 @@ impl EventHandler for App {
             Event::Started => self.on_started(ui),
             Event::Space { id, event } => self.on_space_event(ui, SpaceId(id), event),
             Event::EditKey(key) => {
-                if let Some(Surface::Space(id)) = self.selection.surface {
-                    self.record_fold_activity(ui, id);
-                }
+                self.on_space_keys(ui);
                 if !self.apply_filter_key(ui, key) {
                     self.apply_edit_key(ui, key);
                 }
@@ -646,32 +650,25 @@ impl EventHandler for App {
             Event::RenameSelection => self.begin_f2_rename(ui),
             Event::ShowProperties => self.show_properties(ui),
             Event::SelectionKey(key) => {
-                if let Some(Surface::Space(id)) = self.selection.surface {
-                    self.record_fold_activity(ui, id);
-                }
+                self.on_space_keys(ui);
                 self.on_selection_key(ui, key);
             }
             Event::SelectAll => {
-                if let Some(Surface::Space(id)) = self.selection.surface {
-                    self.record_fold_activity(ui, id);
-                }
+                self.on_space_keys(ui);
                 self.select_all_in_space(ui);
             }
             Event::Typed(ch) => {
-                if let Some(Surface::Space(id)) = self.selection.surface {
-                    self.record_fold_activity(ui, id);
-                }
+                self.on_space_keys(ui);
                 self.on_typed(ui, ch);
             }
             Event::Navigate(key) => {
-                if let Some(Surface::Space(id)) = self.selection.surface {
-                    self.record_fold_activity(ui, id);
-                }
+                self.on_space_keys(ui);
                 self.unfocus_filter_bar(ui);
                 self.on_navigate(ui, key);
             }
             Event::PointerDownOutside { on_desktop } => {
                 self.dismiss_info_tip(ui);
+                self.end_keyboard_reveal(ui);
                 self.unfocus_filter_bar(ui);
                 if self.edit.is_active() {
                     self.finish_rename(ui, true);

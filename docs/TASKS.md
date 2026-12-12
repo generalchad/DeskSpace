@@ -111,6 +111,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | What a space looks like, refresh/re-flow, takeover | `deskspace-app/src/app/view/` (`mod.rs`, `system_look.rs`, `cache.rs`, `look.rs`, `layer.rs`) |
 | Surface (space or desktop layer) lookups | `deskspace-app/src/app/hit.rs` |
 | Mouse, resize, hover | `deskspace-app/src/app/pointer/` (`mod.rs` gestures, `hover.rs` hover and cursor, `space_events.rs` the event entry) |
+| Privacy mode: which spaces mask, reveal, re-mask | `deskspace-app/src/app/privacy.rs` (`PrivacyRuntime`, `App::is_masked`), `deskspace-app/src/scene/privacy.rs` (what a masked scene carries) |
 | The mouse wheel: zoom, Details sideways, the view's axis | `deskspace-app/src/app/wheel.rs` |
 | Ctrl+wheel, zoom, the zoom pop-up's behavior | `deskspace-app/src/app/zoom.rs` |
 | Drag, drag image, drag out | `deskspace-app/src/app/drag.rs`, `deskspace-app/src/app/snap.rs` |
@@ -127,7 +128,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | Settings pages, fields, `field::` ids (pure) | `deskspace-app/src/settings/` (`mod.rs`, `ids.rs`, `setting.rs` (`Setting`, a field as one row), `tables.rs`, `nav_groups.rs` (`Page`), `look_pages.rs` the look's pages, `config_pages.rs` DeskSpace's and the new-space defaults, `pages.rs` a space's own, `view_fields.rs` and `fold_fields.rs` the cards those share, `apply.rs`, `session.rs`) |
 | Show/hide, desktop verb, start with Windows | `deskspace-app/src/app/visibility.rs` |
 | Update checks, downloads, automatic installs | `deskspace-app/src/app/update.rs`, `deskspace-update/src/lib.rs` |
-| Model → `SpaceScene` (pure) | `deskspace-app/src/scene/` (`mod.rs`, `details.rs`, `status.rs`, `chrome.rs`, `thumbnails.rs`) |
+| Model → `SpaceScene` (pure) | `deskspace-app/src/scene/` (`mod.rs`, `details.rs`, `status.rs`, `chrome.rs`, `thumbnails.rs`, `privacy.rs`) |
 | Test fixtures that build the model through `Command`s | `deskspace-app/src/fixtures.rs` |
 | Managed store for dropped files | `deskspace-app/src/storage.rs` |
 | Events the platform raises | `deskspace-platform/src/input.rs` |
@@ -650,17 +651,11 @@ lands.
 - [ ] **C25. Privacy mode and capture exclusion (core, config, app, platform).**
   Design in `ROADMAP.md` D34. The model is built (C25b): `Space::privacy`,
   `Space::exclude_capture`, `Command::SetSpacePrivacy`, and
-  `Command::SetSpaceExcludeCapture`.
-  - [ ] **C25c (junior, app).** Add pure label-masking (`redacted` bars) and
-    hover-reveal helpers in `deskspace-app/src/scene/` (moved here from C25b,
-    since this task first calls them). Add privacy and capture-exclusion
-    flags to `SpaceScene` (by the "a new visual in a space" recipe), wire
-    per-space and session-only global Privacy toggles (space menu, tray,
-    hotkey, Settings) and capture-exclusion toggles, hover reveal/re-mask timer
-    in `app/pointer/hover.rs` (including brief leave delay for menus and
-    keyboard-selection/rename reveal), and info-tip suppression while masked.
-    Unit tests asserting masked vs. hovered `SpaceScene` output.
-  - [ ] **C25d (senior, platform, render).** After: C25c. Draw blurred icons
+  `Command::SetSpaceExcludeCapture`. So is the app side (C25c): every toggle,
+  the reveal and re-mask in `app/privacy.rs`, and `SpaceScene::masked` and
+  `SpaceScene::exclude_capture`, whose masked texts arrive already redacted
+  (`scene/privacy.rs`), so the painter only draws them.
+  - [ ] **C25d (senior, platform, render).** Draw blurred icons
     via Direct2D `CLSID_D2D1GaussianBlur` (with CPU pixelate fallback on
     plain `ID2D1HwndRenderTarget`), redacted pill bars, and masked Details
     columns in `render/d2d/` with zero per-paint allocations (caching blur
@@ -1957,6 +1952,7 @@ that has it.
 | L5 (v0.3) (part script) (F-54) | Copy a file and a folder in Explorer; "New shortcut ▸ Paste shortcut" in a space (and from the Items page's + tile) makes two shortcuts and the originals stay; with nothing on the clipboard the entry is grey. |
 | L6 (v0.3) (part script) (F-55) | "Add files…" on a space lists the standard Open dialog on the Desktop; picking a file and a `.lnk` gives that space a shortcut to the file and a copy of the `.lnk`, and both originals stay where they were; on a lens, the picked files move into its folder; Cancel adds nothing. |
 | C21b (part script) (D3) | Copy a file, a folder, and a `.lnk` in Explorer and paste them into a normal space: each file and the folder gets a working shortcut, the `.lnk` is copied, every original stays, and the three are selected; the Undo entry reads "Paste 3 items" and takes them all back. Cut the same three and paste: the same, the cut ghosting clears, and the originals still stay. Cut an item in one space and paste it into another: it moves. Copy an item in a space and paste it into another: a copy of its shortcut appears there and the item stays. Paste onto a lens still moves (cut) or copies the files into its folder. |
+| C25c (part script) (D34) | Until C25d draws them, a masked name shows as a bar of blocks and icons stay sharp. In light and dark: a space's menu has Privacy after Lock position, with Privacy mode and Hide from screen capture, each checked to match the space and undone by Ctrl+Z. Turn on Privacy mode: the space's names, Details cells, and group headers mask, and the title stays. Point at it: it shows at once; move off: it masks again after about half a second, and not while its menu or an item's menu is open. After arrow keys in it, it stays shown when the pointer leaves, while an item stays selected and until the next click anywhere; a rename in it keeps it shown while it is open. No item info tip shows over a masked space. The tray's Privacy mode, a hotkey bound in Settings > Hotkeys, and Settings > General > "Privacy mode for all spaces" mask every space and lens at once, never the taken-over desktop's icons; Cancel leaves that switch as it is, and it is off after a restart. A space's View page has a Privacy card with both switches; Cancel puts them back. |
 | Drag and drop (v0.3) (part script) (F-36, F-37) | The move, copy, and link cursors (link over a normal space for a plain file); no `- Copy` left on the desktop after a drag out; the drag image over Explorer and over spaces; the in-space ghost. |
 | Selection (part script) (F-41, F-42) | A space click focuses the desktop and clears its selection; check boxes in both Explorer modes; rubber-band and Ctrl+A. |
 | Clipboard and rename (v0.3) (part script) (F-38, F-02) | Cut, copy, and paste, with cut ghosting and its clearing when another app takes the clipboard; F2 item rename. |
@@ -2124,6 +2120,7 @@ refreshed.
 - `icon_scale` and `space_scale` (`app/view/look.rs`, found 2026-12-01) take the desktop's icon size from `GetViewModeAndIconSize` as physical pixels. In an Explorer window at 125 % the view's icon size is a 96-DPI one: 96 draws an icon of about 120 px. If the desktop's view counts the same way, Match Explorer draws 48 px icons beside Explorer's 60 px at 125 %; not seen on the desktop itself. Suggested task: compare the two at 125 %, and scale the size if they differ.
 - `win32_shield_keeps_spaces_above_rising_desktop_and_releases_cleanly` (`win32/space_window/zorder.rs`, found 2026-12-02) fails every run on the maintainer's machine at `pos1(shadow) < pos1(app)`, at `2e16223` too, while a debug DeskSpace was running. It makes real top-level windows, so the desktop's own z-order may be what it sees. Suggested task: rerun it with no DeskSpace running; if it still fails, scope its z-order reading to its own windows as `647f727` did for the mock shield test. On 2026-12-11 it failed once in a full workspace run on an agent's machine, then passed three runs alone and the next full run, so it is intermittent rather than constant.
 - The icon-download question (`App::ask_icon_consent`, found 2026-12-11 while checking N5c): it takes the foreground with "Download icons" as its default button, about five seconds after a new space asks for an icon. A space a script creates (`--verb new-space`) raises it while the user works in another app, where a keystroke answered it on the agent's run about 0.4 s after it opened. Suggested task: make "No thanks" the default, or hold the question until the user next touches a space.
+- File sizes after C25c (2026-12-12): `app/settings_session.rs` is at the 800-line limit in non-test lines, and `app/menus/mod.rs` (796) and `app.rs` (789) are close, so the next change to any of them fails `file_size`. Suggested task: a K split of each, for example the Cancel and preview halves of `settings_session.rs`, the space menu's dispatch out of `menus/mod.rs`, and `on_event`'s arms out of `app.rs`.
 - `crates/deskspace-app/src/app/pointer/space_events.rs` (B57, 2026-12-06): 0.0% line coverage (0/77 lines); `Ui`-coupled event routing. Suggested task: extract pure routing decisions or test after R20 introduces a `Ui` seam.
 - `crates/deskspace-app/src/app/debug/simulate.rs` (B57, 2026-12-06): 0.0% line coverage (0/74 lines); debug simulator handlers take `&mut Ui`. Suggested task: cover debug simulator actions after R20 separates `Ui`.
 - `crates/deskspace-app/src/app/debug/system.rs` (B57, 2026-12-06): 0.0% line coverage (0/47 lines); debug system readout formatting. Suggested task: unit-test formatting helpers and cover `Ui` calls after R20.

@@ -16,7 +16,9 @@ use super::view_fields::{new_lens_view_fields, new_space_view_fields};
 use super::*;
 use super::{index_of, labels};
 
-pub(super) fn general_page(config: &Config, env: &Env) -> SettingsPage {
+/// DeskSpace's General page. `global_privacy` is the session-only Privacy
+/// mode for every space, which the page shows but the config never holds.
+pub(super) fn general_page(config: &Config, global_privacy: bool, env: &Env) -> SettingsPage {
     SettingsPage {
         title: "General".into(),
         fields: vec![
@@ -30,6 +32,17 @@ pub(super) fn general_page(config: &Config, env: &Env) -> SettingsPage {
             Field::note(field::ICON_DOWNLOADS_NOTE, icon_downloads_note()),
             Field::button(field::SUGGEST_ICONS, "", "Suggest icons")
                 .enabled(config.window.icon_downloads != IconDownloads::Declined),
+            Field::heading(field::GLOBAL_PRIVACY_HEADING, "Privacy"),
+            Field::toggle(
+                field::GLOBAL_PRIVACY,
+                "Privacy mode for all spaces",
+                global_privacy,
+            ),
+            Field::note(
+                field::GLOBAL_PRIVACY_NOTE,
+                "Blurs every space's icons and hides their names until you point at \
+                 one. Takes effect right away, and lasts until DeskSpace closes.",
+            ),
             Field::heading(field::BACKUP_HEADING, "Backup and reset"),
             Field::button(field::EXPORT_SETTINGS, "", "Export settings\u{2026}"),
             Field::button(field::IMPORT_SETTINGS, "", "Import settings\u{2026}"),
@@ -694,7 +707,7 @@ mod tests {
         let config = Config::new();
         let env = Env::default();
         let pages = [
-            general_page(&config, &env),
+            general_page(&config, false, &env),
             desktop_page(&config, &env),
             new_spaces_page(&config, &env),
             new_lenses_page(&config, &env),

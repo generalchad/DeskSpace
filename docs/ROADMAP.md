@@ -1227,6 +1227,14 @@ A native, lightweight, offline Windows desktop organizer that:
     `SetWindowDisplayAffinity` with `WDA_EXCLUDEFROMCAPTURE` (Windows 10 2004+)
     to the space window, its shadow, and its overlays so spaces remain visible
     to the user on screen while omitted from screen shares and screenshots.
+  - *Decided 2026-12-12 (maintainer, `C25c`):* a space's menu holds a
+    "Privacy" submenu after "Lock position" with "Privacy mode" and "Hide
+    from screen capture". In Settings, a space's View page has a Privacy card
+    with both, and DeskSpace › General has "Privacy mode for all spaces",
+    which acts at once, is never saved, and is not undone by Cancel. Global
+    Privacy mode masks spaces and lenses only, never the taken-over desktop's
+    loose icons. A space masks again 400 ms after the pointer leaves it, the
+    grace hover-fold uses (D36).
 
 - **D35. Quick-hide (2026-12-07, maintainer)** (`F-10`, `F-11`, `F-77`, `C36`):
   - *Trigger:* Double-clicking an empty spot of the desktop toggles Quick-hide

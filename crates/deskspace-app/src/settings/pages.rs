@@ -45,6 +45,14 @@ pub(super) fn view_page(space: Option<&Space>, include_status: bool, env: &Env) 
         &space.map_or_else(FoldSettings::default, Space::fold),
         env,
     ));
+    let privacy = space.map_or_else(PrivacyFlags::default, PrivacyFlags::of);
+    fields.push(Field::heading(field::PRIVACY_HEADING, "Privacy"));
+    fields.extend(
+        SPACE_PRIVACY_SETTINGS
+            .iter()
+            .map(|row| row.field(&privacy, env)),
+    );
+    fields.push(Field::note(field::PRIVACY_NOTE, PRIVACY_NOTE));
     // Fitting is geometry, not a look, so it does not wait for the space to be
     // customized. It applies only where `Space::can_fit` says.
     fields.extend([
@@ -57,6 +65,83 @@ pub(super) fn view_page(space: Option<&Space>, include_status: bool, env: &Env) 
         title: "View".into(),
         fields,
     }
+}
+
+/// What the Privacy card's two switches do, and what they leave alone.
+const PRIVACY_NOTE: &str = "Privacy mode blurs this space's icons and hides their names \
+     until you point at it. Hidden from screen capture, the space still shows on your \
+     screen but not in screenshots or screen shares.";
+
+/// A space's two Privacy switches (D34), which its View page's Privacy card
+/// edits.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct PrivacyFlags {
+    pub(super) privacy: bool,
+    pub(super) exclude_capture: bool,
+}
+
+impl PrivacyFlags {
+    fn of(space: &Space) -> Self {
+        Self {
+            privacy: space.privacy(),
+            exclude_capture: space.exclude_capture(),
+        }
+    }
+}
+
+/// The Privacy card of a space's View page. A space masks as it is told at
+/// once, so an edit restyles it.
+pub(super) const SPACE_PRIVACY_SETTINGS: &[Setting<PrivacyFlags>] = &[
+    Setting {
+        id: field::PRIVACY_MODE,
+        label: "Privacy mode",
+        effect: FieldEffect::Appearance,
+        enabled: |_, _| true,
+        control: Control::Toggle {
+            get: |flags, _| flags.privacy,
+            set: |flags, on, _| flags.privacy = on,
+        },
+    },
+    Setting {
+        id: field::PRIVACY_EXCLUDE_CAPTURE,
+        label: "Hide from screen capture",
+        effect: FieldEffect::Appearance,
+        enabled: |_, _| true,
+        control: Control::Toggle {
+            get: |flags, _| flags.exclude_capture,
+            set: |flags, on, _| flags.exclude_capture = on,
+        },
+    },
+];
+
+/// The command for an edit on the selected space's Privacy card: the one
+/// switch the row changed.
+pub(super) fn privacy_edit(
+    config: &Config,
+    session: &mut Session,
+    id: u32,
+    value: &FieldValue,
+) -> Option<(SpaceId, Command, FieldEffect)> {
+    let row = setting::find(SPACE_PRIVACY_SETTINGS, id)?;
+    let space = scope_space(config, session)?;
+    let before = PrivacyFlags::of(space);
+    let mut flags = before;
+    // The Privacy rows read nothing from Windows.
+    let effect = row.apply(&mut flags, value, &Env::default())?;
+    session.dirty = true;
+    let id = space.id;
+    let command = if flags.privacy == before.privacy {
+        Command::SetSpaceExcludeCapture {
+            id,
+            on: flags.exclude_capture,
+        }
+    } else {
+        Command::SetSpacePrivacy {
+            id,
+            on: flags.privacy,
+        }
+    };
+    Some((id, command, effect))
 }
 
 /// The separator between a filter field's patterns, as typed and as shown.
@@ -310,6 +395,15 @@ const TABS_PAGINATE: Setting<TabSettings> = Setting {
 mod tests {
     use super::super::setting::check_rows_show_back_what_they_apply;
     use super::*;
+
+    #[test]
+    fn the_privacy_rows_show_back_what_they_apply() {
+        check_rows_show_back_what_they_apply(
+            SPACE_PRIVACY_SETTINGS,
+            PrivacyFlags::default,
+            &Env::default(),
+        );
+    }
 
     #[test]
     fn the_tab_rows_show_back_what_they_apply() {
