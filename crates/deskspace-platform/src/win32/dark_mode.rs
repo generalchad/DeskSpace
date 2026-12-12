@@ -107,6 +107,8 @@ pub(crate) enum ControlTheme {
     Explorer,
     /// Combo boxes and edits, as in the common file dialog.
     FileDialog,
+    /// Column headers in an Explorer-style list.
+    ItemsView,
 }
 
 impl ControlTheme {
@@ -123,6 +125,7 @@ impl ControlTheme {
             "Edit" if scrolls => Some(Self::Explorer),
             "ComboBox" | "Edit" => Some(Self::FileDialog),
             "Button" | "ListBox" | "SysListView32" | "msctls_trackbar32" => Some(Self::Explorer),
+            "SysHeader32" => Some(Self::ItemsView),
             _ if scrolls => Some(Self::Explorer),
             _ => None,
         }
@@ -177,6 +180,7 @@ pub(crate) fn theme_control(control: HWND, theme: ControlTheme, dark: bool) {
         (false, _) => PCWSTR::null(),
         (true, ControlTheme::Explorer) => w!("DarkMode_Explorer"),
         (true, ControlTheme::FileDialog) => w!("DarkMode_CFD"),
+        (true, ControlTheme::ItemsView) => w!("ItemsView"),
     };
     // SAFETY: `control` is a live control of ours; null restores the default.
     unsafe {
@@ -257,11 +261,20 @@ mod tests {
 
     #[test]
     fn anything_that_scrolls_takes_the_class_with_a_dark_scroll_bar() {
-        use ControlTheme::{Explorer, FileDialog};
+        use ControlTheme::{Explorer, FileDialog, ItemsView};
         assert_eq!(ControlTheme::for_class("Edit", false), Some(FileDialog));
         assert_eq!(ControlTheme::for_class("Edit", true), Some(Explorer));
         assert_eq!(ControlTheme::for_class("ComboBox", true), Some(FileDialog));
         assert_eq!(ControlTheme::for_class("ListBox", true), Some(Explorer));
+        assert_eq!(
+            ControlTheme::for_class("SysListView32", true),
+            Some(Explorer)
+        );
+        assert_eq!(
+            ControlTheme::for_class("SysHeader32", false),
+            Some(ItemsView),
+            "the list view's column titles"
+        );
         assert_eq!(
             ControlTheme::for_class("DeskSpaceSettingsPage", true),
             Some(Explorer),
