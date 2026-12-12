@@ -62,6 +62,8 @@ impl Desktop {
             | Command::SetSpaceTabs { id, .. }
             | Command::SetSpacePage { id, .. }
             | Command::SetSpaceIcon { id, .. }
+            | Command::SetSpacePrivacy { id, .. }
+            | Command::SetSpaceExcludeCapture { id, .. }
             | Command::MoveSpace { id, .. }
             | Command::SetSpaceRect { id, .. }
             | Command::PlaceSpace { id, .. }
@@ -147,6 +149,19 @@ mod tests {
         let touched = desktop.touched_by(&Command::AutoArrange { id: a });
         assert_eq!(touched, Touched::spaces([a]));
         assert!(!touched.layer);
+    }
+
+    #[test]
+    fn privacy_and_capture_exclusion_touch_only_their_space() {
+        let (desktop, a, _, _) = desktop_with_item();
+        for command in [
+            Command::SetSpacePrivacy { id: a, on: true },
+            Command::SetSpaceExcludeCapture { id: a, on: true },
+        ] {
+            let touched = desktop.touched_by(&command);
+            assert_eq!(touched, Touched::spaces([a]));
+            assert!(!touched.layer && !command.mutates_items());
+        }
     }
 
     #[test]

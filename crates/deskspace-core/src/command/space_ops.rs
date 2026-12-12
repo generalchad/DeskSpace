@@ -162,6 +162,24 @@ impl Desktop {
         })
     }
 
+    pub(super) fn apply_set_space_privacy(&mut self, id: SpaceId, on: bool) -> CommandOutcome {
+        self.with_space(id, |space| {
+            space.privacy = on;
+            CommandOutcome::Applied
+        })
+    }
+
+    pub(super) fn apply_set_space_exclude_capture(
+        &mut self,
+        id: SpaceId,
+        on: bool,
+    ) -> CommandOutcome {
+        self.with_space(id, |space| {
+            space.exclude_capture = on;
+            CommandOutcome::Applied
+        })
+    }
+
     pub(super) fn apply_move_space(
         &mut self,
         id: SpaceId,

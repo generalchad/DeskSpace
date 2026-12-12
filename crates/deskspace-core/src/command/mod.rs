@@ -113,6 +113,18 @@ pub enum Command {
         id: SpaceId,
         icon: SpaceIcon,
     },
+    /// Turns a space's own Privacy mode on or off (D34). A locked space
+    /// still takes it, as it takes a rename.
+    SetSpacePrivacy {
+        id: SpaceId,
+        on: bool,
+    },
+    /// Keeps a space's windows out of screen captures, or lets them back in
+    /// (D34, F-98). A locked space still takes it.
+    SetSpaceExcludeCapture {
+        id: SpaceId,
+        on: bool,
+    },
     /// Moves an unlocked space by `delta`, snapped to the grid and kept
     /// inside the bounds.
     MoveSpace {
@@ -343,6 +355,8 @@ impl Command {
             | Self::SetSpaceTabs { .. }
             | Self::SetSpacePage { .. }
             | Self::SetSpaceIcon { .. }
+            | Self::SetSpacePrivacy { .. }
+            | Self::SetSpaceExcludeCapture { .. }
             | Self::MoveSpace { .. }
             | Self::SetSpaceRect { .. }
             | Self::PlaceSpace { .. }
@@ -411,6 +425,10 @@ impl Desktop {
             Command::SetSpaceTabs { id, tabs } => self.apply_set_space_tabs(id, tabs),
             Command::SetSpacePage { id, page } => self.apply_set_space_page(id, page),
             Command::SetSpaceIcon { id, icon } => self.apply_set_space_icon(id, icon),
+            Command::SetSpacePrivacy { id, on } => self.apply_set_space_privacy(id, on),
+            Command::SetSpaceExcludeCapture { id, on } => {
+                self.apply_set_space_exclude_capture(id, on)
+            }
             Command::CreateSpace {
                 title,
                 at,
@@ -1532,6 +1550,33 @@ mod tests {
             CommandOutcome::Applied
         );
         assert_eq!(desktop.space(id).unwrap().icon(), &icon);
+    }
+
+    #[test]
+    fn privacy_and_capture_exclusion_set_even_on_a_locked_space() {
+        let mut desktop = Desktop::new();
+        let id = desktop.add_space("A", Rect::new(0, 0, 100, 100));
+        desktop.apply(Command::ToggleLock { id }, bounds());
+        for on in [true, true, false] {
+            let privacy = Command::SetSpacePrivacy { id, on };
+            assert_eq!(desktop.apply(privacy, bounds()), CommandOutcome::Applied);
+            let capture = Command::SetSpaceExcludeCapture { id, on };
+            assert_eq!(desktop.apply(capture, bounds()), CommandOutcome::Applied);
+            let space = desktop.space(id).unwrap();
+            assert_eq!((space.privacy(), space.exclude_capture()), (on, on));
+        }
+    }
+
+    #[test]
+    fn privacy_and_capture_exclusion_on_a_missing_space_are_not_found() {
+        let mut desktop = Desktop::new();
+        let id = SpaceId(999);
+        for command in [
+            Command::SetSpacePrivacy { id, on: true },
+            Command::SetSpaceExcludeCapture { id, on: true },
+        ] {
+            assert_eq!(desktop.apply(command, bounds()), CommandOutcome::NotFound);
+        }
     }
 
     #[test]
@@ -3030,6 +3075,8 @@ mod tests {
                 id: a,
                 icon: SpaceIcon::Automatic,
             },
+            Command::SetSpacePrivacy { id: a, on: true },
+            Command::SetSpaceExcludeCapture { id: a, on: true },
             Command::ToggleFold { id: a },
             Command::ToggleFold { id: a },
             Command::ToggleLock { id: a },

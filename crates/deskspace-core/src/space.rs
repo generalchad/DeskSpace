@@ -103,6 +103,14 @@ pub struct Space {
     /// scrolls when they do not fit. Otherwise it grows to fit its items.
     #[serde(default)]
     pub(crate) user_sized: bool,
+    /// Privacy mode (D34): icons blur and labels mask until the pointer is
+    /// over the space. Saved with the space; not part of its look.
+    #[serde(default)]
+    pub(crate) privacy: bool,
+    /// Keeps the space's windows out of screenshots and screen shares (D34,
+    /// F-98), while the user still sees them.
+    #[serde(default)]
+    pub(crate) exclude_capture: bool,
     #[serde(skip)]
     pub(crate) items_revision: Revision,
 }
@@ -141,6 +149,10 @@ fn is_zero(value: &usize) -> bool {
     *value == 0
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// The fields of `Space` that are saved. A lens's items are a view of its
 /// folder, so they are omitted: `SyncLens` fills them again on startup.
 #[derive(Serialize)]
@@ -156,6 +168,11 @@ struct PersistedSpace<'a> {
     custom: bool,
     title_height: i32,
     user_sized: bool,
+    /// Omitted when off, so a space without them looks as it always did.
+    #[serde(skip_serializing_if = "is_false")]
+    privacy: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    exclude_capture: bool,
     /// Shown left of the title. A reference, resolved when drawn.
     #[serde(skip_serializing_if = "SpaceIcon::is_none")]
     icon: SpaceIcon,
@@ -188,6 +205,8 @@ impl Serialize for Space {
             custom: self.custom,
             title_height: self.title_height,
             user_sized: self.user_sized,
+            privacy: self.privacy,
+            exclude_capture: self.exclude_capture,
             icon: self.icon.clone(),
             view: self.view.clone(),
             tabs: self.tabs.clone(),
@@ -225,6 +244,8 @@ impl Space {
             legacy_icon_size: None,
             title_height: default_title_height(),
             user_sized: false,
+            privacy: false,
+            exclude_capture: false,
             items_revision: Revision::default(),
         }
     }
@@ -320,6 +341,8 @@ impl Space {
             legacy_icon_size,
             title_height,
             user_sized,
+            privacy,
+            exclude_capture,
             items_revision: _,
         } = self;
         let Self {
@@ -344,6 +367,8 @@ impl Space {
             legacy_icon_size: other_legacy_icon_size,
             title_height: other_title_height,
             user_sized: other_user_sized,
+            privacy: other_privacy,
+            exclude_capture: other_exclude_capture,
             items_revision: _,
         } = other;
         id == other_id
@@ -366,6 +391,8 @@ impl Space {
             && legacy_icon_size == other_legacy_icon_size
             && title_height == other_title_height
             && user_sized == other_user_sized
+            && privacy == other_privacy
+            && exclude_capture == other_exclude_capture
             && items_match_ignoring_facts(items, other_items, self.keeps_sorted())
     }
 
@@ -399,6 +426,8 @@ impl Space {
             legacy_icon_size: self.legacy_icon_size,
             title_height: self.title_height,
             user_sized: self.user_sized,
+            privacy: self.privacy,
+            exclude_capture: self.exclude_capture,
             items_revision: self.items_revision,
         }
     }
@@ -429,6 +458,17 @@ impl Space {
 
     pub fn fold(&self) -> FoldSettings {
         self.fold
+    }
+
+    /// Whether the space's own Privacy mode is on (D34). The session-wide
+    /// Privacy mode is the app's, not the space's.
+    pub fn privacy(&self) -> bool {
+        self.privacy
+    }
+
+    /// Whether the space's windows are kept out of screen captures (D34).
+    pub fn exclude_capture(&self) -> bool {
+        self.exclude_capture
     }
 
     /// Returns the folded title-bar rectangle for `self`, shrinking horizontally
@@ -796,5 +836,24 @@ mod tests {
         let round_trip: Space = toml::from_str(&enabled_toml).unwrap();
         assert_eq!(round_trip.tabs, space.tabs);
         assert_eq!(round_trip.current_page, 2);
+    }
+
+    #[test]
+    fn privacy_flags_are_off_by_default_omitted_and_round_trip() {
+        let mut space = Space::new(SpaceId(1), "Work", Rect::new(0, 0, 200, 200));
+        let default_toml = toml::to_string(&space).unwrap();
+        assert!(!default_toml.contains("privacy"), "{default_toml}");
+        assert!(!default_toml.contains("exclude_capture"), "{default_toml}");
+        let round_trip: Space = toml::from_str(&default_toml).unwrap();
+        assert!(!round_trip.privacy() && !round_trip.exclude_capture());
+
+        space.privacy = true;
+        space.exclude_capture = true;
+        let on_toml = toml::to_string(&space).unwrap();
+        assert!(on_toml.contains("privacy = true"), "{on_toml}");
+        assert!(on_toml.contains("exclude_capture = true"), "{on_toml}");
+        let round_trip: Space = toml::from_str(&on_toml).unwrap();
+        assert_eq!(round_trip, space);
+        assert!(round_trip.undo_snapshot().privacy());
     }
 }

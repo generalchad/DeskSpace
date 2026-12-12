@@ -648,14 +648,12 @@ lands.
 ### Privacy mode and capture exclusion (ROADMAP M5, F-70, F-98, D34)
 
 - [ ] **C25. Privacy mode and capture exclusion (core, config, app, platform).**
-  Design in `ROADMAP.md` D34.
-  - [ ] **C25b (junior, core, config).** Add `#[serde(default)]` privacy and
-    capture-exclusion fields to `Space`, `Command::SetSpacePrivacy`, and
-    `Command::SetSpaceExcludeCapture` (by the `Command` recipe, including
-    `touched_by` and outcome tests), serde default/round-trip tests, and pure
-    label-masking (`redacted` bars) and hover-reveal helpers in
-    `deskspace-app/src/scene/`.
-  - [ ] **C25c (junior, app).** After: C25b. Add privacy and capture-exclusion
+  Design in `ROADMAP.md` D34. The model is built (C25b): `Space::privacy`,
+  `Space::exclude_capture`, `Command::SetSpacePrivacy`, and
+  `Command::SetSpaceExcludeCapture`.
+  - [ ] **C25c (junior, app).** Add pure label-masking (`redacted` bars) and
+    hover-reveal helpers in `deskspace-app/src/scene/` (moved here from C25b,
+    since this task first calls them). Add privacy and capture-exclusion
     flags to `SpaceScene` (by the "a new visual in a space" recipe), wire
     per-space and session-only global Privacy toggles (space menu, tray,
     hotkey, Settings) and capture-exclusion toggles, hover reveal/re-mask timer
