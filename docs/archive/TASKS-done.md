@@ -7256,3 +7256,4 @@ takes an id listed here or used anywhere above
 - **C55.** Pre-release update channel (ROADMAP F-97, D6; update, config, app, ci).
 - **C21a.** Drops on a normal space make shortcuts (senior, app, platform).
 - **C21c.** Drops on the taken-over desktop make shortcuts (junior, app).
+- **C21b.** Paste and "Add files…" make shortcuts (junior, app).

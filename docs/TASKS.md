@@ -429,8 +429,8 @@ Who takes what:
   - [ ] **Z5c (intern). Details and browsing.** W27, W30, W31, W32, W35,
     W42, W43, W44.
   - [ ] **Z5d (intern). Drops, drags, and the clipboard.** F1-F5, G5a, G5b,
-    G5c, Right-drop greying, C21a, L2, L5, L6, Drag and drop, Clipboard and
-    rename, P25, P37.
+    G5c, Right-drop greying, C21a, C21b, L2, L5, L6, Drag and drop,
+    Clipboard and rename, P25, P37.
   - [ ] **Z5e (intern). Undo.** U3, U4, U5, U6, U7, P10. After Z5d, whose
     moves these undo.
   - [ ] **Z5f (intern). The taken-over desktop.** Takeover on (Settings >
@@ -573,14 +573,9 @@ second shortcut writer. The drop side is `win32/drop_target.rs`
   Design decided in `ROADMAP.md` D3 (amended 2026-11-15 & 2026-12-07): a lens is
   a window into a real folder with real files, and a normal space is a pure
   container for `.lnk` shortcuts (real files already in the store keep working
-  with no migration). Drops are built (C21a, C21c). Split into one-commit
-  tasks:
-  - [ ] **C21b (junior, app).** Make Paste (copied/cut files) and "Add
-    files…" on a normal space create `.lnk` shortcuts without moving source
-    files, through the drop path `App::add_to_space` ("Add files…" already
-    goes there as a plain drop, so it still moves a picked `.lnk`). Update
-    section V rows L6 and P37.
-  - [ ] **C21d (junior, docs).** After: C21b. Update `README.md`'s "Real
+  with no migration). Drops, Paste, and "Add files…" are built (C21a to
+  C21c). One task is left:
+  - [ ] **C21d (junior, docs).** Update `README.md`'s "Real
     files, full undo" line and `CONTEXT.md`'s framing of normal spaces (the
     store, the Glossary's Storage) to the shortcut-container model. README's
     drop row and "Shortcuts, not moves" line already match.
@@ -1972,7 +1967,8 @@ that has it.
 | Hosted layer order (script) | With `--placement desktop-*` and takeover off, turn takeover on from Settings: the loose desktop icons appear and every hosted space stays visible above them and takes clicks; the same after a restart with takeover on. |
 | L2 (v0.3) (part script) (F-50) | Not elevated, `./scripts/dev.ps1 -Verbosity 1`: a Start "Pinned" app, an "All apps" app, a Store app, and a taskbar app each land in a space as a working shortcut and stay in Start; Alt-dragging an Explorer file makes a shortcut and leaves the file; dropping a `.lnk` with Alt copies it; a plain drag of a file also makes a shortcut and leaves it, while a plain drag of a `.lnk` moves it in. |
 | L5 (v0.3) (part script) (F-54) | Copy a file and a folder in Explorer; "New shortcut ▸ Paste shortcut" in a space (and from the Items page's + tile) makes two shortcuts and the originals stay; with nothing on the clipboard the entry is grey. |
-| L6 (v0.3) (part script) (F-55) | "Add files…" on a space lists the standard Open dialog on the Desktop; picking two files adds them to that space as a plain drop does (a shortcut to each, the files staying where they were), and Cancel adds nothing. |
+| L6 (v0.3) (part script) (F-55) | "Add files…" on a space lists the standard Open dialog on the Desktop; picking a file and a `.lnk` gives that space a shortcut to the file and a copy of the `.lnk`, and both originals stay where they were; on a lens, the picked files move into its folder; Cancel adds nothing. |
+| C21b (part script) (D3) | Copy a file, a folder, and a `.lnk` in Explorer and paste them into a normal space: each file and the folder gets a working shortcut, the `.lnk` is copied, every original stays, and the three are selected; the Undo entry reads "Paste 3 items" and takes them all back. Cut the same three and paste: the same, the cut ghosting clears, and the originals still stay. Cut an item in one space and paste it into another: it moves. Copy an item in a space and paste it into another: a copy of its shortcut appears there and the item stays. Paste onto a lens still moves (cut) or copies the files into its folder. |
 | Drag and drop (v0.3) (part script) (F-36, F-37) | The move, copy, and link cursors (link over a normal space for a plain file); no `- Copy` left on the desktop after a drag out; the drag image over Explorer and over spaces; the in-space ghost. |
 | Selection (part script) (F-41, F-42) | A space click focuses the desktop and clears its selection; check boxes in both Explorer modes; rubber-band and Ctrl+A. |
 | Clipboard and rename (v0.3) (part script) (F-38, F-02) | Cut, copy, and paste, with cut ghosting and its clearing when another app takes the clipboard; F2 item rename. |

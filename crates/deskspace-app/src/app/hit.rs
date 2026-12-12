@@ -1,7 +1,7 @@
 //! `App` hit-testing: the `surface_*` accessors and item lookup.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use deskspace_core::geometry::{Point, Rect};
 use deskspace_core::layout::GridSpec;
@@ -303,10 +303,10 @@ impl App {
         .then_some(item)
     }
 
-    /// The file each item DeskSpace owns is keyed by, so a batch of paths can
-    /// be looked up at once (`find_item_by_file` is the single-path form). A
-    /// lens's items belong to its folder, so they are left out: to any other
-    /// space, a lens's file is an ordinary file.
+    /// The file each item DeskSpace owns is keyed by (`path_key`), so a batch
+    /// of paths can be looked up at once, comparing identity rather than the
+    /// literal string. A lens's items belong to its folder, so they are left
+    /// out: to any other space, a lens's file is an ordinary file.
     pub(super) fn item_index(&self) -> HashMap<PathBuf, ItemId> {
         self.config
             .desktop
@@ -316,22 +316,6 @@ impl App {
             .flat_map(Space::items)
             .map(|item| (path_key(&item.path), item.id))
             .collect()
-    }
-
-    /// The item that DeskSpace owns for the file at `path`, comparing identity
-    /// rather than the literal string so a shell-reported short name or case
-    /// difference still matches. A path in a space must be moved, not added
-    /// again. A lens's items belong to its folder, so they never match: to any
-    /// other space, a lens's file is an ordinary file.
-    pub(super) fn find_item_by_file(&self, path: &Path) -> Option<ItemId> {
-        self.config
-            .desktop
-            .spaces()
-            .iter()
-            .filter(|space| !space.is_lens())
-            .flat_map(|space| space.items().iter())
-            .find(|item| crate::storage::same_path(&item.path, path))
-            .map(|item| item.id)
     }
 
     /// Whether `point` (desktop coordinates) is still over the surface's own
@@ -371,6 +355,8 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
     use crate::fixtures;
 
@@ -379,32 +365,6 @@ mod tests {
     use deskspace_core::item::ItemKind;
     use deskspace_core::source::FolderEntry;
     use deskspace_platform::ShellDisplay;
-
-    #[test]
-    fn a_lens_item_is_not_owned_by_deskspace() {
-        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false);
-        let desktop = &mut app.config.desktop;
-        let lens = fixtures::create_lens(desktop, "L", Rect::new(0, 0, 240, 120), "C:/x");
-        let entry = FolderEntry {
-            path: "C:/x/a.txt".into(),
-            label: String::new(),
-            kind: ItemKind::Other,
-            size: None,
-            modified: None,
-            created: None,
-            hidden: false,
-            cloud_status: Default::default(),
-        };
-        fixtures::sync_lens(desktop, lens, vec![entry]);
-        let path = Path::new("C:/x/a.txt");
-        assert_eq!(app.find_item_by_file(path), None, "only the lens lists it");
-
-        let desktop = &mut app.config.desktop;
-        let space = fixtures::create_space(desktop, "S", Rect::new(300, 0, 240, 120));
-        let item = fixtures::add_item(desktop, space, "C:/x/a.txt");
-        assert_eq!(app.find_item_by_file(path), Some(item));
-    }
 
     #[test]
     fn the_item_index_skips_lens_items() {

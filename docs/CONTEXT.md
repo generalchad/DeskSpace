@@ -87,7 +87,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `persist` | `dispatch`, `commit`, `save` / `schedule_save` / `flush_save` |
   | `effect` | `Effect` and `App::run`: a decision changes `App` and returns effects as data, and `run` carries them out against `Ui`, so tests assert what an event means (R17) |
   | `view` | resolving a space's look (`theme_for`, `grid_for`, `palette_for`, `layout_for`), `refresh_space`, `reflow_space`, what Windows reports (`SystemLook`), per-space scroll and icon factor (`ViewCache`), the desktop layer and takeover (`LayerState`) |
-  | `hit` | surface lookups (`surface_item_at`, `surface_palette`, `find_item_by_file`) |
+  | `hit` | surface lookups (`surface_item_at`, `surface_palette`, `item_index`) |
   | `selection` | `Selection`, keyboard selection (`on_navigate`, `on_typed`), `active_items` |
   | `pointer` | `PointerState`, mouse events, resize, hover, marquee |
   | `wheel` | `on_wheel`, `scroll_by`, `scroll_by_x`, and the plain-data `wheel_action` that picks zoom, sideways, vertical, or nothing |
@@ -995,10 +995,13 @@ one arm in `App::on_event`, whose match is exhaustive.
   reads atomics and posts to the controller. The module doc has the why.
 - **Clipboard** (`win32/clipboard.rs`, `win32/file_op.rs`): Ctrl+C/X write a
   `CF_HDROP` and "Preferred DropEffect" (`MOVE` for cut); cut items are drawn
-  ghosted. Ctrl+V moves a listed item or copies external files through
-  `IFileOperation`, whose progress sink returns the created paths so they are
-  listed and selected. Clipboard changes clear stale ghosting and prune files
-  a paste moved away; a failed read keeps the ghost.
+  ghosted. Ctrl+V on a normal space goes through the drop path
+  (`App::add_to_space`) and moves no file (ROADMAP D3): a cut moves listed
+  items between spaces, every other file gets a shortcut (a shortcut file is
+  copied), and a copy links to a listed item's file too; what was pasted is
+  selected. On a lens the files move or copy into its folder through
+  `IFileOperation`. Clipboard changes clear stale ghosting and prune files a
+  paste elsewhere moved away; a failed read keeps the ghost.
 - **Delete** sends the selection to the Recycle Bin through
   `IFileOperation::DeleteItem` without a prompt; Shift+Delete passes
   `permanent`. Items whose files are gone are dropped, and `restore_recycled`
@@ -1443,8 +1446,9 @@ exact steps, ranges, edge cases, and the code behind them.
   file that appears there meanwhile keeps its contents and the shortcut
   takes the next numbered name.
 - Add files… uses `Ui::pick_files` (multi-select, starting on the Desktop)
-  and adds through the drop path (`App::add_dropped`), as a plain drop
-  does; Cancel adds nothing.
+  and adds through the drop path (`App::add_dropped`): a lens's folder takes
+  the files, and a normal space keeps every original and gets a shortcut to
+  each. Cancel adds nothing.
 
 **Settings**
 

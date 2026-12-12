@@ -61,7 +61,8 @@ pub enum DropAction {
     /// each. What Shift does on a left drop.
     KeepInPlace,
     /// Put a copy in a lens's folder and leave the original, copied through
-    /// the shell's file operation.
+    /// the shell's file operation. A copy pasted on a normal space makes a
+    /// shortcut to every file, even one an item in a space already lists.
     Copy,
 }
 

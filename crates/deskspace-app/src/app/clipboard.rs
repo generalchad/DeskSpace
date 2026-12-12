@@ -1,14 +1,13 @@
 //! `App` clipboard: cut, copy, and paste through the shell.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use deskspace_core::{Command, ItemId, SpaceId};
-use deskspace_platform::{ClipboardFiles, DropAction, OnCollision, Ui, item_facts};
+use deskspace_core::{Desktop, ItemId, SpaceId};
+use deskspace_platform::{ClipboardFiles, DropAction, Ui};
 
-use super::undo::{FileChange, move_items_label, paste_items_label};
+use super::undo::paste_items_label;
 use super::{App, Surface};
-use crate::storage::path_key;
 
 impl App {
     /// Puts the selected items on the shell clipboard, cut (to be moved on
@@ -105,12 +104,12 @@ impl App {
             .collect()
     }
 
-    /// Adds the clipboard's files to the current space, as a drop would: a cut
-    /// moves them (items already in a space just change space, sharing the
-    /// file), a copy duplicates them into the store. Physical copies and moves
-    /// go through the shell's file operation so Explorer's progress UI and undo
-    /// apply. On a lens the files go into its folder instead, as a drop
-    /// does (`drop_into_lens`).
+    /// Adds the clipboard's files to the current space through the drop path
+    /// (`App::add_to_space`), as one "Paste" undo entry, and selects them. On
+    /// a normal space every original stays: each file gets a shortcut, and a
+    /// cut moves only items already in a space to this one. On a lens the
+    /// files go into its folder instead, moved or copied as a drop does
+    /// (`drop_into_lens`).
     pub(super) fn paste_clipboard(&mut self, ui: &mut Ui) {
         // Pasting lands in a space, never on the loose desktop layer.
         let Some(Surface::Space(target)) = self.selection.surface else {
@@ -138,87 +137,28 @@ impl App {
             }
             return;
         }
-        let at = self.space_center(target);
-        let index = self.item_index();
-        let plan = plan_paste(&clipboard.paths, clipboard.cut, |path| {
-            index.get(&path_key(path)).copied()
-        });
-        let PastePlan {
-            moved,
-            external_moves,
-            copies,
-        } = plan;
-        let total = moved.len() + external_moves.len() + copies.len();
-        let label = if copies.is_empty() {
-            move_items_label(total)
+        // A normal space holds shortcuts (ROADMAP D3), so a paste moves no
+        // file: a cut moves only the items DeskSpace lists between spaces, and
+        // a copy links to every file, a listed one too.
+        let action = if clipboard.cut {
+            DropAction::KeepInPlace
         } else {
-            paste_items_label(total)
+            DropAction::Copy
         };
-        self.undo.begin(label);
-        let mut touched = self.move_items_to_space(&moved, target, at);
-
-        let store = self.storage.root().to_path_buf();
-        let mut created: Vec<PathBuf> = Vec::new();
-        if !external_moves.is_empty()
-            && let Some(paths) =
-                ui.transfer_files(&external_moves, &store, true, OnCollision::Rename)
-        {
-            for (from, to) in external_moves
-                .iter()
-                .filter(|from| !from.exists())
-                .zip(&paths)
-            {
-                self.undo.note_file(FileChange::Moved {
-                    from: from.clone(),
-                    to: to.clone(),
-                });
-            }
-            created.extend(paths);
-        }
-        if !copies.is_empty()
-            && let Some(paths) = ui.transfer_files(&copies, &store, false, OnCollision::Rename)
-        {
-            for path in &paths {
-                if path.exists() {
-                    self.undo
-                        .note_file(FileChange::Created { path: path.clone() });
-                }
-            }
-            created.extend(paths);
-        }
-        for path in &created {
-            // Guard against a shell result that no longer exists; listing it
-            // would leave a label with no icon.
-            if !path.exists() {
-                tracing::warn!(path = %path.display(), "pasted file is missing; ignored");
-                continue;
-            }
-            // Not `commit`: one of several commands, refreshed once below.
-            self.dispatch(
-                Command::AddItem {
-                    space: target,
-                    path: path.clone(),
-                    facts: item_facts(path),
-                },
-                at,
-            );
-        }
-        self.undo.finish(&self.config.desktop);
-
+        let at = self.space_center(target);
+        let before = item_ids(&self.config.desktop, target);
+        self.undo.begin(paste_items_label(clipboard.paths.len()));
+        let mut touched = self.add_to_space(target, at, clipboard.paths, action);
         // Select what was pasted, as Explorer does.
-        let mut pasted: Vec<ItemId> = moved
-            .iter()
-            .copied()
-            .filter(|item| self.config.desktop.space_containing(*item) == Some(target))
+        let pasted: Vec<ItemId> = item_ids(&self.config.desktop, target)
+            .into_iter()
+            .filter(|item| !before.contains(item))
             .collect();
-        pasted.extend(
-            created
-                .iter()
-                .filter_map(|path| self.find_item_by_file(path)),
-        );
         if !pasted.is_empty() {
+            self.undo.set_label(paste_items_label(pasted.len()));
             self.selection.select_items(Surface::Space(target), pasted);
         }
+        self.undo.finish(&self.config.desktop);
 
         if clipboard.cut {
             touched.extend(self.release_cut());
@@ -245,29 +185,12 @@ fn cut_matches_clipboard(clipboard: &ClipboardFiles, cut: &[PathBuf]) -> bool {
         })
 }
 
-/// What a paste does with each clipboard path: change an existing item's
-/// space, move an external file into the store, or copy a file into the store.
-#[derive(Debug, Default, PartialEq, Eq)]
-struct PastePlan {
-    moved: Vec<ItemId>,
-    external_moves: Vec<PathBuf>,
-    copies: Vec<PathBuf>,
-}
-
-fn plan_paste(paths: &[PathBuf], cut: bool, known: impl Fn(&Path) -> Option<ItemId>) -> PastePlan {
-    let mut plan = PastePlan::default();
-    for path in paths {
-        if !path.exists() {
-            continue;
-        }
-        match (known(path), cut) {
-            (Some(item), true) => plan.moved.push(item),
-            (Some(_), false) => plan.copies.push(path.clone()),
-            (None, true) => plan.external_moves.push(path.clone()),
-            (None, false) => plan.copies.push(path.clone()),
-        }
-    }
-    plan
+/// The items `space` lists, in order; none when it is gone.
+fn item_ids(desktop: &Desktop, space: SpaceId) -> Vec<ItemId> {
+    desktop
+        .space(space)
+        .map(|space| space.items().iter().map(|item| item.id).collect())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -296,32 +219,5 @@ mod tests {
             },
             &cut
         ));
-    }
-
-    #[test]
-    fn plan_paste_classifies_known_and_external_paths() {
-        let name = |suffix: &str| {
-            let path = std::env::temp_dir()
-                .join(format!("deskspace-paste-{suffix}-{}", std::process::id()));
-            std::fs::write(&path, "x").unwrap();
-            path
-        };
-        let external = name("external.txt");
-        let known = name("known.txt");
-        let known_id = ItemId(7);
-        let paths = vec![external.clone(), known.clone()];
-        let lookup = |path: &Path| (known.as_path() == path).then_some(known_id);
-
-        let copy = plan_paste(&paths, false, lookup);
-        assert_eq!(copy.copies, paths);
-        assert!(copy.moved.is_empty() && copy.external_moves.is_empty());
-
-        let cut = plan_paste(&paths, true, lookup);
-        assert_eq!(cut.external_moves, vec![external.clone()]);
-        assert_eq!(cut.moved, vec![known_id]);
-        assert!(cut.copies.is_empty());
-
-        let _ = std::fs::remove_file(&external);
-        let _ = std::fs::remove_file(&known);
     }
 }

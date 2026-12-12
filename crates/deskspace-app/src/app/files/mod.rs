@@ -53,11 +53,12 @@ struct SpaceDrop {
 
 /// Sorts dropped `paths` for a normal space. `known` finds the item
 /// DeskSpace lists for a path, and `in_a_lens` says whether a path belongs to
-/// a lens's folder, whose files stay there. Only `move_shortcuts` (a plain
-/// drop) moves a shortcut file.
+/// a lens's folder, whose files stay there. Only `DropAction::Move` (a plain
+/// drop) moves a shortcut file, and only `DropAction::Copy` (a pasted copy)
+/// leaves a listed item in its space and links to its file instead.
 fn plan_space_drop(
     paths: &[PathBuf],
-    move_shortcuts: bool,
+    action: DropAction,
     known: impl Fn(&Path) -> Option<ItemId>,
     in_a_lens: impl Fn(&Path) -> bool,
 ) -> SpaceDrop {
@@ -75,9 +76,13 @@ fn plan_space_drop(
         if !seen.insert(path_key(path)) {
             continue;
         }
-        if let Some(item) = known(path) {
+        let listed = match action {
+            DropAction::Move | DropAction::KeepInPlace => known(path),
+            DropAction::Copy => None,
+        };
+        if let Some(item) = listed {
             plan.listed.push(item);
-        } else if move_shortcuts && is_shortcut_file(path) && !in_a_lens(path) {
+        } else if action == DropAction::Move && is_shortcut_file(path) && !in_a_lens(path) {
             plan.stored.push(path.clone());
         } else {
             plan.linked.push(path.clone());
@@ -184,7 +189,7 @@ impl App {
             self.drop_into_lens(ui, folder, paths, action);
             return;
         }
-        let touched = self.add_to_space(target, at, paths, action == DropAction::Move);
+        let touched = self.add_to_space(target, at, paths, action);
         for id in &touched {
             self.refresh_space(ui, *id);
         }
@@ -197,23 +202,25 @@ impl App {
         self.save(ui);
     }
 
-    /// Adds dropped `paths` to the normal space `target` as ROADMAP D3 says,
-    /// recording one undo entry, and returns the spaces that changed. An item
-    /// DeskSpace already lists changes space. With `move_shortcuts` (a plain
-    /// drop), a shortcut file moves into the store, or is copied there when
-    /// it cannot move (on another drive). Anything else, and a lens's file of
-    /// any kind, stays where it is and gets a shortcut in the store.
+    /// Adds dropped or pasted `paths` to the normal space `target` as ROADMAP
+    /// D3 says, recording one undo entry, and returns the spaces that changed.
+    /// An item DeskSpace already lists changes space, except on a pasted copy
+    /// (`DropAction::Copy`), which links to its file. On a plain drop
+    /// (`DropAction::Move`), a shortcut file moves into the store, or is
+    /// copied there when it cannot move (on another drive). Anything else, and
+    /// a lens's file of any kind, stays where it is and gets a shortcut in the
+    /// store.
     pub(super) fn add_to_space(
         &mut self,
         target: SpaceId,
         at: Point,
         paths: Vec<PathBuf>,
-        move_shortcuts: bool,
+        action: DropAction,
     ) -> HashSet<SpaceId> {
         let index = self.item_index();
         let plan = plan_space_drop(
             &paths,
-            move_shortcuts,
+            action,
             |path| index.get(&path_key(path)).copied(),
             |path| self.in_a_lens(path),
         );
@@ -266,24 +273,6 @@ impl App {
             .iter()
             .filter_map(Space::folder_view)
             .any(|view| is_inside(path, &view.path))
-    }
-
-    /// Moves `items` from their current spaces into `target`, recording one
-    /// undo entry. Returns the spaces that changed.
-    pub(super) fn move_items_to_space(
-        &mut self,
-        items: &[ItemId],
-        target: SpaceId,
-        at: Point,
-    ) -> HashSet<SpaceId> {
-        let mut touched = HashSet::from([target]);
-        self.undo.begin(move_items_label(items.len()));
-        let moved = self.move_items_into(items, target, at, &mut touched);
-        if moved > 0 {
-            self.undo.set_label(move_items_label(moved));
-        }
-        self.undo.finish(&self.config.desktop);
-        touched
     }
 
     /// Moves `items` from their current spaces into `target` inside the open
@@ -508,7 +497,7 @@ mod tests {
         let lens = scratch.0.join("Lens");
         let in_lens = |path: &Path| is_inside(path, &lens);
 
-        let plain = plan_space_drop(&dropped, true, |_| None, in_lens);
+        let plain = plan_space_drop(&dropped, DropAction::Move, |_| None, in_lens);
         assert_eq!(plain.stored, scratch.paths(&["App.lnk", "Site.URL"]));
         assert_eq!(
             plain.linked,
@@ -516,7 +505,7 @@ mod tests {
         );
         assert!(plain.listed.is_empty());
 
-        let kept = plan_space_drop(&dropped, false, |_| None, in_lens);
+        let kept = plan_space_drop(&dropped, DropAction::KeepInPlace, |_| None, in_lens);
         assert!(kept.stored.is_empty());
         assert_eq!(kept.linked, dropped);
     }
@@ -526,11 +515,21 @@ mod tests {
         let scratch = Scratch::new("listed", &["App.lnk", "notes.txt"]);
         let dropped = scratch.paths(&["App.lnk", "notes.txt"]);
         let known = |path: &Path| same_path(path, &dropped[1]).then_some(ItemId(7));
-        for move_shortcuts in [true, false] {
-            let plan = plan_space_drop(&dropped, move_shortcuts, known, |_| false);
+        for action in [DropAction::Move, DropAction::KeepInPlace] {
+            let plan = plan_space_drop(&dropped, action, known, |_| false);
             assert_eq!(plan.listed, [ItemId(7)]);
             assert!(!plan.linked.contains(&dropped[1]));
         }
+    }
+
+    #[test]
+    fn a_pasted_copy_links_every_path_and_moves_nothing() {
+        let scratch = Scratch::new("copied", &["App.lnk", "notes.txt", "Folder"]);
+        let pasted = scratch.paths(&["App.lnk", "notes.txt", "Folder"]);
+        let known = |path: &Path| same_path(path, &pasted[1]).then_some(ItemId(7));
+        let plan = plan_space_drop(&pasted, DropAction::Copy, known, |_| false);
+        assert!(plan.listed.is_empty() && plan.stored.is_empty());
+        assert_eq!(plan.linked, pasted);
     }
 
     #[test]
@@ -541,7 +540,7 @@ mod tests {
         let missing = scratch.0.join("gone.txt");
         let plan = plan_space_drop(
             &[notes.clone(), shouted, missing],
-            true,
+            DropAction::Move,
             |_| None,
             |_| false,
         );
@@ -586,7 +585,7 @@ mod tests {
             space,
             at,
             vec![app_lnk.clone(), old.clone(), tool.clone()],
-            true,
+            DropAction::Move,
         );
         assert_eq!(touched, HashSet::from([space, other]));
         assert_eq!(app.undo.undo_label(), Some("Add 3 items"));
@@ -596,10 +595,18 @@ mod tests {
         assert!(app.config.desktop.space(other).unwrap().items().is_empty());
 
         // Shift keeps the original and copies the shortcut.
-        app.add_to_space(space, at, vec![kept.clone()], false);
+        app.add_to_space(space, at, vec![kept.clone()], DropAction::KeepInPlace);
         assert_eq!(app.undo.undo_label(), Some("New shortcut"));
         assert!(kept.exists() && app.storage.root().join("Kept.lnk").exists());
         assert_eq!(app.config.desktop.space(space).unwrap().items().len(), 4);
+
+        // A pasted copy leaves a listed item where it is and copies its
+        // shortcut file, which stays too.
+        app.add_to_space(other, at, vec![old.clone()], DropAction::Copy);
+        assert_eq!(app.undo.undo_label(), Some("New shortcut"));
+        assert_eq!(app.config.desktop.space_containing(listed), Some(space));
+        assert!(old.exists() && app.storage.root().join("Old.lnk").exists());
+        assert_eq!(app.config.desktop.space(other).unwrap().items().len(), 1);
     }
 
     #[test]
@@ -618,7 +625,12 @@ mod tests {
         .open(&app_lnk)
         .unwrap();
 
-        app.add_to_space(space, Point::new(10, 10), vec![app_lnk.clone()], true);
+        app.add_to_space(
+            space,
+            Point::new(10, 10),
+            vec![app_lnk.clone()],
+            DropAction::Move,
+        );
         drop(held);
         assert!(app_lnk.exists() && app.storage.root().join("App.lnk").exists());
         assert_eq!(app.undo.undo_label(), Some("New shortcut"));

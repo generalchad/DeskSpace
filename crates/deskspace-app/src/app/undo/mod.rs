@@ -344,7 +344,7 @@ mod tests {
     use deskspace_config::{Config, ConfigStore};
     use deskspace_core::geometry::Size;
     use deskspace_core::{Command, Item, ItemId, Rect, ResizeEdges, SortKey, SpaceView, ViewMode};
-    use deskspace_platform::FieldValue;
+    use deskspace_platform::{DropAction, FieldValue};
 
     use crate::fixtures::{add_item, apply, create_lens, create_space};
     use crate::settings::{Session, field};
@@ -604,7 +604,12 @@ mod tests {
             .unwrap();
         let item1 = add_item(&mut app.config.desktop, a, "C:/missing/1.txt");
         let item2 = add_item(&mut app.config.desktop, a, "C:/missing/2.txt");
-        app.move_items_to_space(&[item1, item2], b, Point::new(450, 50));
+        app.undo.begin(move_items_label(2));
+        for id in [item1, item2] {
+            let command = Command::MoveItem { id, target: b };
+            assert!(app.dispatch(command, Point::new(450, 50)).is_applied());
+        }
+        app.undo.finish(&app.config.desktop);
         assert_eq!(app.undo.undo_label(), Some("Move 2 items"));
         assert!(app.config.desktop.space(a).unwrap().items().is_empty());
         assert_eq!(app.config.desktop.space(b).unwrap().items().len(), 2);
@@ -646,7 +651,7 @@ mod tests {
             space,
             Point::new(50, 50),
             vec![original_a.clone(), original_b.clone()],
-            true,
+            DropAction::Move,
         );
         assert_eq!(app.undo.undo_label(), Some("Move 2 items"));
         let stored_a = app.storage.root().join("alpha.lnk");
@@ -728,7 +733,7 @@ mod tests {
             space,
             Point::new(50, 50),
             vec![original_a.clone(), original_b.clone()],
-            true,
+            DropAction::Move,
         );
         let stored_a = app.storage.root().join("alpha.lnk");
         let stored_b = app.storage.root().join("beta.lnk");

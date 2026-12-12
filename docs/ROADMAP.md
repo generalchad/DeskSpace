@@ -71,8 +71,8 @@ A native, lightweight, offline Windows desktop organizer that:
     the folder the same way. A lens item dropped on a normal space gets a
     shortcut there (amended 2026-12-07, below). A lens never binds the store
     or a folder inside it.
-  - *Amended 2026-11-15 & 2026-12-07 (maintainer); drops built (`C21a`,
-    `C21c`), Paste still to come (`C21b`):* a lens is a window into a real
+  - *Amended 2026-11-15 & 2026-12-07 (maintainer); built (`C21a` to
+    `C21c`):* a lens is a window into a real
     folder with real files, and a normal space is a pure container for `.lnk`
     shortcuts. A `.lnk` (or other shortcut) dropped on a normal space moves
     into the store; a plain file, folder, or lens item dropped on a normal
@@ -92,6 +92,10 @@ A native, lightweight, offline Windows desktop organizer that:
     - An item DeskSpace already lists moves between spaces whatever the keys.
     - The source is told a move only when every file it offered was taken,
       so a source that deletes after a move never loses a file that stayed.
+
+    Paste and "Add files…" on a normal space keep every original, as Shift
+    does (`C21b`). A cut still moves an item DeskSpace lists between spaces;
+    a pasted copy leaves it where it is and links to its file.
   - *Normal spaces* hold individual items. Dropping an item into a normal
     space puts that one item in a managed store: a shortcut file moves there
     (an atomic rename on the same volume, so nothing is duplicated), and the
