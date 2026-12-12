@@ -415,6 +415,8 @@ pub enum Event {
 pub enum Verb {
     /// Show the spaces (`--show`, the desktop's "Show DeskSpace spaces").
     Show,
+    /// Hide the spaces, as the tray's Hide spaces does.
+    Hide,
     /// Open a new space on the pointer's monitor (`--new-space`, the
     /// desktop's "New space").
     NewSpace,
@@ -457,6 +459,13 @@ const SHOW: VerbSpec = VerbSpec {
     build: |_| Verb::Show,
 };
 
+const HIDE: VerbSpec = VerbSpec {
+    name: "hide",
+    args: &[],
+    help: "Hide the spaces.",
+    build: |_| Verb::Hide,
+};
+
 const NEW_SPACE: VerbSpec = VerbSpec {
     name: "new-space",
     args: &[],
@@ -481,7 +490,7 @@ const IMPORT_SETTINGS: VerbSpec = VerbSpec {
 
 /// Every verb, in the order the help lists them. `Verb::parse` reads this
 /// table, and its errors name the verbs from it.
-pub const VERBS: &[VerbSpec] = &[SHOW, NEW_SPACE, EXPORT_SETTINGS, IMPORT_SETTINGS];
+pub const VERBS: &[VerbSpec] = &[SHOW, HIDE, NEW_SPACE, EXPORT_SETTINGS, IMPORT_SETTINGS];
 
 /// A file argument as an absolute path, against the current folder of the
 /// process that reads it. A script's relative path is resolved by the launch
@@ -539,6 +548,7 @@ impl Verb {
     fn parts(&self) -> (&'static VerbSpec, Vec<String>) {
         match self {
             Self::Show => (&SHOW, Vec::new()),
+            Self::Hide => (&HIDE, Vec::new()),
             Self::NewSpace => (&NEW_SPACE, Vec::new()),
             Self::ExportSettings(path) => (&EXPORT_SETTINGS, vec![path_arg(path)]),
             Self::ImportSettings(path) => (&IMPORT_SETTINGS, vec![path_arg(path)]),
@@ -606,10 +616,12 @@ mod tests {
     }
 
     #[test]
-    fn the_first_verbs_are_show_and_new_space() {
+    fn the_verbs_without_arguments_are_their_names() {
         assert_eq!(Verb::parse(&strings(&["show"])), Ok(Verb::Show));
+        assert_eq!(Verb::parse(&strings(&["hide"])), Ok(Verb::Hide));
         assert_eq!(Verb::parse(&strings(&["new-space"])), Ok(Verb::NewSpace));
         assert_eq!(Verb::Show.to_args(), ["show"]);
+        assert_eq!(Verb::Hide.to_args(), ["hide"]);
         assert_eq!(Verb::NewSpace.to_args(), ["new-space"]);
     }
 

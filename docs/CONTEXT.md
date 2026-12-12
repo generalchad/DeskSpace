@@ -1260,8 +1260,8 @@ in `ui.rs`. What spans them:
    `--no-icons`), and calls `deskspace_platform::run`. The instance claim is
    released as soon as that returns, before an update's installer relaunches
    DeskSpace. Placement is
-   `--placement` when given, else top-level. `--show` overrides `--hidden` and
-   start-hidden.
+   `--placement` when given, else top-level. A `show` or `hide` verb at the
+   head of the list (`--show` too) overrides `--hidden` and start-hidden.
 3. On `Started`, the app sets the menu and settings dark mode, registers every
    binding in `HOTKEY_BINDINGS`, syncs the desktop "Show spaces" verb and the
    start-with-Windows Run value, reads Explorer's display options and the
@@ -1269,8 +1269,9 @@ in `ui.rs`. What spans them:
    space with its style and scene, re-flows every space, asks the icon
    worker to read the normal spaces' files again (which refreshes their
    facts and prunes the items whose files are gone, a moment after the
-   spaces appear), does the verbs that could not hand off (`show` by
-   starting shown), and optionally opens settings (`--settings`).
+   spaces appear), does the verbs that could not hand off (a leading `show`
+   or `hide` by starting shown or hidden), and optionally opens settings
+   (`--settings`).
 4. Pointer events update selection and hover (re-pushing that space's scene),
    drag spaces through `SetSpaceRect` (moving the window), resize them through
    `ResizeSpace` from the border band, scroll them on the wheel (per-space

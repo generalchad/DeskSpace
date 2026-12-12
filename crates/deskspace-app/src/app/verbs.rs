@@ -11,6 +11,7 @@ impl App {
         tracing::info!(verb = ?verb.to_args(), "verb");
         match verb {
             Verb::Show => self.set_visible(ui, true),
+            Verb::Hide => self.set_visible(ui, false),
             Verb::NewSpace => {
                 self.create_space(ui, cursor_pos());
             }

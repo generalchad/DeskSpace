@@ -126,9 +126,23 @@ fn check_verb(verb: &Verb) -> anyhow::Result<()> {
             SettingsBackup::load(file)
                 .map_err(|error| anyhow::anyhow!("cannot import the settings: {error}"))?;
         }
-        Verb::Show | Verb::NewSpace | Verb::ExportSettings(_) => {}
+        Verb::Show | Verb::Hide | Verb::NewSpace | Verb::ExportSettings(_) => {}
     }
     Ok(())
+}
+
+/// Starting is how this instance answers the `show` and `hide` verbs that
+/// lead the list: the last of them settles whether the spaces start shown,
+/// so a stale desktop entry still works after an unclean exit. The verbs
+/// after them run in order once the spaces exist, as a running instance
+/// would run them.
+fn start_visibility(verbs: Vec<Verb>) -> (Option<bool>, Vec<Verb>) {
+    let mut shown = None;
+    let mut verbs = verbs.into_iter().peekable();
+    while let Some(verb) = verbs.next_if(|verb| matches!(verb, Verb::Show | Verb::Hide)) {
+        shown = Some(verb == Verb::Show);
+    }
+    (shown, verbs.collect())
 }
 
 /// Hands `verbs` to the running instance for `key`, in order. `Ok(false)`
@@ -267,12 +281,8 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
         tracing::warn!(%error, "could not save the converted space appearance");
     }
 
-    // Starting is how this instance answers `show`: it forces the spaces
-    // shown, so a stale desktop entry still works after an unclean exit. The
-    // other verbs run once the spaces exist.
-    let (show, verbs): (Vec<Verb>, Vec<Verb>) =
-        verbs.into_iter().partition(|verb| *verb == Verb::Show);
-    let hidden = show.is_empty() && (cli.hidden || config.window.start_hidden);
+    let (shown, verbs) = start_visibility(verbs);
+    let hidden = shown.map_or(cli.hidden || config.window.start_hidden, |shown| !shown);
     let placement = cli.placement().unwrap_or(Placement::TopLevel);
     let options = RunOptions {
         placement,
@@ -354,6 +364,28 @@ mod tests {
         let checked = check_verb(&Verb::ImportSettings(file.clone()));
         let _ = std::fs::remove_file(&file);
         checked.unwrap();
+    }
+
+    #[test]
+    fn the_leading_show_and_hide_verbs_settle_how_the_spaces_start() {
+        assert_eq!(start_visibility(Vec::new()), (None, Vec::new()));
+        assert_eq!(
+            start_visibility(vec![Verb::Show, Verb::NewSpace]),
+            (Some(true), vec![Verb::NewSpace])
+        );
+        assert_eq!(
+            start_visibility(vec![Verb::Hide]),
+            (Some(false), Vec::new())
+        );
+        assert_eq!(
+            start_visibility(vec![Verb::Show, Verb::Hide]),
+            (Some(false), Vec::new())
+        );
+        // A new space shows the spaces, so a later `hide` must still run.
+        assert_eq!(
+            start_visibility(vec![Verb::NewSpace, Verb::Hide]),
+            (None, vec![Verb::NewSpace, Verb::Hide])
+        );
     }
 
     #[test]

@@ -775,3 +775,12 @@ exported.deskspace-settings.toml` exited 0; the config then had
 instance logged the copy, the save, and "imported the settings". An import
 of a missing file exited 1. The real config, the window-open path, a hotkey
 in use, and starting with none running stay in section V's row.
+
+### 2026-12-11: N5d, the hide verb, agent part
+
+An agent started a debug build on a scratch config with Start hidden off,
+as `--verb hide` with none running: it came up with no space window
+visible. A second launch of `--verb show` exited 0 and the three spaces'
+windows became visible; `--verb hide` then exited 0 and they were hidden
+again, the instance logging each verb and the change. The animation, the
+tray and desktop entries, and the real config stay in section V's row.
