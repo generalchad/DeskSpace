@@ -87,6 +87,7 @@ impl LayeredOverlay {
             )
             .ok()?;
             crate::win32::dwm::exclude_from_peek(hwnd);
+            crate::win32::screen_capture::follow(hwnd, owner);
             place_above_owner(hwnd, owner);
             let info = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {

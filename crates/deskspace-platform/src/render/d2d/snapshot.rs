@@ -58,6 +58,7 @@ pub(crate) fn render_snapshot(
             brush: &brush,
         };
         let mut scratch = Painter::new();
+        scratch.mask_icons(&target, prepared);
 
         target.BeginDraw();
         target.SetTransform(&Matrix3x2::identity());

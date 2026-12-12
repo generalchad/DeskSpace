@@ -15,6 +15,7 @@ use crate::render::scene::{FilterBarVisual, StatusBar, TabStripVisual};
 use super::edit::{draw_edit_text, utf16_index};
 use super::geometry::{color_f, draw_text, fill_rounded, inset, rect_f, to_rect_f};
 use super::prepared::PreparedScene;
+use super::privacy::draw_name;
 use super::{DrawContext, Painter};
 
 /// Segoe Fluent Icons / Segoe MDL2 Assets "ChevronUp" and "ChevronDown", the
@@ -174,9 +175,9 @@ impl Painter {
                         DWRITE_MEASURING_MODE_NATURAL,
                     );
                 }
-                draw_text(
-                    target,
-                    brush,
+                draw_name(
+                    ctx,
+                    scene,
                     label,
                     &text.details_format,
                     rect_f(rect.left + glyph_width, rect.top, rect.right, rect.bottom),

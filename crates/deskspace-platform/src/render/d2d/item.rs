@@ -2,7 +2,8 @@
 //! rubber-band marquee.
 
 use super::edit::{EDIT_MAX_HEIGHT, EditArea, draw_edit_buffer};
-use super::geometry::{color_f, draw_text, rect_f, to_rect_f};
+use super::geometry::{color_f, rect_f, to_rect_f};
+use super::privacy::draw_name;
 use super::*;
 use crate::render::{DetailsColumnKind, DetailsView, ItemLayout, ItemMetrics, item_check_box};
 use deskspace_core::CloudStatus;
@@ -246,12 +247,7 @@ unsafe fn draw_item_label(
     layout: CellLayout,
     alpha: u8,
 ) {
-    let DrawContext {
-        text: formats,
-        target,
-        brush,
-        ..
-    } = ctx;
+    let DrawContext { text: formats, .. } = ctx;
     let Some(label_rect) = layout.label else {
         return;
     };
@@ -281,9 +277,9 @@ unsafe fn draw_item_label(
                 scene.caret_visible,
             );
         } else {
-            draw_text(
-                target,
-                brush,
+            draw_name(
+                ctx,
+                scene,
                 label,
                 format,
                 label_rect,
@@ -306,12 +302,7 @@ unsafe fn draw_details_cells(
     cell: D2D_RECT_F,
     alpha: u8,
 ) {
-    let DrawContext {
-        text: formats,
-        target,
-        brush,
-        ..
-    } = ctx;
+    let DrawContext { text: formats, .. } = ctx;
     let Some(details_view) = &scene.details else {
         return;
     };
@@ -332,9 +323,9 @@ unsafe fn draw_details_cells(
                         ColumnAlign::Left => &formats.details_format,
                         ColumnAlign::Right => &formats.details_right_format,
                     };
-                    draw_text(
-                        target,
-                        brush,
+                    draw_name(
+                        ctx,
+                        scene,
                         text,
                         format,
                         cell_rect,
@@ -422,12 +413,7 @@ unsafe fn draw_tile_lines(
     cell: D2D_RECT_F,
     alpha: u8,
 ) {
-    let DrawContext {
-        text: formats,
-        target,
-        brush,
-        ..
-    } = ctx;
+    let DrawContext { text: formats, .. } = ctx;
     let metrics = scene.metrics;
     let line_height = layout.line_height;
     let label_top = layout.label_top;
@@ -436,9 +422,9 @@ unsafe fn draw_tile_lines(
     unsafe {
         for (index, text) in cells.iter().enumerate().take(2) {
             let top = label_top + (index as f32 + 1.0) * line_height;
-            draw_text(
-                target,
-                brush,
+            draw_name(
+                ctx,
+                scene,
                 text,
                 &formats.details_format,
                 rect_f(
@@ -484,9 +470,9 @@ unsafe fn draw_content_meta(
             } else {
                 (mid, cell.right - inset)
             };
-            draw_text(
-                target,
-                brush,
+            draw_name(
+                ctx,
+                scene,
                 text,
                 &formats.details_right_format,
                 rect_f(left, cell.top, right, cell.bottom),

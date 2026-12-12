@@ -7262,3 +7262,5 @@ takes an id listed here or used anywhere above
 - **K19.** Split `space.rs`: its chrome geometry into `space_chrome.rs` (core).
 - **C25b.** Privacy and capture-exclusion fields and commands on `Space` (junior, core).
 - **C25c.** Privacy mode and capture exclusion in the app: toggles, reveal, and masked scenes (junior, app).
+- **C25d.** Draw Privacy mode and hide spaces from screen capture (senior, platform, render).
+- **C25.** Privacy mode and capture exclusion (ROADMAP F-70, F-98, D34; core, config, app, platform).

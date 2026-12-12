@@ -52,6 +52,7 @@ mod outside_click;
 mod overlay;
 mod press_trace;
 mod runtime;
+mod screen_capture;
 mod settings_window;
 mod shadow_window;
 pub(crate) mod shell_items;

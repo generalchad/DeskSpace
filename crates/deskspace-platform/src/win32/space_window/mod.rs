@@ -49,7 +49,9 @@ use crate::win32::shadow_window::{ShadowPlacement, ShadowWindow};
 use crate::win32::space_animation::{self, Animation};
 use crate::win32::system::{hiword, is_windows_11, loword};
 use crate::win32::window_class::{self, WindowClass};
-use crate::win32::{drop_target, dwm, frame_clock, messages, runtime, window_state};
+use crate::win32::{
+    drop_target, dwm, frame_clock, messages, runtime, screen_capture, window_state,
+};
 
 use frame::{Frame, shadow_alpha, update_region};
 pub(crate) use highlight::store_scene;
@@ -391,6 +393,11 @@ pub(crate) fn set_scene(hwnd: HWND, scene: SpaceScene) {
     if unchanged == Some(true) {
         return;
     }
+    // At once, even while an animation holds the scene back.
+    screen_capture::set_excluded(hwnd, scene.exclude_capture);
+    if let Some(shadow) = shadow_of(hwnd) {
+        screen_capture::set_excluded(shadow, scene.exclude_capture);
+    }
     let prepared = PreparedScene::new(scene);
     // SAFETY: `hwnd` is a live space window; the borrow does not re-enter.
     unsafe {
@@ -494,7 +501,11 @@ pub(crate) fn sync_shadow(hwnd: HWND) {
     // Taken out while it syncs, so no borrow is held across its Win32 calls.
     // SAFETY: as above.
     let shadow = unsafe { with_state(hwnd, |state| state.shadow.take()) }.flatten();
-    let Some(mut shadow) = shadow.or_else(|| placement.and_then(|_| ShadowWindow::create())) else {
+    let Some(mut shadow) = shadow.or_else(|| {
+        let made = placement.and_then(|_| ShadowWindow::create())?;
+        screen_capture::follow(made.hwnd(), hwnd);
+        Some(made)
+    }) else {
         return;
     };
     shadow.sync(hwnd, placement);

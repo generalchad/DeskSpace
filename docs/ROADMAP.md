@@ -1235,6 +1235,10 @@ A native, lightweight, offline Windows desktop organizer that:
     Privacy mode masks spaces and lenses only, never the taken-over desktop's
     loose icons. A space masks again 400 ms after the pointer leaves it, the
     grace hover-fold uses (D36).
+  - *As built (`C25d`):* the painter picks the blur by what a target can do,
+    not by its kind. On Windows 10 and 11 a plain `ID2D1HwndRenderTarget`
+    also runs effects, so every space blurs, and the CPU pixelate runs only
+    where an effect fails. Label bars are sized from the font, not measured.
 
 - **D35. Quick-hide (2026-12-07, maintainer)** (`F-10`, `F-11`, `F-77`, `C36`):
   - *Trigger:* Double-clicking an empty spot of the desktop toggles Quick-hide
@@ -1885,11 +1889,12 @@ Remaining:
    or chosen in a picker from the rename box or the space's settings, from
    a downloaded Fluent icon set (F-62, D16). Built (S1-S14), awaiting the
    on-screen checks in `TASKS.md` section V.
-8. Privacy mode (F-70, `TASKS.md` C25): a per-space or global toggle that blurs
+8. Privacy mode (F-70, D34): a per-space or global toggle that blurs
    icons and masks filenames until the pointer hovers over the space,
-   protecting sensitive items during screen shares or in shared workspaces.
-   Complements hover opacity (F-32) and Y5; needs a design decision before
-   building.
+   protecting sensitive items during screen shares or in shared workspaces,
+   with a companion switch that keeps a space out of screen captures (F-98).
+   Complements hover opacity (F-32) and Y5. Built (C25b-C25d), awaiting the
+   on-screen check in `TASKS.md` section V.
 9. File and folder thumbnails (F-100, D51, `TASKS.md` C58): inline
    Explorer-style thumbnails via `IShellItemImageFactory` across lenses,
    normal spaces, and the taken-over desktop layer, with per-space
@@ -2226,7 +2231,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-67 | A lens follows its folder when it is renamed or moved | M4 | Done; check pending (`TASKS.md` V: W45); decided in D19 |
 | F-68 | Settings window polish: a fading highlight, a one-line icon and name header, scrolling long names, and cards | M3 | Done (built; decided in D26; G7 and G8 confirmed; S11, S12, G1-G6, G9, and G10-G12 awaiting on-screen checks in `TASKS.md` section V) |
 | F-69 | Draw a space or lens on the desktop: a right-drag lasso, then "New space here" or "New lens here…" at the drawn rectangle, fitted to the grid | M3 | Open; decided in D27 (shared mouse hook decided 2026-12-07; Explorer menu spike `TASKS.md` C13) |
-| F-70 | Privacy mode: per-space or global toggle that blurs icons and masks filenames until hovered | M5 | Open; decided in D34 (`TASKS.md` C25) |
+| F-70 | Privacy mode: per-space or global toggle that blurs icons and masks filenames until hovered | M5 | Built; decided in D34; check pending (`TASKS.md` V: C25d) |
 | F-71 | Inline search/filter bar inside a space or lens to narrow visible items live | M7 | Built; decided in D33; check pending (`TASKS.md` V: C30) |
 | F-72 | Smart lenses: show at most N entries, and only those modified in the last N days | M4 | Built; decided in D30; check pending (`TASKS.md` V: Smart lenses) |
 | F-73 | OneDrive Status column in lenses: availability icon, tooltip, sort, and group from file attributes off the UI thread | M4 | Built; check pending (`TASKS.md` V: C18, P56, C31); Shared icon (`C32`) deferred in D49 |
@@ -2254,7 +2259,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-95 | Items glide on sort, Arrange, or lens change | M5 | Open; approved from idea Y12 (`TASKS.md` T49; after section T groundwork) |
 | F-96 | Shake to tidy: shake a space by its title while dragging to Arrange it | M5 | Open; approved from idea Y13 (`TASKS.md` C54) |
 | F-97 | Pre-release update channel: opt-in second feed for pre-release updates | M8 | Built: "Get pre-release updates" on Updates & About, and the `update-prerelease` feed `release.yml` refreshes; check pending (`TASKS.md` V: C55); decided in D6 |
-| F-98 | Kept out of screen captures: omit spaces from screen shares and screenshots (`WDA_EXCLUDEFROMCAPTURE`) | M5 | Open; decided in D34, approved from idea Y16 (`TASKS.md` C25) |
+| F-98 | Kept out of screen captures: omit spaces from screen shares and screenshots (`WDA_EXCLUDEFROMCAPTURE`) | M5 | Built; decided in D34, approved from idea Y16; check pending (`TASKS.md` V: C25d) |
 | F-99 | Settings import/export (backup & reset): save/load `.deskspace-settings.toml` packs and reset to defaults without touching spaces or stored files | M3, M6 | Built: Export settings…, Import settings…, and Reset to defaults on Settings > General, and the `export-settings` and `import-settings` verbs; checks pending (`TASKS.md` V: C57b, C57c) |
 | F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Built; decided in D51; check pending (`TASKS.md` V: C58) |
 | F-101 | Per-space zoom: focused/hovered Ctrl+scroll across 16–256 px with toggleable Explorer-style view crossing and space-anchored zoom pop-up | M3 | Built; decided in D52; check pending (`TASKS.md` V: C59) |

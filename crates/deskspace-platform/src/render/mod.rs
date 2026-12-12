@@ -14,6 +14,7 @@ pub(crate) mod highlight;
 pub(crate) mod lamp;
 pub(crate) mod math;
 pub mod noise;
+pub(crate) mod privacy;
 pub mod scene;
 pub mod scroll;
 pub mod shadow;

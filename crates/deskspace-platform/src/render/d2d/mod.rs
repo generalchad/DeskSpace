@@ -26,6 +26,7 @@ mod label_widths;
 #[cfg(test)]
 pub(crate) mod png;
 mod prepared;
+mod privacy;
 mod snapshot;
 mod text_formats;
 mod title;
@@ -212,6 +213,8 @@ pub struct Painter {
     backdrop: backdrop::BackdropCache,
     /// GPU copies of `Icon`s, keyed by `Icon::id`.
     icons: HashMap<u64, ID2D1Bitmap>,
+    /// The pictures a masked scene draws in its icons' place.
+    masked: privacy::MaskedIcons,
     /// What an animation's frames are drawn with.
     effects: Effects,
     /// Reusable buffer for Scroll's cylinder strips so frames allocate nothing.
@@ -298,6 +301,7 @@ impl Painter {
             target: &resources,
             brush: &brush,
         };
+        self.mask_icons(&resources, prepared);
         // The space is drawn whole even while the window around it is smaller
         // (a roll crops it, a fly clips it at the screen's edge).
         let size = match transition {
@@ -675,7 +679,7 @@ impl Painter {
             let bitmap = item
                 .icon
                 .as_ref()
-                .and_then(|icon| self.bitmap_for(ctx.target, icon));
+                .and_then(|icon| self.item_bitmap(ctx.target, icon, scene.masked));
             // SAFETY: caller is inside BeginDraw/EndDraw.
             unsafe { draw_item(ctx, scene, item, text, bitmap.as_ref(), None) };
         }
@@ -695,7 +699,7 @@ impl Painter {
         let bitmap = item
             .icon
             .as_ref()
-            .and_then(|icon| self.bitmap_for(ctx.target, icon));
+            .and_then(|icon| self.item_bitmap(ctx.target, icon, scene.masked));
         // SAFETY: caller is inside BeginDraw/EndDraw.
         unsafe {
             draw_item(
@@ -726,6 +730,7 @@ impl Painter {
     /// Drops cached bitmaps for icons `scene` no longer shows, so the cache
     /// is bounded by what is on screen rather than by everything ever shown.
     pub fn retain_icons(&mut self, scene: &SpaceScene) {
+        self.masked.retain(scene);
         if self.icons.is_empty() {
             return;
         }
@@ -752,6 +757,7 @@ impl Painter {
         self.canvas.release(hwnd);
         self.backdrop.release();
         self.icons.clear();
+        self.masked.clear();
         self.effects.release();
     }
 }
@@ -1003,5 +1009,118 @@ mod tests {
         })
         .join()
         .unwrap();
+    }
+
+    /// A `side` px icon of 1 px black and white squares: as sharp as an
+    /// icon gets.
+    fn checker_icon(side: u32) -> Icon {
+        let pixels: Vec<u8> = (0..side * side)
+            .flat_map(|index| match (index % side + index / side) % 2 {
+                0 => [0, 0, 0, 255],
+                _ => [255, 255, 255, 255],
+            })
+            .collect();
+        Icon::new(side, side, pixels.into_boxed_slice())
+    }
+
+    /// The darkest and lightest green among `snapshot`'s opaque pixels in
+    /// `rect`, unpremultiplied, if it has any.
+    fn green_range(snapshot: &Snapshot, rect: Rect) -> Option<(u32, u32)> {
+        let mut range: Option<(u32, u32)> = None;
+        for y in rect.y..rect.bottom() {
+            for x in rect.x..rect.right() {
+                let pixel = snapshot.pixels[(y * snapshot.width + x) as usize];
+                let alpha = pixel >> 24;
+                if alpha < 240 {
+                    continue;
+                }
+                let green = ((pixel >> 8) & 0xFF) * 255 / alpha;
+                range = Some(range.map_or((green, green), |(low, high)| {
+                    (low.min(green), high.max(green))
+                }));
+            }
+        }
+        range
+    }
+
+    /// The longest run of clearly drawn pixels along any row of `rect`.
+    fn longest_run(snapshot: &Snapshot, rect: Rect) -> i32 {
+        let mut longest = 0;
+        for y in rect.y..rect.bottom() {
+            let mut run = 0;
+            for x in rect.x..rect.right() {
+                let alpha = snapshot.pixels[(y * snapshot.width + x) as usize] >> 24;
+                run = if alpha > 100 { run + 1 } else { 0 };
+                longest = longest.max(run);
+            }
+        }
+        longest
+    }
+
+    #[test]
+    fn a_masked_scene_blurs_its_icons_and_draws_its_names_as_bars() {
+        // SAFETY: initialises COM on the test thread; a repeat call is
+        // harmless.
+        let _ = unsafe {
+            windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
+            )
+        };
+        let mut scene = focused_item_scene().scene().clone();
+        scene.focused_item = None;
+        scene.tint = Color::TRANSPARENT;
+        let metrics = scene.metrics;
+        let item = &mut scene.items[0];
+        item.state = ItemState::Normal;
+        item.icon = Some(checker_icon(metrics.icon_size as u32));
+        item.label = "Quarterly".into();
+        let cell = item.rect;
+        let icon = Rect::new(
+            cell.x + metrics.grid_icon_left(cell.width),
+            cell.y + metrics.icon_top,
+            metrics.icon_size,
+            metrics.icon_size,
+        );
+        let label = Rect::new(
+            cell.x,
+            icon.bottom(),
+            cell.width,
+            cell.bottom() - icon.bottom(),
+        );
+        // A blur backdrop with no tint draws nothing behind the items.
+        let frame = PaintFrame {
+            opaque: false,
+            backdrop: Backdrop::Blur,
+            dark: true,
+            composed: false,
+            screen_origin: Point::default(),
+            radius: 0,
+            outline_radius: 0.0,
+            border: None,
+            highlight: 0.0,
+        };
+        let render = |masked| {
+            let scene = SpaceScene {
+                masked,
+                ..scene.clone()
+            };
+            render_snapshot(&PreparedScene::new(scene), frame, 160, 120).expect("a snapshot")
+        };
+
+        let plain = render(false);
+        let (low, high) = green_range(&plain, icon).expect("the icon is drawn");
+        assert!(high - low > 200, "the icon itself is sharp: {low}..{high}");
+
+        let masked = render(true);
+        let (low, high) = green_range(&masked, icon).expect("a masked icon is drawn blurred");
+        assert!(
+            high - low < 40,
+            "a masked icon is a soft patch: {low}..{high}"
+        );
+        // "Quarterly" is about 50 px of 12 px text: one bar, where letters
+        // would leave gaps.
+        assert!(longest_run(&masked, label) >= 30, "a masked name is a bar");
+        assert!(longest_run(&plain, label) < 30, "a plain name is letters");
     }
 }

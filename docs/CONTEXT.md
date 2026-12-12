@@ -201,7 +201,8 @@ open in it, or the keyboard last acted on its selection. A masked scene
 (`scene/privacy.rs`) carries its labels, Details cells, and group headers
 already replaced by block characters of the same word lengths, so the real
 names never reach the painter, and no item info tip shows over it. The
-desktop layer's loose icons are never masked.
+painter draws those words as bars and the icons blurred (Rendering, section
+6). The desktop layer's loose icons are never masked.
 
 `Space.source` (`source.rs`) says what fills the space. `SpaceSource::Items`
 is the default and holds the space's own items, as before. `SpaceSource::Folder`
@@ -786,7 +787,7 @@ Everything with `unsafe` is under `win32/`:
 | Area | Modules |
 |------|---------|
 | Runtime and controller | `runtime`, `controller`, `tray`, `console`, `hotkey`, `outside_click`, `desktop_watch`, `verb_signal` (a `Verb` between processes) |
-| Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
+| Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `screen_capture`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
 | Input | `keyboard` (the low-level hook), `key_modes` (what the hook is on for), `hook_thread` (the thread both hooks run on), `drop_target`, `drop_plan` (what a drop does), `drop_formats` |
 | Shell | `desktop_items`, `icons`, `glyphs`, `shell_items`, `shell_view`, `shell_selection`, `display_settings`, `clipboard`, `file_op`, `drag_image`, `folder_watch`, `shortcuts` |
 | Desktop takeover | `desktop_shell`, `desktop_icons`, `watchdog`, `desktop_entry` |
@@ -890,7 +891,12 @@ one arm in `App::on_event`, whose match is exhaustive.
   `DWMWA_EXCLUDED_FROM_PEEK` on spaces, shadows, and animation overlays,
   `dwm::disable_transitions` sets `DWMWA_TRANSITIONS_FORCEDISABLED` on spaces
   and shadows, and `shell_selection::on_desktop_click` preserves a raised
-  desktop foreground. The
+  desktop foreground. `screen_capture::set_excluded` gives a space and its
+  shadow its scene's `exclude_capture` (`WDA_EXCLUDEFROMCAPTURE`, D34) on
+  every scene, even one an animation holds back, and a new shadow or
+  animation overlay copies its space's setting (`screen_capture::follow`). A
+  desktop-hosted space is a child window, which Windows will not exclude, and
+  Windows 10 before version 2004 has no exclusion. The
   app draws the loose items on it (`scene::desktop_layer_scene`, from
   `DesktopLayer`) while `App::layer_active` holds: takeover is on
   (`take_over_desktop` or `--takeover`), or `--takeover-layer` is set; only
@@ -1047,6 +1053,16 @@ one arm in `App::on_event`, whose match is exhaustive.
   cells or centered in Tiles, drawing a subtle 1 px translucent border on
   opaque thumbnails without allocating). A lost device is replaced once and every space repaints
   (`runtime::invalidate_spaces`).
+- A masked scene (D34) draws through `d2d/privacy.rs`. Before a paint's draw
+  begins, each item icon without a masked picture gets one: blurred with
+  Direct2D's Gaussian blur on a target compatible with the window's, or
+  pixelated on the CPU (`render/privacy.rs`) where that target cannot run an
+  effect. The painter keeps the pictures beside its icon cache and drops them
+  with the device, so a masked paint never draws an icon itself and
+  allocates nothing. Labels, Details cells, tile lines, and group headers go
+  through `draw_name`, which draws a masked scene's words as one rounded bar
+  each, where the text format would set them and sized from its font rather
+  than measured. The Magic lamp's snapshot blurs the same way.
 - Animations are pure frame math in `render/`; the window applies each frame,
   and an effect that draws past the window gets an overlay
   (`win32/overlay.rs`). An effect's row may stretch the chosen duration, which

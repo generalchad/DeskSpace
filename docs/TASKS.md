@@ -20,7 +20,7 @@ are collected in section V instead of blocking:
 - section P's "Juniors and interns" list, the best place for a first task,
   ranked most severe first, so take one from the top;
 - section B's icon picker tasks: B49 next;
-- the M5-M8 and Workplace feature tracks in section C (C25-C59): their
+- the M5-M8 and Workplace feature tracks in section C (C26-C59): their
   design decisions are recorded in
   `ROADMAP.md` section 2, so their one-commit implementation tasks are ready
   to pick up (with C32 deferred until Windows/OneDrive exposes sharing state);
@@ -34,10 +34,10 @@ are collected in section V instead of blocking:
 2. **Pre-v0.4 groundwork:** done. C21 made normal spaces hold shortcuts
    (D3), ahead of C29; its on-screen checks are the C21a and C21b rows in
    section V.
-3. **v0.4 "Flow" (M5) flagships:** C25b-C25d (Privacy mode & capture
-   exclusion, D34), C36b-C36c (Quick-hide & shared Explorer mouse hook, D35),
-   and C39 / C50 (Icon tint and Wallpaper tint, D37, reusing `C38`'s shared
-   wallpaper sampler). (C37 Fold open modes and C38 Mica backdrop are built.)
+3. **v0.4 "Flow" (M5) flagships:** C36b-C36c (Quick-hide & shared Explorer
+   mouse hook, D35), and C39 / C50 (Icon tint and Wallpaper tint, D37,
+   reusing `C38`'s shared wallpaper sampler). (C37 Fold open modes, C38 Mica
+   backdrop, and C25 Privacy mode & capture exclusion are built.)
 4. **Stability alongside:** P52 (dropped UNC share hang on a lens) is the
    top-priority open bug in Section P.
 
@@ -112,6 +112,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | Surface (space or desktop layer) lookups | `deskspace-app/src/app/hit.rs` |
 | Mouse, resize, hover | `deskspace-app/src/app/pointer/` (`mod.rs` gestures, `hover.rs` hover and cursor, `space_events.rs` the event entry) |
 | Privacy mode: which spaces mask, reveal, re-mask | `deskspace-app/src/app/privacy.rs` (`PrivacyRuntime`, `App::is_masked`), `deskspace-app/src/scene/privacy.rs` (what a masked scene carries) |
+| Privacy mode's drawing; hiding from screen capture | `deskspace-platform/src/render/d2d/privacy.rs` (blurred icons, `draw_name`'s bars), `deskspace-platform/src/render/privacy.rs` (the bars' word layout, the pixelate fallback), `deskspace-platform/src/win32/screen_capture.rs` (`WDA_EXCLUDEFROMCAPTURE` on a space, its shadow, and its overlays) |
 | The mouse wheel: zoom, Details sideways, the view's axis | `deskspace-app/src/app/wheel.rs` |
 | Ctrl+wheel, zoom, the zoom pop-up's behavior | `deskspace-app/src/app/zoom.rs` |
 | Drag, drag image, drag out | `deskspace-app/src/app/drag.rs`, `deskspace-app/src/app/snap.rs` |
@@ -645,31 +646,6 @@ lands.
   C14. Still to design: C13 rewrites this entry as ready tasks. It ends
   F-69: the ROADMAP section 7 row, `CONTEXT.md`, and the `CHANGELOG.md` line
   for the whole feature land with its last task.
-
-### Privacy mode and capture exclusion (ROADMAP M5, F-70, F-98, D34)
-
-- [ ] **C25. Privacy mode and capture exclusion (core, config, app, platform).**
-  Design in `ROADMAP.md` D34. The model is built (C25b): `Space::privacy`,
-  `Space::exclude_capture`, `Command::SetSpacePrivacy`, and
-  `Command::SetSpaceExcludeCapture`. So is the app side (C25c): every toggle,
-  the reveal and re-mask in `app/privacy.rs`, and `SpaceScene::masked` and
-  `SpaceScene::exclude_capture`, whose masked texts arrive already redacted
-  (`scene/privacy.rs`), so the painter only draws them.
-  - [ ] **C25d (senior, platform, render).** Draw blurred icons
-    via Direct2D `CLSID_D2D1GaussianBlur` (with CPU pixelate fallback on
-    plain `ID2D1HwndRenderTarget`), redacted pill bars, and masked Details
-    columns in `render/d2d/` with zero per-paint allocations (caching blur
-    resources in `PreparedScene` / `render/d2d/effects.rs`), and apply
-    `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` on space windows,
-    shadows, and overlays. Update `CONTEXT.md`, `README.md`, `ROADMAP.md`
-    section 7, and `CHANGELOG.md`. **[needs human]** check: enable Privacy
-    mode per space and globally at 100 % and 150 %, light and dark, across
-    Acrylic, Blur, Solid, and Clear and across icon and Details views; icons
-    blur and filenames/Details cells mask with redacted bars at rest, reveal
-    smoothly on hover without flicker into context menus or during keyboard
-    selection/rename, re-mask on leave, leak no unmasked info tips, and spaces
-    with capture exclusion enabled appear blank/absent in screenshots and
-    screen-sharing captures.
 
 ### Multi-monitor & display-topology resilience (ROADMAP M6, F-19, D38)
 
@@ -2103,6 +2079,7 @@ that has it.
 | C57b (D50) | With a scratch `--config`, at 100 % and 150 %, light and dark: on Settings > DeskSpace > General, the Backup and reset card shows Export settings…, Import settings…, and Reset to defaults, then a note. Export with a theme, a font, a hotkey typed but not applied, and an animation changed: the save dialog offers `settings.deskspace-settings.toml`, a name typed without the extension gets it, and the file holds what the window showed (the typed hotkey too) and no `last_update_check` or `skipped_version`. Change those settings again, then Import the file: every space restyles and re-flows to it at once, the Hotkeys page shows the file's hotkey while the old one still works, and the color picker's recent colors are the file's. Cancel puts everything back, the recent colors too. Import again and Apply: the new hotkey works, the old one no longer does, and `deskspace.toml.import-<millis>.bak` beside the config holds the previous file. Import a file that turns on Start with Windows and Take over the desktop: Apply lists both with "on"; No keeps both off and applies the rest, Yes turns them on (the sign-in `Run` key is written and Explorer's icons hide). Tick Take over the desktop by hand: Apply asks nothing. Reset to defaults asks first, previews the defaults, keeps every space and item, Cancel undoes it, and Apply writes `deskspace.toml.reset-<millis>.bak`. Import a file that is not a settings file: an alert names it and nothing changes; a hand-edited one with out-of-range values loads clamped. |
 | C57c (D50) | With a scratch `--config` that every command below passes too, and DeskSpace running: `deskspace --verb export-settings backup` writes `backup.deskspace-settings.toml` in the working folder, and running it again replaces the file without asking. Change the theme in the file and run `deskspace --verb import-settings backup.deskspace-settings.toml`: every space restyles at once, nothing asks, Start with Windows and Take over the desktop stay as they were even when the file turns them on, and `deskspace.toml.import-<millis>.bak` holds the previous file. With Settings open, the same import shows in the window instead, and Cancel puts it back. A file whose hotkey another program holds shows an alert and changes nothing. A missing file exits 1 with its path in the message. With none running, each verb starts DeskSpace and does it. The import and export themselves passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
 | C55 (D6) | After the first tag cut with this change (maintainer, on GitHub): the release run's "Refresh the pre-release update feed" step created the `update-prerelease` pre-release, its `latest.json` names that tag, and the Releases page's Latest badge stays on the newest stable release. On an installed build older than a published pre-release: with Settings > Updates & About > "Get pre-release updates" off, "Check for updates now" offers nothing newer than the latest stable release; Apply it on and the same check offers the pre-release, which installs and relaunches. A later stable tag of an older line (a 0.x.y fix after a newer pre-release) leaves the feed on the pre-release, and the run's log says so. |
+| C25d (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, on Acrylic, Blur, Mica, Solid, and Clear, on a normal space and a lens over a throwaway folder in Large icons, List, Details (Date, Type, and Size shown, grouped by Type), Tiles, and Content: turn on the space menu's **Privacy** › **Privacy mode**. At rest each icon is a soft patch of its colors with no readable shape, and each name, Details cell, tile or Content line, and group header is a row of rounded bars, one per word, where the text would sit and never wider than its column; no letter shows. Point at the space: everything shows at once, with no flicker; leave: it masks again after about 400 ms. Right-click an item and move into the menu, rename an item and the title with `F2`, and move the selection with the arrow keys after the pointer leaves: it stays revealed through each. No info tip shows over a masked item. The tray's "Privacy mode for every space", Settings > General's "Privacy mode for all spaces", and a bound hotkey mask every space and lens but not the taken-over desktop's icons, act at once, survive Cancel, and are off after a restart; the View page's Privacy card previews the space's own switches and Cancel puts them back. Delete, fold, and hide a masked space with Magic lamp: the lamp shows the blurred icons and bars, never the names. Repeat the masking once with `--placement desktop-background` (spaces drawn without composition). Turn on **Hide from screen capture**: the space stays on screen, while `Win+Shift+S`, PrintScreen, and a Teams or OBS screen share show what is behind it, its shadow, and its animations; turned off, they show it again. |
 
 ## Found while working
 
@@ -2122,6 +2099,7 @@ refreshed.
 - `win32_shield_keeps_spaces_above_rising_desktop_and_releases_cleanly` (`win32/space_window/zorder.rs`, found 2026-12-02) fails every run on the maintainer's machine at `pos1(shadow) < pos1(app)`, at `2e16223` too, while a debug DeskSpace was running. It makes real top-level windows, so the desktop's own z-order may be what it sees. Suggested task: rerun it with no DeskSpace running; if it still fails, scope its z-order reading to its own windows as `647f727` did for the mock shield test. On 2026-12-11 it failed once in a full workspace run on an agent's machine, then passed three runs alone and the next full run, so it is intermittent rather than constant.
 - The icon-download question (`App::ask_icon_consent`, found 2026-12-11 while checking N5c): it takes the foreground with "Download icons" as its default button, about five seconds after a new space asks for an icon. A space a script creates (`--verb new-space`) raises it while the user works in another app, where a keystroke answered it on the agent's run about 0.4 s after it opened. Suggested task: make "No thanks" the default, or hold the question until the user next touches a space.
 - File sizes after C25c (2026-12-12): `app/settings_session.rs` is at the 800-line limit in non-test lines, and `app/menus/mod.rs` (796) and `app.rs` (789) are close, so the next change to any of them fails `file_size`. Suggested task: a K split of each, for example the Cancel and preview halves of `settings_session.rs`, the space menu's dispatch out of `menus/mod.rs`, and `on_event`'s arms out of `app.rs`.
+- Hide from screen capture's reach (`win32/screen_capture.rs`, found 2026-12-12 in C25d): only a space, its shadow, and its animation overlays leave captures (D34), so a capture still shows the windows it opens that are not its own: the drag ghost and the shell's drag image of a drag from it, an item's info tip, the zoom pop-up with its title, the alignment guides while it moves, and its menus. Suggested task: decide which follow the space they come from; the ghost, the tip, the zoom pop-up, and the guides are runtime-wide, so each needs the space that opened it.
 - A debug readout's dark style (`win32/debug_window/build.rs`, found 2026-12-12): `dark_mode::theme_children` picks a control's class from whether it has a scroll bar when the window is built or restyled, but each update of a readout shows or hides its bar. One that grows past `READOUT_MAX_LINES` while the window is open scrolls on a white bar in dark mode, and one that shrinks keeps `DarkMode_Explorer`'s light border, which the System section's Explorer readout shows. Suggested task: theme a readout again when its bar appears or disappears; a dark border on one that scrolls needs DeskSpace to draw the edit's border, as Notepad++ does.
 - `crates/deskspace-app/src/app/pointer/space_events.rs` (B57, 2026-12-06): 0.0% line coverage (0/77 lines); `Ui`-coupled event routing. Suggested task: extract pure routing decisions or test after R20 introduces a `Ui` seam.
 - `crates/deskspace-app/src/app/debug/simulate.rs` (B57, 2026-12-06): 0.0% line coverage (0/74 lines); debug simulator handlers take `&mut Ui`. Suggested task: cover debug simulator actions after R20 separates `Ui`.
