@@ -245,7 +245,8 @@ mod tests {
 
     #[test]
     fn a_verb_survives_the_trip() {
-        for verb in [Verb::Show, Verb::NewSpace] {
+        let file = std::path::PathBuf::from(r"C:\Users\me\My Settings\a.deskspace-settings.toml");
+        for verb in [Verb::Show, Verb::NewSpace, Verb::ImportSettings(file)] {
             assert_eq!(decode_verb(&encode(&verb)), Ok(verb));
         }
     }

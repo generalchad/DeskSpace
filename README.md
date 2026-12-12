@@ -72,7 +72,7 @@ Smooth animations accompany hiding, showing, startup, exit, deleting, and foldin
 
 ### Settings and themes
 
-Open Settings from the tray icon or `Alt+Enter` to adjust every option with live preview. Changes are organized clearly by scope (**DeskSpace**, **All spaces**, and each individual space), and the custom color picker includes an eyedropper and recent colors. Save and share any space's look as a `.deskspace-theme.toml` theme file. Export all of DeskSpace's settings to a `.deskspace-settings.toml` file, import them on another PC, or reset them to their defaults, without touching your spaces.
+Open Settings from the tray icon or `Alt+Enter` to adjust every option with live preview. Changes are organized clearly by scope (**DeskSpace**, **All spaces**, and each individual space), and the custom color picker includes an eyedropper and recent colors. Save and share any space's look as a `.deskspace-theme.toml` theme file. Export all of DeskSpace's settings to a `.deskspace-settings.toml` file, import them on another PC, or reset them to their defaults, without touching your spaces; scripts can do the same with `deskspace --verb export-settings <file>` and `--verb import-settings <file>`.
 
 <p align="center">
   <img src="docs/media/settings-window.png" alt="DeskSpace Settings window showing grouped scopes, theme controls, and color picker swatches" width="90%">
@@ -154,8 +154,9 @@ Settings live in `%APPDATA%\DeskSpace\DeskSpace\config\deskspace.toml`, and drop
 --settings               Ask the running instance to open settings, or start
                          with them open
 --verb <VERB> [ARGS]...  Send a verb to the running instance, or start and do
-                         it when none is running: show, new-space
-                         (`deskspace --help` lists them)
+                         it when none is running: show, new-space,
+                         export-settings <file>, import-settings <file>
+                         (`deskspace --help` says what each does)
 --no-icons               Do not populate spaces from the desktop folder
 --click-through          Make spaces click-through (display only)
 -v, --verbose            More logging: -v debug, -vv trace (RUST_LOG overrides)

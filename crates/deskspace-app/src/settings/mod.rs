@@ -28,6 +28,7 @@ pub use apply::{
 };
 pub use backup::{
     Restore, backup_to_export, keep_system_settings, restored_system_changes, stage_backup,
+    stage_script_import,
 };
 pub use fonts::reset_fonts;
 pub use ids::field;

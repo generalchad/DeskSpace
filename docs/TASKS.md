@@ -32,8 +32,8 @@ are collected in section V instead of blocking:
    make a new setting one row (the recipe below), and N3's shared pack
    loader lets C57, N4, C27, T40, and C43 build on `pack.rs`.
 2. **Pre-v0.4 groundwork:** C55 (pre-release update channel, D6 — ahead of
-   v0.4.0 pre-releases), C57c (settings verbs, D50, after N5c), and C21
-   (pure shortcut model for normal spaces, D3 — ahead of C29).
+   v0.4.0 pre-releases) and C21 (pure shortcut model for normal spaces,
+   D3 — ahead of C29).
 3. **v0.4 "Flow" (M5) flagships:** C25b-C25d (Privacy mode & capture
    exclusion, D34), C36b-C36c (Quick-hide & shared Explorer mouse hook, D35),
    and C39 / C50 (Icon tint and Wallpaper tint, D37, reusing `C38`'s shared
@@ -1009,16 +1009,6 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
   app).** From idea Y17. Add an off-by-default `"Use Win+Space for Peek"`
   toggle in Settings (with a note warning that it overrides Windows' input
   switcher) and catch `Win+Space` in `win32/keyboard.rs` when enabled.
-
-### Settings backup & reset (ROADMAP M3, M6, F-99, D50)
-
-- [ ] **C57. Settings import/export and reset (core, config, app).** Design
-  in `ROADMAP.md` D50.
-  - [ ] **C57c (junior, app).** After: N5c. Add
-    `export-settings <path>` and `import-settings <path>` verbs to `VERBS`
-    (`N5`) calling `App`'s backup paths (writing `.bak` before import and
-    keeping `start_with_windows` / `take_over_desktop` unchanged unless
-    explicitly requested).
 
 ### Workplace (ROADMAP M10)
 
@@ -2163,6 +2153,7 @@ that has it.
 | F-35, F-66 (D21) | On single and mixed-DPI monitors (100 % and 150 %), light and dark, with spaces using mixed views and icon sizes: (1) drag a third space near two existing spaces with an established gutter (e.g. 20–24 px) and confirm magnetic edge/center alignment plus inferred auto-gap snapping, clean equal-gap (`= N px`) and pixel (`N px`) measuring guide badges, and balanced outer screen-margin snapping; (2) resize edges with **Snap resized spaces to whole columns and rows** both on and off to verify sibling edge/dimension matching and gap guides; (3) hold `Alt` mid-drag/resize to bypass all snapping cleanly and hide guides; (4) drag a space over another's title bar to confirm guides disappear while the tab-merge drop indicator shows, and confirm guides dismiss immediately on mouse release, `Esc`, and capture loss; (5) toggle **Snap spaces to align and match gaps** and **Show alignment and gap guides while moving or resizing** in **Settings > DeskSpace > Desktop**. |
 | Selection menu and Properties (D53) | With `./scripts/dev.ps1 -OnTop`, in a normal space and in a lens on a throwaway folder (its Delete recycles real files): Ctrl+click three items of two types (shortcuts and a text file) and right-click one of them. The menu is Explorer's for all three, its verbs following the item right-clicked; Properties opens one dialog for all three, in front of other windows, where ticking Hidden or Read-only, then OK, changes all three files (check with `attrib` or Explorer showing hidden items), and a value that differs shows mixed. Alt+Enter, the Menu key, and Shift+F10 on that selection open the same dialog and menu. Right-clicking an item outside the selection selects it alone and shows its own menu; Alt+Enter on one item and with nothing selected shows its own Properties and Settings, as before. The menu's Copy, then Paste in Explorer, copies all three; its Delete recycles all three, and they leave the space. With Explorer's check boxes set to independent ticks, right-clicking a ticked item covers the ticked items. Record whether a set from two folders (takeover on: a user Desktop item with a Public Desktop shortcut; or a stored file with one left on another drive) gets one menu for both or the right-clicked item's alone; Alt+Enter shows merged Properties for both either way. |
 | C57b (D50) | With a scratch `--config`, at 100 % and 150 %, light and dark: on Settings > DeskSpace > General, the Backup and reset card shows Export settings…, Import settings…, and Reset to defaults, then a note. Export with a theme, a font, a hotkey typed but not applied, and an animation changed: the save dialog offers `settings.deskspace-settings.toml`, a name typed without the extension gets it, and the file holds what the window showed (the typed hotkey too) and no `last_update_check` or `skipped_version`. Change those settings again, then Import the file: every space restyles and re-flows to it at once, the Hotkeys page shows the file's hotkey while the old one still works, and the color picker's recent colors are the file's. Cancel puts everything back, the recent colors too. Import again and Apply: the new hotkey works, the old one no longer does, and `deskspace.toml.import-<millis>.bak` beside the config holds the previous file. Import a file that turns on Start with Windows and Take over the desktop: Apply lists both with "on"; No keeps both off and applies the rest, Yes turns them on (the sign-in `Run` key is written and Explorer's icons hide). Tick Take over the desktop by hand: Apply asks nothing. Reset to defaults asks first, previews the defaults, keeps every space and item, Cancel undoes it, and Apply writes `deskspace.toml.reset-<millis>.bak`. Import a file that is not a settings file: an alert names it and nothing changes; a hand-edited one with out-of-range values loads clamped. |
+| C57c (D50) | With a scratch `--config` that every command below passes too, and DeskSpace running: `deskspace --verb export-settings backup` writes `backup.deskspace-settings.toml` in the working folder, and running it again replaces the file without asking. Change the theme in the file and run `deskspace --verb import-settings backup.deskspace-settings.toml`: every space restyles at once, nothing asks, Start with Windows and Take over the desktop stay as they were even when the file turns them on, and `deskspace.toml.import-<millis>.bak` holds the previous file. With Settings open, the same import shows in the window instead, and Cancel puts it back. A file whose hotkey another program holds shows an alert and changes nothing. A missing file exits 1 with its path in the message. With none running, each verb starts DeskSpace and does it. The import and export themselves passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
 
 ## Found while working
 

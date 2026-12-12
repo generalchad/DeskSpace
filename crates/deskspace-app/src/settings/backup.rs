@@ -98,6 +98,14 @@ pub fn keep_system_settings(config: &mut Config, session: &Session) {
     config.window.take_over_desktop = session.saved_window.take_over_desktop;
 }
 
+/// Stages `backup` as an import a script asked for (`import-settings`): as
+/// the window's Import, but Start with Windows and Take over the desktop
+/// stay as saved, so Apply asks nothing (ROADMAP D50).
+pub fn stage_script_import(config: &mut Config, session: &mut Session, backup: &SettingsBackup) {
+    stage_backup(config, session, backup, Restore::Import);
+    keep_system_settings(config, session);
+}
+
 #[cfg(test)]
 mod tests {
     use deskspace_core::{Backdrop, Color};
@@ -134,6 +142,19 @@ mod tests {
         assert!(config.window.take_over_desktop);
         assert!(session.dirty);
         assert_eq!(session.restore, Some(Restore::Import));
+    }
+
+    #[test]
+    fn a_script_import_keeps_the_system_settings_and_asks_nothing() {
+        let (mut config, mut session) = opened();
+        stage_script_import(&mut config, &mut session, &imported());
+        assert_eq!(config.theme.backdrop, Backdrop::Solid);
+        assert_eq!(config.desktop.layout.gap, 4);
+        assert!(!config.window.start_with_windows);
+        assert!(!config.window.take_over_desktop);
+        assert_eq!(session.restore, Some(Restore::Import));
+        assert!(restored_system_changes(&config, &session).is_empty());
+        assert_eq!(session.hotkey_texts[0], "Ctrl+Alt+F");
     }
 
     #[test]

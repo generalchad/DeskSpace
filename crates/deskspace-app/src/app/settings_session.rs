@@ -63,6 +63,12 @@ impl SettingsUi {
         self.session.as_mut()
     }
 
+    /// Holds `session` with no window to show it, for the edits a verb
+    /// stages and applies, or lets it go with `None`.
+    pub(super) fn set_windowless(&mut self, session: Option<Session>) {
+        self.session = session;
+    }
+
     pub(super) fn highlighted(&self) -> Option<SpaceId> {
         self.highlighted
     }

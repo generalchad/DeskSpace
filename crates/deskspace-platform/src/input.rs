@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use deskspace_core::{LensList, SpaceId, UnavailableReason};
 
@@ -418,6 +418,13 @@ pub enum Verb {
     /// Open a new space on the pointer's monitor (`--new-space`, the
     /// desktop's "New space").
     NewSpace,
+    /// Write DeskSpace's settings to a settings file, replacing it, as the
+    /// General page's Export settings… does (ROADMAP D50).
+    ExportSettings(PathBuf),
+    /// Apply the settings in a settings file at once, as an import Apply
+    /// would, but keeping Start with Windows and Take over the desktop
+    /// (ROADMAP D50).
+    ImportSettings(PathBuf),
 }
 
 /// One row of `VERBS`: what a script types, and how it becomes a `Verb`.
@@ -457,9 +464,32 @@ const NEW_SPACE: VerbSpec = VerbSpec {
     build: |_| Verb::NewSpace,
 };
 
+const EXPORT_SETTINGS: VerbSpec = VerbSpec {
+    name: "export-settings",
+    args: &["file"],
+    help: "Write DeskSpace's settings to a file, replacing it.",
+    build: |args| Verb::ExportSettings(absolute(&args[0])),
+};
+
+const IMPORT_SETTINGS: VerbSpec = VerbSpec {
+    name: "import-settings",
+    args: &["file"],
+    help: "Apply the settings in a file, keeping a copy of the old ones; \
+           Start with Windows and Take over the desktop stay as they are.",
+    build: |args| Verb::ImportSettings(absolute(&args[0])),
+};
+
 /// Every verb, in the order the help lists them. `Verb::parse` reads this
 /// table, and its errors name the verbs from it.
-pub const VERBS: &[VerbSpec] = &[SHOW, NEW_SPACE];
+pub const VERBS: &[VerbSpec] = &[SHOW, NEW_SPACE, EXPORT_SETTINGS, IMPORT_SETTINGS];
+
+/// A file argument as an absolute path, against the current folder of the
+/// process that reads it. A script's relative path is resolved by the launch
+/// it runs, not by the running instance, whose folder is its own; the
+/// instance reads the path back absolute, unchanged.
+fn absolute(arg: &str) -> PathBuf {
+    std::path::absolute(arg).unwrap_or_else(|_| PathBuf::from(arg))
+}
 
 /// Why a command line is not a verb.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -486,14 +516,10 @@ impl Verb {
     /// after `--verb`. The name must match a `VERBS` row exactly, and the
     /// row says how many arguments follow.
     pub fn parse(args: &[String]) -> Result<Self, VerbError> {
-        Self::parse_in(VERBS, args)
-    }
-
-    fn parse_in(verbs: &[VerbSpec], args: &[String]) -> Result<Self, VerbError> {
         let [name, rest @ ..] = args else {
             return Err(VerbError::Missing);
         };
-        let spec = verbs
+        let spec = VERBS
             .iter()
             .find(|spec| spec.name == name)
             .ok_or_else(|| VerbError::Unknown(name.clone()))?;
@@ -514,8 +540,16 @@ impl Verb {
         match self {
             Self::Show => (&SHOW, Vec::new()),
             Self::NewSpace => (&NEW_SPACE, Vec::new()),
+            Self::ExportSettings(path) => (&EXPORT_SETTINGS, vec![path_arg(path)]),
+            Self::ImportSettings(path) => (&IMPORT_SETTINGS, vec![path_arg(path)]),
         }
     }
+}
+
+/// A path as a verb's argument. A path that is not valid Unicode cannot
+/// travel as one, so its unpaired halves become U+FFFD.
+fn path_arg(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
 }
 
 #[cfg(test)]
@@ -612,33 +646,48 @@ mod tests {
         );
     }
 
-    /// A verb with an argument, until `VERBS` has one.
-    const OPEN: VerbSpec = VerbSpec {
-        name: "open",
-        args: &["path"],
-        help: "",
-        build: |_| Verb::Show,
-    };
-
     #[test]
     fn missing_arguments_are_refused_with_the_usage() {
-        assert_eq!(
-            Verb::parse_in(&[OPEN], &strings(&["open"])),
-            Err(VerbError::Arguments("open <path>".to_owned()))
-        );
-        assert_eq!(
-            Verb::parse_in(&[OPEN], &strings(&["open", "a", "b"])),
-            Err(VerbError::Arguments("open <path>".to_owned()))
-        );
-        assert_eq!(
-            Verb::parse_in(&[OPEN], &strings(&["open", "a"])),
-            Ok(Verb::Show)
-        );
+        for args in [&["export-settings"][..], &["import-settings", "a", "b"]] {
+            assert!(
+                matches!(Verb::parse(&strings(args)), Err(VerbError::Arguments(usage)) if usage.ends_with(" <file>")),
+                "{args:?}"
+            );
+        }
     }
 
     #[test]
     fn the_usage_names_each_argument() {
-        assert_eq!(OPEN.usage(), "open <path>");
+        assert_eq!(EXPORT_SETTINGS.usage(), "export-settings <file>");
         assert_eq!(SHOW.usage(), "show");
+    }
+
+    #[test]
+    fn a_file_argument_is_made_absolute_against_this_process() {
+        let Ok(Verb::ExportSettings(path)) = Verb::parse(&strings(&[
+            "export-settings",
+            "backup.deskspace-settings.toml",
+        ])) else {
+            panic!("not an export");
+        };
+        assert!(path.is_absolute(), "{}", path.display());
+        assert_eq!(
+            path,
+            std::env::current_dir()
+                .unwrap()
+                .join("backup.deskspace-settings.toml")
+        );
+    }
+
+    #[test]
+    fn an_absolute_file_with_spaces_round_trips_unchanged() {
+        let file = PathBuf::from(r"C:\Users\me\My Settings\work.deskspace-settings.toml");
+        for verb in [
+            Verb::ExportSettings(file.clone()),
+            Verb::ImportSettings(file.clone()),
+        ] {
+            assert_eq!(verb.to_args()[1], file.to_string_lossy());
+            assert_eq!(Verb::parse(&verb.to_args()), Ok(verb));
+        }
     }
 }

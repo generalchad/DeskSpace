@@ -1,11 +1,14 @@
 //! `App`'s settings backups (ROADMAP F-99, D50): the General page's Export
-//! settings…, Import settings…, and Reset to defaults, and what Apply does
-//! first when one was staged.
+//! settings…, Import settings…, and Reset to defaults, the
+//! `export-settings` and `import-settings` verbs, and what Apply does first
+//! when a backup was staged.
+
+use std::path::Path;
 
 use deskspace_config::{ConfigError, PackKind, SettingsBackup};
 use deskspace_platform::Ui;
 
-use crate::settings::{self, Restore};
+use crate::settings::{self, Restore, Session};
 
 use super::App;
 
@@ -33,13 +36,28 @@ impl App {
         {
             return;
         }
-        // The dialogs pump messages, so read the session again afterwards.
-        let Some(session) = self.settings_ui.session_mut() else {
-            return;
+        // The dialogs pump messages, so look for the window again afterwards.
+        if self.settings_ui.is_open() {
+            self.write_settings(ui, &path);
+        }
+    }
+
+    /// The `export-settings` verb: writes the settings to `file`, replacing
+    /// it, with the settings extension added when it is missing. A script
+    /// cannot answer "Replace it?", so it is not asked.
+    pub(super) fn export_settings_to(&mut self, ui: &mut Ui, file: &Path) {
+        self.write_settings(ui, &PackKind::Settings.with_extension(file));
+    }
+
+    /// Writes a backup to `path`, named after it: what the window shows
+    /// while it is open, hotkeys as typed, else the settings in force.
+    fn write_settings(&mut self, ui: &mut Ui, path: &Path) {
+        let name = PackKind::Settings.name_from_path(path);
+        let backup = match self.settings_ui.session_mut() {
+            Some(session) => settings::backup_to_export(&self.config, session, &name),
+            None => SettingsBackup::new(name, &self.config),
         };
-        let name = PackKind::Settings.name_from_path(&path);
-        let backup = settings::backup_to_export(&self.config, session, &name);
-        match backup.save(&path) {
+        match backup.save(path) {
             Ok(()) => tracing::info!(path = %path.display(), "exported the settings"),
             Err(error) => ui.alert(
                 "DeskSpace could not export the settings",
@@ -57,13 +75,78 @@ impl App {
         else {
             return;
         };
-        match SettingsBackup::load(&path) {
-            Ok(backup) => self.stage_settings(ui, &backup, Restore::Import),
-            Err(error) => ui.alert(
-                "DeskSpace could not import the settings",
-                &error.to_string(),
-            ),
+        if let Some(backup) = Self::load_settings(ui, &path) {
+            self.stage_settings(ui, &backup, Restore::Import);
         }
+    }
+
+    /// The `import-settings` verb: applies `file` at once, as Apply after an
+    /// import would, but keeping Start with Windows and Take over the
+    /// desktop as they are (ROADMAP D50). While the window is open, the
+    /// import is staged there instead, as its Import button does, and Apply
+    /// or Cancel decide.
+    pub(super) fn import_settings_from(&mut self, ui: &mut Ui, file: &Path) {
+        let Some(backup) = Self::load_settings(ui, file) else {
+            return;
+        };
+        if self.settings_ui.is_open() {
+            self.stage_settings(ui, &backup, Restore::Import);
+            return;
+        }
+        let applied = self.apply_without_window(ui, |app, ui| {
+            if let Some(session) = app.settings_ui.session_mut() {
+                settings::stage_script_import(&mut app.config, session, &backup);
+            }
+            app.preview_staged(ui);
+        });
+        if applied {
+            tracing::info!(path = %file.display(), "imported the settings");
+        }
+    }
+
+    /// Changes the settings as edits in the window and Apply would, for a
+    /// verb while the window is closed: `stage` edits a session no window
+    /// shows, then Apply keeps them or, when it refuses, Cancel puts back
+    /// what was saved and the reason is shown. False when Apply refused.
+    fn apply_without_window(
+        &mut self,
+        ui: &mut Ui,
+        stage: impl FnOnce(&mut Self, &mut Ui),
+    ) -> bool {
+        debug_assert!(!self.settings_ui.is_open(), "the window has a session");
+        self.settings_ui
+            .set_windowless(Some(Session::new(&self.config)));
+        stage(self, ui);
+        if self.apply_settings(ui) {
+            self.settings_ui.set_windowless(None);
+            return true;
+        }
+        // A failed copy of the configuration has said so already; a hotkey
+        // the window would show beside its field is said here.
+        let hotkey_error = self
+            .settings_ui
+            .session_mut()
+            .and_then(|session| session.hotkey_errors.iter().flatten().next().cloned());
+        self.cancel_settings(ui);
+        if let Some(error) = hotkey_error {
+            ui.alert(
+                "DeskSpace could not apply the settings",
+                &format!("{error}\n\nNothing was applied."),
+            );
+        }
+        false
+    }
+
+    /// Reads the backup at `path`, saying why when it cannot.
+    fn load_settings(ui: &mut Ui, path: &Path) -> Option<SettingsBackup> {
+        SettingsBackup::load(path)
+            .inspect_err(|error| {
+                ui.alert(
+                    "DeskSpace could not import the settings",
+                    &error.to_string(),
+                );
+            })
+            .ok()
     }
 
     /// Stages every setting's default, once the user confirms.
@@ -83,6 +166,11 @@ impl App {
             return;
         };
         settings::stage_backup(&mut self.config, session, backup, from);
+        self.preview_staged(ui);
+    }
+
+    /// Shows staged settings on every space and in the window.
+    fn preview_staged(&mut self, ui: &mut Ui) {
         ui.set_ui_dark(self.ui_dark());
         self.sync_typography(ui);
         self.restyle_all(ui);

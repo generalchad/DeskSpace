@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
-use deskspace_config::{Config, ConfigError, ConfigStore};
+use deskspace_config::{Config, ConfigError, ConfigStore, SettingsBackup};
 use deskspace_core::{Command, Desktop, ItemFacts, Rect};
 use deskspace_platform::{
     Placement, RunOptions, Verb, VerbDelivery, claim_instance, enumerate_desktop_items,
@@ -115,6 +115,22 @@ fn load_failed_text(path: &Path, error: &ConfigError) -> String {
 const HAND_OFF_TIMEOUT: Duration = Duration::from_secs(5);
 const HAND_OFF_RETRY: Duration = Duration::from_millis(100);
 
+/// Refuses a verb this launch can already tell would fail. The running
+/// instance answers a verb before it acts on it, so a script would
+/// otherwise learn of the failure only from an alert on screen.
+fn check_verb(verb: &Verb) -> anyhow::Result<()> {
+    match verb {
+        Verb::ImportSettings(file) => {
+            // The error names the file; a context would hide it, since the
+            // log shows only the outermost message.
+            SettingsBackup::load(file)
+                .map_err(|error| anyhow::anyhow!("cannot import the settings: {error}"))?;
+        }
+        Verb::Show | Verb::NewSpace | Verb::ExportSettings(_) => {}
+    }
+    Ok(())
+}
+
 /// Hands `verbs` to the running instance for `key`, in order. `Ok(false)`
 /// when none is running, so this launch starts and does them itself; an
 /// error when the instance refuses one or does not answer, so this launch
@@ -172,6 +188,9 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
     // and exit, rather than starting a second copy. With no instance running
     // this process starts and does them itself.
     let verbs = cli.verbs()?;
+    for verb in &verbs {
+        check_verb(verb)?;
+    }
     if !verbs.is_empty() && send_verbs(&key, &verbs)? {
         return Ok(());
     }
@@ -307,6 +326,34 @@ mod tests {
         assert!(text.contains(&path.display().to_string()), "{text}");
         assert!(text.contains(&error.to_string()), "{text}");
         assert!(text.contains("left unchanged"), "{text}");
+    }
+
+    #[test]
+    fn an_import_whose_file_does_not_load_fails_the_launch() {
+        let missing = std::env::temp_dir().join(format!(
+            "deskspace-bootstrap-no-such-{}.deskspace-settings.toml",
+            std::process::id()
+        ));
+        let error = check_verb(&Verb::ImportSettings(missing.clone())).unwrap_err();
+        assert!(
+            error.to_string().contains(&missing.display().to_string()),
+            "{error:#}"
+        );
+        assert!(check_verb(&Verb::ExportSettings(missing)).is_ok());
+    }
+
+    #[test]
+    fn an_import_whose_file_loads_goes_ahead() {
+        let file = std::env::temp_dir().join(format!(
+            "deskspace-bootstrap-good-{}.deskspace-settings.toml",
+            std::process::id()
+        ));
+        SettingsBackup::new("Good", &Config::new())
+            .save(&file)
+            .unwrap();
+        let checked = check_verb(&Verb::ImportSettings(file.clone()));
+        let _ = std::fs::remove_file(&file);
+        checked.unwrap();
     }
 
     #[test]

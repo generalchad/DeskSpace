@@ -706,7 +706,11 @@ default in `Default`.
   with Windows or Take over the desktop on or off (No keeps them and
   applies the rest), and copies the saved config to
   `deskspace.toml.<import|reset>-<millis>.bak` (`ConfigStore::backup`); if
-  that copy fails, it applies nothing.
+  that copy fails, it applies nothing. The `import-settings` verb runs the
+  same staging and Apply on a session no window shows
+  (`App::apply_without_window`), keeping Start with Windows and Take over
+  the desktop, so nothing asks; with the window open it is staged there
+  instead. `export-settings` replaces its file without asking.
 - `typography` is the type scale (section 4), outside `theme` because a
   space's look copies the whole `Theme` and fonts are global. It saves only
   the roles that differ from their defaults, as `[typography.<role>]`

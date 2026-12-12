@@ -1506,6 +1506,14 @@ A native, lightweight, offline Windows desktop organizer that:
     `GridSpec::clamped` now bounding the cell size, title height, and
     columns, which no setting shows. Export writes what the window shows,
     hotkeys as typed, and a failed `.bak` copy stops Apply.
+  - *Amended (`C57c`, 2026-12-11, maintainer):* `import-settings` applies at
+    once with the same `.bak`, keeping `start_with_windows` and
+    `take_over_desktop` as they are, so a script is never asked; with
+    Settings open it is staged in the window instead. The launching process
+    loads the file first, so a file that does not load exits 1 and changes
+    nothing. `export-settings` replaces an existing file and adds the
+    `.deskspace-settings.toml` extension. With no instance running, either
+    verb starts DeskSpace and does it.
 
 - **D51. File and folder thumbnails (2026-12-09, maintainer)** (`F-100`,
   `C58`):
@@ -2174,7 +2182,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-56 | Explorer "Send to" / "Add to a DeskSpace space" entry | M3, M8 | Deferred; needs an instance hand-off and, for the Windows 11 menu, M8 item 4 |
 | F-57 | Zoom pop-up: icon percentage or view name with zoom out, zoom in, and Reset (space-anchored for spaces, top-center for desktop) | M3 | Built (space-anchored update per D52 / F-101); check pending (`TASKS.md` V: C59) |
 | F-58 | Theme files: save, load, and share a look | M3 | Done: the `.deskspace-theme.toml` format, the save/load dialogs, and the Colors page's Save theme, Load theme, and Themes list; check pending (`TASKS.md` section V: C10c) |
-| F-59 | Scripting verbs for the running instance (out-of-process extension point) | M7 | Partial: `--verb` with `show` and `new-space` over `WM_COPYDATA`, which `--show` and `--new-space` now use; check pending (`TASKS.md` V: N5c); more verbs and the README section next (`TASKS.md` N5d, N5e); decided in D46 (R16) |
+| F-59 | Scripting verbs for the running instance (out-of-process extension point) | M7 | Partial: `--verb` over `WM_COPYDATA` with `show` and `new-space`, which `--show` and `--new-space` now use, and the settings verbs (F-99); checks pending (`TASKS.md` V: N5c, C57c); more verbs and the README section next (`TASKS.md` N5d, N5e); decided in D46 (R16) |
 | F-60 | Translation: the UI follows the Windows display language, with a Language override | M9 | Open; format decided in D20, the rest of the design is `TASKS.md` R18 |
 | F-61 | Debug window (`--debug`): live log console, test-space tools, diagnostics, and simulations | Tooling | Built; awaiting on-screen check (`TASKS.md` section V, X4-X20 and extras) |
 | F-62 | Space icons: an icon beside the title, matched from the space's name, changeable in the rename box and the space's settings | M5 | Built (S1-S14), decided in D16; awaiting the on-screen checks in `TASKS.md` section V |
@@ -2214,7 +2222,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-96 | Shake to tidy: shake a space by its title while dragging to Arrange it | M5 | Open; approved from idea Y13 (`TASKS.md` C54) |
 | F-97 | Pre-release update channel: opt-in second feed for pre-release updates | M8 | Open; decided in D6, approved from idea Y15 (`TASKS.md` C55) |
 | F-98 | Kept out of screen captures: omit spaces from screen shares and screenshots (`WDA_EXCLUDEFROMCAPTURE`) | M5 | Open; decided in D34, approved from idea Y16 (`TASKS.md` C25) |
-| F-99 | Settings import/export (backup & reset): save/load `.deskspace-settings.toml` packs and reset to defaults without touching spaces or stored files | M3, M6 | Partial: Export settings…, Import settings…, and Reset to defaults on Settings > General (`TASKS.md` C57b); the CLI verbs wait for N5 (C57c) |
+| F-99 | Settings import/export (backup & reset): save/load `.deskspace-settings.toml` packs and reset to defaults without touching spaces or stored files | M3, M6 | Built: Export settings…, Import settings…, and Reset to defaults on Settings > General, and the `export-settings` and `import-settings` verbs; checks pending (`TASKS.md` V: C57b, C57c) |
 | F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Built; decided in D51; check pending (`TASKS.md` V: C58) |
 | F-101 | Per-space zoom: focused/hovered Ctrl+scroll across 16–256 px with toggleable Explorer-style view crossing and space-anchored zoom pop-up | M3 | Built; decided in D52; check pending (`TASKS.md` V: C59) |
 | F-102 | Filter tabs: a lens on the same folder showing only matching files (presets or custom patterns), merged as a tab or standing alone, marked with a magnifier | M6 | Built per D45; check pending (`TASKS.md` V: J15, J16) |

@@ -7248,3 +7248,5 @@ takes an id listed here or used anywhere above
 - **N5a.** `Verb`, `VERBS`, `Verb::parse`, and `Verb::to_args` (junior, platform, pure).
 - **N5b.** `signal_verb` over `WM_COPYDATA`, and the controller's side (senior, platform).
 - **N5c.** `--show`, `--new-space`, and `--verb` go through verbs (junior, app).
+- **C57c.** `export-settings` and `import-settings` verbs (junior, app).
+- **C57.** Settings import/export and reset (ROADMAP F-99, D50; core, config, app).

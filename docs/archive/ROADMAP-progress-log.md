@@ -761,3 +761,17 @@ extra` exited 1, logging "unknown verb `nope`; the verbs are show,
 new-space" and "wrong number of arguments; usage: show". The desktop
 entries, a shortcut, a PowerShell script, and starting with none running
 stay in section V's row.
+
+### 2026-12-11: C57c, settings verbs, agent part
+
+An agent ran a debug build of the C57c change on a scratch config (icon
+downloads declined), started `--hidden --no-icons`. From the scratch folder,
+`--verb export-settings exported` exited 0 and wrote
+`exported.deskspace-settings.toml`. With that file edited to turn on Start
+hidden and Start with Windows, `--verb import-settings
+exported.deskspace-settings.toml` exited 0; the config then had
+`start_hidden = true` and `start_with_windows = false`, a
+`deskspace.toml.import-<millis>.bak` held the previous file, and the
+instance logged the copy, the save, and "imported the settings". An import
+of a missing file exited 1. The real config, the window-open path, a hotkey
+in use, and starting with none running stay in section V's row.
