@@ -7,12 +7,12 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use deskspace_core::geometry::Point;
-use deskspace_core::{Command, ItemId, Space, SpaceId};
+use deskspace_core::{Command, ItemId, Space, SpaceId, is_shortcut_file};
 use deskspace_platform::{
     DropAction, OnCollision, ShellItem, Ui, desktop_directory, is_inside, item_facts, notify_moved,
 };
 
-use super::undo::{FileChange, copy_items_label, move_items_label};
+use super::undo::{FileChange, add_items_label, move_items_label, new_shortcuts_label};
 use super::{App, Surface};
 use crate::storage::{path_key, same_path};
 
@@ -36,6 +36,54 @@ fn paths_to_transfer(paths: &[PathBuf], folder: &Path) -> Vec<PathBuf> {
         })
         .cloned()
         .collect()
+}
+
+/// What a drop on a normal space does with each of its paths (ROADMAP D3), in
+/// the order they came.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct SpaceDrop {
+    /// Items DeskSpace already lists, which change space.
+    listed: Vec<ItemId>,
+    /// Shortcut files that move into the store.
+    stored: Vec<PathBuf>,
+    /// Files and folders that stay where they are and get a shortcut in the
+    /// store (a shortcut file is copied).
+    linked: Vec<PathBuf>,
+}
+
+/// Sorts dropped `paths` for a normal space. `known` finds the item
+/// DeskSpace lists for a path, and `in_a_lens` says whether a path belongs to
+/// a lens's folder, whose files stay there. Only `move_shortcuts` (a plain
+/// drop) moves a shortcut file.
+fn plan_space_drop(
+    paths: &[PathBuf],
+    move_shortcuts: bool,
+    known: impl Fn(&Path) -> Option<ItemId>,
+    in_a_lens: impl Fn(&Path) -> bool,
+) -> SpaceDrop {
+    let mut plan = SpaceDrop::default();
+    let mut seen = HashSet::new();
+    for path in paths {
+        // A drop can name a file that no longer exists (for example a stale
+        // desktop icon). Listing it would show a label without an icon, so it
+        // is skipped.
+        if !path.exists() {
+            tracing::warn!(path = %path.display(), "dropped file does not exist; ignored");
+            continue;
+        }
+        // The same file can arrive twice, in two spellings.
+        if !seen.insert(path_key(path)) {
+            continue;
+        }
+        if let Some(item) = known(path) {
+            plan.listed.push(item);
+        } else if move_shortcuts && is_shortcut_file(path) && !in_a_lens(path) {
+            plan.stored.push(path.clone());
+        } else {
+            plan.linked.push(path.clone());
+        }
+    }
+    plan
 }
 
 /// Where a deleted space's stored files go. Items listed in place are only
@@ -136,51 +184,7 @@ impl App {
             self.drop_into_lens(ui, folder, paths, action);
             return;
         }
-        let touched = match action {
-            DropAction::Move => self.move_or_keep_dropped(target, at, paths, true),
-            DropAction::KeepInPlace => self.move_or_keep_dropped(target, at, paths, false),
-            DropAction::Copy => {
-                self.undo.begin(copy_items_label(paths.len()));
-                let mut touched = HashSet::from([target]);
-                let mut count = 0usize;
-                for path in paths {
-                    if !path.exists() {
-                        tracing::warn!(path = %path.display(), "dropped file does not exist; ignored");
-                        continue;
-                    }
-                    let command = match self.find_item_by_file(&path) {
-                        Some(item) => {
-                            match self.config.desktop.space_containing(item) {
-                                Some(source) if source == target => continue,
-                                Some(source) => {
-                                    touched.insert(source);
-                                }
-                                None => {}
-                            }
-                            Command::MoveItem { id: item, target }
-                        }
-                        None => {
-                            let Some(placed) = self.copy_dropped(ui, path) else {
-                                continue;
-                            };
-                            Command::AddItem {
-                                space: target,
-                                facts: item_facts(&placed),
-                                path: placed,
-                            }
-                        }
-                    };
-                    if self.dispatch(command, at).is_applied() {
-                        count += 1;
-                    }
-                }
-                if count > 0 {
-                    self.undo.set_label(copy_items_label(count));
-                }
-                self.undo.finish(&self.config.desktop);
-                touched
-            }
-        };
+        let touched = self.add_to_space(target, at, paths, action == DropAction::Move);
         for id in &touched {
             self.refresh_space(ui, *id);
         }
@@ -193,71 +197,75 @@ impl App {
         self.save(ui);
     }
 
-    /// Moves or lists `paths` into `target`, recording one undo entry and
-    /// returning the spaces that changed.
-    pub(super) fn move_or_keep_dropped(
+    /// Adds dropped `paths` to the normal space `target` as ROADMAP D3 says,
+    /// recording one undo entry, and returns the spaces that changed. An item
+    /// DeskSpace already lists changes space. With `move_shortcuts` (a plain
+    /// drop), a shortcut file moves into the store, or is copied there when
+    /// it cannot move (on another drive). Anything else, and a lens's file of
+    /// any kind, stays where it is and gets a shortcut in the store.
+    pub(super) fn add_to_space(
         &mut self,
         target: SpaceId,
         at: Point,
         paths: Vec<PathBuf>,
-        move_into_store: bool,
+        move_shortcuts: bool,
     ) -> HashSet<SpaceId> {
-        self.undo.begin(move_items_label(paths.len()));
         let index = self.item_index();
-        let mut handled = HashSet::new();
+        let plan = plan_space_drop(
+            &paths,
+            move_shortcuts,
+            |path| index.get(&path_key(path)).copied(),
+            |path| self.in_a_lens(path),
+        );
+        self.undo.begin(add_items_label(paths.len()));
         let mut touched = HashSet::from([target]);
-        let mut count = 0usize;
-        for path in paths {
-            // A drop can name a file that no longer exists (for example a
-            // stale desktop icon). Listing it would show a label without an
-            // icon, so it is skipped.
-            if !path.exists() {
-                tracing::warn!(path = %path.display(), "dropped file does not exist; ignored");
-                continue;
-            }
-            let key = path_key(&path);
-            // The same file can arrive twice, in two spellings. The index does
-            // not see an item added below, so handle each key once.
-            if !handled.insert(key.clone()) {
-                continue;
-            }
-            let command = match index.get(&key) {
-                Some(&item) => {
-                    match self.config.desktop.space_containing(item) {
-                        Some(source) if source == target => continue,
-                        Some(source) => {
-                            touched.insert(source);
-                        }
-                        None => {}
-                    }
-                    Command::MoveItem { id: item, target }
-                }
-                None => {
-                    let placed = if move_into_store {
-                        self.place_dropped(path)
-                    } else {
-                        Some(path)
+        let mut moved = self.move_items_into(&plan.listed, target, at, &mut touched);
+        let mut linked = plan.linked;
+        for path in plan.stored {
+            match self.place_dropped(&path) {
+                // Not `commit`: one of several commands, refreshed by the caller.
+                Some(stored) => {
+                    let command = Command::AddItem {
+                        space: target,
+                        facts: item_facts(&stored),
+                        path: stored,
                     };
-                    match placed {
-                        Some(path) => Command::AddItem {
-                            space: target,
-                            facts: item_facts(&path),
-                            path,
-                        },
-                        None => continue,
+                    if self.dispatch(command, at).is_applied() {
+                        moved += 1;
                     }
                 }
-            };
-            // Not `commit`: one of several commands, refreshed once below.
-            if self.dispatch(command, at).is_applied() {
-                count += 1;
+                None if path.exists() => linked.push(path),
+                None => {}
             }
         }
-        if count > 0 {
-            self.undo.set_label(move_items_label(count));
+        let sources: Vec<ShortcutSource> = linked.into_iter().map(ShortcutSource::File).collect();
+        let made = if sources.is_empty() {
+            0
+        } else {
+            self.create_shortcuts(target, at, sources).unwrap_or(0)
+        };
+        let label = match (moved, made) {
+            (0, 0) => None,
+            (moved, 0) => Some(move_items_label(moved)),
+            (0, made) => Some(new_shortcuts_label(made)),
+            (moved, made) => Some(add_items_label(moved + made)),
+        };
+        if let Some(label) = label {
+            self.undo.set_label(label);
         }
         self.undo.finish(&self.config.desktop);
         touched
+    }
+
+    /// Whether `path` is in a lens's folder, where it belongs to that lens: a
+    /// drop on a normal space leaves it there and links to it (ROADMAP D3).
+    fn in_a_lens(&self, path: &Path) -> bool {
+        self.config
+            .desktop
+            .spaces()
+            .iter()
+            .filter_map(Space::folder_view)
+            .any(|view| is_inside(path, &view.path))
     }
 
     /// Moves `items` from their current spaces into `target`, recording one
@@ -269,8 +277,26 @@ impl App {
         at: Point,
     ) -> HashSet<SpaceId> {
         let mut touched = HashSet::from([target]);
-        let mut moved = 0usize;
         self.undo.begin(move_items_label(items.len()));
+        let moved = self.move_items_into(items, target, at, &mut touched);
+        if moved > 0 {
+            self.undo.set_label(move_items_label(moved));
+        }
+        self.undo.finish(&self.config.desktop);
+        touched
+    }
+
+    /// Moves `items` from their current spaces into `target` inside the open
+    /// undo entry, adds the spaces they left to `touched`, and returns how
+    /// many moved. An item already in `target` stays as it is.
+    fn move_items_into(
+        &mut self,
+        items: &[ItemId],
+        target: SpaceId,
+        at: Point,
+        touched: &mut HashSet<SpaceId>,
+    ) -> usize {
+        let mut moved = 0usize;
         for &item in items {
             match self.config.desktop.space_containing(item) {
                 Some(source) if source == target => continue,
@@ -279,6 +305,7 @@ impl App {
                 }
                 None => {}
             }
+            // Not `commit`: one of several commands, refreshed by the caller.
             if self
                 .dispatch(Command::MoveItem { id: item, target }, at)
                 .is_applied()
@@ -286,11 +313,7 @@ impl App {
                 moved += 1;
             }
         }
-        if moved > 0 {
-            self.undo.set_label(move_items_label(moved));
-        }
-        self.undo.finish(&self.config.desktop);
-        touched
+        moved
     }
 
     /// Moves or copies dropped `paths` into a lens's `folder` with the shell's
@@ -348,54 +371,27 @@ impl App {
         self.sync_desktop_layer(ui);
     }
 
-    /// Where a moved dropped file will live: in the storage folder. `None` if
-    /// it vanished before it could be moved.
-    fn place_dropped(&mut self, path: PathBuf) -> Option<PathBuf> {
-        match self.storage.adopt(&path) {
+    /// Moves a dropped shortcut file into the store and returns where it went.
+    /// `None` when it could not move: it vanished, or it is on another drive,
+    /// where a move would be a copy.
+    fn place_dropped(&mut self, path: &Path) -> Option<PathBuf> {
+        match self.storage.adopt(path) {
             Ok(stored) => {
                 if stored != path {
                     tracing::info!(from = %path.display(), to = %stored.display(), "moved into space storage");
-                    notify_moved(&path, &stored);
+                    notify_moved(path, &stored);
                     self.undo.note_file(FileChange::Moved {
-                        from: path,
+                        from: path.to_path_buf(),
                         to: stored.clone(),
                     });
                 }
                 Some(stored)
             }
-            Err(error) if !path.exists() => {
-                tracing::warn!(%error, "dropped file disappeared; ignored");
+            Err(error) => {
+                tracing::info!(%error, "the dropped shortcut stays where it is");
                 None
             }
-            Err(error) => {
-                tracing::info!(%error, "keeping dropped file in place");
-                Some(path)
-            }
         }
-    }
-
-    /// Copies a dropped file into the store through the shell's file operation,
-    /// leaving the original where it is, as a Copy drop does and a paste
-    /// copies. Returns the new path, or `None` when the copy failed.
-    fn copy_dropped(&mut self, ui: &mut Ui, path: PathBuf) -> Option<PathBuf> {
-        let root = self.storage.root();
-        if let Err(error) = std::fs::create_dir_all(root) {
-            tracing::warn!(%error, root = %root.display(), "cannot create the space storage folder");
-            return None;
-        }
-        let created = ui.transfer_files(
-            std::slice::from_ref(&path),
-            root,
-            false,
-            OnCollision::Rename,
-        )?;
-        let placed = created.into_iter().next()?;
-        if placed.exists() {
-            self.undo.note_file(FileChange::Created {
-                path: placed.clone(),
-            });
-        }
-        Some(placed)
     }
 
     /// Takes an item out of its space when the space is deleted. A file that
@@ -455,10 +451,177 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use deskspace_config::{Config, ConfigStore};
+    use deskspace_core::Rect;
+
     use super::*;
+    use crate::fixtures::{add_item, create_lens, create_space};
 
     fn paths(list: &[&str]) -> Vec<PathBuf> {
         list.iter().map(PathBuf::from).collect()
+    }
+
+    /// A scratch folder holding `names` as files (a name without an
+    /// extension is a folder), removed when dropped. A drop skips a path that
+    /// does not exist, so its tests need real ones.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(test: &str, names: &[&str]) -> Self {
+            let root = std::env::temp_dir()
+                .join(format!("deskspace-drop-test-{test}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            for name in names {
+                let path = root.join(name);
+                if path.extension().is_some() {
+                    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                    std::fs::write(&path, name).unwrap();
+                } else {
+                    std::fs::create_dir_all(&path).unwrap();
+                }
+            }
+            Self(root)
+        }
+
+        fn paths(&self, names: &[&str]) -> Vec<PathBuf> {
+            names.iter().map(|name| self.0.join(name)).collect()
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_plain_drop_moves_shortcut_files_and_links_everything_else() {
+        let names = [
+            "App.lnk",
+            "notes.txt",
+            "Site.URL",
+            "Lens/Tool.lnk",
+            "Folder",
+        ];
+        let scratch = Scratch::new("plan", &names);
+        let dropped = scratch.paths(&names);
+        let lens = scratch.0.join("Lens");
+        let in_lens = |path: &Path| is_inside(path, &lens);
+
+        let plain = plan_space_drop(&dropped, true, |_| None, in_lens);
+        assert_eq!(plain.stored, scratch.paths(&["App.lnk", "Site.URL"]));
+        assert_eq!(
+            plain.linked,
+            scratch.paths(&["notes.txt", "Lens/Tool.lnk", "Folder"])
+        );
+        assert!(plain.listed.is_empty());
+
+        let kept = plan_space_drop(&dropped, false, |_| None, in_lens);
+        assert!(kept.stored.is_empty());
+        assert_eq!(kept.linked, dropped);
+    }
+
+    #[test]
+    fn an_item_deskspace_lists_changes_space_whatever_the_modifier() {
+        let scratch = Scratch::new("listed", &["App.lnk", "notes.txt"]);
+        let dropped = scratch.paths(&["App.lnk", "notes.txt"]);
+        let known = |path: &Path| same_path(path, &dropped[1]).then_some(ItemId(7));
+        for move_shortcuts in [true, false] {
+            let plan = plan_space_drop(&dropped, move_shortcuts, known, |_| false);
+            assert_eq!(plan.listed, [ItemId(7)]);
+            assert!(!plan.linked.contains(&dropped[1]));
+        }
+    }
+
+    #[test]
+    fn a_missing_path_is_skipped_and_a_repeated_one_counted_once() {
+        let scratch = Scratch::new("repeat", &["notes.txt"]);
+        let notes = scratch.0.join("notes.txt");
+        let shouted = scratch.0.join("NOTES.TXT");
+        let missing = scratch.0.join("gone.txt");
+        let plan = plan_space_drop(
+            &[notes.clone(), shouted, missing],
+            true,
+            |_| None,
+            |_| false,
+        );
+        assert_eq!(plan.linked, [notes]);
+    }
+
+    #[test]
+    fn a_drop_moves_or_copies_shortcut_files_and_moves_listed_items() {
+        let scratch = Scratch::new(
+            "add",
+            &[
+                "Desktop/App.lnk",
+                "Desktop/Kept.lnk",
+                "Lens/Tool.lnk",
+                "Old.lnk",
+            ],
+        );
+        let store = ConfigStore::with_path(scratch.0.join("deskspace.toml"));
+        let mut app = App::new(Config::new(), store, false);
+        let desktop = &mut app.config.desktop;
+        let space = create_space(desktop, "Work", Rect::new(0, 0, 300, 200));
+        let other = create_space(desktop, "Other", Rect::new(400, 0, 300, 200));
+        let lens_folder = scratch.0.join("Lens");
+        create_lens(
+            desktop,
+            "Lens",
+            Rect::new(800, 0, 300, 200),
+            &lens_folder.to_string_lossy(),
+        );
+        let old = scratch.0.join("Old.lnk");
+        let listed = add_item(desktop, other, &old.to_string_lossy());
+        let [app_lnk, kept, tool] = [
+            scratch.0.join("Desktop/App.lnk"),
+            scratch.0.join("Desktop/Kept.lnk"),
+            lens_folder.join("Tool.lnk"),
+        ];
+        let at = Point::new(10, 10);
+
+        // A plain drop moves a shortcut file into the store and an item from
+        // another space into this one, but copies a lens's shortcut.
+        let touched = app.add_to_space(
+            space,
+            at,
+            vec![app_lnk.clone(), old.clone(), tool.clone()],
+            true,
+        );
+        assert_eq!(touched, HashSet::from([space, other]));
+        assert_eq!(app.undo.undo_label(), Some("Add 3 items"));
+        assert!(!app_lnk.exists() && app.storage.root().join("App.lnk").exists());
+        assert!(tool.exists() && app.storage.root().join("Tool.lnk").exists());
+        assert_eq!(app.config.desktop.space_containing(listed), Some(space));
+        assert!(app.config.desktop.space(other).unwrap().items().is_empty());
+
+        // Shift keeps the original and copies the shortcut.
+        app.add_to_space(space, at, vec![kept.clone()], false);
+        assert_eq!(app.undo.undo_label(), Some("New shortcut"));
+        assert!(kept.exists() && app.storage.root().join("Kept.lnk").exists());
+        assert_eq!(app.config.desktop.space(space).unwrap().items().len(), 4);
+    }
+
+    #[test]
+    fn a_shortcut_file_that_cannot_move_is_copied_into_the_store() {
+        let scratch = Scratch::new("unmovable", &["Desktop/App.lnk"]);
+        let store = ConfigStore::with_path(scratch.0.join("deskspace.toml"));
+        let mut app = App::new(Config::new(), store, false);
+        let space = create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 300, 200));
+        let app_lnk = scratch.0.join("Desktop/App.lnk");
+        // Held open without sharing delete, as a file on another drive
+        // cannot be renamed into the store.
+        let held = std::os::windows::fs::OpenOptionsExt::share_mode(
+            std::fs::OpenOptions::new().read(true),
+            0x1,
+        )
+        .open(&app_lnk)
+        .unwrap();
+
+        app.add_to_space(space, Point::new(10, 10), vec![app_lnk.clone()], true);
+        drop(held);
+        assert!(app_lnk.exists() && app.storage.root().join("App.lnk").exists());
+        assert_eq!(app.undo.undo_label(), Some("New shortcut"));
     }
 
     #[test]

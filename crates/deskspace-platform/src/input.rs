@@ -53,12 +53,14 @@ pub struct ShellItem {
 /// modifier keys; a right drop lets the user choose it from a menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DropAction {
-    /// Move the files into the space storage (the default).
+    /// The default. A lens's folder receives the files; a normal space,
+    /// which holds shortcuts (ROADMAP D3), moves shortcut files into its
+    /// store and makes a shortcut to anything else, which stays where it is.
     Move,
-    /// Leave the files where they are; the space only lists them. What Shift
-    /// does on a left drop, and Explorer's "Show here without moving".
+    /// Leave every original where it is: a normal space makes a shortcut to
+    /// each. What Shift does on a left drop.
     KeepInPlace,
-    /// Put a copy in the space storage and leave the original, copied through
+    /// Put a copy in a lens's folder and leave the original, copied through
     /// the shell's file operation.
     Copy,
 }
@@ -144,8 +146,8 @@ pub enum SpaceEvent {
         x: i32,
         y: i32,
         paths: Vec<std::path::PathBuf>,
-        /// What to do with the files: move them into the store, list them
-        /// where they are (Shift), or copy them into the store.
+        /// What to do with the files (`DropAction` says what each does on a
+        /// normal space and in a lens's folder).
         action: DropAction,
     },
     /// Virtual shell items (a Start-menu tile, a taskbar app) were dropped on

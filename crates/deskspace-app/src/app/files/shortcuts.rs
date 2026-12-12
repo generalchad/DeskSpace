@@ -4,9 +4,10 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use deskspace_core::geometry::Point;
-use deskspace_core::{Command, SpaceId};
+use deskspace_core::{Command, SpaceId, is_shortcut_file};
 use deskspace_platform::{
     CustomShortcut, ShellItem, Ui, create_custom_shortcut, create_shortcut, item_facts,
+    shell_item_at,
 };
 
 use super::super::App;
@@ -23,7 +24,8 @@ impl App {
     /// shortcut moves, opens, and deletes like any other item. A dropped
     /// shortcut file is copied instead, as Explorer does, so no shortcut
     /// points at a shortcut; the original is never moved or deleted. Every
-    /// way of adding a shortcut ends here.
+    /// way of adding a shortcut ends here or in `create_shortcuts`, the one
+    /// writer, which this wraps.
     pub(in crate::app) fn add_shortcuts(
         &mut self,
         ui: &mut Ui,
@@ -31,7 +33,7 @@ impl App {
         at: Point,
         sources: Vec<ShortcutSource>,
     ) {
-        if !self.create_shortcuts(target, at, sources) {
+        if self.create_shortcuts(target, at, sources).is_none() {
             return;
         }
         self.refresh_space(ui, target);
@@ -40,24 +42,28 @@ impl App {
         self.refresh_settings(ui);
     }
 
+    /// Writes the shortcuts `add_shortcuts` describes, under one undo entry,
+    /// and returns how many items it added to a normal space (none for a
+    /// lens, whose watch lists them), or `None` when the folder to write in
+    /// is unavailable.
     pub(in crate::app) fn create_shortcuts(
         &mut self,
         target: SpaceId,
         at: Point,
         sources: Vec<ShortcutSource>,
-    ) -> bool {
+    ) -> Option<usize> {
         let lens = self.lens_folder(target);
         let destination = match &lens {
             Some(folder) if !folder.is_dir() || !self.storage.allows_lens(folder) => {
                 tracing::warn!(folder = %folder.display(), "lens folder is unavailable; no shortcut written");
-                return false;
+                return None;
             }
             Some(folder) => folder.clone(),
             None => {
                 let root = self.storage.root();
                 if let Err(error) = std::fs::create_dir_all(root) {
                     tracing::warn!(%error, root = %root.display(), "cannot create the space storage folder");
-                    return false;
+                    return None;
                 }
                 root.to_path_buf()
             }
@@ -98,30 +104,29 @@ impl App {
             self.undo.set_label(new_shortcuts_label(count));
         }
         self.undo.finish(&self.config.desktop);
-        true
+        Some(count)
     }
 }
 
 /// Writes one shortcut into `folder` under a clash-free name and returns its
-/// path: a copy of a dropped shortcut file, a new `.lnk` to a shell item, or
-/// the `.lnk` or `.url` a custom shortcut describes. Each goes through
-/// `write_new`, so it never replaces a file already in the folder, which in
-/// a lens is the user's own.
+/// path: a copy of a dropped shortcut file, a new `.lnk` to a shell item or
+/// a dropped file, or the `.lnk` or `.url` a custom shortcut describes. Each
+/// goes through `write_new`, so it never replaces a file already in the
+/// folder, which in a lens is the user's own.
 fn write_shortcut(folder: &Path, source: &ShortcutSource) -> anyhow::Result<PathBuf> {
+    if let Some(link) = source.shortcut_file() {
+        let name = link_copy_name(link, source.name());
+        return write_new(folder, Path::new(&name), |temp| {
+            std::fs::copy(link, temp)?;
+            Ok(())
+        });
+    }
     match source {
-        ShortcutSource::Shell(item) => {
-            if let Some(link) = item.path.as_deref().filter(|path| is_link_file(path)) {
-                let name = link_copy_name(link, &item.name);
-                return write_new(folder, Path::new(&name), |temp| {
-                    std::fs::copy(link, temp)?;
-                    Ok(())
-                });
-            }
-            let name = shortcut_file_name(&item.name, "lnk");
-            write_new(folder, Path::new(&name), |temp| {
-                Ok(create_shortcut(item, temp)?)
-            })
-        }
+        ShortcutSource::Shell(item) => write_link(folder, item),
+        ShortcutSource::File(path) => match shell_item_at(path) {
+            Some(item) => write_link(folder, &item),
+            None => anyhow::bail!("the shell cannot read {}", path.display()),
+        },
         ShortcutSource::Custom(shortcut) => {
             let name = shortcut_file_name(&shortcut.name, shortcut.target.extension());
             write_new(folder, Path::new(&name), |temp| {
@@ -131,14 +136,12 @@ fn write_shortcut(folder: &Path, source: &ShortcutSource) -> anyhow::Result<Path
     }
 }
 
-/// Whether `path` is a shortcut file (`.lnk` or `.url`, in any case), which a
-/// drop copies rather than links to.
-fn is_link_file(path: &Path) -> bool {
-    path.extension()
-        .and_then(OsStr::to_str)
-        .is_some_and(|extension| {
-            extension.eq_ignore_ascii_case("lnk") || extension.eq_ignore_ascii_case("url")
-        })
+/// Writes a new `.lnk` to `item` into `folder`, named after it.
+fn write_link(folder: &Path, item: &ShellItem) -> anyhow::Result<PathBuf> {
+    let name = shortcut_file_name(&item.name, "lnk");
+    write_new(folder, Path::new(&name), |temp| {
+        Ok(create_shortcut(item, temp)?)
+    })
 }
 
 /// The store name for a copied shortcut file: its own file name, which keeps
@@ -179,6 +182,9 @@ fn shortcut_file_name(display: &str, extension: &str) -> String {
 pub(in crate::app) enum ShortcutSource {
     /// A dropped or picked shell item.
     Shell(ShellItem),
+    /// A file or folder dropped on a normal space, which holds shortcuts
+    /// (ROADMAP D3): it stays where it is.
+    File(PathBuf),
     /// A shortcut described in the "Custom shortcut" dialog.
     Custom(CustomShortcut),
 }
@@ -188,8 +194,20 @@ impl ShortcutSource {
     fn name(&self) -> &str {
         match self {
             Self::Shell(item) => &item.name,
+            Self::File(path) => path.file_stem().and_then(OsStr::to_str).unwrap_or_default(),
             Self::Custom(shortcut) => &shortcut.name,
         }
+    }
+
+    /// The shortcut file this source is, if it is one: such a file is
+    /// copied rather than linked to.
+    fn shortcut_file(&self) -> Option<&Path> {
+        let path = match self {
+            Self::Shell(item) => item.path.as_deref()?,
+            Self::File(path) => path,
+            Self::Custom(_) => return None,
+        };
+        is_shortcut_file(path).then_some(path)
     }
 }
 
@@ -244,11 +262,39 @@ mod tests {
     }
 
     #[test]
-    fn shortcut_files_are_recognized_in_any_case() {
-        assert!(is_link_file(Path::new(r"C:\Start\Notepad.lnk")));
-        assert!(is_link_file(Path::new(r"C:\Links\Docs.URL")));
-        assert!(!is_link_file(Path::new(r"C:\Desktop\notes.txt")));
-        assert!(!is_link_file(Path::new(r"C:\Desktop\lnk")));
+    fn a_dropped_shortcut_file_is_copied_and_its_original_stays() {
+        let root = std::env::temp_dir().join(format!(
+            "deskspace-file-shortcut-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let (from, to) = (root.join("from"), root.join("to"));
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        let link = from.join("Docs.URL");
+        std::fs::write(&link, "x").unwrap();
+        let written = write_shortcut(&to, &ShortcutSource::File(link.clone()));
+        let original_stays = link.exists();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(written.unwrap(), to.join("Docs.URL"));
+        assert!(original_stays);
+    }
+
+    #[test]
+    fn only_a_shortcut_file_is_copied_rather_than_linked() {
+        let file = |path: &str| ShortcutSource::File(PathBuf::from(path));
+        assert_eq!(
+            file(r"C:\Desktop\App.lnk").shortcut_file(),
+            Some(Path::new(r"C:\Desktop\App.lnk"))
+        );
+        assert_eq!(file(r"C:\Desktop\notes.txt").shortcut_file(), None);
+        let app = ShortcutSource::Shell(ShellItem {
+            name: "Calculator".to_owned(),
+            path: None,
+            id_list: Vec::new(),
+        });
+        assert_eq!(app.shortcut_file(), None);
+        assert_eq!(file(r"C:\Desktop\notes.txt").name(), "notes");
     }
 
     #[test]
@@ -283,15 +329,18 @@ mod tests {
         let stored_lnk = app.storage.root().join("App.lnk");
         assert!(app.icons.icon_now(&stored_lnk, 32, 80).is_none());
         assert_eq!(app.icons.len(), 1);
-        assert!(app.create_shortcuts(
-            space,
-            Point::ZERO,
-            vec![ShortcutSource::Shell(ShellItem {
-                name: "App".to_owned(),
-                path: Some(source_lnk),
-                id_list: Vec::new(),
-            })],
-        ));
+        assert_eq!(
+            app.create_shortcuts(
+                space,
+                Point::ZERO,
+                vec![ShortcutSource::Shell(ShellItem {
+                    name: "App".to_owned(),
+                    path: Some(source_lnk),
+                    id_list: Vec::new(),
+                })],
+            ),
+            Some(1)
+        );
         assert!(app.icons.is_empty());
 
         let extra = root.join("extra.txt");

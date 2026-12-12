@@ -37,6 +37,15 @@ impl ItemKind {
     }
 }
 
+/// Whether `path` names a shortcut file (`.lnk` or `.url`, in any case), by
+/// its extension alone, so a drop target and the app that handles the drop
+/// agree without reading the disk. A normal space holds shortcuts: a plain
+/// drop moves a shortcut file into its store and links to anything else
+/// (ROADMAP D3).
+pub fn is_shortcut_file(path: &Path) -> bool {
+    ItemKind::classify(path, false) == ItemKind::Shortcut
+}
+
 /// How items are ordered: the field a `SortRule` compares first. The saved
 /// spelling is part of a space's config, so a variant is never renamed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -206,6 +215,14 @@ mod tests {
             ItemKind::classify(Path::new("thing.lnk"), false),
             ItemKind::Shortcut
         );
+    }
+
+    #[test]
+    fn shortcut_files_are_recognized_in_any_case() {
+        assert!(is_shortcut_file(Path::new(r"C:\Start\Notepad.lnk")));
+        assert!(is_shortcut_file(Path::new(r"C:\Links\Docs.URL")));
+        assert!(!is_shortcut_file(Path::new(r"C:\Desktop\notes.txt")));
+        assert!(!is_shortcut_file(Path::new(r"C:\Desktop\lnk")));
     }
 
     #[test]

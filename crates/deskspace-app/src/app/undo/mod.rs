@@ -28,12 +28,12 @@ pub(super) fn move_items_label(count: usize) -> String {
     }
 }
 
-/// Label for copying one or several items.
-pub(super) fn copy_items_label(count: usize) -> String {
+/// Label for a drop that both moved items and made shortcuts.
+pub(super) fn add_items_label(count: usize) -> String {
     if count == 1 {
-        "Copy item".to_string()
+        "Add item".to_string()
     } else {
-        format!("Copy {count} items")
+        format!("Add {count} items")
     }
 }
 
@@ -635,21 +635,22 @@ mod tests {
         let mut app = test_app_in(&scratch.0);
         let space = create_space(&mut app.config.desktop, "Work", sample_rect(16));
 
-        let original_a = desktop_dir.join("alpha.txt");
-        let original_b = desktop_dir.join("beta.txt");
+        let original_a = desktop_dir.join("alpha.lnk");
+        let original_b = desktop_dir.join("beta.lnk");
         std::fs::write(&original_a, "alpha").unwrap();
         std::fs::write(&original_b, "beta").unwrap();
 
-        // Drop two files into the space: they move into the store under one entry.
-        app.move_or_keep_dropped(
+        // Drop two shortcut files into the space: they move into the store
+        // under one entry.
+        app.add_to_space(
             space,
             Point::new(50, 50),
             vec![original_a.clone(), original_b.clone()],
             true,
         );
         assert_eq!(app.undo.undo_label(), Some("Move 2 items"));
-        let stored_a = app.storage.root().join("alpha.txt");
-        let stored_b = app.storage.root().join("beta.txt");
+        let stored_a = app.storage.root().join("alpha.lnk");
+        let stored_b = app.storage.root().join("beta.lnk");
         assert!(stored_a.exists() && stored_b.exists());
         assert!(!original_a.exists() && !original_b.exists());
         assert_eq!(app.config.desktop.space(space).unwrap().items().len(), 2);
@@ -674,7 +675,7 @@ mod tests {
             })
         );
         assert_eq!(app.undo.undo_label(), Some("Rename item"));
-        let stored_gamma = app.storage.root().join("gamma.txt");
+        let stored_gamma = app.storage.root().join("gamma.lnk");
         assert!(stored_gamma.exists() && !stored_a.exists());
         assert_eq!(app.config.desktop.item(item_a).unwrap().label, "gamma");
 
@@ -691,7 +692,7 @@ mod tests {
         assert!(app.release_and_delete_space_to(space, Some(&desktop_dir)));
         app.undo.finish(&app.config.desktop);
         assert_eq!(app.undo.undo_label(), Some("Delete space"));
-        let released_gamma = desktop_dir.join("gamma.txt");
+        let released_gamma = desktop_dir.join("gamma.lnk");
         assert!(app.config.desktop.space(space).is_none());
         assert!(released_gamma.exists() && original_b.exists());
         assert!(!stored_gamma.exists() && !stored_b.exists());
@@ -718,19 +719,19 @@ mod tests {
         let mut app = test_app_in(&scratch.0);
         let space = create_space(&mut app.config.desktop, "Work", sample_rect(16));
 
-        let original_a = desktop_dir.join("alpha.txt");
-        let original_b = desktop_dir.join("beta.txt");
+        let original_a = desktop_dir.join("alpha.lnk");
+        let original_b = desktop_dir.join("beta.lnk");
         std::fs::write(&original_a, "alpha").unwrap();
         std::fs::write(&original_b, "beta").unwrap();
 
-        app.move_or_keep_dropped(
+        app.add_to_space(
             space,
             Point::new(50, 50),
             vec![original_a.clone(), original_b.clone()],
             true,
         );
-        let stored_a = app.storage.root().join("alpha.txt");
-        let stored_b = app.storage.root().join("beta.txt");
+        let stored_a = app.storage.root().join("alpha.lnk");
+        let stored_b = app.storage.root().join("beta.lnk");
 
         // Put a new file at `original_a` so reversing the first move would clobber it.
         std::fs::write(&original_a, "new file").unwrap();
@@ -930,15 +931,18 @@ mod tests {
         let space = create_space(&mut app.config.desktop, "Work", sample_rect(16));
 
         // 1. Create a custom URL shortcut through `create_shortcuts`.
-        assert!(app.create_shortcuts(
-            space,
-            Point::new(50, 50),
-            vec![ShortcutSource::Custom(CustomShortcut {
-                name: "Docs".to_string(),
-                target: ShortcutTarget::Url("https://example.com".to_string()),
-                arguments: String::new(),
-            })],
-        ));
+        assert_eq!(
+            app.create_shortcuts(
+                space,
+                Point::new(50, 50),
+                vec![ShortcutSource::Custom(CustomShortcut {
+                    name: "Docs".to_string(),
+                    target: ShortcutTarget::Url("https://example.com".to_string()),
+                    arguments: String::new(),
+                })],
+            ),
+            Some(1)
+        );
         assert_eq!(app.undo.undo_label(), Some("New shortcut"));
         let shortcut_path = app.storage.root().join("Docs.url");
         assert!(shortcut_path.exists());
@@ -1011,10 +1015,11 @@ mod tests {
         // Restore them again so we can test `remove_space_item_at` and Shift+Delete.
         assert!(matches!(app.apply_undo(), StepOutcome::Applied { .. }));
 
-        // 4. `remove_space_item_at` on an in-place item records only a model change.
+        // 4. `remove_space_item_at` on an item listed in place (which only an
+        // older version's Shift-drop made) records only a model change.
         let in_place = desktop_dir.join("keep.txt");
         std::fs::write(&in_place, "keep").unwrap();
-        app.move_or_keep_dropped(space, Point::new(50, 50), vec![in_place.clone()], false);
+        add_item(&mut app.config.desktop, space, &in_place.to_string_lossy());
         assert!(app.remove_space_item_at(space, 2, false, |_| unreachable!("not stored")));
         assert_eq!(app.undo.undo_label(), Some("Delete item"));
         assert!(in_place.exists());

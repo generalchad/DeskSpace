@@ -6,11 +6,13 @@
 //! choice is what drives the move/copy cursor and tells the drag source whether
 //! to keep its original, so it replaces `WS_EX_ACCEPTFILES` entirely.
 //!
-//! Modifier meaning matches the rest of DeskSpace (see `docs/CONTEXT.md`): a drop
-//! moves the file into the space, and Shift keeps the original in place (the
-//! space refers to it). This is intentionally the opposite of Explorer's
-//! Shift=move, but it matches the app's "Shift preserves the original"
-//! convention and the drag-out behavior.
+//! Modifier meaning matches the rest of DeskSpace (see `docs/CONTEXT.md`). A
+//! normal space holds shortcuts (ROADMAP D3): a plain drop moves a shortcut
+//! file into it and makes a shortcut to anything else, and Shift keeps every
+//! original where it is and makes a shortcut to it. A lens's folder takes the
+//! files themselves: a drop moves them, and Shift is refused. Shift is
+//! intentionally the opposite of Explorer's Shift=move, but it matches the
+//! app's "Shift preserves the original" convention and the drag-out behavior.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
@@ -27,10 +29,10 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::DataExchange::GetClipboardFormatNameW;
 use windows::Win32::System::Ole::{
-    CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE, DROPEFFECT_NONE,
-    IDropTarget, IDropTarget_Impl, MK_ALT, RegisterDragDrop, ReleaseStgMedium, RevokeDragDrop,
+    CF_HDROP, DROPEFFECT, DROPEFFECT_MOVE, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl,
+    RegisterDragDrop, ReleaseStgMedium, RevokeDragDrop,
 };
-use windows::Win32::System::SystemServices::{MK_RBUTTON, MK_SHIFT, MODIFIERKEYS_FLAGS};
+use windows::Win32::System::SystemServices::{MK_RBUTTON, MODIFIERKEYS_FLAGS};
 use windows::Win32::UI::Shell::{
     CLSID_DragDropHelper, DROPIMAGE_INVALID, DROPIMAGE_NOIMAGE, DROPIMAGETYPE, DragQueryFileW,
     HDROP, IDropTargetHelper, IShellItemArray, SHCreateShellItemArrayFromDataObject,
@@ -38,10 +40,13 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::GetParent;
 use windows::core::{Ref, Result as WinResult};
 
+use super::drop_plan::{
+    DragKind, DropPlan, drag_effect, drop_description_image, drop_plan, file_list_kind,
+    plan_effect, right_drop_choice, right_drop_entries,
+};
 use crate::error::PlatformError;
 use crate::input::{DropAction, Event, ShellItem, SpaceEvent};
 use crate::render::DropInto;
-use crate::ui::MenuEntry;
 use crate::win32::menu;
 use crate::win32::runtime;
 use crate::win32::shortcuts::shell_item;
@@ -58,38 +63,6 @@ pub(crate) const PREFERRED_DROP_EFFECT: &str = "Preferred DropEffect";
 /// the files itself, so the source does not move them again (optimized move).
 /// https://learn.microsoft.com/en-us/windows/win32/shell/clipboard#cfstr_performeddropeffect
 const PERFORMED_DROP_EFFECT: &str = "Performed DropEffect";
-
-/// The Alt key in a drag's key state. OLE defines `MK_ALT` for drag and drop
-/// only, so the `windows` crate has it as a plain `u32`, not as one of the
-/// `MODIFIERKEYS_FLAGS`.
-/// https://learn.microsoft.com/en-us/windows/win32/api/oleidl/nf-oleidl-idroptarget-dragenter
-const ALT_KEY: MODIFIERKEYS_FLAGS = MODIFIERKEYS_FLAGS(MK_ALT);
-
-/// What the drag currently over the window carries, remembered from
-/// `DragEnter` because `DragOver` gets no data object. What a drop does with
-/// it is `drop_plan`'s decision.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum DragKind {
-    /// Nothing a space accepts.
-    None,
-    /// A `CF_HDROP` list of real filesystem paths.
-    Files,
-    /// Shell items without a usable file list: a Start-menu app, a taskbar
-    /// app, a packaged app.
-    ShellItems,
-}
-
-/// What a drop onto a space does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum DropPlan {
-    /// The space refuses the drag.
-    None,
-    /// The files go into the space as the action says: moved into the
-    /// storage, copied there, or listed where they are.
-    Files(DropAction),
-    /// The space gets a shortcut to each dragged item; nothing is moved.
-    Shortcuts,
-}
 
 #[windows_core::implement(IDropTarget)]
 struct SpaceDropTarget {
@@ -240,9 +213,10 @@ impl IDropTarget_Impl for SpaceDropTarget_Impl {
         }
         self.data.borrow_mut().take();
         self.description.set(None);
+        let into = space_window::drop_into(self.window);
         // The image is removed before the app runs: handling the drop can take
         // a moment (file moves) and must not leave the image frozen on screen.
-        let (plan, chosen) = if right && kind == DragKind::Files {
+        let (plan, chosen) = if right && kind.carries_files() {
             // A right drag carrying files shows a menu, and the chosen entry
             // decides the plan and the effect. The menu returns before this
             // does, so the effect is known to the source when the drag
@@ -251,11 +225,10 @@ impl IDropTarget_Impl for SpaceDropTarget_Impl {
             with_image_helper(|helper| unsafe {
                 helper.Drop(data, &screen(point), DROPEFFECT_NONE)
             });
-            let plan = ask_right_drop(self.window, point, allowed);
-            (plan, right_drop_effect(plan))
+            let plan = ask_right_drop(self.window, point, kind, allowed, into);
+            (plan, plan_effect(plan, kind, into, allowed))
         } else {
-            let (plan, chosen) =
-                drop_plan(kind, keys, allowed, space_window::drop_into(self.window));
+            let (plan, chosen) = drop_plan(kind, keys, allowed, into);
             // SAFETY: forwarding this call's own arguments.
             with_image_helper(|helper| unsafe { helper.Drop(data, &screen(point), chosen) });
             (plan, chosen)
@@ -268,7 +241,7 @@ impl IDropTarget_Impl for SpaceDropTarget_Impl {
         let (x, y) = desktop_point(self.window, self.hosted, point);
         match plan {
             DropPlan::None => {}
-            DropPlan::Files(action) => self.drop_files(data, x, y, action),
+            DropPlan::Files(action) => self.drop_files(data, x, y, action, chosen),
             DropPlan::Shortcuts => self.drop_shortcuts(data, x, y),
         }
         Ok(())
@@ -289,8 +262,15 @@ impl SpaceDropTarget {
 
     /// Raises `FilesDropped` for the drag's file list, telling the app which
     /// `action` the user chose (a modifier on a left drop, the menu on a right
-    /// one).
-    fn drop_files(&self, data: &IDataObject, x: i32, y: i32, action: DropAction) {
+    /// one). `effect` is what the drop reported to the source.
+    fn drop_files(
+        &self,
+        data: &IDataObject,
+        x: i32,
+        y: i32,
+        action: DropAction,
+        effect: DROPEFFECT,
+    ) {
         let Some(paths) = file_paths(data).filter(|paths| !paths.is_empty()) else {
             return;
         };
@@ -308,9 +288,10 @@ impl SpaceDropTarget {
         // this returns for drags that started in another process). Marking it
         // as already performed stops the source from moving the files a second
         // time; for an in-process (space-to-space) drag it is a no-op, because
-        // DeskSpace's own source never deletes on `Move`. A copy or keep-in-
-        // place leaves the source's original alone, so nothing is marked.
-        if action == DropAction::Move {
+        // DeskSpace's own source never deletes on `Move`. A drop reported as a
+        // copy or a link leaves the source's original alone, so nothing is
+        // marked, even when a normal space moved a shortcut file of it.
+        if effect == DROPEFFECT_MOVE {
             let _ = set_drop_effect(data, PERFORMED_DROP_EFFECT, DROPEFFECT_MOVE);
         }
     }
@@ -407,164 +388,20 @@ pub(crate) fn revoke(window: HWND) {
 
 pub(crate) use super::drop_formats::{set_drop_description, set_drop_effect, write_format};
 
-/// What a drop of `kind` does, and the effect reported to the source, given
-/// the held `keys` and the effects the source `allowed`. As in Explorer, a
-/// `LINK` drop always makes shortcuts: a file list links when Alt is held
-/// (Explorer's create-shortcut modifier; its Ctrl+Shift is not used, because
-/// Shift means keep-in-place on a space) or when the source offers neither
-/// `MOVE` nor `COPY`. Otherwise files move, or stay put with Shift.
-fn drop_plan(
-    kind: DragKind,
-    keys: MODIFIERKEYS_FLAGS,
-    allowed: DROPEFFECT,
-    into: DropInto,
-) -> (DropPlan, DROPEFFECT) {
-    let allows = |effect: DROPEFFECT| allowed.0 & effect.0 != 0;
-    match kind {
-        DragKind::None => (DropPlan::None, DROPEFFECT_NONE),
-        DragKind::ShellItems => match shell_drop_effect(allowed) {
-            DROPEFFECT_NONE => (DropPlan::None, DROPEFFECT_NONE),
-            effect => (DropPlan::Shortcuts, effect),
-        },
-        DragKind::Files if keys.contains(ALT_KEY) && allows(DROPEFFECT_LINK) => {
-            (DropPlan::Shortcuts, DROPEFFECT_LINK)
-        }
-        // A folder cannot list a file kept elsewhere, so Shift is refused.
-        DragKind::Files if into == DropInto::Folder && keys.contains(MK_SHIFT) => {
-            (DropPlan::None, DROPEFFECT_NONE)
-        }
-        DragKind::Files => match file_drop_effect(keys, allowed) {
-            DROPEFFECT_MOVE => (DropPlan::Files(DropAction::Move), DROPEFFECT_MOVE),
-            DROPEFFECT_COPY => (copy_action(into), DROPEFFECT_COPY),
-            _ if allows(DROPEFFECT_LINK) => (DropPlan::Shortcuts, DROPEFFECT_LINK),
-            _ => (DropPlan::None, DROPEFFECT_NONE),
-        },
-    }
-}
-
-/// What a `COPY` drop does: a space lists the file where it is, a folder
-/// receives a copy.
-fn copy_action(into: DropInto) -> DropPlan {
-    match into {
-        DropInto::Space => DropPlan::Files(DropAction::KeepInPlace),
-        DropInto::Folder => DropPlan::Files(DropAction::Copy),
-    }
-}
-
-/// The move-or-copy effect for a file drop, limited to `allowed`. Shift
-/// preserves the original, so it asks for a copy; otherwise the drop moves the
-/// file into the space. `NONE` when the source offers neither.
-fn file_drop_effect(keys: MODIFIERKEYS_FLAGS, allowed: DROPEFFECT) -> DROPEFFECT {
-    let preferred = if keys.contains(MK_SHIFT) {
-        [DROPEFFECT_COPY, DROPEFFECT_MOVE]
-    } else {
-        [DROPEFFECT_MOVE, DROPEFFECT_COPY]
-    };
-    preferred
-        .into_iter()
-        .find(|want| allowed.0 & want.0 != 0)
-        .unwrap_or(DROPEFFECT_NONE)
-}
-
-/// The effect to report while a drag hovers over the space. A right drag
-/// carrying files reports `MOVE` whatever the modifiers, because the drop menu
-/// decides the real action and the cursor should not flicker as keys change;
-/// everything else follows `drop_plan`.
-fn drag_effect(
-    kind: DragKind,
-    right: bool,
-    keys: MODIFIERKEYS_FLAGS,
-    allowed: DROPEFFECT,
-    into: DropInto,
-) -> DROPEFFECT {
-    if right && kind == DragKind::Files && allowed.0 & DROPEFFECT_MOVE.0 != 0 {
-        DROPEFFECT_MOVE
-    } else {
-        drop_plan(kind, keys, allowed, into).1
-    }
-}
-
-/// Next `DropDescription` image to write, or `None` when unchanged.
-fn drop_description_image(
-    kind: DragKind,
-    chosen: DROPEFFECT,
-    current: Option<DROPIMAGETYPE>,
-) -> Option<DROPIMAGETYPE> {
-    let next = (kind != DragKind::None).then_some(if chosen == DROPEFFECT_NONE {
-        DROPIMAGE_INVALID
-    } else {
-        DROPIMAGE_NOIMAGE
-    })?;
-    (current != Some(next)).then_some(next)
-}
-
-/// The effect a right drop reports for a chosen plan: a move moves, so the
-/// source deletes its original; a copy or keep-in-place leaves it alone, which
-/// `COPY` tells the source; shortcuts link.
-fn right_drop_effect(plan: DropPlan) -> DROPEFFECT {
-    match plan {
-        DropPlan::None => DROPEFFECT_NONE,
-        DropPlan::Files(DropAction::Move) => DROPEFFECT_MOVE,
-        DropPlan::Files(DropAction::Copy | DropAction::KeepInPlace) => DROPEFFECT_COPY,
-        DropPlan::Shortcuts => DROPEFFECT_LINK,
-    }
-}
-
-/// The right-drag drop menu's entry ids. Non-zero because `TrackPopupMenuEx`
-/// returns 0 for a dismissed menu.
-const DROP_MOVE: u32 = 1;
-const DROP_COPY: u32 = 2;
-const DROP_KEEP: u32 = 3;
-const DROP_CANCEL: u32 = 4;
-const DROP_LINK: u32 = 5;
-
-/// The entries of the menu a right drag shows on a space, in order. Each
-/// entry is greyed when the source does not `allow` the effect it would
-/// report (`right_drop_effect`), so the menu never reports an effect the
-/// source refused. "Show here without moving" is also greyed for a folder,
-/// which cannot list a file kept elsewhere.
-fn right_drop_entries(allowed: DROPEFFECT, into: DropInto) -> Vec<MenuEntry> {
-    let offered = |id, label| {
-        let effect = right_drop_effect(right_drop_choice(id));
-        MenuEntry::item(id, label).enabled(allowed.0 & effect.0 != 0)
-    };
-    let keep = offered(DROP_KEEP, "Show here without moving");
-    let keep = if into == DropInto::Space {
-        keep
-    } else {
-        keep.enabled(false)
-    };
-    vec![
-        offered(DROP_MOVE, "Move here"),
-        offered(DROP_COPY, "Copy here"),
-        offered(DROP_LINK, "Create shortcuts here"),
-        keep,
-        MenuEntry::Separator,
-        MenuEntry::item(DROP_CANCEL, "Cancel"),
-    ]
-}
-
-/// What a chosen menu entry means. `DropPlan::None` for Cancel, and for a
-/// dismissed menu (whose id 0 matches no arm), so the drop reports no effect
-/// and raises no event.
-fn right_drop_choice(id: u32) -> DropPlan {
-    match id {
-        DROP_MOVE => DropPlan::Files(DropAction::Move),
-        DROP_COPY => DropPlan::Files(DropAction::Copy),
-        DROP_KEEP => DropPlan::Files(DropAction::KeepInPlace),
-        DROP_LINK => DropPlan::Shortcuts,
-        _ => DropPlan::None,
-    }
-}
-
 /// Shows the right-drag menu at the (screen) drop `point` and returns the
 /// chosen plan, `DropPlan::None` when the user cancelled or dismissed it. The
 /// menu is owned by the space window; no runtime state is read across the
 /// call.
-fn ask_right_drop(window: HWND, point: &POINTL, allowed: DROPEFFECT) -> DropPlan {
-    let entries = right_drop_entries(allowed, space_window::drop_into(window));
+fn ask_right_drop(
+    window: HWND,
+    point: &POINTL,
+    kind: DragKind,
+    allowed: DROPEFFECT,
+    into: DropInto,
+) -> DropPlan {
+    let entries = right_drop_entries(kind, allowed, into);
     menu::track(window, &entries, Point::new(point.x, point.y))
-        .map_or(DropPlan::None, right_drop_choice)
+        .map_or(DropPlan::None, |id| right_drop_choice(id, into))
 }
 
 fn drop_files_format() -> FORMATETC {
@@ -578,28 +415,22 @@ fn drop_files_format() -> FORMATETC {
 }
 
 /// What `data` offers a space. A list of real files wins over shell items: a
-/// drag can carry both, and a real file should move, not become a shortcut.
-/// The Start menu also puts a `CF_HDROP` on its drags, but it names apps by
-/// their AppUserModelID (for example `com.squirrel.element-desktop.Element`),
-/// not by path, so such a list counts as shell items.
+/// drag can carry both, and a lens's folder should receive the real file, not
+/// a shortcut. The Start menu also puts a `CF_HDROP` on its drags, but it
+/// names apps by their AppUserModelID (for example
+/// `com.squirrel.element-desktop.Element`), not by path, so such a list counts
+/// as shell items.
 fn drag_kind(data: Option<&IDataObject>) -> DragKind {
     let Some(data) = data else {
         return DragKind::None;
     };
-    if file_paths(data).is_some_and(|paths| is_file_list(&paths)) {
-        DragKind::Files
+    if let Some(kind) = file_paths(data).and_then(|paths| file_list_kind(&paths)) {
+        kind
     } else if has_shell_items(data) {
         DragKind::ShellItems
     } else {
         DragKind::None
     }
-}
-
-/// Whether a `CF_HDROP` list names real files: it is not empty and every
-/// entry is an absolute path. A path that is absolute but missing (a stale
-/// desktop icon) still counts, so the app reports and skips it as before.
-fn is_file_list(paths: &[PathBuf]) -> bool {
-    !paths.is_empty() && paths.iter().all(|path| path.is_absolute())
 }
 
 /// Whether `data` describes shell items (a Start-menu tile, a taskbar app,
@@ -620,17 +451,6 @@ fn has_shell_items(data: &IDataObject) -> bool {
 fn shell_item_array(data: &IDataObject) -> Option<IShellItemArray> {
     // SAFETY: `data` is a live data object; the helper builds a fresh array.
     unsafe { SHCreateShellItemArrayFromDataObject(data).ok() }
-}
-
-/// The effect a space reports for a virtual shell item: a shortcut is created,
-/// so ask for a link - the cursor Explorer shows for this drag - then a copy,
-/// then a move, always avoiding a move when the source offers anything else,
-/// because a move would ask the source to destroy the original.
-fn shell_drop_effect(allowed: DROPEFFECT) -> DROPEFFECT {
-    [DROPEFFECT_LINK, DROPEFFECT_COPY, DROPEFFECT_MOVE]
-        .into_iter()
-        .find(|want| allowed.0 & want.0 != 0)
-        .unwrap_or(DROPEFFECT_NONE)
 }
 
 /// The shell items a data object carries (a drag or the clipboard), each with
@@ -741,324 +561,4 @@ fn desktop_point(window: HWND, hosted: bool, point: &POINTL) -> (i32, i32) {
         unsafe { MapWindowPoints(None, GetParent(window).ok(), &mut point) };
     }
     (point[0].x, point[0].y)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const ALL: DROPEFFECT = DROPEFFECT(DROPEFFECT_MOVE.0 | DROPEFFECT_COPY.0 | DROPEFFECT_LINK.0);
-    const NO_KEYS: MODIFIERKEYS_FLAGS = MODIFIERKEYS_FLAGS(0);
-
-    #[test]
-    fn a_folder_refuses_shift_and_copies_a_copy_only_source() {
-        let plan = |keys, allowed| drop_plan(DragKind::Files, keys, allowed, DropInto::Folder);
-        assert_eq!(
-            plan(NO_KEYS, ALL),
-            (DropPlan::Files(DropAction::Move), DROPEFFECT_MOVE)
-        );
-        assert_eq!(plan(MK_SHIFT, ALL), (DropPlan::None, DROPEFFECT_NONE));
-        assert_eq!(
-            plan(NO_KEYS, DROPEFFECT_COPY),
-            (DropPlan::Files(DropAction::Copy), DROPEFFECT_COPY)
-        );
-        assert_eq!(
-            drag_effect(DragKind::Files, false, MK_SHIFT, ALL, DropInto::Folder),
-            DROPEFFECT_NONE
-        );
-    }
-
-    #[test]
-    fn a_folder_still_makes_shortcuts_from_shell_items_and_alt() {
-        assert_eq!(
-            drop_plan(DragKind::ShellItems, NO_KEYS, ALL, DropInto::Folder),
-            (DropPlan::Shortcuts, DROPEFFECT_LINK)
-        );
-        assert_eq!(
-            drop_plan(DragKind::Files, ALT_KEY, ALL, DropInto::Folder),
-            (DropPlan::Shortcuts, DROPEFFECT_LINK)
-        );
-    }
-
-    #[test]
-    fn the_right_drop_menu_greys_keep_in_place_for_a_folder() {
-        let keep = |into| {
-            item_states(&right_drop_entries(ALL, into))
-                .into_iter()
-                .find(|(id, _)| *id == DROP_KEEP)
-                .map(|(_, enabled)| enabled)
-        };
-        assert_eq!(keep(DropInto::Space), Some(true));
-        assert_eq!(keep(DropInto::Folder), Some(false));
-    }
-
-    #[test]
-    fn files_move_by_default_and_stay_with_shift() {
-        let plan = |keys| drop_plan(DragKind::Files, keys, ALL, DropInto::Space);
-        assert_eq!(
-            plan(NO_KEYS),
-            (DropPlan::Files(DropAction::Move), DROPEFFECT_MOVE)
-        );
-        assert_eq!(
-            plan(MK_SHIFT),
-            (DropPlan::Files(DropAction::KeepInPlace), DROPEFFECT_COPY)
-        );
-    }
-
-    #[test]
-    fn files_fall_back_when_the_preferred_effect_is_not_allowed() {
-        assert_eq!(
-            drop_plan(DragKind::Files, NO_KEYS, DROPEFFECT_COPY, DropInto::Space),
-            (DropPlan::Files(DropAction::KeepInPlace), DROPEFFECT_COPY)
-        );
-        assert_eq!(
-            drop_plan(DragKind::Files, MK_SHIFT, DROPEFFECT_MOVE, DropInto::Space),
-            (DropPlan::Files(DropAction::Move), DROPEFFECT_MOVE)
-        );
-    }
-
-    #[test]
-    fn files_offered_only_as_a_link_become_shortcuts() {
-        assert_eq!(
-            drop_plan(DragKind::Files, NO_KEYS, DROPEFFECT_LINK, DropInto::Space),
-            (DropPlan::Shortcuts, DROPEFFECT_LINK)
-        );
-    }
-
-    #[test]
-    fn alt_makes_shortcuts_when_a_link_is_allowed() {
-        assert_eq!(
-            drop_plan(DragKind::Files, ALT_KEY, ALL, DropInto::Space),
-            (DropPlan::Shortcuts, DROPEFFECT_LINK)
-        );
-        let move_or_copy = DROPEFFECT(DROPEFFECT_MOVE.0 | DROPEFFECT_COPY.0);
-        assert_eq!(
-            drop_plan(DragKind::Files, ALT_KEY, move_or_copy, DropInto::Space),
-            (DropPlan::Files(DropAction::Move), DROPEFFECT_MOVE)
-        );
-    }
-
-    #[test]
-    fn shell_items_become_shortcuts_preferring_a_link() {
-        let plan = |allowed| drop_plan(DragKind::ShellItems, NO_KEYS, allowed, DropInto::Space);
-        assert_eq!(plan(ALL), (DropPlan::Shortcuts, DROPEFFECT_LINK));
-        assert_eq!(
-            plan(DROPEFFECT_COPY),
-            (DropPlan::Shortcuts, DROPEFFECT_COPY)
-        );
-        assert_eq!(
-            plan(DROPEFFECT_MOVE),
-            (DropPlan::Shortcuts, DROPEFFECT_MOVE)
-        );
-    }
-
-    #[test]
-    fn nothing_allowed_or_nothing_carried_refuses_the_drop() {
-        let refused = (DropPlan::None, DROPEFFECT_NONE);
-        assert_eq!(
-            drop_plan(DragKind::Files, NO_KEYS, DROPEFFECT_NONE, DropInto::Space),
-            refused
-        );
-        assert_eq!(
-            drop_plan(
-                DragKind::ShellItems,
-                NO_KEYS,
-                DROPEFFECT_NONE,
-                DropInto::Space
-            ),
-            refused
-        );
-        assert_eq!(
-            drop_plan(DragKind::None, NO_KEYS, ALL, DropInto::Space),
-            refused
-        );
-    }
-
-    #[test]
-    fn a_start_menu_app_id_is_not_a_file_list() {
-        let app_id = PathBuf::from("com.squirrel.element-desktop.Element");
-        let known_folder = PathBuf::from(r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\notepad.exe");
-        assert!(!is_file_list(&[app_id]));
-        assert!(!is_file_list(&[known_folder]));
-        assert!(!is_file_list(&[]));
-    }
-
-    #[test]
-    fn absolute_paths_are_a_file_list() {
-        let paths = [
-            PathBuf::from(r"C:\Users\me\Desktop\notes.txt"),
-            PathBuf::from(r"\\server\share\report.docx"),
-        ];
-        assert!(is_file_list(&paths));
-        let mixed = [paths[0].clone(), PathBuf::from("relative.txt")];
-        assert!(!is_file_list(&mixed));
-    }
-
-    /// The ids of `entries`' items, and whether each is enabled, in order.
-    fn item_states(entries: &[MenuEntry]) -> Vec<(u32, bool)> {
-        entries
-            .iter()
-            .filter_map(|entry| match entry {
-                MenuEntry::Item { id, enabled, .. } => Some((*id, *enabled)),
-                _ => None,
-            })
-            .collect()
-    }
-
-    #[test]
-    fn the_right_drop_menu_offers_shortcuts_after_copy() {
-        let ids: Vec<u32> = item_states(&right_drop_entries(ALL, DropInto::Space))
-            .into_iter()
-            .map(|(id, _)| id)
-            .collect();
-        assert_eq!(
-            ids,
-            [DROP_MOVE, DROP_COPY, DROP_LINK, DROP_KEEP, DROP_CANCEL]
-        );
-    }
-
-    #[test]
-    fn each_drop_entry_is_greyed_when_the_source_refuses_its_effect() {
-        let states = |allowed| item_states(&right_drop_entries(allowed, DropInto::Space));
-        assert!(states(ALL).iter().all(|&(_, enabled)| enabled));
-        let move_or_copy = DROPEFFECT(DROPEFFECT_MOVE.0 | DROPEFFECT_COPY.0);
-        assert_eq!(
-            states(move_or_copy),
-            [
-                (DROP_MOVE, true),
-                (DROP_COPY, true),
-                (DROP_LINK, false),
-                (DROP_KEEP, true),
-                (DROP_CANCEL, true),
-            ]
-        );
-        assert_eq!(
-            states(DROPEFFECT_COPY),
-            [
-                (DROP_MOVE, false),
-                (DROP_COPY, true),
-                (DROP_LINK, false),
-                (DROP_KEEP, true),
-                (DROP_CANCEL, true),
-            ]
-        );
-        assert_eq!(
-            states(DROPEFFECT_LINK),
-            [
-                (DROP_MOVE, false),
-                (DROP_COPY, false),
-                (DROP_LINK, true),
-                (DROP_KEEP, false),
-                (DROP_CANCEL, true),
-            ]
-        );
-    }
-
-    #[test]
-    fn right_drop_choice_maps_each_entry() {
-        assert_eq!(
-            right_drop_choice(DROP_MOVE),
-            DropPlan::Files(DropAction::Move)
-        );
-        assert_eq!(
-            right_drop_choice(DROP_COPY),
-            DropPlan::Files(DropAction::Copy)
-        );
-        assert_eq!(
-            right_drop_choice(DROP_KEEP),
-            DropPlan::Files(DropAction::KeepInPlace)
-        );
-        assert_eq!(right_drop_choice(DROP_LINK), DropPlan::Shortcuts);
-        assert_eq!(right_drop_choice(DROP_CANCEL), DropPlan::None);
-        // A dismissed menu reports 0, which matches no entry.
-        assert_eq!(right_drop_choice(0), DropPlan::None);
-    }
-
-    #[test]
-    fn a_right_drop_reports_the_effect_of_its_plan() {
-        let effect = |action| right_drop_effect(DropPlan::Files(action));
-        assert_eq!(effect(DropAction::Move), DROPEFFECT_MOVE);
-        assert_eq!(effect(DropAction::Copy), DROPEFFECT_COPY);
-        assert_eq!(effect(DropAction::KeepInPlace), DROPEFFECT_COPY);
-        assert_eq!(right_drop_effect(DropPlan::Shortcuts), DROPEFFECT_LINK);
-        assert_eq!(right_drop_effect(DropPlan::None), DROPEFFECT_NONE);
-    }
-
-    #[test]
-    fn a_right_file_drag_hovers_as_a_move() {
-        // The menu decides the action, so the hover does not track Shift.
-        assert_eq!(
-            drag_effect(DragKind::Files, true, NO_KEYS, ALL, DropInto::Space),
-            DROPEFFECT_MOVE
-        );
-        assert_eq!(
-            drag_effect(DragKind::Files, true, MK_SHIFT, ALL, DropInto::Space),
-            DROPEFFECT_MOVE
-        );
-        // A source that allows no move still shows its own copy.
-        assert_eq!(
-            drag_effect(
-                DragKind::Files,
-                true,
-                NO_KEYS,
-                DROPEFFECT_COPY,
-                DropInto::Space
-            ),
-            DROPEFFECT_COPY
-        );
-        // Shell items still ask for the shortcut link, never a move.
-        assert_eq!(
-            drag_effect(DragKind::ShellItems, true, NO_KEYS, ALL, DropInto::Space),
-            DROPEFFECT_LINK
-        );
-        // A left drag follows the modifiers as before.
-        assert_eq!(
-            drag_effect(DragKind::Files, false, NO_KEYS, ALL, DropInto::Space),
-            DROPEFFECT_MOVE
-        );
-        assert_eq!(
-            drag_effect(DragKind::Files, false, MK_SHIFT, ALL, DropInto::Space),
-            DROPEFFECT_COPY
-        );
-    }
-
-    #[test]
-    fn drop_description_clears_hint_only_when_drop_is_accepted() {
-        assert_eq!(
-            drop_description_image(DragKind::None, DROPEFFECT_NONE, None),
-            None
-        );
-        assert_eq!(
-            drop_description_image(DragKind::Files, DROPEFFECT_NONE, None),
-            Some(DROPIMAGE_INVALID)
-        );
-        assert_eq!(
-            drop_description_image(DragKind::Files, DROPEFFECT_MOVE, None),
-            Some(DROPIMAGE_NOIMAGE)
-        );
-        assert_eq!(
-            drop_description_image(DragKind::Files, DROPEFFECT_MOVE, Some(DROPIMAGE_NOIMAGE)),
-            None
-        );
-    }
-
-    #[test]
-    fn toggling_shift_over_a_folder_flips_effect_and_description() {
-        let initial = drag_effect(DragKind::Files, false, NO_KEYS, ALL, DropInto::Folder);
-        assert_eq!(initial, DROPEFFECT_MOVE);
-        let first_image = drop_description_image(DragKind::Files, initial, None);
-        assert_eq!(first_image, Some(DROPIMAGE_NOIMAGE));
-
-        let shifted = drag_effect(DragKind::Files, false, MK_SHIFT, ALL, DropInto::Folder);
-        assert_eq!(shifted, DROPEFFECT_NONE);
-        let shifted_image = drop_description_image(DragKind::Files, shifted, first_image);
-        assert_eq!(shifted_image, Some(DROPIMAGE_INVALID));
-
-        let released = drag_effect(DragKind::Files, false, NO_KEYS, ALL, DropInto::Folder);
-        assert_eq!(released, DROPEFFECT_MOVE);
-        assert_eq!(
-            drop_description_image(DragKind::Files, released, shifted_image),
-            Some(DROPIMAGE_NOIMAGE)
-        );
-    }
 }

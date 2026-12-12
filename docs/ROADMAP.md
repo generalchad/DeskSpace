@@ -68,29 +68,41 @@ A native, lightweight, offline Windows desktop organizer that:
     the shell's `IFileOperation`, so the standard conflict dialogs appear and
     Explorer can undo it. Amended 2026-10-21: a "Copy here" drop copies,
     keep-in-place (Shift) is refused, and paste and new shortcuts land in
-    the folder the same way. A lens item dropped on a normal space is an
-    ordinary file there and moves into the store. A lens never binds the
-    store or a folder inside it.
-  - *Amended 2026-11-15 & 2026-12-07 (maintainer), not built yet (`C21`):* a
-    lens is a window into a real folder with real files, and a normal space is
-    a pure container for `.lnk` shortcuts. A `.lnk` (or other shortcut) dropped
-    on a normal space moves into the store; a plain file, folder, or lens item
-    dropped on a normal space gets a `.lnk` created for it through
-    `App::add_shortcuts` and stays where it is. Shift/Alt modifiers, right-drop
-    actions on normal spaces, Paste, "Add files…", and drops on the taken-over
-    desktop (`D7`) all create `.lnk` shortcuts in the store as well (leaving
-    source files in place; real files already in the store keep working with no
-    migration, and `README.md`'s "Real files" feature line is updated to match).
-    Until `C21` lands, the rules below describe the shipped behavior.
+    the folder the same way. A lens item dropped on a normal space gets a
+    shortcut there (amended 2026-12-07, below). A lens never binds the store
+    or a folder inside it.
+  - *Amended 2026-11-15 & 2026-12-07 (maintainer); drops built (`C21a`,
+    `C21c`), Paste still to come (`C21b`):* a lens is a window into a real
+    folder with real files, and a normal space is a pure container for `.lnk`
+    shortcuts. A `.lnk` (or other shortcut) dropped on a normal space moves
+    into the store; a plain file, folder, or lens item dropped on a normal
+    space gets a `.lnk` created for it through `App::create_shortcuts` and
+    stays where it is. Shift/Alt modifiers, right-drop actions on normal
+    spaces, Paste, "Add files…", and drops on the taken-over desktop (`D7`)
+    all create `.lnk` shortcuts in the store as well (leaving source files in
+    place; real files already in the store keep working with no migration).
+    Decided 2026-12-12 (maintainer, `C21a`):
+    - A right drop on a normal space offers "Move here" (a plain drop) and
+      "Create shortcuts here" (every original stays); "Copy here" and "Show
+      here without moving" remain on lenses only.
+    - Shift and Alt keep every original: a dropped shortcut file is copied
+      into the store.
+    - A shortcut file that cannot move (another drive, or held open) or that
+      lies in a lens's folder is copied into the store instead.
+    - An item DeskSpace already lists moves between spaces whatever the keys.
+    - The source is told a move only when every file it offered was taken,
+      so a source that deletes after a move never loses a file that stayed.
   - *Normal spaces* hold individual items. Dropping an item into a normal
-    space moves that one item into a managed store. It is an atomic rename on
-    the same volume, so nothing is duplicated and no extra disk space is used.
+    space puts that one item in a managed store: a shortcut file moves there
+    (an atomic rename on the same volume, so nothing is duplicated), and the
+    shortcut made for anything else is written there.
     - The store is one folder shared by all spaces:
       `%LOCALAPPDATA%\DeskSpace\DeskSpace\data\storage`, or a `storage` folder
       beside an explicit `--config` file. Moving an item between spaces
       therefore never touches the file.
-    - Two kinds of file stay in place: one dropped with Shift held, and one on
-      another drive, where a move would be a copy.
+    - Before `C21`, two kinds of file were listed in place: one dropped with
+      Shift held, and one on another drive, where a move would be a copy.
+      Such items keep working.
     - Decided 2026-11-16 (maintainer): an item whose drive or share cannot
       be reached stays listed. Only a file that is gone for certain, on a
       drive that answers, takes its item with it. Before, a USB stick left

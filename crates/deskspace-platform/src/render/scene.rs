@@ -89,7 +89,8 @@ pub struct TitleIcon {
 /// What a drop on a window lands in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DropInto {
-    /// A space's own list of items, which can list a file where it is.
+    /// A normal space (or the desktop layer, which opens one), which holds
+    /// shortcuts in its store (ROADMAP D3).
     #[default]
     Space,
     /// A real folder (a lens), which only holds the files moved or copied

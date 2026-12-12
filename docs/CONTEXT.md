@@ -771,7 +771,7 @@ Everything with `unsafe` is under `win32/`:
 |------|---------|
 | Runtime and controller | `runtime`, `controller`, `tray`, `console`, `hotkey`, `outside_click`, `desktop_watch`, `verb_signal` (a `Verb` between processes) |
 | Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
-| Input | `keyboard` (the low-level hook), `key_modes` (what the hook is on for), `hook_thread` (the thread both hooks run on), `drop_target`, `drop_formats` |
+| Input | `keyboard` (the low-level hook), `key_modes` (what the hook is on for), `hook_thread` (the thread both hooks run on), `drop_target`, `drop_plan` (what a drop does), `drop_formats` |
 | Shell | `desktop_items`, `icons`, `glyphs`, `shell_items`, `shell_view`, `shell_selection`, `display_settings`, `clipboard`, `file_op`, `drag_image`, `folder_watch`, `shortcuts` |
 | Desktop takeover | `desktop_shell`, `desktop_icons`, `watchdog`, `desktop_entry` |
 | System | `system`, `dpi`, `autostart`, `file_move` (a move that never replaces a file) |
@@ -892,8 +892,9 @@ one arm in `App::on_event`, whose match is exhaustive.
   - On the layer, a click selects and opens loose items, the wheel is ignored,
     and dragging a loose item repositions it
     (`Command::SetDesktopItemPosition`); dragging it over a space starts the
-    normal shell drag, so dropping it there moves the file into that space
-    and the layer reconciles from the shell. Space-only gestures (resize,
+    normal shell drag, so dropping it there adds it as any drop does (a
+    shortcut file moves in, anything else gets a shortcut and stays) and the
+    layer reconciles from the shell. Space-only gestures (resize,
     move, fold, scroll, inline rename, delete, clipboard paste) stay keyed
     on a space; a loose item's menu is Explorer's alone, an empty spot gets
     the desktop menu (section 8), and Delete does
@@ -920,19 +921,29 @@ one arm in `App::on_event`, whose match is exhaustive.
   `shadow_window.rs` / `render/shadow.rs` the shadow. ROADMAP D12 and D15
   give the decisions.
 
-### Drops (`win32/drop_target.rs`)
+### Drops (`win32/drop_target.rs`, `win32/drop_plan.rs`)
 
 - Every space and the desktop layer is an OLE `IDropTarget` (`register` /
   `revoke` around the window's life), so a drop chooses its effect and the
-  shell draws the move/copy cursor. The pure `drag_kind`, `drop_plan`, and
-  `right_drop_*` functions decide what a drag carries, what a drop does, and
-  what the source is told; the window only raises `FilesDropped` or
-  `ShellItemsDropped`.
+  shell draws the move, copy, or link cursor. `drag_kind` reads what a drag
+  carries; the pure `drop_plan`, `plan_effect`, and `right_drop_*` functions
+  in `drop_plan.rs` decide what a drop does and what the source is told; the
+  window only raises `FilesDropped` or `ShellItemsDropped`.
+- A normal space holds shortcuts (ROADMAP D3). A plain drop moves shortcut
+  files (`.lnk`, `.url`) into the store and makes a shortcut to anything
+  else, which stays where it was; Shift keeps every original; a right drop
+  offers Move here and Create shortcuts here. A lens's folder takes the files
+  themselves, refuses Shift, and keeps the whole right-drop menu. The source
+  is told `MOVE` only when every file it offered is taken, because a source
+  that deletes after a move would otherwise lose a file that stayed.
 - A drop's destination comes from the app through the scene
   (`SpaceScene::drop_into`), so a lens receives a folder and a space its own
-  list; the app also owns what a dropped shell item becomes
-  (`App::add_shortcuts`). Every file DeskSpace moves is announced with
-  `notify_moved` (`win32/desktop_items.rs`), so open shell views follow.
+  list. The app owns what a drop becomes: `App::add_to_space` moves an item
+  DeskSpace already lists whatever the keys, moves a shortcut file into the
+  store (copying one in a lens's folder or one that cannot move), and hands
+  everything else, like a dropped shell item, to `App::create_shortcuts`.
+  Every file DeskSpace moves is announced with `notify_moved`
+  (`win32/desktop_items.rs`), so open shell views follow.
 
 ### Drag out and the drag image
 
@@ -1424,13 +1435,16 @@ exact steps, ranges, edge cases, and the code behind them.
   untouched. A typed target resolves as the Run dialog does (`%VARIABLES%`,
   a bare program on the search path); a missing one is reported in the
   dialog. A web address becomes `.url`, anything else `.lnk`. All paths end
-  in `App::add_shortcuts`, which writes into the store or the lens's folder.
+  in `App::create_shortcuts`, which writes into the store or the lens's
+  folder; the menus reach it through `App::add_shortcuts` and drops through
+  `App::add_to_space`.
   A shortcut is written under a temporary name beside its place and takes
   its name with a move that never replaces (`storage::write_new`), so a
   file that appears there meanwhile keeps its contents and the shortcut
   takes the next numbered name.
 - Add files… uses `Ui::pick_files` (multi-select, starting on the Desktop)
-  and moves through the drop path (`App::add_dropped`); Cancel adds nothing.
+  and adds through the drop path (`App::add_dropped`), as a plain drop
+  does; Cancel adds nothing.
 
 **Settings**
 
@@ -1582,8 +1596,9 @@ section numbers stable.
   Ctrl/Shift-dragging between spaces is not distinguished from a plain move.
 - **Item drag is close to Explorer, not identical.** Cross-space moves match
   by file identity. Drags that start in Explorer keep Explorer's own image.
-  Explorer's Shift=move is deliberately inverted on DeskSpace targets, where
-  Shift keeps the original in place. Dropping a group onto the desktop can
+  Explorer's Shift=move is deliberately inverted on a normal space, where
+  Shift keeps every original and makes shortcuts; a lens's folder refuses
+  Shift. Dropping a group onto the desktop can
   still shuffle its layout: Windows 11 repacks desktop icons when "Align icons
   to grid" is on, as an Explorer drag does, so this is native behavior.
 - **Clipboard and delete match Explorer for files only.** Copy and cut

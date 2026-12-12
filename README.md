@@ -37,7 +37,7 @@ DeskSpace groups desktop icons into movable, frosted-glass **spaces** and mirror
 
 Organize shortcuts, files, and folders into clean containers anywhere on your desktop. Drag title bars to move (with magnetic alignment, automatic gutter-distance matching, and live measuring guides; hold `Alt` to place freely), drag edges to resize, lock a layout in place, or fold spaces into full-width bars or compact title pills—unfolding temporarily on hover, click, or file drag-over, or permanently with **Unfold (keep open)**.
 
-- **Real file storage.** Dropping a file into a space moves it into a shared local store with no duplication; hold `Shift` to leave it where it is or `Alt` to add a shortcut.
+- **Shortcuts, not moves.** Dropping a file or folder into a space adds a shortcut to it and leaves the original where it is; a dropped shortcut file moves into a shared local store. Drop onto a lens to move files into its folder.
 - **Space icons and per-space looks.** Match Fluent UI icons automatically from space names or pick your own while renaming. Customize colors, acrylic/blur/Mica/solid/clear backdrops, borders, shadows, and fonts globally or per space.
 - **Optional desktop takeover.** Turn on *Take over the desktop* in Settings to let DeskSpace draw loose desktop icons itself. Closing DeskSpace restores Explorer's icons, and `deskspace-watchdog.exe` restores them automatically if the app ever exits unexpectedly.
 
@@ -110,7 +110,7 @@ Download the latest release from the [Releases page](https://github.com/generalc
 | `Shift` + wheel (or tilt wheel) | Scroll Details columns sideways |
 | Click, drag, or right-click a Details header | Sort by a column, reorder or resize columns, size to fit, or choose shown columns (OneDrive lenses add **Status**) |
 | `Ctrl` + wheel | Scale the focused or hovered space (16–256 px, optionally crossing into Explorer's Small icons, List, Details, Tiles, and Content views), or scale the desktop when no space is active |
-| Drag files onto a space | Move into space (`Shift` leaves in place; `Alt` creates a shortcut; right-drag chooses) |
+| Drag files onto a space | A shortcut file moves in; any other file or folder gets a shortcut and stays where it is (`Shift` or `Alt` keeps every original; right-drag chooses). On a lens, files move into its folder (`Alt` creates a shortcut; right-drag chooses) |
 | Double-click folder in a lens | Browse subfolder in place (use title-bar Back button, `Backspace`, or space menu **Go to lens folder** to return) |
 | Left-click / right-click tray icon | Open Settings (left-click) or access Undo, Redo, Show/Hide, Peek spaces, New space, New lens, Update check, and Exit |
 

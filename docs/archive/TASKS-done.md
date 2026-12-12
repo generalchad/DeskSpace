@@ -7254,3 +7254,5 @@ takes an id listed here or used anywhere above
 - **N5d.** `hide`, `settings`, and `apply-theme` verbs (junior, app).
 - **N5.** Verbs: scripting the running instance (ROADMAP F-59, D46).
 - **C55.** Pre-release update channel (ROADMAP F-97, D6; update, config, app, ci).
+- **C21a.** Drops on a normal space make shortcuts (senior, app, platform).
+- **C21c.** Drops on the taken-over desktop make shortcuts (junior, app).

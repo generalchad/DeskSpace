@@ -1,7 +1,9 @@
 //! Creating shortcuts: `.lnk` files from shell items, for drags that carry a
 //! shell ID list instead of files (a Start-menu tile or a taskbar app, ROADMAP
-//! F-50) and for apps picked from the Applications folder (F-53), and `.lnk`
-//! or `.url` files from a target typed in the "Custom shortcut" dialog.
+//! F-50), for files and folders dropped on a normal space, which holds
+//! shortcuts (D3), and for apps picked from the Applications folder (F-53),
+//! and `.lnk` or `.url` files from a target typed in the "Custom shortcut"
+//! dialog.
 //!
 //! Explorer's behavior when a shell item is dropped on a folder is to write a
 //! shortcut beside the folder's contents. The shortcut points at the item's
@@ -17,8 +19,8 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
-    ILGetSize, IShellItem, IShellLinkW, SHGetIDListFromObject, SIGDN, SIGDN_FILESYSPATH,
-    SIGDN_NORMALDISPLAY, ShellLink,
+    ILGetSize, IShellItem, IShellLinkW, SHCreateItemFromParsingName, SHGetIDListFromObject, SIGDN,
+    SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY, ShellLink,
 };
 use windows::core::{Interface, PCWSTR};
 
@@ -142,6 +144,19 @@ fn search_path(name: &str) -> Option<PathBuf> {
         .then(|| PathBuf::from(String::from_utf16_lossy(&buffer[..length])))
 }
 
+/// The shell item for the file or folder at `path`, as a drag of it would
+/// carry it: Explorer's display name, so a shortcut made from it is named as
+/// one made by an Alt-drag is, and its ID list. `None` when the shell cannot
+/// parse the path (it is gone). OLE must be initialized on this thread.
+pub fn shell_item_at(path: &Path) -> Option<ShellItem> {
+    let path = wide(&path.to_string_lossy().replace('/', "\\"));
+    // SAFETY: OLE is initialized on this thread; `path` is NUL-terminated and
+    // outlives the call.
+    let item: IShellItem =
+        unsafe { SHCreateItemFromParsingName(PCWSTR(path.as_ptr()), None) }.ok()?;
+    shell_item(&item)
+}
+
 /// One `ShellItem` from a live shell item, or `None` when its ID list cannot be
 /// read.
 pub(crate) fn shell_item(item: &IShellItem) -> Option<ShellItem> {
@@ -182,7 +197,7 @@ mod tests {
     /// the link must not depend on the name it was saved under.
     #[test]
     fn a_link_saved_under_another_name_still_points_at_its_target() {
-        use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, STGM_READ};
+        use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 
         let folder =
             std::env::temp_dir().join(format!("deskspace-shortcut-test-{}", std::process::id()));
@@ -203,9 +218,56 @@ mod tests {
         create_custom_shortcut(&shortcut, &temp).unwrap();
         std::fs::rename(&temp, &link_path).unwrap();
 
+        let read = link_target(&link_path);
+        // The temp folder can be spelled with a short name; the link's is long.
+        let same_file = std::fs::canonicalize(&read).ok() == std::fs::canonicalize(&target).ok();
+        let _ = std::fs::remove_dir_all(&folder);
+        assert!(same_file, "the link points at {}", read.display());
+    }
+
+    /// A file dropped on a normal space gets a shortcut made from its shell
+    /// item, named and linked as an Alt-drag of it would be.
+    #[test]
+    fn a_shortcut_made_from_a_path_points_at_that_file() {
+        use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+
+        let folder =
+            std::env::temp_dir().join(format!("deskspace-shell-item-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let target = folder.join("notes.txt");
+        std::fs::write(&target, "x").unwrap();
+        let link_path = folder.join("Notes.lnk");
+        // SAFETY: this test thread enters its own apartment for the shell
+        // objects, and leaves it to the thread's end.
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+
+        let item = shell_item_at(&target).expect("the shell reads a real file");
+        create_shortcut(&item, &link_path).unwrap();
+        let read = link_target(&link_path);
+        let gone = shell_item_at(&folder.join("missing.txt"));
+        let same =
+            |a: &Path, b: &Path| std::fs::canonicalize(a).ok() == std::fs::canonicalize(b).ok();
+        let (named, at_path, points) = (
+            item.name.starts_with("notes"),
+            item.path.as_deref().is_some_and(|path| same(path, &target)),
+            same(&read, &target),
+        );
+        let _ = std::fs::remove_dir_all(&folder);
+        assert!(named, "named {}", item.name);
+        assert!(at_path && !item.id_list.is_empty());
+        assert!(points, "the link points at {}", read.display());
+        assert!(gone.is_none());
+    }
+
+    /// The path the `.lnk` at `link_path` points at. COM must be initialized
+    /// on the calling thread.
+    fn link_target(link_path: &Path) -> PathBuf {
+        use windows::Win32::System::Com::STGM_READ;
+
         let file = wide(&link_path.to_string_lossy());
         let mut read = [0u16; 520];
-        // SAFETY: COM is initialized above; `file` is NUL-terminated and
+        // SAFETY: the caller initialized COM; `file` is NUL-terminated and
         // outlives the load, and `read` is the buffer the path is copied to.
         unsafe {
             let link: IShellLinkW =
@@ -215,11 +277,7 @@ mod tests {
             link.GetPath(&mut read, std::ptr::null_mut(), 0).unwrap();
         }
         let length = read.iter().position(|unit| *unit == 0).unwrap_or(0);
-        let read = PathBuf::from(String::from_utf16_lossy(&read[..length]));
-        // The temp folder can be spelled with a short name; the link's is long.
-        let same_file = std::fs::canonicalize(&read).ok() == std::fs::canonicalize(&target).ok();
-        let _ = std::fs::remove_dir_all(&folder);
-        assert!(same_file, "the link points at {}", read.display());
+        PathBuf::from(String::from_utf16_lossy(&read[..length]))
     }
 
     #[test]
