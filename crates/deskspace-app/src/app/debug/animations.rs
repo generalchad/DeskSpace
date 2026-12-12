@@ -194,7 +194,7 @@ mod tests {
     #[test]
     fn a_preview_plays_out_and_back_on_each_space() {
         let store = deskspace_config::ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let app = App::new(deskspace_config::Config::new(), store, false, false);
+        let app = App::new(deskspace_config::Config::new(), store, false);
         let spaces = [SpaceId(3), SpaceId(5)];
         let effects = app.preview_effects(Kind::Delete, &spaces);
         assert_eq!(effects.len(), 2);

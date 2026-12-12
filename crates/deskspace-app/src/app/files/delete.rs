@@ -644,7 +644,7 @@ mod tests {
     #[test]
     fn deleting_a_tab_reports_its_group_peers_and_updates_survivors() {
         let store = deskspace_config::ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(deskspace_config::Config::new(), store, false, false);
+        let mut app = App::new(deskspace_config::Config::new(), store, false);
         let a = crate::fixtures::create_space(
             &mut app.config.desktop,
             "A",

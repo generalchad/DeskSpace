@@ -550,7 +550,7 @@ mod tests {
         config.theme.preset = preset;
         config.theme.icon_size = icon_size;
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(config, store, false, false);
+        let mut app = App::new(config, store, false);
         app.system.set_shell(ShellDisplay {
             icon_size: desktop_size,
             ..ShellDisplay::default()

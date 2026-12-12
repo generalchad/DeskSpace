@@ -239,7 +239,6 @@ mod tests {
             config,
             ConfigStore::with_path("C:/nowhere/deskspace.toml"),
             false,
-            false,
         );
         (app, ids)
     }

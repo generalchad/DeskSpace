@@ -271,7 +271,7 @@ mod tests {
     /// Two spaces side by side, and a group of two below them showing `c`.
     fn app_with_spaces() -> (App, [SpaceId; 4]) {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let desktop = &mut app.config.desktop;
         let a = create_space(desktop, "A", Rect::new(100, 100, 400, 200));
         let b = create_space(desktop, "B", Rect::new(600, 100, 400, 200));
@@ -362,7 +362,7 @@ mod tests {
     #[test]
     fn a_reorder_in_a_scrolled_bar_never_runs_on_under_a_still_pointer() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let desktop = &mut app.config.desktop;
         let ids: Vec<SpaceId> = (0..12)
             .map(|n| create_space(desktop, &format!("S{n}"), Rect::new(n * 50, 100, 400, 200)))

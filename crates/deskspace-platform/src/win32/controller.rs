@@ -129,7 +129,7 @@ fn event_for(message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<Event> {
         messages::TRAY_CALLBACK => tray_event(wparam, lparam)?,
         messages::SHOW_SPACES => Event::Verb(Verb::Show),
         messages::NEW_SPACE => Event::Verb(Verb::NewSpace),
-        messages::OPEN_SETTINGS => Event::OpenSettings,
+        messages::OPEN_SETTINGS => Event::Verb(Verb::Settings),
         messages::FOLDER_CHANGE => {
             let (key, folder, listing) = runtime::folder_change(wparam.0)?;
             Event::FolderChanged {
@@ -321,7 +321,7 @@ mod tests {
         );
         assert_eq!(
             event(messages::OPEN_SETTINGS, 0, 0),
-            Some(Event::OpenSettings)
+            Some(Event::Verb(Verb::Settings))
         );
     }
 

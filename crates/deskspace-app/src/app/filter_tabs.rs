@@ -107,7 +107,7 @@ mod tests {
 
     fn app_with_lens() -> (App, SpaceId) {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let lens = fixtures::create_lens(
             &mut app.config.desktop,
             "Downloads",

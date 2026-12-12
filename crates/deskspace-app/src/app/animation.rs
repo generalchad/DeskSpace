@@ -340,7 +340,7 @@ mod tests {
     /// whatever Windows' switch says.
     fn app_with_two_spaces() -> (App, SpaceId, SpaceId) {
         let store = deskspace_config::ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(deskspace_config::Config::new(), store, false, false);
+        let mut app = App::new(deskspace_config::Config::new(), store, false);
         let desktop = &mut app.config.desktop;
         let lower = crate::fixtures::create_space(desktop, "Lower", Rect::new(20, 400, 200, 150));
         let upper = crate::fixtures::create_space(desktop, "Upper", Rect::new(20, 20, 200, 150));

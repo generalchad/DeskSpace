@@ -612,7 +612,7 @@ mod tests {
     #[test]
     fn compact_folded_rect_respects_anchor_and_expands_when_temp_unfolded() {
         let store = deskspace_config::ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(deskspace_config::Config::new(), store, false, false);
+        let mut app = App::new(deskspace_config::Config::new(), store, false);
         let rect = Rect::new(100, 50, 300, 200);
         let id = fixtures::create_space(&mut app.config.desktop, "Notes", rect);
         fixtures::apply(
@@ -653,7 +653,7 @@ mod tests {
     #[test]
     fn grouped_spaces_keep_full_folded_width_and_hidden_tabs_skip_idle_fold() {
         let store = deskspace_config::ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(deskspace_config::Config::new(), store, false, false);
+        let mut app = App::new(deskspace_config::Config::new(), store, false);
         let rect = Rect::new(100, 50, 320, 200);
         let a = fixtures::create_space(&mut app.config.desktop, "A", rect);
         let b = fixtures::create_space(&mut app.config.desktop, "B", Rect::new(500, 50, 280, 200));

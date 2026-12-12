@@ -126,7 +126,7 @@ fn check_verb(verb: &Verb) -> anyhow::Result<()> {
             SettingsBackup::load(file)
                 .map_err(|error| anyhow::anyhow!("cannot import the settings: {error}"))?;
         }
-        Verb::Show | Verb::Hide | Verb::NewSpace | Verb::ExportSettings(_) => {}
+        Verb::Show | Verb::Hide | Verb::NewSpace | Verb::Settings | Verb::ExportSettings(_) => {}
     }
     Ok(())
 }
@@ -197,18 +197,15 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
     // controller window.
     let key = instance_key(store.path());
 
-    // `--show`, `--new-space`, and `--verb` from the desktop menu, a shortcut,
-    // or a script: hand them to the running instance for this settings file
-    // and exit, rather than starting a second copy. With no instance running
-    // this process starts and does them itself.
+    // `--show`, `--new-space`, `--settings`, and `--verb` from the desktop
+    // menu, a shortcut, or a script: hand them to the running instance for
+    // this settings file and exit, rather than starting a second copy. With
+    // no instance running this process starts and does them itself.
     let verbs = cli.verbs()?;
     for verb in &verbs {
         check_verb(verb)?;
     }
     if !verbs.is_empty() && send_verbs(&key, &verbs)? {
-        return Ok(());
-    }
-    if cli.settings && deskspace_platform::signal_open_settings(&key) {
         return Ok(());
     }
 
@@ -292,7 +289,7 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
         instance_key: key,
     };
 
-    let mut app = App::new(config, store, hidden, cli.settings);
+    let mut app = App::new(config, store, hidden);
     app.layer = LayerState::new(cli.takeover_layer, cli.takeover);
     app.shell_entries = cli.config.is_none();
     app.verbs_on_start = verbs;

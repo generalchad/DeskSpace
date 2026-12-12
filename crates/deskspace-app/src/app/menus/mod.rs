@@ -797,7 +797,7 @@ mod tests {
     #[test]
     fn keyboard_menu_anchor_follows_the_focus() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id =
             fixtures::create_space(&mut app.config.desktop, "S", Rect::new(100, 100, 240, 200));
         let item = fixtures::add_item(&mut app.config.desktop, id, "C:/missing/a.txt");
@@ -827,7 +827,7 @@ mod tests {
     #[test]
     fn undo_menu_entries_name_the_top_action_and_grey_when_empty() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id =
             fixtures::create_space(&mut app.config.desktop, "S", Rect::new(100, 100, 240, 200));
         assert_eq!(
@@ -866,7 +866,7 @@ mod tests {
     #[test]
     fn go_to_lens_folder_is_listed_only_while_browsed() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let space =
             fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
         let root = PathBuf::from(r"C:\Users\me\Downloads");
@@ -897,7 +897,7 @@ mod tests {
     #[test]
     fn choosing_go_to_lens_folder_clears_the_browse() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let space =
             fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
         let root = PathBuf::from(r"C:\Users\me\Downloads");
@@ -946,7 +946,7 @@ mod tests {
     #[test]
     fn toggling_file_thumbnails_records_undo_and_flips_explicit_choice() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id = fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
         let at = Point::new(10, 10);
 
@@ -974,7 +974,7 @@ mod tests {
     #[test]
     fn icon_size_preset_updates_space_view_without_detaching_look() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id = fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
         let at = Point::new(10, 10);
 
@@ -996,7 +996,7 @@ mod tests {
     #[test]
     fn space_menu_tabs_toggle_records_undo_and_lists_pages() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id = fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
         fixtures::apply(&mut app.config.desktop, Command::KeepSize { id });
         for n in 0..8 {

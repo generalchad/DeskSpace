@@ -273,7 +273,7 @@ mod tests {
         std::fs::write(&source_lnk, "x").unwrap();
 
         let store = deskspace_config::ConfigStore::with_path(root.join("deskspace.toml"));
-        let mut app = App::new(deskspace_config::Config::new(), store, false, false);
+        let mut app = App::new(deskspace_config::Config::new(), store, false);
         let space = crate::fixtures::create_space(
             &mut app.config.desktop,
             "S",

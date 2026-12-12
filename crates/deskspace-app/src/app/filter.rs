@@ -597,7 +597,7 @@ mod tests {
 
     fn test_app_with_items(names: &[&str]) -> (App, SpaceId) {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id = create_space(&mut app.config.desktop, "Notes", Rect::new(0, 0, 260, 180));
         for name in names {
             let path = format!("C:/missing/{name}");
@@ -627,7 +627,7 @@ mod tests {
     #[test]
     fn filtering_composes_over_lens_and_closing_restores_scroll() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id = create_lens(
             &mut app.config.desktop,
             "Docs",

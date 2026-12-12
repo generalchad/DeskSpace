@@ -271,7 +271,7 @@ mod tests {
         let root = scratch("copy");
         let path = root.join("deskspace.toml");
         std::fs::write(&path, "version = 2\n").unwrap();
-        let app = App::new(Config::new(), ConfigStore::with_path(&path), false, false);
+        let app = App::new(Config::new(), ConfigStore::with_path(&path), false);
 
         app.back_up_config(Restore::Import).unwrap();
         let copies = backups_in(&root);
@@ -289,7 +289,7 @@ mod tests {
     fn a_configuration_never_saved_has_nothing_to_copy() {
         let root = scratch("unsaved");
         let store = ConfigStore::with_path(root.join("deskspace.toml"));
-        let app = App::new(Config::new(), store, false, false);
+        let app = App::new(Config::new(), store, false);
         app.back_up_config(Restore::Reset).unwrap();
         assert!(backups_in(&root).is_empty());
         let _ = std::fs::remove_dir_all(&root);

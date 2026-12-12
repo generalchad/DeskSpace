@@ -383,7 +383,7 @@ mod tests {
     #[test]
     fn a_lens_item_is_not_owned_by_deskspace() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let desktop = &mut app.config.desktop;
         let lens = fixtures::create_lens(desktop, "L", Rect::new(0, 0, 240, 120), "C:/x");
         let entry = FolderEntry {
@@ -409,7 +409,7 @@ mod tests {
     #[test]
     fn the_item_index_skips_lens_items() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let desktop = &mut app.config.desktop;
         let lens = fixtures::create_lens(desktop, "L", Rect::new(0, 0, 240, 120), "C:/x");
         let entry = FolderEntry {
@@ -435,7 +435,7 @@ mod tests {
     #[test]
     fn checkbox_hit_test_matches_the_highlight_corner() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id =
             fixtures::create_space(&mut app.config.desktop, "S", Rect::new(100, 100, 240, 200));
         let item = fixtures::add_item(&mut app.config.desktop, id, "C:/missing/a.txt");
@@ -470,7 +470,7 @@ mod tests {
     #[test]
     fn small_icons_hit_the_whole_inline_cell_and_its_left_box() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id =
             fixtures::create_space(&mut app.config.desktop, "S", Rect::new(100, 100, 240, 200));
         let item = fixtures::add_item(&mut app.config.desktop, id, "C:/missing/a.txt");
@@ -510,7 +510,7 @@ mod tests {
     #[test]
     fn a_details_check_box_moves_with_name_as_the_columns_scroll() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id =
             fixtures::create_space(&mut app.config.desktop, "S", Rect::new(100, 100, 240, 200));
         let item = fixtures::add_item(&mut app.config.desktop, id, "C:/missing/a.txt");
@@ -554,7 +554,7 @@ mod tests {
     #[test]
     fn a_list_space_hits_columns_and_scrolls_sideways() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id =
             fixtures::create_space(&mut app.config.desktop, "S", Rect::new(100, 100, 240, 200));
         fixtures::apply(&mut app.config.desktop, Command::KeepSize { id });
@@ -600,7 +600,7 @@ mod tests {
         use deskspace_core::Color;
 
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id =
             fixtures::create_space(&mut app.config.desktop, "S", Rect::new(100, 100, 240, 200));
         // A registry accent often carries alpha 0; the box forces it opaque.

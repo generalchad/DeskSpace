@@ -372,11 +372,9 @@ pub enum Event {
         on_desktop: bool,
     },
     /// A script or another launch sent a verb (`signal_verb`). An older
-    /// launch's `SHOW_SPACES` and `NEW_SPACE` messages arrive as one too.
+    /// launch's `SHOW_SPACES`, `NEW_SPACE`, and `OPEN_SETTINGS` messages
+    /// arrive as one too.
     Verb(Verb),
-    /// Another launch asked to open Settings (the desktop right-click
-    /// "DeskSpace Settings" entry, or `--settings` while running).
-    OpenSettings,
     /// A folder watched with `Ui::watch_folder` changed. The app re-reads the
     /// folder and reconciles what it draws. M2 watches the Desktop folder for
     /// the desktop layer; M4 reuses it for a lens's bound folder.
@@ -420,6 +418,9 @@ pub enum Verb {
     /// Open a new space on the pointer's monitor (`--new-space`, the
     /// desktop's "New space").
     NewSpace,
+    /// Open the settings window, or bring it forward (`--settings`, the
+    /// desktop's "DeskSpace Settings").
+    Settings,
     /// Write DeskSpace's settings to a settings file, replacing it, as the
     /// General page's Export settings… does (ROADMAP D50).
     ExportSettings(PathBuf),
@@ -473,6 +474,13 @@ const NEW_SPACE: VerbSpec = VerbSpec {
     build: |_| Verb::NewSpace,
 };
 
+const SETTINGS: VerbSpec = VerbSpec {
+    name: "settings",
+    args: &[],
+    help: "Open the settings window.",
+    build: |_| Verb::Settings,
+};
+
 const EXPORT_SETTINGS: VerbSpec = VerbSpec {
     name: "export-settings",
     args: &["file"],
@@ -490,7 +498,14 @@ const IMPORT_SETTINGS: VerbSpec = VerbSpec {
 
 /// Every verb, in the order the help lists them. `Verb::parse` reads this
 /// table, and its errors name the verbs from it.
-pub const VERBS: &[VerbSpec] = &[SHOW, HIDE, NEW_SPACE, EXPORT_SETTINGS, IMPORT_SETTINGS];
+pub const VERBS: &[VerbSpec] = &[
+    SHOW,
+    HIDE,
+    NEW_SPACE,
+    SETTINGS,
+    EXPORT_SETTINGS,
+    IMPORT_SETTINGS,
+];
 
 /// A file argument as an absolute path, against the current folder of the
 /// process that reads it. A script's relative path is resolved by the launch
@@ -550,6 +565,7 @@ impl Verb {
             Self::Show => (&SHOW, Vec::new()),
             Self::Hide => (&HIDE, Vec::new()),
             Self::NewSpace => (&NEW_SPACE, Vec::new()),
+            Self::Settings => (&SETTINGS, Vec::new()),
             Self::ExportSettings(path) => (&EXPORT_SETTINGS, vec![path_arg(path)]),
             Self::ImportSettings(path) => (&IMPORT_SETTINGS, vec![path_arg(path)]),
         }
@@ -620,9 +636,11 @@ mod tests {
         assert_eq!(Verb::parse(&strings(&["show"])), Ok(Verb::Show));
         assert_eq!(Verb::parse(&strings(&["hide"])), Ok(Verb::Hide));
         assert_eq!(Verb::parse(&strings(&["new-space"])), Ok(Verb::NewSpace));
+        assert_eq!(Verb::parse(&strings(&["settings"])), Ok(Verb::Settings));
         assert_eq!(Verb::Show.to_args(), ["show"]);
         assert_eq!(Verb::Hide.to_args(), ["hide"]);
         assert_eq!(Verb::NewSpace.to_args(), ["new-space"]);
+        assert_eq!(Verb::Settings.to_args(), ["settings"]);
     }
 
     #[test]

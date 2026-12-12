@@ -5,21 +5,21 @@
 //! Each verb is a plain `DesktopBackground\Shell` entry, so Explorer shows it
 //! without a shell-extension DLL; its command re-launches this executable with
 //! a flag. While an instance is running the flag finds the controller window
-//! and hands the request to it (`verb_signal`, or a posted message for
-//! `--settings`) instead of starting a second copy.
+//! and hands the request to it as a verb (`verb_signal`) instead of starting
+//! a second copy.
 //! https://learn.microsoft.com/en-us/windows/win32/shell/context-menu-handlers
 
-use windows::Win32::Foundation::{ERROR_SUCCESS, HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{ERROR_SUCCESS, HWND};
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey,
     RegCreateKeyExW, RegDeleteTreeW, RegSetValueExW,
 };
-use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW};
+use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
 use windows::core::PCWSTR;
 
 use crate::error::PlatformError;
+use crate::win32::controller;
 use crate::win32::system::wide;
-use crate::win32::{controller, messages};
 
 /// The prefix every DeskSpace verb shares under `DesktopBackground\Shell`.
 const VERB_PREFIX: &str = "DeskSpace";
@@ -105,21 +105,6 @@ pub(crate) fn find_controller(key: &str) -> Option<HWND> {
     // SAFETY: plain window query with a NUL-terminated title.
     let controller = unsafe { FindWindowW(controller::CLASS_NAME, PCWSTR(title.as_ptr())) }.ok()?;
     (!controller.is_invalid()).then_some(controller)
-}
-
-/// Posts `message` to the running instance for `key`, if one exists. Returns
-/// whether a controller window was found.
-fn signal(message: u32, key: &str) -> bool {
-    let Some(controller) = find_controller(key) else {
-        return false;
-    };
-    // SAFETY: the message id belongs to our controller.
-    unsafe { PostMessageW(Some(controller), message, WPARAM(0), LPARAM(0)) }.is_ok()
-}
-
-/// Posts the open-settings request to the running instance for `key`.
-pub fn signal_open_settings(key: &str) -> bool {
-    signal(messages::OPEN_SETTINGS, key)
 }
 
 /// Opens or creates `path` (NUL-terminated) under `parent`.

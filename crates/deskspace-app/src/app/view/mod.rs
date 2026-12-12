@@ -744,7 +744,7 @@ mod tests {
     /// one group and `zebra`, stored between them, in another.
     fn grouped_app() -> (App, SpaceId, [ItemId; 3]) {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let desktop = &mut app.config.desktop;
         let id = create_space(desktop, "Grouped", Rect::new(0, 0, 600, 400));
         let items = [
@@ -926,7 +926,7 @@ mod tests {
     #[test]
     fn each_extension_choice_decides_its_space_and_automatic_follows_explorer() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id = create_space(&mut app.config.desktop, "A", Rect::new(0, 0, 100, 100));
         let surface = Surface::Space(id);
         app.system.set_shell(ShellDisplay {
@@ -964,7 +964,7 @@ mod tests {
     #[test]
     fn each_thumbnail_choice_decides_its_surface_and_automatic_follows_explorer() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id = create_space(&mut app.config.desktop, "A", Rect::new(0, 0, 100, 100));
         let surface = Surface::Space(id);
 
@@ -1000,7 +1000,7 @@ mod tests {
     #[test]
     fn a_view_key_keeps_the_sort_rule() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id = create_space(&mut app.config.desktop, "A", Rect::new(0, 0, 100, 100));
         let sorted = SpaceView {
             sort: deskspace_core::SortRule {
@@ -1082,7 +1082,7 @@ mod tests {
     #[test]
     fn per_space_zoom_pins_a_self_sizing_space_to_its_current_size() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id = create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
 
         // First reflow records the baseline scale without pinning.

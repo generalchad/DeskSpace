@@ -578,7 +578,7 @@ mod tests {
     #[test]
     fn the_picker_says_why_a_set_has_no_icons() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(deskspace_config::Config::new(), store, false, false);
+        let mut app = App::new(deskspace_config::Config::new(), store, false);
         let spec = default_set();
         let prefix = spec.prefix.to_owned();
 

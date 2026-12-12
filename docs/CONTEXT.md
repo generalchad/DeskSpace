@@ -839,12 +839,12 @@ one arm in `App::on_event`, whose match is exhaustive.
   (`desktop_entry.rs`): New space, DeskSpace Settings, and Show spaces (only
   while hidden) each find the running instance by class and hand it the
   request, else the new process starts and does it.
-- `--show`, `--new-space`, and `--verb` hand the running instance a verb
-  (`Verb`, ROADMAP D46) as `WM_COPYDATA` (`verb_signal.rs`); `--settings`
-  still posts its message. The controller answers the sender before the app
-  acts on the verb, so a sender never waits on a window or a question the
-  verb opens. An older launch's `SHOW_SPACES` and `NEW_SPACE` become the
-  same `Event::Verb`.
+- `--show`, `--new-space`, `--settings`, and `--verb` hand the running
+  instance a verb (`Verb`, ROADMAP D46) as `WM_COPYDATA` (`verb_signal.rs`).
+  The controller answers the sender before the app acts on the verb, so a
+  sender never waits on a window or a question the verb opens. An older
+  launch's `SHOW_SPACES`, `NEW_SPACE`, and `OPEN_SETTINGS` become the same
+  `Event::Verb`.
 - The tray, settings, and debug windows take their icons from the embedded
   resource (`app_icon`); each window owns its big and small sizes, and the
   debug window's copy carries its badge.
@@ -1269,9 +1269,8 @@ in `ui.rs`. What spans them:
    space with its style and scene, re-flows every space, asks the icon
    worker to read the normal spaces' files again (which refreshes their
    facts and prunes the items whose files are gone, a moment after the
-   spaces appear), does the verbs that could not hand off (a leading `show`
-   or `hide` by starting shown or hidden), and optionally opens settings
-   (`--settings`).
+   spaces appear), and does the verbs that could not hand off (a leading
+   `show` or `hide` by starting shown or hidden).
 4. Pointer events update selection and hover (re-pushing that space's scene),
    drag spaces through `SetSpaceRect` (moving the window), resize them through
    `ResizeSpace` from the border band, scroll them on the wheel (per-space

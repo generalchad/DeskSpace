@@ -313,7 +313,7 @@ mod tests {
 
     fn tabbed_app(count: usize, orientation: TabOrientation) -> (App, SpaceId) {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id = create_space(&mut app.config.desktop, "Tabs", Rect::new(0, 0, 260, 260));
         apply(&mut app.config.desktop, Command::KeepSize { id });
         for n in 0..count {
@@ -403,7 +403,7 @@ mod tests {
     #[test]
     fn by_group_pagination_names_tabs_after_groups_and_scrolls_overflowing_body() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id = create_space(
             &mut app.config.desktop,
             "Grouped",

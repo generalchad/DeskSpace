@@ -64,8 +64,9 @@ pub(crate) const ICONS_LOADED: u32 = WM_APP + 16;
 /// (`verb_signal`); this stays decoded for the older one.
 pub(crate) const NEW_SPACE: u32 = WM_APP + 17;
 
-/// Posted by a second launch to ask this instance to open Settings
-/// (`--settings`).
+/// Posted by a second launch from before scripting verbs, to ask this
+/// instance to open Settings. A launch now sends `Verb::Settings` instead
+/// (`verb_signal`); this stays decoded for the older one.
 pub(crate) const OPEN_SETTINGS: u32 = WM_APP + 18;
 
 /// The icon worker read a space's items again, for

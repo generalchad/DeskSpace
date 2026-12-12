@@ -490,7 +490,7 @@ mod tests {
 
     fn app_with_selection(space: Option<SpaceId>, item: Option<ItemId>) -> App {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         app.selection.surface = space.map(Surface::Space);
         app.selection.items = item.into_iter().collect();
         app
@@ -657,7 +657,7 @@ mod tests {
     #[test]
     fn ctrl_clicks_in_two_spaces_leave_only_the_second_spaces_items_to_act_on() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let first = fixtures::create_space(&mut app.config.desktop, "A", Rect::new(0, 0, 300, 300));
         let second =
             fixtures::create_space(&mut app.config.desktop, "B", Rect::new(400, 0, 300, 300));
@@ -680,7 +680,7 @@ mod tests {
     #[test]
     fn independent_checks_are_the_operand() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         app.system.set_shell(ShellDisplay {
             check_boxes: CheckBoxMode::Independent,
             ..ShellDisplay::default()
@@ -711,7 +711,7 @@ mod tests {
     #[test]
     fn a_menu_on_a_selected_item_covers_the_selection_and_elsewhere_one_item() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id = fixtures::create_space(&mut app.config.desktop, "S", Rect::new(0, 0, 400, 400));
         let path = |name: &str| format!("C:/missing/{name}.lnk");
         let [a, b, c] = ["a", "b", "c"]
@@ -735,7 +735,7 @@ mod tests {
     #[test]
     fn independent_ticks_are_what_a_menu_on_a_ticked_item_covers() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         app.system.set_shell(ShellDisplay {
             check_boxes: CheckBoxMode::Independent,
             ..ShellDisplay::default()
@@ -753,7 +753,7 @@ mod tests {
     #[test]
     fn ctrl_click_toggles_and_shift_click_selects_a_range() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let id = fixtures::create_space(&mut app.config.desktop, "S", Rect::new(0, 0, 400, 400));
         for n in 1..=4 {
             fixtures::add_item(&mut app.config.desktop, id, &format!("C:/missing/{n}.txt"));

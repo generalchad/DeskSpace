@@ -326,7 +326,7 @@ mod tests {
     #[test]
     fn the_session_takeover_wins_without_touching_the_setting() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         app.config.window.take_over_desktop = true;
         app.layer.session_takeover = Some(false);
         assert!(!app.desktop_takeover());

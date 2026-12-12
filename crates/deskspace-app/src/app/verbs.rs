@@ -15,6 +15,7 @@ impl App {
             Verb::NewSpace => {
                 self.create_space(ui, cursor_pos());
             }
+            Verb::Settings => self.open_settings(ui),
             Verb::ExportSettings(file) => self.export_settings_to(ui, &file),
             Verb::ImportSettings(file) => self.import_settings_from(ui, &file),
         }

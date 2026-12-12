@@ -802,7 +802,7 @@ mod tests {
 
     fn app() -> App {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        App::new(Config::new(), store, false, false)
+        App::new(Config::new(), store, false)
     }
 
     #[test]

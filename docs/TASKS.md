@@ -1135,13 +1135,14 @@ Rules for every N task:
     since an older install's desktop verb may still send them.
   - The parts (`Verb` and `VERBS` are in `input.rs`; `signal_verb` and
     the controller's side are in `win32/verb_signal.rs`):
-    - [ ] **N5d (junior, app).** `settings`, then `apply-theme <path>`, one
-      commit each. A verb is a row in `VERBS` plus an arm in `App::on_verb`
-      (`app/verbs.rs`) calling the method the menu calls. With no instance
-      running, `bootstrap.rs` starts DeskSpace and runs the verb once the
-      spaces exist (`verbs_on_start`), except a leading `show` or `hide`,
-      which starting answers (`start_visibility`). `settings` replaces
-      `--settings`' posted message and `open_settings_on_start`.
+    - [ ] **N5d (junior, app).** `apply-theme <path>`. Ask the maintainer
+      first which space it themes (All spaces, or one named), and whether
+      it applies at once or stages while Settings is open, as
+      `import-settings` does (`ROADMAP.md` D50). A verb is a row in `VERBS`
+      plus an arm in `App::on_verb` (`app/verbs.rs`) calling the method the
+      Theme & colors page's Load theme… calls. With no instance running,
+      `bootstrap.rs` starts DeskSpace and runs the verb once the spaces
+      exist (`verbs_on_start`).
     - [ ] **N5e (junior, docs).** README: a "Scripting" section with examples.
 
 ## G. Settings window polish (ROADMAP D26, F-68)
@@ -2091,6 +2092,7 @@ that has it.
 | P8 (label size) | Set the label size to 160 % and look at Small icons, List, Details, Tiles, and Content, normal and compact: no clipped text, at 100 % and 150 %. |
 | N5c (D46) | With the real config (the desktop entries are written only without `--config`): the desktop's "New space" and, while hidden, "Show DeskSpace spaces" reach the running instance; a shortcut to `deskspace.exe --show` does too; and a PowerShell `Start-Process deskspace.exe '--verb','new-space' -Wait -PassThru` adds a space and returns exit code 0. With none running, `--show` starts with the spaces shown even when "Start hidden" is on, and `--new-space` starts with one more space. The hand-off itself passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
 | N5d hide (D46) | With the real config and the spaces shown: `deskspace --verb hide` hides them with the hide animation, the tray menu then offers Show spaces, and the desktop's right-click menu offers Show DeskSpace spaces. Quit DeskSpace, then `deskspace --verb hide` starts it with the spaces hidden even when Start hidden is off. Hiding and showing through a running instance, and starting hidden, passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
+| N5d settings (D46) | With the real config and DeskSpace running: the desktop's right-click "DeskSpace Settings" opens Settings in front, and with Settings already open behind another window, `deskspace --verb settings` brings it forward. Quit DeskSpace, then `deskspace --settings` starts it with Settings open. `--settings` through a running instance passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
 | P23 (script) (new space on start) | With DeskSpace not running, `deskspace --config <scratch> --new-space` starts with one more space than the config holds. With it running, the same command adds one space and starts no second process. |
 | P25 (v0.3) (script) (space cap) | Drop items on a space until it reaches the bottom of the monitor: it stops and scrolls. Ctrl+Z puts it back. |
 | P15d (part script) (Details indicator) | Over a Details space with every column on, at 100 % and 150 %: a thin bar shows along the bottom, and slides right as you scroll sideways. Widen the space until the columns fit: it goes. With enough items to scroll vertically, both bars show without touching, and with few items only the bottom one does. Other views show no bottom bar unless they scroll that way. |

@@ -368,7 +368,7 @@ mod tests {
     /// first's group, which shows the last.
     fn app_with_group() -> (App, [SpaceId; 3]) {
         let store = deskspace_config::ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(deskspace_config::Config::new(), store, false, false);
+        let mut app = App::new(deskspace_config::Config::new(), store, false);
         let desktop = &mut app.config.desktop;
         let a = fixtures::create_space(desktop, "A", Rect::new(100, 100, 400, 200));
         let b = fixtures::create_space(desktop, "B", Rect::new(600, 100, 300, 200));

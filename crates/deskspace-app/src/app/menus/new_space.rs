@@ -298,7 +298,7 @@ mod tests {
         use deskspace_core::ViewMode;
 
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let defaults = &mut app.config.window.new_lens;
         defaults.view.mode = ViewMode::LargeIcons;
         defaults.view.status_bar = false;
@@ -328,7 +328,7 @@ mod tests {
     #[test]
     fn a_new_lens_with_a_custom_title_starts_with_its_folders_name() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         app.config.window.new_lens.title = LensTitle::Custom;
         let command = app.new_lens_command(
             "C:/Temp/lens-test".into(),
@@ -356,7 +356,7 @@ mod tests {
             anchor: FoldAnchor::Center,
         };
         let expected = config.window.new_space_fold;
-        let mut app = App::new(config, store, false, false);
+        let mut app = App::new(config, store, false);
         let id = app
             .create_new_space(Point::new(20, 20), Size::new(240, 120))
             .expect("created");
@@ -367,7 +367,7 @@ mod tests {
     #[test]
     fn space_rects_excludes_hidden_tabs() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let a = fixtures::create_space(&mut app.config.desktop, "A", Rect::new(0, 0, 200, 120));
         let b = fixtures::create_space(&mut app.config.desktop, "B", Rect::new(300, 0, 200, 120));
         fixtures::apply(

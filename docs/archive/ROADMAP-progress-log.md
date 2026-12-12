@@ -784,3 +784,11 @@ visible. A second launch of `--verb show` exited 0 and the three spaces'
 windows became visible; `--verb hide` then exited 0 and they were hidden
 again, the instance logging each verb and the change. The animation, the
 tray and desktop entries, and the real config stay in section V's row.
+
+### 2026-12-11: N5d, the settings verb, agent part
+
+An agent started a debug build on a scratch config, hidden. A second
+launch of `--settings`, now sent as the `settings` verb, exited 0; the
+instance logged the verb and its Settings window was visible. The desktop
+entry, bringing an open window forward, and starting with Settings open
+stay in section V's row.

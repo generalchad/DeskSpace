@@ -527,7 +527,7 @@ mod tests {
     #[test]
     fn a_rename_scrolls_details_back_to_name() {
         let store = deskspace_config::ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(deskspace_config::Config::new(), store, false, false);
+        let mut app = App::new(deskspace_config::Config::new(), store, false);
         let rect = Rect::new(0, 0, 240, 200);
         let id = fixtures::create_space(&mut app.config.desktop, "S", rect);
         app.view_cache.set_scroll_x(id, 120);

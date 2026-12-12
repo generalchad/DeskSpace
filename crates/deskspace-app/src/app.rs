@@ -281,7 +281,6 @@ pub struct App {
     /// The registered global hotkeys, indexed by `hotkey_id`'s index.
     hotkeys: Hotkeys,
     settings_ui: SettingsUi,
-    open_settings_on_start: bool,
     /// The verbs this launch asked for that no running instance took, so
     /// this process does them once its spaces exist. `Started` consumes them.
     pub(crate) verbs_on_start: Vec<Verb>,
@@ -307,7 +306,7 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(config: Config, store: ConfigStore, hidden: bool, open_settings: bool) -> Self {
+    pub fn new(config: Config, store: ConfigStore, hidden: bool) -> Self {
         let profile = profile_directory().unwrap_or_else(|error| {
             tracing::warn!(%error, "could not resolve the user's profile folder");
             PathBuf::new()
@@ -339,7 +338,6 @@ impl App {
             peek: visibility::PeekState::default(),
             hotkeys: Hotkeys::default(),
             settings_ui: SettingsUi::default(),
-            open_settings_on_start: open_settings,
             verbs_on_start: Vec::new(),
             layer: LayerState::default(),
             shell_entries: false,
@@ -614,9 +612,6 @@ impl App {
         for verb in std::mem::take(&mut self.verbs_on_start) {
             self.on_verb(ui, verb);
         }
-        if std::mem::take(&mut self.open_settings_on_start) {
-            self.open_settings(ui);
-        }
         self.sync_update_schedule(ui);
         // Read the title icons' sets off this thread; a missing set
         // asks or downloads, and the wake repaints the spaces.
@@ -686,7 +681,6 @@ impl EventHandler for App {
                 self.dismiss_peek(ui, visibility::PeekDismiss::OutsideClick);
             }
             Event::Verb(verb) => self.on_verb(ui, verb),
-            Event::OpenSettings => self.open_settings(ui),
             // A watched folder changed: re-read the shell's loose items
             // and reconcile the layer. A no-op when the layer is not drawn.
             Event::FolderChanged {
@@ -807,7 +801,7 @@ mod tests {
     #[test]
     fn item_cells_place_each_dragged_item_in_desktop_coordinates() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let desktop = &mut app.config.desktop;
         let id = fixtures::create_space(desktop, "S", Rect::new(100, 100, 240, 200));
         let first = fixtures::add_item(desktop, id, "C:/missing/1.txt");
@@ -849,7 +843,7 @@ mod tests {
     #[test]
     fn takeover_activates_the_layer_and_icon_hiding() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         assert!(!app.layer_active());
         assert!(!app.desktop_takeover());
 
@@ -874,7 +868,7 @@ mod tests {
     fn a_loose_item_is_hit_on_the_desktop_surface() {
         use deskspace_core::Item;
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        let mut app = App::new(Config::new(), store, false, false);
+        let mut app = App::new(Config::new(), store, false);
         let mut item = Item::new(ItemId(9), "C:/missing/loose.txt", ItemFacts::default());
         item.position = Point::new(40, 60);
         fixtures::apply(

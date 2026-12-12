@@ -116,7 +116,7 @@ impl Cli {
     }
 
     /// The verbs this launch asks for, in the order they are sent: `--show`,
-    /// `--new-space`, then `--verb`'s.
+    /// `--new-space`, `--settings`, then `--verb`'s.
     pub fn verbs(&self) -> Result<Vec<Verb>, VerbError> {
         let mut verbs = Vec::new();
         if self.show {
@@ -124,6 +124,9 @@ impl Cli {
         }
         if self.new_space {
             verbs.push(Verb::NewSpace);
+        }
+        if self.settings {
+            verbs.push(Verb::Settings);
         }
         if let Some(args) = &self.verb {
             verbs.push(Verb::parse(args)?);
@@ -167,6 +170,7 @@ mod tests {
     fn the_flags_are_verbs() {
         assert_eq!(parse(&["--show"]).verbs(), Ok(vec![Verb::Show]));
         assert_eq!(parse(&["--new-space"]).verbs(), Ok(vec![Verb::NewSpace]));
+        assert_eq!(parse(&["--settings"]).verbs(), Ok(vec![Verb::Settings]));
     }
 
     #[test]
@@ -181,8 +185,8 @@ mod tests {
     #[test]
     fn the_flags_go_first_then_the_verb() {
         assert_eq!(
-            parse(&["--verb", "show", "--new-space"]).verbs(),
-            Ok(vec![Verb::NewSpace, Verb::Show])
+            parse(&["--verb", "show", "--settings", "--new-space"]).verbs(),
+            Ok(vec![Verb::NewSpace, Verb::Settings, Verb::Show])
         );
     }
 

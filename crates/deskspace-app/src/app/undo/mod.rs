@@ -375,12 +375,12 @@ mod tests {
 
     fn test_app() -> App {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
-        App::new(Config::new(), store, false, false)
+        App::new(Config::new(), store, false)
     }
 
     fn test_app_in(root: &Path) -> App {
         let store = ConfigStore::with_path(root.join("deskspace.toml"));
-        App::new(Config::new(), store, false, false)
+        App::new(Config::new(), store, false)
     }
 
     #[test]
