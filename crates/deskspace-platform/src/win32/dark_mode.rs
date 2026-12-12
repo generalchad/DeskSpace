@@ -14,12 +14,21 @@
 use std::sync::OnceLock;
 
 use deskspace_core::theme::Color;
-use windows::Win32::Foundation::{HWND, LPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT};
 use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+use windows::Win32::Graphics::Gdi::{
+    CreateSolidBrush, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER,
+    DeleteObject, FillRect, SetBkMode, SetTextColor, TRANSPARENT,
+};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
-use windows::Win32::UI::Controls::{COMBOBOXINFO, GetComboBoxInfo, SetWindowTheme};
+use windows::Win32::UI::Controls::{
+    CDDS_ITEMPREPAINT, CDDS_PREPAINT, CDRF_DODEFAULT, CDRF_NOTIFYITEMDRAW, CDRF_SKIPDEFAULT,
+    COMBOBOXINFO, GetComboBoxInfo, HDI_TEXT, HDITEMW, HDM_GETITEMW, NM_CUSTOMDRAW, NMCUSTOMDRAW,
+    NMHDR, SetWindowTheme,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, GWL_STYLE, GetClassNameW, GetWindowLongPtrW, WS_HSCROLL, WS_VSCROLL,
+    EnumChildWindows, GWL_STYLE, GetClassNameW, GetWindowLongPtrW, SendMessageW, WS_HSCROLL,
+    WS_VSCROLL,
 };
 use windows::core::{BOOL, PCSTR, PCWSTR, w};
 
@@ -170,6 +179,91 @@ pub(crate) fn theme_children(window: HWND, dark: bool) {
     // SAFETY: the callback only themes the enumerated controls.
     unsafe {
         let _ = EnumChildWindows(Some(window), Some(visit), LPARAM(dark as isize));
+    }
+}
+
+/// Gives a native list-view header its own dark colors. `ItemsView` themes
+/// its controls, but some Windows versions still paint the header light.
+pub(crate) unsafe fn on_header_custom_draw(lparam: LPARAM, colors: UiColors) -> Option<LRESULT> {
+    if !colors.dark {
+        return None;
+    }
+    let header = lparam.0 as *const NMHDR;
+    if header.is_null() {
+        return None;
+    }
+    // SAFETY: WM_NOTIFY passes a live NMHDR and `NM_CUSTOMDRAW` uses an
+    // NMCUSTOMDRAW that starts with it for the duration of this message.
+    unsafe {
+        let header = &*header;
+        if header.code != NM_CUSTOMDRAW {
+            return None;
+        }
+        let mut class = [0u16; 32];
+        let length = GetClassNameW(header.hwndFrom, &mut class) as usize;
+        if String::from_utf16_lossy(&class[..length]) != "SysHeader32" {
+            return None;
+        }
+        let draw = &mut *(lparam.0 as *mut NMCUSTOMDRAW);
+        let result = match draw.dwDrawStage {
+            CDDS_PREPAINT => CDRF_NOTIFYITEMDRAW,
+            CDDS_ITEMPREPAINT => {
+                draw_header_item(header.hwndFrom, draw, colors);
+                CDRF_SKIPDEFAULT
+            }
+            _ => CDRF_DODEFAULT,
+        };
+        Some(LRESULT(result as isize))
+    }
+}
+
+unsafe fn draw_header_item(header: HWND, draw: &NMCUSTOMDRAW, colors: UiColors) {
+    // SAFETY: the header is live for this custom-draw notification; `buffer`
+    // outlives HDM_GETITEMW and supplies the advertised capacity.
+    unsafe {
+        let background =
+            CreateSolidBrush(crate::win32::settings_window::colorref(colors.command_bar));
+        FillRect(draw.hdc, &draw.rc, background);
+        let mut divider = draw.rc;
+        divider.left = divider.right - 1;
+        let divider_brush =
+            CreateSolidBrush(crate::win32::settings_window::colorref(colors.divider));
+        FillRect(draw.hdc, &divider, divider_brush);
+
+        let mut text = [0u16; 256];
+        let item = HDITEMW {
+            mask: HDI_TEXT,
+            pszText: windows::core::PWSTR(text.as_mut_ptr()),
+            cchTextMax: text.len() as i32,
+            ..Default::default()
+        };
+        SendMessageW(
+            header,
+            HDM_GETITEMW,
+            Some(windows::Win32::Foundation::WPARAM(draw.dwItemSpec)),
+            Some(LPARAM(&item as *const HDITEMW as isize)),
+        );
+        let length = text
+            .iter()
+            .position(|unit| *unit == 0)
+            .unwrap_or(text.len());
+        let title = String::from_utf16_lossy(&text[..length]);
+        SetBkMode(draw.hdc, TRANSPARENT);
+        SetTextColor(
+            draw.hdc,
+            crate::win32::settings_window::colorref(colors.text),
+        );
+        let mut text_rect = draw.rc;
+        text_rect.left += 6;
+        crate::win32::system::draw_text(
+            draw.hdc,
+            &title,
+            &mut text_rect,
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS,
+        );
+
+        let _ = DeleteObject(background.into());
+        let _ = DeleteObject(divider_brush.into());
     }
 }
 
