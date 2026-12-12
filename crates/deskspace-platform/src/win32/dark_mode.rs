@@ -7,28 +7,26 @@
 //! (ordinals 135 `SetPreferredAppMode` and 136 `FlushMenuThemes`, Windows 10
 //! 1903 and later), as Notepad++, Windows Terminal, and the win32-darkmode
 //! sample do. Controls use the dark visual-style classes Explorer itself uses
-//! (`DarkMode_Explorer`, `DarkMode_CFD`). If the exports are missing, menus
-//! simply stay light.
+//! (`DarkMode_Explorer`, `DarkMode_CFD`, `DarkMode_ItemsView`). If the exports
+//! are missing, menus simply stay light.
 //! https://github.com/ysc3839/win32-darkmode
 
 use std::sync::OnceLock;
 
 use deskspace_core::theme::Color;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
-use windows::Win32::Graphics::Gdi::{
-    CreateSolidBrush, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER,
-    DeleteObject, FillRect, SetBkMode, SetTextColor, TRANSPARENT,
-};
+use windows::Win32::Graphics::Gdi::SetTextColor;
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::UI::Controls::{
-    CDDS_ITEMPREPAINT, CDDS_PREPAINT, CDRF_DODEFAULT, CDRF_NOTIFYITEMDRAW, CDRF_SKIPDEFAULT,
-    COMBOBOXINFO, GetComboBoxInfo, HDI_TEXT, HDITEMW, HDM_GETITEMW, NM_CUSTOMDRAW, NMCUSTOMDRAW,
-    NMHDR, SetWindowTheme,
+    CDDS_ITEMPREPAINT, CDDS_PREPAINT, CDRF_DODEFAULT, CDRF_NOTIFYITEMDRAW, COMBOBOXINFO,
+    CloseThemeData, GetComboBoxInfo, GetThemeColor, HIS_NORMAL, HP_HEADERITEM, NM_CUSTOMDRAW,
+    NMCUSTOMDRAW, NMHDR, OpenThemeData, SetWindowTheme, TMT_TEXTCOLOR,
 };
+use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, GWL_STYLE, GetClassNameW, GetWindowLongPtrW, SendMessageW, WS_HSCROLL,
-    WS_VSCROLL,
+    EnumChildWindows, GWL_STYLE, GetClassNameW, GetParent, GetWindowLongPtrW, WM_NCDESTROY,
+    WM_NOTIFY, WS_HSCROLL, WS_VSCROLL,
 };
 use windows::core::{BOOL, PCSTR, PCWSTR, w};
 
@@ -116,11 +114,23 @@ pub(crate) enum ControlTheme {
     Explorer,
     /// Combo boxes and edits, as in the common file dialog.
     FileDialog,
-    /// Column headers in an Explorer-style list.
+    /// Column headers, as in Explorer's Details view.
     ItemsView,
 }
 
 impl ControlTheme {
+    /// The class `self` takes in dark mode. Each is an explicit `DarkMode_`
+    /// class: a plain one such as `ItemsView` draws light unless the window
+    /// itself opts in to dark mode, which left the debug tables' headers
+    /// white.
+    fn dark_class(self) -> PCWSTR {
+        match self {
+            Self::Explorer => w!("DarkMode_Explorer"),
+            Self::FileDialog => w!("DarkMode_CFD"),
+            Self::ItemsView => w!("DarkMode_ItemsView"),
+        }
+    }
+
     /// The dark class for a control of window class `class`, which has a
     /// scroll bar of its own when `scrolls`; `None` leaves it as it is.
     ///
@@ -182,103 +192,114 @@ pub(crate) fn theme_children(window: HWND, dark: bool) {
     }
 }
 
-/// Gives a native list-view header its own dark colors. `ItemsView` themes
-/// its controls, but some Windows versions still paint the header light.
-pub(crate) unsafe fn on_header_custom_draw(lparam: LPARAM, colors: UiColors) -> Option<LRESULT> {
-    if !colors.dark {
-        return None;
-    }
-    let header = lparam.0 as *const NMHDR;
-    if header.is_null() {
-        return None;
-    }
-    // SAFETY: WM_NOTIFY passes a live NMHDR and `NM_CUSTOMDRAW` uses an
-    // NMCUSTOMDRAW that starts with it for the duration of this message.
-    unsafe {
-        let header = &*header;
-        if header.code != NM_CUSTOMDRAW {
-            return None;
-        }
-        let mut class = [0u16; 32];
-        let length = GetClassNameW(header.hwndFrom, &mut class) as usize;
-        if String::from_utf16_lossy(&class[..length]) != "SysHeader32" {
-            return None;
-        }
-        let draw = &mut *(lparam.0 as *mut NMCUSTOMDRAW);
-        let result = match draw.dwDrawStage {
-            CDDS_PREPAINT => CDRF_NOTIFYITEMDRAW,
-            CDDS_ITEMPREPAINT => {
-                draw_header_item(header.hwndFrom, draw, colors);
-                CDRF_SKIPDEFAULT
-            }
-            _ => CDRF_DODEFAULT,
-        };
-        Some(LRESULT(result as isize))
-    }
-}
-
-unsafe fn draw_header_item(header: HWND, draw: &NMCUSTOMDRAW, colors: UiColors) {
-    // SAFETY: the header is live for this custom-draw notification; `buffer`
-    // outlives HDM_GETITEMW and supplies the advertised capacity.
-    unsafe {
-        let background =
-            CreateSolidBrush(crate::win32::settings_window::colorref(colors.command_bar));
-        FillRect(draw.hdc, &draw.rc, background);
-        let mut divider = draw.rc;
-        divider.left = divider.right - 1;
-        let divider_brush =
-            CreateSolidBrush(crate::win32::settings_window::colorref(colors.divider));
-        FillRect(draw.hdc, &divider, divider_brush);
-
-        let mut text = [0u16; 256];
-        let item = HDITEMW {
-            mask: HDI_TEXT,
-            pszText: windows::core::PWSTR(text.as_mut_ptr()),
-            cchTextMax: text.len() as i32,
-            ..Default::default()
-        };
-        SendMessageW(
-            header,
-            HDM_GETITEMW,
-            Some(windows::Win32::Foundation::WPARAM(draw.dwItemSpec)),
-            Some(LPARAM(&item as *const HDITEMW as isize)),
-        );
-        let length = text
-            .iter()
-            .position(|unit| *unit == 0)
-            .unwrap_or(text.len());
-        let title = String::from_utf16_lossy(&text[..length]);
-        SetBkMode(draw.hdc, TRANSPARENT);
-        SetTextColor(
-            draw.hdc,
-            crate::win32::settings_window::colorref(colors.text),
-        );
-        let mut text_rect = draw.rc;
-        text_rect.left += 6;
-        crate::win32::system::draw_text(
-            draw.hdc,
-            &title,
-            &mut text_rect,
-            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS,
-        );
-
-        let _ = DeleteObject(background.into());
-        let _ = DeleteObject(divider_brush.into());
-    }
-}
-
 /// Applies `theme`'s dark class to `control`, or restores the default
 /// (light) visual style.
 pub(crate) fn theme_control(control: HWND, theme: ControlTheme, dark: bool) {
-    let class = match (dark, theme) {
-        (false, _) => PCWSTR::null(),
-        (true, ControlTheme::Explorer) => w!("DarkMode_Explorer"),
-        (true, ControlTheme::FileDialog) => w!("DarkMode_CFD"),
-        (true, ControlTheme::ItemsView) => w!("ItemsView"),
+    let class = if dark {
+        theme.dark_class()
+    } else {
+        PCWSTR::null()
     };
     // SAFETY: `control` is a live control of ours; null restores the default.
     unsafe {
         let _ = SetWindowTheme(control, class, PCWSTR::null());
+    }
+    if theme == ControlTheme::ItemsView {
+        color_header_text(control);
+    }
+}
+
+/// Gives the live `header`'s titles the text color its visual style names.
+///
+/// comctl32 draws a header's titles in black whatever its style says, so on
+/// `DarkMode_ItemsView`'s dark background they could not be read. The header
+/// asks its parent, the list view, how to draw (`NM_CUSTOMDRAW`), not the
+/// window that holds the list, so the parent is subclassed to set the color
+/// on each title. The subclass's id is the header, so it answers that header
+/// alone, and its reference data is the color. The default light style names
+/// no color, and the subclass goes. Notepad++ does the same.
+/// https://learn.microsoft.com/en-us/windows/win32/controls/about-custom-draw
+/// https://github.com/notepad-plus-plus/notepad-plus-plus/blob/master/PowerEditor/src/NppDarkMode.cpp
+fn color_header_text(header: HWND) {
+    let id = header.0 as usize;
+    // SAFETY: `header` is a live control of ours, so its parent is live; the
+    // subclass removes itself in WM_NCDESTROY.
+    unsafe {
+        let Ok(parent) = GetParent(header) else {
+            return;
+        };
+        match header_text_color(header) {
+            Some(color) => {
+                let _ = SetWindowSubclass(parent, Some(header_parent), id, color.0 as usize);
+            }
+            None => {
+                let _ = RemoveWindowSubclass(parent, Some(header_parent), id);
+            }
+        }
+    }
+}
+
+/// The color `header`'s visual style names for its titles, if it names one.
+fn header_text_color(header: HWND) -> Option<COLORREF> {
+    // SAFETY: `header` is live, and the theme is closed before returning.
+    unsafe {
+        let theme = OpenThemeData(Some(header), w!("Header"));
+        if theme.is_invalid() {
+            return None;
+        }
+        let color = GetThemeColor(theme, HP_HEADERITEM.0, HIS_NORMAL.0, TMT_TEXTCOLOR).ok();
+        let _ = CloseThemeData(theme);
+        color
+    }
+}
+
+/// The subclass `color_header_text` puts on a header's parent.
+unsafe extern "system" fn header_parent(
+    parent: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    header: usize,
+    text_color: usize,
+) -> LRESULT {
+    // SAFETY: comctl32 calls this for our live window with the message's own
+    // arguments, which go on unchanged to the next procedure.
+    unsafe {
+        match message {
+            WM_NOTIFY => on_header_draw(lparam, header, COLORREF(text_color as u32))
+                .unwrap_or_else(|| DefSubclassProc(parent, message, wparam, lparam)),
+            WM_NCDESTROY => {
+                let _ = RemoveWindowSubclass(parent, Some(header_parent), header);
+                DefSubclassProc(parent, message, wparam, lparam)
+            }
+            _ => DefSubclassProc(parent, message, wparam, lparam),
+        }
+    }
+}
+
+/// Answers `lparam` if it is `header`'s custom-draw notification: each
+/// title is drawn as usual, in `text_color`.
+///
+/// # Safety
+/// `lparam` must be a WM_NOTIFY message's.
+unsafe fn on_header_draw(lparam: LPARAM, header: usize, text_color: COLORREF) -> Option<LRESULT> {
+    // SAFETY: WM_NOTIFY's lparam is a live NMHDR for this message, and an
+    // NM_CUSTOMDRAW one starts a live NMCUSTOMDRAW.
+    unsafe {
+        let notice = (lparam.0 as *const NMHDR).as_ref()?;
+        if notice.code != NM_CUSTOMDRAW || notice.hwndFrom.0 as usize != header {
+            return None;
+        }
+        let draw = &*(lparam.0 as *const NMCUSTOMDRAW);
+        let result = match draw.dwDrawStage {
+            CDDS_PREPAINT => CDRF_NOTIFYITEMDRAW,
+            CDDS_ITEMPREPAINT => {
+                SetTextColor(draw.hdc, text_color);
+                CDRF_DODEFAULT
+            }
+            _ => CDRF_DODEFAULT,
+        };
+        Some(LRESULT(result as isize))
     }
 }
 
@@ -379,6 +400,16 @@ mod tests {
             None
         );
         assert_eq!(ControlTheme::for_class("Static", false), None);
+    }
+
+    #[test]
+    fn every_dark_class_is_an_explicit_dark_mode_class() {
+        use ControlTheme::{Explorer, FileDialog, ItemsView};
+        for theme in [Explorer, FileDialog, ItemsView] {
+            // SAFETY: `dark_class` returns a NUL-terminated static literal.
+            let class = unsafe { theme.dark_class().to_string() }.unwrap_or_default();
+            assert!(class.starts_with("DarkMode_"), "{theme:?} takes {class}");
+        }
     }
 
     #[test]

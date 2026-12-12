@@ -1211,7 +1211,9 @@ in `ui.rs`. What spans them:
   `dark_mode::theme_children`: only `DarkMode_Explorer` draws a dark
   scroll bar, so every window that scrolls takes it (a page, a list, a
   multi-line text box), and each drop-down's list, a window of its own, is
-  themed through its combo box.
+  themed through its combo box. A list view's column header takes
+  `DarkMode_ItemsView`, and a subclass on the list view colors its titles,
+  which the header draws black whatever its style.
 - **The debug window** (`--debug`, ROADMAP D14; `win32/debug_window/`,
   `app/debug/`). Modeless and data-driven like settings: the app builds a
   `DebugPanel` from `DEBUG_CONTROLS` and pushes it only when a value

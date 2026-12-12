@@ -559,13 +559,8 @@ unsafe extern "system" fn wndproc(
                 on_command(window, wparam, lparam);
                 LRESULT(0)
             }
-            WM_NOTIFY => {
-                let header_draw = with_state(window, |state| state.chrome.colors)
-                    .and_then(|colors| dark_mode::on_header_custom_draw(lparam, colors));
-                header_draw
-                    .or_else(|| console::on_notify(window, lparam))
-                    .unwrap_or_else(|| DefWindowProcW(window, message, wparam, lparam))
-            }
+            WM_NOTIFY => console::on_notify(window, lparam)
+                .unwrap_or_else(|| DefWindowProcW(window, message, wparam, lparam)),
             WM_VSCROLL if lparam.0 == 0 => {
                 on_vscroll(window, wparam);
                 LRESULT(0)
