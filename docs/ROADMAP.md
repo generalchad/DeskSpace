@@ -71,10 +71,9 @@ A native, lightweight, offline Windows desktop organizer that:
     the folder the same way. A lens item dropped on a normal space gets a
     shortcut there (amended 2026-12-07, below). A lens never binds the store
     or a folder inside it.
-  - *Amended 2026-11-15 & 2026-12-07 (maintainer); built (`C21a` to
-    `C21c`):* a lens is a window into a real
-    folder with real files, and a normal space is a pure container for `.lnk`
-    shortcuts. A `.lnk` (or other shortcut) dropped on a normal space moves
+  - *Amended 2026-11-15 & 2026-12-07 (maintainer); built (`C21`):* a
+    lens is a window into a real folder with real files, and a normal space
+    is a pure container for `.lnk` shortcuts. A `.lnk` (or other shortcut) dropped on a normal space moves
     into the store; a plain file, folder, or lens item dropped on a normal
     space gets a `.lnk` created for it through `App::create_shortcuts` and
     stays where it is. Shift/Alt modifiers, right-drop actions on normal

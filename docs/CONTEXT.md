@@ -76,9 +76,9 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   (`cli.rs`), startup and seeding (`bootstrap.rs`), the `EventHandler`
   (`App`, `app.rs`), model-to-scene conversion (`scene/`), the settings
   form and its mapping onto `Config` (`settings/`, pure), and the managed
-  store for dropped files (`storage.rs`). `deskspace-watchdog`
-  (`watchdog_main.rs`) is the takeover crash helper. `app.rs` keeps the `App`
-  struct and `on_event`;
+  store that holds a normal space's shortcuts (`storage.rs`).
+  `deskspace-watchdog` (`watchdog_main.rs`) is the takeover crash helper.
+  `app.rs` keeps the `App` struct and `on_event`;
   the rest of `App` is split across `app/`, one `impl App` block each:
 
   | Module | Owns |
@@ -132,7 +132,9 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
 
 `Item` and `ItemKind` (`item.rs`; the fields are documented there) are a
 path, a label, a kind, a grid position, and facts read from the file
-system.
+system. A normal space's items are shortcuts in the store, apart from files
+stored or listed in place before spaces held shortcuts; a lens's items are
+its folder's files (ROADMAP D3).
 
 `core` does no IO, so whoever creates an `Item` passes in the `ItemFacts` it
 read with `deskspace_platform::item_facts` (to `Item::new` or
@@ -660,7 +662,7 @@ default in `Default`.
   `SyncLens` fills them again.
 - `ConfigStore` resolves its paths through `directories::ProjectDirs`
   (`%APPDATA%\DeskSpace\DeskSpace\config\deskspace.toml`) or takes an explicit
-  path. `storage_dir()`, where dropped files are moved, is
+  path. `storage_dir()`, where a normal space's shortcuts live, is
   `%LOCALAPPDATA%\DeskSpace\DeskSpace\data\storage`, or a `storage` folder
   beside an explicit config file, so scratch configs never touch real
   storage. A scratch config writes no per-user registry entries either: the
@@ -1293,8 +1295,9 @@ in `ui.rs`. What spans them:
    offsets live in the app, not the config), toggle folding on a title-bar
    double-click, and open the space menu on right-click. Items open on
    double-click, show the item menu on right-click, and start a shell drag
-   past the system drag threshold. Drops add items (moving new files into
-   storage through `storage::ItemStore`) or move them between spaces. Saves
+   past the system drag threshold. Drops add items (a shortcut file moves
+   into storage through `storage::ItemStore`, and anything else gets a
+   shortcut written there; ROADMAP D3) or move them between spaces. Saves
    are debounced: drags, resizes, folding, lock, and space creation schedule a
    save about 700 ms after the last change, while file-moving operations
    (drops, item removal, delete) and Apply/OK save at once, and closing
@@ -1657,7 +1660,11 @@ section numbers stable.
 ## 11. Glossary
 
 - **Space**: a movable container window that groups items on the desktop.
-- **Storage**: the folder files dropped into spaces are moved to.
+  A normal space holds shortcuts; a lens shows a folder's files.
+- **Storage**: the folder a normal space's shortcuts live in. A dropped
+  shortcut file moves there and every shortcut a space makes is written
+  there; files stored before spaces held shortcuts stay and keep working
+  (ROADMAP D3).
 - **Lens**: a space whose contents mirror a folder live (comparable tools
   call it a Folder Portal); in code, a space with a folder source. Deleting a
   lens removes only the view, never the folder (ROADMAP D3).

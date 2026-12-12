@@ -31,8 +31,9 @@ are collected in section V instead of blocking:
 1. **Foundational unblockers:** done. Table-driven settings (R14, D47)
    make a new setting one row (the recipe below), and N3's shared pack
    loader lets C57, N4, C27, T40, and C43 build on `pack.rs`.
-2. **Pre-v0.4 groundwork:** C21 (pure shortcut model for normal spaces,
-   D3 — ahead of C29).
+2. **Pre-v0.4 groundwork:** done. C21 made normal spaces hold shortcuts
+   (D3), ahead of C29; its on-screen checks are the C21a and C21b rows in
+   section V.
 3. **v0.4 "Flow" (M5) flagships:** C25b-C25d (Privacy mode & capture
    exclusion, D34), C36b-C36c (Quick-hide & shared Explorer mouse hook, D35),
    and C39 / C50 (Icon tint and Wallpaper tint, D37, reusing `C38`'s shared
@@ -568,17 +569,6 @@ second shortcut writer. The drop side is `win32/drop_target.rs`
     (`#[serde(default)]`).
   - It grows with the remaining Explorer item settings (hidden/protected files
     once F-22 exists).
-
-- [ ] **C21. Spaces hold shortcuts; lenses hold files (model change).**
-  Design decided in `ROADMAP.md` D3 (amended 2026-11-15 & 2026-12-07): a lens is
-  a window into a real folder with real files, and a normal space is a pure
-  container for `.lnk` shortcuts (real files already in the store keep working
-  with no migration). Drops, Paste, and "Add files…" are built (C21a to
-  C21c). One task is left:
-  - [ ] **C21d (junior, docs).** Update `README.md`'s "Real
-    files, full undo" line and `CONTEXT.md`'s framing of normal spaces (the
-    store, the Glossary's Storage) to the shortcut-container model. README's
-    drop row and "Shortcuts, not moves" line already match.
 
 ### Draw a space on the desktop (ROADMAP F-69, D27)
 

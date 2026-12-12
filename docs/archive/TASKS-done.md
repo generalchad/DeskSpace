@@ -7257,3 +7257,5 @@ takes an id listed here or used anywhere above
 - **C21a.** Drops on a normal space make shortcuts (senior, app, platform).
 - **C21c.** Drops on the taken-over desktop make shortcuts (junior, app).
 - **C21b.** Paste and "Add files…" make shortcuts (junior, app).
+- **C21d.** README and CONTEXT frame spaces as holding shortcuts (junior, docs).
+- **C21.** Spaces hold shortcuts; lenses hold files (ROADMAP D3; app, platform, docs).

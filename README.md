@@ -29,13 +29,13 @@ DeskSpace groups desktop icons into movable, frosted-glass **spaces** and mirror
 - **Native performance.** Built directly on Win32, Direct2D, and DirectWrite with no web view or JavaScript runtime.
 - **Private and offline.** No accounts, analytics, or telemetry. Network access happens only when you check for updates or accept the one-time Fluent icon download.
 - **At home on Windows 11.** Uses Windows 11 acrylic blur, rounded corners, dark and light themes, and Explorer's native file dialogs and context menus.
-- **Real files, full undo.** Items are real files on disk, never copies. Move, rename, delete, or reorder with `Ctrl+Z` / `Ctrl+Y` undo and redo.
+- **Your files stay put, with full undo.** A space holds shortcuts to your files, which stay where they are; a lens shows a real folder's files. Move, rename, delete, or reorder with `Ctrl+Z` / `Ctrl+Y` undo and redo.
 
 ## Features
 
 ### Spaces
 
-Organize shortcuts, files, and folders into clean containers anywhere on your desktop. Drag title bars to move (with magnetic alignment, automatic gutter-distance matching, and live measuring guides; hold `Alt` to place freely), drag edges to resize, lock a layout in place, or fold spaces into full-width bars or compact title pills—unfolding temporarily on hover, click, or file drag-over, or permanently with **Unfold (keep open)**.
+Organize shortcuts to your apps, files, and folders into clean containers anywhere on your desktop. Drag title bars to move (with magnetic alignment, automatic gutter-distance matching, and live measuring guides; hold `Alt` to place freely), drag edges to resize, lock a layout in place, or fold spaces into full-width bars or compact title pills—unfolding temporarily on hover, click, or file drag-over, or permanently with **Unfold (keep open)**.
 
 - **Shortcuts, not moves.** Dropping a file or folder into a space adds a shortcut to it and leaves the original where it is; a dropped shortcut file moves into a shared local store. Drop onto a lens to move files into its folder.
 - **Space icons and per-space looks.** Match Fluent UI icons automatically from space names or pick your own while renaming. Customize colors, acrylic/blur/Mica/solid/clear backdrops, borders, shadows, and fonts globally or per space.
