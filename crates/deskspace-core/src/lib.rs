@@ -20,6 +20,7 @@ pub mod placement;
 pub mod snap;
 pub mod source;
 pub mod space;
+mod space_chrome;
 mod space_look;
 pub mod tabs;
 pub mod text;

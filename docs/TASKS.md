@@ -90,7 +90,7 @@ Where each kind of code lives. Paths are under `crates/`.
 
 | To change... | Look in |
 |--------------|---------|
-| The model (spaces, items, views, the desktop layer) | `deskspace-core/src/{space,view,item,desktop,desktop_layer}.rs` |
+| The model (spaces, items, views, the desktop layer) | `deskspace-core/src/{space,view,item,desktop,desktop_layer}.rs`; a space's title bar, tab strip, status bar, and resize edges in `space_chrome.rs` |
 | A lens's list: filter, sort, ids, built on the watch worker | `deskspace-core/src/lens_build.rs` (`LensBuilder`, `LensRules`), `App::sync_watches` in `app/lens.rs` |
 | Item ordering, both kinds | `deskspace-core/src/sort.rs` (`SortRule`) |
 | A model mutation | `deskspace-core/src/command/` (`Command` and the dispatch in `mod.rs`; one `apply_<variant>` method each in `space_ops.rs`, `item_ops.rs`, `lens_ops.rs`, `layer_ops.rs`, `tab_ops.rs`) |
