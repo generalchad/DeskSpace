@@ -125,6 +125,12 @@ pub enum Command {
         id: SpaceId,
         on: bool,
     },
+    /// Keeps a space showing when Quick-hide hides the others, or lets it
+    /// hide with them (D35). A locked space still takes it.
+    SetSpaceNeverHide {
+        id: SpaceId,
+        on: bool,
+    },
     /// Moves an unlocked space by `delta`, snapped to the grid and kept
     /// inside the bounds.
     MoveSpace {
@@ -357,6 +363,7 @@ impl Command {
             | Self::SetSpaceIcon { .. }
             | Self::SetSpacePrivacy { .. }
             | Self::SetSpaceExcludeCapture { .. }
+            | Self::SetSpaceNeverHide { .. }
             | Self::MoveSpace { .. }
             | Self::SetSpaceRect { .. }
             | Self::PlaceSpace { .. }
@@ -429,6 +436,7 @@ impl Desktop {
             Command::SetSpaceExcludeCapture { id, on } => {
                 self.apply_set_space_exclude_capture(id, on)
             }
+            Command::SetSpaceNeverHide { id, on } => self.apply_set_space_never_hide(id, on),
             Command::CreateSpace {
                 title,
                 at,
@@ -1577,6 +1585,28 @@ mod tests {
         ] {
             assert_eq!(desktop.apply(command, bounds()), CommandOutcome::NotFound);
         }
+    }
+
+    #[test]
+    fn never_hide_sets_even_on_a_locked_space() {
+        let mut desktop = Desktop::new();
+        let id = desktop.add_space("A", Rect::new(0, 0, 100, 100));
+        desktop.apply(Command::ToggleLock { id }, bounds());
+        for on in [true, true, false] {
+            let command = Command::SetSpaceNeverHide { id, on };
+            assert_eq!(desktop.apply(command, bounds()), CommandOutcome::Applied);
+            assert_eq!(desktop.space(id).unwrap().never_hide(), on);
+        }
+    }
+
+    #[test]
+    fn never_hide_on_a_missing_space_is_not_found() {
+        let mut desktop = Desktop::new();
+        let command = Command::SetSpaceNeverHide {
+            id: SpaceId(999),
+            on: true,
+        };
+        assert_eq!(desktop.apply(command, bounds()), CommandOutcome::NotFound);
     }
 
     #[test]
@@ -3077,6 +3107,7 @@ mod tests {
             },
             Command::SetSpacePrivacy { id: a, on: true },
             Command::SetSpaceExcludeCapture { id: a, on: true },
+            Command::SetSpaceNeverHide { id: a, on: true },
             Command::ToggleFold { id: a },
             Command::ToggleFold { id: a },
             Command::ToggleLock { id: a },

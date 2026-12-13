@@ -180,6 +180,13 @@ impl Desktop {
         })
     }
 
+    pub(super) fn apply_set_space_never_hide(&mut self, id: SpaceId, on: bool) -> CommandOutcome {
+        self.with_space(id, |space| {
+            space.never_hide = on;
+            CommandOutcome::Applied
+        })
+    }
+
     pub(super) fn apply_move_space(
         &mut self,
         id: SpaceId,

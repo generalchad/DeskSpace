@@ -34,8 +34,8 @@ are collected in section V instead of blocking:
 2. **Pre-v0.4 groundwork:** done. C21 made normal spaces hold shortcuts
    (D3), ahead of C29; its on-screen checks are the C21a and C21b rows in
    section V.
-3. **v0.4 "Flow" (M5) flagships:** C36b-C36c (Quick-hide & shared Explorer
-   mouse hook, D35), and C39 / C50 (Icon tint and Wallpaper tint, D37,
+3. **v0.4 "Flow" (M5) flagships:** C36c and C36e (Quick-hide, then its
+   double-click on the shared Explorer mouse hook, D35), and C39 / C50 (Icon tint and Wallpaper tint, D37,
    reusing `C38`'s shared wallpaper sampler). (C37 Fold open modes, C38 Mica
    backdrop, and C25 Privacy mode & capture exclusion are built.)
 4. **Stability alongside:** P52 (dropped UNC share hang on a lens) is the
@@ -837,21 +837,37 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
 
 - [ ] **C36. Quick-hide and auto-hide (ROADMAP F-10, F-11, F-77, D35; core,
   config, app, platform).** Design in `ROADMAP.md` D35 and D27.
-  - [ ] **C36b (junior, core, config, app).** Add `#[serde(default)]`
-    `"Keep loose icons visible"` setting on `WindowSettings`, per-space
-    `"Never hide"` flag on `Space`, `Command::SetSpaceNeverHide`, tray/hotkey
-    entries, and pure Quick-hide visibility state transitions (ensuring Peek
-    remains temporary while hidden). Unit tests for model, serde, and
-    exceptions.
-  - [ ] **C36c (senior, platform, app).** After: C36b. Wire empty-desktop
-    double-click detection on the taken-over layer and via the shared
-    `WH_MOUSE_LL` hook on `win32/hook_thread.rs` (when takeover is off and
-    enabled), hiding/restoring spaces and desktop icons (`desktop_icons::hide`
-    with watchdog armed) using Startup Out/In animations (`D12`). Update
-    `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and `CHANGELOG.md`.
-    **[needs human]** check: double-click empty desktop with takeover off and
-    on, test `"Keep loose icons visible"` and `"Never hide"`, Peek while
-    hidden, and verify exit/crash restores Explorer icons.
+  - [ ] **C36c (senior, platform, app).** Quick-hide from the tray and a
+    hotkey. C36b landed the data: `WindowSettings::keep_loose_icons_visible`,
+    `Space::never_hide`, and `Command::SetSpaceNeverHide`. Decided 2026-12-13
+    (maintainer): nothing that does nothing ships ahead of the hiding, so
+    everything else C36b listed moved here.
+    - The pure Quick-hide transitions, with tests: Peek stays a temporary
+      reveal while hidden, as `PeekState` is for "Hide spaces".
+    - A tray entry beside "Hide spaces", which stays spaces-only (D9), and a
+      hotkey binding (the global hotkey recipe).
+    - Controls: "Keep loose icons visible" as a `CONFIG_SETTINGS` row on the
+      Desktop page under "Desktop icons", beside Take over the desktop.
+      "Never hide" as a checked space-menu entry and a row on the space's
+      own page, as the Privacy switches are, and Cancel restores it as
+      `SpaceSnapshot::restore_privacy` does.
+    - Platform: hide every space but the "Never hide" ones (the runtime shows
+      or hides all spaces at once today, `Ui::set_spaces_visible`), and the
+      desktop's icons unless kept: the layer when takeover is on, otherwise
+      Explorer's listview through `desktop_icons::hide` with the watchdog
+      armed. Startup's Out and In play (`D12`).
+    - Update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
+      `CHANGELOG.md`.
+    - **[needs human]** check: the tray entry and the hotkey with takeover
+      off and on, "Keep loose icons visible", "Never hide", Peek while
+      hidden, and that exit and a crash restore Explorer's icons.
+  - [ ] **C36e (senior, platform, app).** After: C36c. Double-clicking an
+    empty spot of the desktop toggles Quick-hide: the taken-over layer
+    handles it, and with takeover off the shared `WH_MOUSE_LL` hook on
+    `win32/hook_thread.rs` detects it without swallowing input (D27). Update
+    `CONTEXT.md` and `README.md`. **[needs human]** check: double-click empty
+    desktop with takeover off and on, and a double-click on an icon or a
+    space still opens it.
   - [ ] **C36d (senior, app, platform).** After: C36c. Add optional
     auto-hide after idle (`F-11`) in `WindowSettings` and Settings, reusing
     Quick-hide's hide/reveal path with idle timer reset on desktop/space

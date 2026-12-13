@@ -111,6 +111,9 @@ pub struct Space {
     /// F-98), while the user still sees them.
     #[serde(default)]
     pub(crate) exclude_capture: bool,
+    /// Quick-hide (D35) leaves this space showing while it hides the rest.
+    #[serde(default)]
+    pub(crate) never_hide: bool,
     #[serde(skip)]
     pub(crate) items_revision: Revision,
 }
@@ -173,6 +176,8 @@ struct PersistedSpace<'a> {
     privacy: bool,
     #[serde(skip_serializing_if = "is_false")]
     exclude_capture: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    never_hide: bool,
     /// Shown left of the title. A reference, resolved when drawn.
     #[serde(skip_serializing_if = "SpaceIcon::is_none")]
     icon: SpaceIcon,
@@ -207,6 +212,7 @@ impl Serialize for Space {
             user_sized: self.user_sized,
             privacy: self.privacy,
             exclude_capture: self.exclude_capture,
+            never_hide: self.never_hide,
             icon: self.icon.clone(),
             view: self.view.clone(),
             tabs: self.tabs.clone(),
@@ -246,6 +252,7 @@ impl Space {
             user_sized: false,
             privacy: false,
             exclude_capture: false,
+            never_hide: false,
             items_revision: Revision::default(),
         }
     }
@@ -343,6 +350,7 @@ impl Space {
             user_sized,
             privacy,
             exclude_capture,
+            never_hide,
             items_revision: _,
         } = self;
         let Self {
@@ -369,6 +377,7 @@ impl Space {
             user_sized: other_user_sized,
             privacy: other_privacy,
             exclude_capture: other_exclude_capture,
+            never_hide: other_never_hide,
             items_revision: _,
         } = other;
         id == other_id
@@ -393,6 +402,7 @@ impl Space {
             && user_sized == other_user_sized
             && privacy == other_privacy
             && exclude_capture == other_exclude_capture
+            && never_hide == other_never_hide
             && items_match_ignoring_facts(items, other_items, self.keeps_sorted())
     }
 
@@ -428,6 +438,7 @@ impl Space {
             user_sized: self.user_sized,
             privacy: self.privacy,
             exclude_capture: self.exclude_capture,
+            never_hide: self.never_hide,
             items_revision: self.items_revision,
         }
     }
@@ -469,6 +480,11 @@ impl Space {
     /// Whether the space's windows are kept out of screen captures (D34).
     pub fn exclude_capture(&self) -> bool {
         self.exclude_capture
+    }
+
+    /// Whether Quick-hide leaves this space showing (D35).
+    pub fn never_hide(&self) -> bool {
+        self.never_hide
     }
 
     /// Returns the folded title-bar rectangle for `self`, shrinking horizontally
@@ -855,5 +871,37 @@ mod tests {
         let round_trip: Space = toml::from_str(&on_toml).unwrap();
         assert_eq!(round_trip, space);
         assert!(round_trip.undo_snapshot().privacy());
+    }
+
+    #[test]
+    fn never_hide_is_off_by_default_omitted_and_round_trips() {
+        let mut space = Space::new(SpaceId(1), "Work", Rect::new(0, 0, 200, 200));
+        let default_toml = toml::to_string(&space).unwrap();
+        assert!(!default_toml.contains("never_hide"), "{default_toml}");
+        let round_trip: Space = toml::from_str(&default_toml).unwrap();
+        assert!(!round_trip.never_hide());
+
+        space.never_hide = true;
+        let on_toml = toml::to_string(&space).unwrap();
+        assert!(on_toml.contains("never_hide = true"), "{on_toml}");
+        let round_trip: Space = toml::from_str(&on_toml).unwrap();
+        assert_eq!(round_trip, space);
+        assert!(round_trip.undo_snapshot().never_hide());
+
+        let mut lens = space.clone();
+        lens.source = SpaceSource::Folder(crate::source::FolderView {
+            path: "C:/Temp".into(),
+            ..Default::default()
+        });
+        assert!(
+            lens.undo_snapshot().never_hide(),
+            "a lens's snapshot keeps it"
+        );
+        let mut hides = space.clone();
+        hides.never_hide = false;
+        assert!(
+            !space.same_ignoring_facts(&hides),
+            "undo sees the flag change"
+        );
     }
 }

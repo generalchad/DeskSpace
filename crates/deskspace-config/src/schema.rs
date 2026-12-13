@@ -55,6 +55,9 @@ pub struct WindowSettings {
     /// Hide Explorer's desktop icons and draw the loose items on DeskSpace's
     /// own desktop layer (M2 takeover). Off by default.
     pub take_over_desktop: bool,
+    /// Quick-hide (ROADMAP D35) hides only the spaces and leaves the
+    /// desktop's loose icons showing. Off by default.
+    pub keep_loose_icons_visible: bool,
     /// The title a space created from a menu or hotkey starts with.
     pub new_space_title: String,
     /// The size a new space starts with, in pixels, clamped to
@@ -221,6 +224,7 @@ impl Default for WindowSettings {
             start_hidden: false,
             start_with_windows: false,
             take_over_desktop: false,
+            keep_loose_icons_visible: false,
             new_space_title: "New space".to_string(),
             new_space_width: 240,
             new_space_height: 120,
@@ -896,6 +900,18 @@ mod tests {
         let parsed: Config =
             toml::from_str("version = 2\n[window]\ntake_over_desktop = true\n").unwrap();
         assert!(parsed.window.take_over_desktop);
+    }
+
+    #[test]
+    fn keep_loose_icons_visible_defaults_to_false_and_round_trips() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert!(!parsed.window.keep_loose_icons_visible);
+
+        let mut config = Config::new();
+        config.window.keep_loose_icons_visible = true;
+        let text = toml::to_string(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert!(back.window.keep_loose_icons_visible);
     }
 
     #[test]
