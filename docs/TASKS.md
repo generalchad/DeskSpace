@@ -124,7 +124,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | Drops, delete, prune | `deskspace-app/src/app/files/` (`mod.rs`, `delete.rs`, `shortcuts.rs`) |
 | A normal space's item facts, read again at startup | `deskspace-app/src/app/facts.rs` (asking and applying), `deskspace-platform/src/fact_jobs.rs` (the worker's batches), `IconCache::read_item_facts` in `win32/icons/` |
 | Cut / copy / paste | `deskspace-app/src/app/clipboard.rs` |
-| Space, item, and tray menus | `deskspace-app/src/app/menus/` (`mod.rs`, `new_space.rs`, `entries.rs`) |
+| Space, item, and tray menus | `deskspace-app/src/app/menus/` (`mod.rs` the tray, item, and desktop menus, `space_menu.rs` the space menu's entries and choices, `new_space.rs`, `entries.rs`) |
 | Settings window behavior (open, preview, Apply, Cancel) | `deskspace-app/src/app/settings_session.rs` |
 | Settings pages, fields, `field::` ids (pure) | `deskspace-app/src/settings/` (`mod.rs`, `ids.rs`, `setting.rs` (`Setting`, a field as one row), `tables.rs`, `nav_groups.rs` (`Page`), `look_pages.rs` the look's pages, `config_pages.rs` DeskSpace's and the new-space defaults, `pages.rs` a space's own, `view_fields.rs` and `fold_fields.rs` the cards those share, `apply.rs`, `session.rs`) |
 | Show/hide, desktop verb, start with Windows | `deskspace-app/src/app/visibility.rs` |
@@ -269,9 +269,10 @@ through `theme_for(id)`, `grid_for(id)`, and `palette_for(id)`, never
    entry in a family (opacity, icon size, sort) also gets a row in its preset
    table.
 2. `app/menus/`: a `menu_item` in the builder (`app/menus/entries.rs` for pure
-   entry-list and submenu helpers, `app/menus/mod.rs` for `show_space_menu`,
-   `show_tray_menu`, `show_item_menu`, and an arm for the chosen id). Entries
-   shared by the tray and the space menu go through `run_common_menu`.
+   entry-list and submenu helpers, `app/menus/space_menu.rs` for
+   `show_space_menu`, `app/menus/mod.rs` for `show_tray_menu` and
+   `show_item_menu`, and an arm for the chosen id). Entries shared by the tray
+   and the space menu go through `run_common_menu`.
 3. Update the user-facing menu list in `README.md` Controls; add a rule,
    range, or edge case to `CONTEXT.md` section 8 only if the entry has one.
 
@@ -2099,7 +2100,7 @@ refreshed.
 - `icon_scale` and `space_scale` (`app/view/look.rs`, found 2026-12-01) take the desktop's icon size from `GetViewModeAndIconSize` as physical pixels. In an Explorer window at 125 % the view's icon size is a 96-DPI one: 96 draws an icon of about 120 px. If the desktop's view counts the same way, Match Explorer draws 48 px icons beside Explorer's 60 px at 125 %; not seen on the desktop itself. Suggested task: compare the two at 125 %, and scale the size if they differ.
 - `win32_shield_keeps_spaces_above_rising_desktop_and_releases_cleanly` (`win32/space_window/zorder.rs`, found 2026-12-02) fails every run on the maintainer's machine at `pos1(shadow) < pos1(app)`, at `2e16223` too, while a debug DeskSpace was running. It makes real top-level windows, so the desktop's own z-order may be what it sees. Suggested task: rerun it with no DeskSpace running; if it still fails, scope its z-order reading to its own windows as `647f727` did for the mock shield test. On 2026-12-11 it failed once in a full workspace run on an agent's machine, then passed three runs alone and the next full run, so it is intermittent rather than constant.
 - The icon-download question (`App::ask_icon_consent`, found 2026-12-11 while checking N5c): it takes the foreground with "Download icons" as its default button, about five seconds after a new space asks for an icon. A space a script creates (`--verb new-space`) raises it while the user works in another app, where a keystroke answered it on the agent's run about 0.4 s after it opened. Suggested task: make "No thanks" the default, or hold the question until the user next touches a space.
-- File sizes after C25c (2026-12-12): `app/settings_session.rs` is at the 800-line limit in non-test lines, and `app/menus/mod.rs` (796) and `app.rs` (789) are close, so the next change to any of them fails `file_size`. Suggested task: a K split of each, for example the Cancel and preview halves of `settings_session.rs`, the space menu's dispatch out of `menus/mod.rs`, and `on_event`'s arms out of `app.rs`.
+- File sizes after C25c (2026-12-12): `app/settings_session.rs` is at the 800-line limit in non-test lines, and `app.rs` (789) is close, so the next change to either fails `file_size`. Suggested task: a K split of each, for example the Cancel and preview halves of `settings_session.rs`, and `on_event`'s arms out of `app.rs`. (K20 split `menus/mod.rs`.)
 - Hide from screen capture's reach (`win32/screen_capture.rs`, found 2026-12-12 in C25d): only a space, its shadow, and its animation overlays leave captures (D34), so a capture still shows the windows it opens that are not its own: the drag ghost and the shell's drag image of a drag from it, an item's info tip, the zoom pop-up with its title, the alignment guides while it moves, and its menus. Suggested task: decide which follow the space they come from; the ghost, the tip, the zoom pop-up, and the guides are runtime-wide, so each needs the space that opened it.
 - A debug readout's dark style (`win32/debug_window/build.rs`, found 2026-12-12): `dark_mode::theme_children` picks a control's class from whether it has a scroll bar when the window is built or restyled, but each update of a readout shows or hides its bar. One that grows past `READOUT_MAX_LINES` while the window is open scrolls on a white bar in dark mode, and one that shrinks keeps `DarkMode_Explorer`'s light border, which the System section's Explorer readout shows. Suggested task: theme a readout again when its bar appears or disappears; a dark border on one that scrolls needs DeskSpace to draw the edit's border, as Notepad++ does.
 - `crates/deskspace-app/src/app/pointer/space_events.rs` (B57, 2026-12-06): 0.0% line coverage (0/77 lines); `Ui`-coupled event routing. Suggested task: extract pure routing decisions or test after R20 introduces a `Ui` seam.

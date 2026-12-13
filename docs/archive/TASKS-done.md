@@ -7264,3 +7264,4 @@ takes an id listed here or used anywhere above
 - **C25c.** Privacy mode and capture exclusion in the app: toggles, reveal, and masked scenes (junior, app).
 - **C25d.** Draw Privacy mode and hide spaces from screen capture (senior, platform, render).
 - **C25.** Privacy mode and capture exclusion (ROADMAP F-70, F-98, D34; core, config, app, platform).
+- **K20.** Split `app/menus/mod.rs`: the space menu into `space_menu.rs` (app).
