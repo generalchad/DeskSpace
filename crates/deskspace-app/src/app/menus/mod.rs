@@ -498,6 +498,7 @@ impl App {
             self.undo_entries(),
             self.debug.is_some(),
             self.visibility_entry(),
+            self.quick_hide_entry(),
             self.peek_entry(),
             self.privacy_entry(),
             self.update.ready_version(),
@@ -532,7 +533,8 @@ impl App {
                 self.create_lens(ui, at);
             }
             MenuId::Settings => self.open_settings(ui),
-            MenuId::ToggleVisible => self.set_visible(ui, !self.visible),
+            MenuId::ToggleVisible => self.set_visible(ui, !self.spaces_visible()),
+            MenuId::QuickHide => self.toggle_quick_hide(ui),
             MenuId::Peek => self.toggle_peek(ui),
             MenuId::Exit => self.exit(ui),
             _ => {}

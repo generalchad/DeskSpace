@@ -2181,7 +2181,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-07 | Lenses (folder portals) | M4 | Done: lenses work end to end and phase 4 added the views, sort rules, status bar, and lens settings (M4 phases 1-4, W1-W23, 2026-10-24); on-screen checks in `TASKS.md` section V |
 | F-08 | Lens sort rules | M4 | Done: one `SortRule`, Explorer's Sort by (W14), and Keep sorted (W15); check pending (`TASKS.md` V: W15) |
 | F-09 | Lens show-as / icon size | M4 | Done: show-as (W11) and all eight Explorer views (W12, W16-W22), with Ctrl+wheel stepping through them (W39); checks pending (`TASKS.md` section V) |
-| F-10 | Hide all on desktop double-click | M5 | Open; decided in D35 (`TASKS.md` C36) |
+| F-10 | Hide all on desktop double-click | M5 | Partial: Quick-hide from the tray and a hotkey built (D35; check pending, `TASKS.md` V: C36c); empty-desktop double-click trigger open (`TASKS.md` C36e) |
 | F-11 | Auto-hide | M5 | Open; decided in D35 (`TASKS.md` C36d) |
 | F-12 | Pages / multi-page desktop layouts (swipe or toggle between workspaces) | M6 | Open; decided in D40 (`TASKS.md` C28; after C26, C27) |
 | F-13 | Quick peek overlay (elevate spaces above open windows on a hotkey) / transparency toggle | M5 | Built (D32); opt-in `Win+Space` (`C56`) decided; check pending (`TASKS.md` section V: C24) |
@@ -2248,7 +2248,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-74 | Select several spaces (Ctrl+click title bars, or a marquee on the taken-over desktop) and move them together, as one undo entry | M6 | Open; decided in D42 (`TASKS.md` C33) |
 | F-75 | Lens breadcrumbs: back to the lens's own folder in one step, and a click on any part of `Title › Sub › Sub2` goes there | M4 | Partial: "Go to lens folder" menu entry built (check pending, `TASKS.md` V: C34a); clickable title breadcrumbs decided in D43 (`TASKS.md` C34) |
 | F-76 | "Show sync status" per lens: hide a OneDrive lens's status glyphs outside Details | M4 | Built; check pending (`TASKS.md` V: C35) |
-| F-77 | Quick-hide options: keep loose icons visible, and spaces that never hide (with F-10, F-11) | M5 | Open; decided in D35 (`TASKS.md` C36) |
+| F-77 | Quick-hide options: keep loose icons visible, and spaces that never hide (with F-10, F-11) | M5 | Built (D35); check pending (`TASKS.md` V: C36c) |
 | F-78 | Fold open modes: open on click or after a pause, beside F-04's open on hover | M5 | Built (D36); checks pending (`TASKS.md` V: C37) |
 | F-79 | Mica-style backdrop: the wallpaper under the space, blurred and tinted, never other windows | M5 | Built (D37); check pending (`TASKS.md` V: C38) |
 | F-80 | Icon tint: every icon drawn in one color, chosen or taken from the wallpaper, globally or per space | M5 | Open; decided in D37 (`TASKS.md` C39) |

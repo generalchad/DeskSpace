@@ -109,7 +109,7 @@ impl App {
         if self.config.window.new_space_icon == deskspace_config::NewSpaceIcon::Automatic {
             self.need_icon_set(ui, deskspace_config::default_set());
         }
-        if !self.visible {
+        if !self.spaces_visible() {
             self.set_visible(ui, true);
         }
         self.sync_windows(ui);
@@ -168,7 +168,7 @@ impl App {
         if !applied {
             return None;
         }
-        if !self.visible {
+        if !self.spaces_visible() {
             self.set_visible(ui, true);
         }
         self.sync_windows(ui);

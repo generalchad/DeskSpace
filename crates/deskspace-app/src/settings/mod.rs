@@ -612,6 +612,7 @@ mod tests {
             .chain(row_ids(fold_fields::SPACE_FOLD_SETTINGS))
             .chain(row_ids(fold_fields::NEW_SPACE_FOLD_SETTINGS))
             .chain(row_ids(pages::SPACE_PRIVACY_SETTINGS))
+            .chain(row_ids(pages::SPACE_QUICK_HIDE_SETTINGS))
             .collect();
         let (config, session) = setup();
         let form = form(&config, &session);
@@ -778,7 +779,10 @@ mod tests {
                 "New spaces",
                 vec!["Defaults for new spaces", "View", "Sort", "Fold"],
             ),
-            ("View", vec!["View", "Sort", "Fold", "Privacy", "Size"]),
+            (
+                "View",
+                vec!["View", "Sort", "Fold", "Privacy", "Quick-hide", "Size"],
+            ),
         ] {
             assert_eq!(headings(page_named(&built, page)), groups, "{page}");
         }

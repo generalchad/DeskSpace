@@ -149,7 +149,7 @@ pub(super) unsafe fn on_window_pos_changing(window: HWND, lparam: LPARAM) {
         if position.is_null() || (*position).flags.contains(SWP_NOZORDER) {
             return;
         }
-        let layer = runtime::desktop_layer_window();
+        let layer = runtime::desktop_layer_window().filter(|&hwnd| IsWindowVisible(hwnd).as_bool());
         let desktop = desktop_shell::icon_host();
         let floor = floor_for(window, layer, desktop);
         // The space's own shadow sits right under it, so the space is

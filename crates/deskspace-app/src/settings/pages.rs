@@ -53,6 +53,20 @@ pub(super) fn view_page(space: Option<&Space>, include_status: bool, env: &Env) 
             .map(|row| row.field(&privacy, env)),
     );
     fields.push(Field::note(field::PRIVACY_NOTE, PRIVACY_NOTE));
+    let never_hide = space.is_some_and(Space::never_hide);
+    fields.push(Field::heading(
+        field::SPACE_QUICK_HIDE_HEADING,
+        "Quick-hide",
+    ));
+    fields.extend(
+        SPACE_QUICK_HIDE_SETTINGS
+            .iter()
+            .map(|row| row.field(&never_hide, env)),
+    );
+    fields.push(Field::note(
+        field::SPACE_NEVER_HIDE_NOTE,
+        "Stays on screen when Quick-hide hides your spaces and desktop icons.",
+    ));
     // Fitting is geometry, not a look, so it does not wait for the space to be
     // customized. It applies only where `Space::can_fit` says.
     fields.extend([
@@ -143,6 +157,37 @@ pub(super) fn privacy_edit(
         }
     };
     Some((id, command, effect))
+}
+
+/// The Quick-hide card of a space's View page (D35).
+pub(super) const SPACE_QUICK_HIDE_SETTINGS: &[Setting<bool>] = &[Setting {
+    id: field::SPACE_NEVER_HIDE,
+    label: "Never hide",
+    effect: FieldEffect::Appearance,
+    enabled: |_, _| true,
+    control: Control::Toggle {
+        get: |on, _| *on,
+        set: |slot, on, _| *slot = on,
+    },
+}];
+
+/// The command for an edit on the selected space's Quick-hide card.
+pub(super) fn never_hide_edit(
+    config: &Config,
+    session: &mut Session,
+    id: u32,
+    value: &FieldValue,
+) -> Option<(SpaceId, Command, FieldEffect)> {
+    let row = setting::find(SPACE_QUICK_HIDE_SETTINGS, id)?;
+    let space = scope_space(config, session)?;
+    let mut on = space.never_hide();
+    let effect = row.apply(&mut on, value, &Env::default())?;
+    session.dirty = true;
+    Some((
+        space.id,
+        Command::SetSpaceNeverHide { id: space.id, on },
+        effect,
+    ))
 }
 
 /// The separator between a filter field's patterns, as typed and as shown.
@@ -402,6 +447,15 @@ mod tests {
         check_rows_show_back_what_they_apply(
             SPACE_PRIVACY_SETTINGS,
             PrivacyFlags::default,
+            &Env::default(),
+        );
+    }
+
+    #[test]
+    fn the_quick_hide_row_shows_back_what_it_applies() {
+        check_rows_show_back_what_they_apply(
+            SPACE_QUICK_HIDE_SETTINGS,
+            bool::default,
             &Env::default(),
         );
     }

@@ -108,7 +108,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `undo` | `UndoStack`, recording an action, and undoing or redoing it (ROADMAP D11) |
   | `animation` | turning the settings and Windows' switch into each window's `Play` (ROADMAP D12) |
   | `settings_session` | the settings window's open, preview, Apply, and Cancel |
-  | `visibility` | show/hide, the desktop "Show spaces" verb, start with Windows |
+  | `visibility` | show/hide, Quick-hide (`HideMode`, `VisibilityPlan`, `toggle_quick_hide`), Peek, the desktop "Show spaces" verb, start with Windows |
   | `hotkeys` | `Hotkeys`: registering, re-registering, and releasing the global hotkeys |
   | `info_tip` | the hover info tip |
   | `debug` | the debug window's panel and actions, and the log console's feed (ROADMAP D14) |
@@ -194,6 +194,8 @@ range) comes from `ViewLayout`, not the space.
 `Space::privacy` and `Space::exclude_capture` (D34) are switches saved with
 the space, outside `SpaceLook`: Privacy mode masks its items until it is
 revealed, and capture exclusion keeps its windows out of screen captures.
+`Space::never_hide` (D35) keeps a space on screen when Quick-hide hides spaces
+and desktop icons together (`SetSpaceNeverHide`).
 The app decides on every scene whether a space is masked (`App::is_masked`,
 `app/privacy.rs`): by its own switch or the session-only one for every space,
 unless the pointer is over it or left it less than 400 ms ago (while
@@ -907,9 +909,16 @@ one arm in `App::on_event`, whose match is exhaustive.
   `DesktopLayer`) while `App::layer_active` holds: takeover is on
   (`take_over_desktop` or `--takeover`), or `--takeover-layer` is set; only
   with `--takeover-layer` alone does Explorer keep drawing its own icons
-  underneath (a development view). The layer is created visible and, by design
-  (ROADMAP D9), not hidden by `Ui::set_spaces_visible`; hiding both is M5's
-  hide-all (F-11).
+  underneath (a development view). The layer is created visible
+  (`layer_visible` in `Runtime`) and, by design (ROADMAP D9), stays visible
+  when `set_visible(false)` hides spaces alone. During Quick-hide (D35),
+  `HideMode::QuickHide` calls `Ui::set_spaces_visible` with the `never_hide`
+  space ids in `keep_visible` and, unless
+  `WindowSettings::keep_loose_icons_visible` is on, hides loose desktop icons
+  too (`Ui::set_desktop_layer_visible(false)` when takeover is on, or
+  `hide_desktop_icons` with `arm_watchdog` armed when takeover is off). Peek
+  (`App::toggle_peek`) temporarily shows hidden spaces without restoring
+  Quick-hidden desktop icons.
   - Item interaction is shared, not duplicated (ROADMAP D7): hit-testing,
     selection, hover, rubber-band, drag, drop, info tips, and the scene build
     take a `Surface` (`Space(id)` or `Desktop`), and the `surface_*`
@@ -1460,7 +1469,12 @@ exact steps, ranges, edge cases, and the code behind them.
   (D32).
 - The space menu's Privacy submenu, after Lock position, and the View
   page's Privacy card set the space's own switches (`SetSpacePrivacy`,
-  `SetSpaceExcludeCapture`), each one undo step from the menu. The tray's
+  `SetSpaceExcludeCapture`), each one undo step from the menu. Beside them,
+  the space menu's "Never hide" check and the View page's Quick-hide card set
+  `Space::never_hide` (`SetSpaceNeverHide`, D35), and Desktop's "Keep loose
+  icons visible" keeps Quick-hide from hiding desktop icons. The tray's
+  "Quick-hide" entry (beside "Hide spaces") and its hotkey toggle Quick-hide
+  (`App::toggle_quick_hide`). The tray's
   Privacy mode, its hotkey, and General's "Privacy mode for all spaces" flip
   the session-only switch for every space (`App::set_global_privacy`), which
   Settings' Cancel leaves as it is (D34). Below it on General, four saved
@@ -1562,8 +1576,8 @@ exact steps, ranges, edge cases, and the code behind them.
 
 - `Space` windows, their shadows, and Peek isolation (`win32/space_window/zorder.rs`, D32): `Ui::set_peek` tracks Peeked spaces in a dedicated `PEEK` table separate from `runtime.on_top` and `SHIELD`, promoting visible non-hosted pinned spaces and shadows into the topmost band directly below foreign topmost windows (taskbars stay above them) and demoting them back above `desktop_shell::icon_host()` on dismiss. `on_window_pos_changing`, `shield_for_show_desktop`, and `reanchor_desktop_stack` skip Peeked spaces so focus/desktop transitions never sink them early.
 - The Hotkeys page binds show/hide (`Ctrl+Alt+D`), a new space on the
-  pointer's monitor, Settings, Peek spaces, and Privacy mode for every space;
-  the last four start unbound. The desktop
+  pointer's monitor, Settings, Peek spaces, Privacy mode for every space, and
+  Quick-hide; the last five start unbound. The desktop
   background menu offers "New space", "DeskSpace Settings", and, while spaces
   are hidden, "Show DeskSpace spaces"; each runs its flag (`--new-space`,
   `--settings`, `--show`), which signals the running instance instead of

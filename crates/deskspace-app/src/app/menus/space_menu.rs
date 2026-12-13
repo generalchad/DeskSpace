@@ -42,6 +42,7 @@ impl App {
             menu_item(MenuId::FilterItems, "Filter items\u{2026}")
                 .enabled(!self.is_effectively_folded(id)),
             menu_item(MenuId::Lock, "Lock position").checked(space.locked()),
+            menu_item(MenuId::NeverHide, "Never hide").checked(space.never_hide()),
             privacy_menu(space),
         ]);
         if space.can_fit() {
@@ -174,6 +175,7 @@ impl App {
                 let effects = self.toggle_space_lock(id, at);
                 self.run(ui, effects);
             }
+            Some(MenuId::NeverHide) => self.toggle_space_never_hide(ui, id, at),
             Some(MenuId::PrivacyMode) => self.toggle_space_privacy(ui, id, at),
             Some(MenuId::HideFromCapture) => self.toggle_space_exclude_capture(ui, id, at),
             Some(MenuId::SpaceTint) => self.pick_space_color(ui, id, at, SpaceColor::Tint),
@@ -403,5 +405,36 @@ mod tests {
 
         app.apply_undo();
         assert!(!app.config.desktop.space(id).unwrap().tabs().enabled);
+    }
+
+    #[test]
+    fn space_menu_never_hide_tracks_flag_and_records_undo() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let id = fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
+        let is_checked = |app: &App| {
+            app.space_menu_entries(id, false)
+                .unwrap()
+                .into_iter()
+                .find_map(|entry| match entry {
+                    MenuEntry::Item {
+                        id: row, checked, ..
+                    } if MenuId::from_id(row) == Some(MenuId::NeverHide) => Some(checked),
+                    _ => None,
+                })
+        };
+
+        assert_eq!(is_checked(&app), Some(false));
+        let (applied, _) = app.record_outcome(
+            "Keep visible during quick-hide",
+            Command::SetSpaceNeverHide { id, on: true },
+            Point::new(10, 10),
+            Vec::new(),
+        );
+        assert!(applied);
+        assert_eq!(is_checked(&app), Some(true));
+
+        app.apply_undo();
+        assert_eq!(is_checked(&app), Some(false));
     }
 }

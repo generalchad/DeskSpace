@@ -107,17 +107,17 @@ impl App {
     /// What exiting asks of the shell: quit after the shown spaces' way out,
     /// staggered so the last one ends within `EXIT_LIMIT`.
     fn exit_effects(&self) -> Vec<Effect> {
-        if !self.visible {
-            return vec![Effect::QuitAfter(Vec::new())];
-        }
         let spaces: Vec<(SpaceId, Rect)> = self
             .config
             .desktop
             .spaces()
             .iter()
-            .filter(|space| !space.is_hidden_tab())
+            .filter(|space| self.space_is_shown(space))
             .map(|space| (space.id, self.effective_visible_rect(space)))
             .collect();
+        if spaces.is_empty() {
+            return vec![Effect::QuitAfter(Vec::new())];
+        }
         let play = self.play(Kind::Startup, Way::Out);
         let animations = &self.config.window.animations;
         let plays = exit_delays(&spaces, animations.startup, self.stagger(), play.duration)
@@ -344,7 +344,7 @@ mod tests {
         let desktop = &mut app.config.desktop;
         let lower = crate::fixtures::create_space(desktop, "Lower", Rect::new(20, 400, 200, 150));
         let upper = crate::fixtures::create_space(desktop, "Upper", Rect::new(20, 20, 200, 150));
-        app.visible = true;
+        app.hide_mode = crate::app::visibility::HideMode::None;
         app.animation_tweak.ignore_windows = true;
         (app, lower, upper)
     }
@@ -366,8 +366,28 @@ mod tests {
     #[test]
     fn exiting_while_hidden_quits_at_once() {
         let (mut app, _, _) = app_with_two_spaces();
-        app.visible = false;
+        app.hide_mode = crate::app::visibility::HideMode::SpacesOnly;
         assert_eq!(app.exit_effects(), [AppEffect::QuitAfter(Vec::new())]);
+    }
+
+    #[test]
+    fn exiting_during_quick_hide_plays_only_never_hide_spaces_out() {
+        let (mut app, lower, upper) = app_with_two_spaces();
+        crate::fixtures::apply(
+            &mut app.config.desktop,
+            deskspace_core::Command::SetSpaceNeverHide {
+                id: upper,
+                on: true,
+            },
+        );
+        app.hide_mode = crate::app::visibility::HideMode::QuickHide;
+        let effects = app.exit_effects();
+        let [AppEffect::QuitAfter(plays)] = effects.as_slice() else {
+            panic!("exit asks for one QuitAfter");
+        };
+        assert_eq!(plays.len(), 1);
+        assert_eq!(plays[0].0, upper);
+        assert_ne!(plays[0].0, lower);
     }
 
     #[test]

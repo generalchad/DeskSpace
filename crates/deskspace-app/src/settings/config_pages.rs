@@ -72,6 +72,11 @@ pub(super) fn desktop_page(config: &Config, env: &Env) -> SettingsPage {
         fields: vec![
             Field::heading(field::DESKTOP_HEADING, "Desktop icons"),
             TAKE_OVER_DESKTOP.field(config, env),
+            KEEP_LOOSE_ICONS_VISIBLE.field(config, env),
+            Field::note(
+                field::KEEP_LOOSE_ICONS_NOTE,
+                "When on, Quick-hide hides only spaces and leaves your loose desktop icons visible.",
+            ),
             Field::heading(field::SNAP_HEADING, "Moving and resizing spaces"),
             SNAP.field(config, env),
             FIT_TO_GRID.field(config, env),
@@ -397,6 +402,7 @@ pub(super) const CONFIG_SETTINGS: &[Setting<Config>] = &[
     UI_MODE,
     ICON_DOWNLOADS,
     TAKE_OVER_DESKTOP,
+    KEEP_LOOSE_ICONS_VISIBLE,
     SNAP,
     FIT_TO_GRID,
     SNAP_TO_SPACES,
@@ -521,6 +527,17 @@ pub(super) const TAKE_OVER_DESKTOP: Setting<Config> = Setting {
     control: Control::Toggle {
         get: |config, _| config.window.take_over_desktop,
         set: |config, on, _| config.window.take_over_desktop = on,
+    },
+};
+
+const KEEP_LOOSE_ICONS_VISIBLE: Setting<Config> = Setting {
+    id: field::KEEP_LOOSE_ICONS_VISIBLE,
+    label: "Keep loose icons visible",
+    effect: FieldEffect::Pending,
+    enabled: |_, _| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.keep_loose_icons_visible,
+        set: |config, on, _| config.window.keep_loose_icons_visible = on,
     },
 };
 

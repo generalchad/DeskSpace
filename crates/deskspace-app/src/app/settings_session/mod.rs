@@ -532,6 +532,7 @@ impl App {
         if let Some((id, command, effect)) = edit {
             let view_changed = matches!(&command, Command::SetSpaceView { .. });
             let fold_changed = matches!(&command, Command::SetSpaceFold { .. });
+            let never_hide_changed = matches!(&command, Command::SetSpaceNeverHide { .. });
             if self.dispatch(command, self.space_center(id)).is_applied() {
                 if view_changed && self.config.desktop.space(id).is_some_and(Space::is_lens) {
                     // A lens's worker sorts its list, so it needs the new
@@ -540,6 +541,9 @@ impl App {
                 }
                 if fold_changed {
                     self.record_fold_activity(ui, id);
+                }
+                if never_hide_changed {
+                    self.sync_quick_hide_visibility(ui);
                 }
                 match effect {
                     FieldEffect::Layout => self.schedule_preview(ui, Preview::relayout(id)),

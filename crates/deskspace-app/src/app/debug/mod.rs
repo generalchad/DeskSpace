@@ -122,7 +122,9 @@ impl App {
     fn debug_control(&self, ui: &Ui, id: DebugId) -> DebugControlKind {
         let has_spaces = !self.config.desktop.spaces().is_empty();
         match id {
-            DebugId::SpacesVisible => DebugControlKind::Toggle { on: self.visible },
+            DebugId::SpacesVisible => DebugControlKind::Toggle {
+                on: self.spaces_visible(),
+            },
             DebugId::OnTop => DebugControlKind::Toggle { on: ui.is_on_top() },
             DebugId::OutlineShadows => DebugControlKind::Toggle {
                 on: ui.shadows_outlined(),

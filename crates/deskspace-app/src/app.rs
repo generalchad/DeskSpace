@@ -275,7 +275,8 @@ pub struct App {
     /// The message each space shows on its notice bar until `Timer::Notice`
     /// clears it. Session-only.
     notices: HashMap<SpaceId, String>,
-    visible: bool,
+    /// Current hide mode for spaces and loose desktop icons (`app/visibility.rs`).
+    hide_mode: visibility::HideMode,
     /// Temporary Peek overlay session state (`app/visibility.rs`, D32).
     peek: visibility::PeekState,
     /// The registered global hotkeys, indexed by `hotkey_id`'s index.
@@ -335,7 +336,11 @@ impl App {
             onedrive_lenses: HashSet::new(),
             pending_new_lenses: HashSet::new(),
             notices: HashMap::new(),
-            visible: !hidden,
+            hide_mode: if hidden {
+                visibility::HideMode::SpacesOnly
+            } else {
+                visibility::HideMode::None
+            },
             peek: visibility::PeekState::default(),
             hotkeys: Hotkeys::default(),
             settings_ui: SettingsUi::default(),
@@ -491,13 +496,14 @@ impl App {
             return;
         };
         match binding.action {
-            HotkeyAction::ToggleSpaces => self.set_visible(ui, !self.visible),
+            HotkeyAction::ToggleSpaces => self.set_visible(ui, !self.spaces_visible()),
             HotkeyAction::NewSpace => {
                 self.create_space(ui, cursor_pos());
             }
             HotkeyAction::OpenSettings => self.open_settings(ui),
             HotkeyAction::Peek => self.toggle_peek(ui),
             HotkeyAction::TogglePrivacy => self.toggle_global_privacy(ui),
+            HotkeyAction::QuickHide => self.toggle_quick_hide(ui),
         }
     }
 
@@ -512,7 +518,7 @@ impl App {
         self.hotkeys.register_all(ui, &self.config.window);
         // The spaces appear as their windows are created, below; this
         // only settles whether they start hidden.
-        ui.set_spaces_visible(self.visible, Play::instant(Way::In));
+        ui.set_spaces_visible(self.spaces_visible(), &[], Play::instant(Way::In));
         self.sync_desktop_verbs();
         // Keep the stored Run path current after an install moves.
         if self.config.window.start_with_windows {

@@ -87,6 +87,9 @@ struct Runtime {
     composition: bool,
     spaces_visible: bool,
     spaces: HashMap<u64, HWND>,
+    /// Spaces kept visible while `!spaces_visible` (Quick-hide's "Never hide"
+    /// spaces, ROADMAP D35).
+    kept_visible: HashSet<u64>,
     /// Spaces that are tabs their group does not show (`Ui::hide_tab`):
     /// they stay hidden whatever shows the spaces, and nothing picks them.
     hidden_tabs: HashSet<u64>,
@@ -100,6 +103,9 @@ struct Runtime {
     /// The desktop layer window (ROADMAP D7), chrome-less and behind the
     /// spaces. Created only when the app asks for it (`--takeover-layer`).
     layer: Option<HWND>,
+    /// Whether the desktop layer window should be shown (`true` unless
+    /// Quick-hide hid loose desktop icons).
+    layer_visible: bool,
     /// Dark menus and settings window; set by the app (`Ui::set_ui_dark`).
     ui_dark: bool,
     /// The menu theme last flushed, so an unchanged mode skips the flush.
@@ -128,6 +134,12 @@ struct Runtime {
 }
 
 impl Runtime {
+    /// Whether space `id` should be on screen now: not a hidden tab, and
+    /// either spaces are shown or `id` is kept visible during Quick-hide.
+    fn is_space_shown(&self, id: u64) -> bool {
+        !self.hidden_tabs.contains(&id) && (self.spaces_visible || self.kept_visible.contains(&id))
+    }
+
     /// Every space window except the hidden tabs': the ones that show
     /// whenever the spaces do.
     fn showable_spaces(&self) -> Vec<HWND> {
@@ -494,11 +506,13 @@ pub fn run(options: RunOptions, handler: Box<dyn EventHandler>) -> Result<(), Pl
             composition,
             spaces_visible: true,
             spaces: HashMap::new(),
+            kept_visible: HashSet::new(),
             hidden_tabs: HashSet::new(),
             dying: Vec::new(),
             settings: None,
             debug: None,
             layer: None,
+            layer_visible: true,
             ui_dark: false,
             menus_dark: None,
             tray_tooltip: options.tray_tooltip.clone(),

@@ -308,6 +308,7 @@ impl App {
         for id in folded {
             self.run(ui, vec![Effect::FoldSpace(id)]);
         }
+        self.sync_quick_hide_visibility(ui);
         for id in touched {
             if self.config.desktop.space(id).is_some() {
                 self.restyle_space(ui, id);

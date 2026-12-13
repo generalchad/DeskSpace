@@ -1,14 +1,15 @@
 //! `App` visibility: showing and hiding spaces, the desktop entry, and
 //! start-with-Windows.
 
-use deskspace_core::Desktop;
 use deskspace_core::animation::Kind;
+use deskspace_core::geometry::Point;
+use deskspace_core::{Command, Desktop, Space, SpaceId};
 use deskspace_platform::{
     DesktopVerb, MenuEntry, Ui, Way, set_desktop_verbs, set_start_with_windows,
 };
 
 use super::menus::menu_item;
-use super::{App, MenuId};
+use super::{App, MenuId, Surface};
 
 pub(crate) fn tray_tooltip(desktop: &Desktop) -> String {
     let spaces = desktop.spaces().len();
@@ -16,6 +17,49 @@ pub(crate) fn tray_tooltip(desktop: &Desktop) -> String {
     let space_word = if spaces == 1 { "space" } else { "spaces" };
     let item_word = if items == 1 { "item" } else { "items" };
     format!("DeskSpace \u{2014} {spaces} {space_word}, {items} {item_word}")
+}
+
+/// How DeskSpace is hiding surfaces (ROADMAP D9, D35).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum HideMode {
+    #[default]
+    None,
+    /// "Hide spaces" (D9): hides every space; desktop icons stay visible.
+    SpacesOnly,
+    /// Quick-hide (D35): hides spaces without `never_hide`, and hides loose
+    /// desktop icons unless `keep_loose_icons_visible` is set.
+    QuickHide,
+}
+
+/// What spaces and loose desktop icons should be visible now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct VisibilityPlan {
+    pub(super) spaces_visible: bool,
+    pub(super) keep_never_hide: bool,
+    pub(super) hide_loose_icons: bool,
+}
+
+/// Pure visibility plan from `hide_mode`, active `peeking`, and the user's
+/// `keep_loose_icons_visible` setting. Peek reveals spaces temporarily without
+/// restoring desktop icons hidden by Quick-hide (D32, D35).
+pub(super) fn visibility_plan(
+    hide_mode: HideMode,
+    peeking: bool,
+    keep_loose_icons_visible: bool,
+) -> VisibilityPlan {
+    VisibilityPlan {
+        spaces_visible: peeking || hide_mode == HideMode::None,
+        keep_never_hide: !peeking && hide_mode == HideMode::QuickHide,
+        hide_loose_icons: hide_mode == HideMode::QuickHide && !keep_loose_icons_visible,
+    }
+}
+
+/// Next hide mode when Quick-hide is toggled (D35).
+pub(super) fn toggle_quick_hide_mode(current: HideMode) -> HideMode {
+    match current {
+        HideMode::QuickHide => HideMode::None,
+        HideMode::None | HideMode::SpacesOnly => HideMode::QuickHide,
+    }
 }
 
 /// Why an active Peek session ended (D32).
@@ -33,8 +77,7 @@ pub(super) enum PeekDismiss {
 /// What entering or leaving Peek asks the platform to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) struct PeekTransition {
-    pub(super) show_spaces: bool,
-    pub(super) hide_spaces: bool,
+    pub(super) animate_spaces: Option<Way>,
     pub(super) set_peek_zorder: Option<bool>,
 }
 
@@ -51,16 +94,16 @@ impl PeekState {
         self.active
     }
 
-    pub(super) fn toggle(&mut self, spaces_visible: bool, on_top: bool) -> PeekTransition {
+    pub(super) fn toggle(&mut self, hide_mode: HideMode, on_top: bool) -> PeekTransition {
         if self.active {
             return self.dismiss(PeekDismiss::Hotkey).unwrap_or_default();
         }
+        let was_hidden = hide_mode != HideMode::None;
         self.active = true;
-        self.was_hidden = !spaces_visible;
+        self.was_hidden = was_hidden;
         self.promoted_zorder = !on_top;
         PeekTransition {
-            show_spaces: !spaces_visible,
-            hide_spaces: false,
+            animate_spaces: was_hidden.then_some(Way::In),
             set_peek_zorder: (!on_top).then_some(true),
         }
     }
@@ -73,16 +116,89 @@ impl PeekState {
         let promoted_zorder = self.promoted_zorder;
         *self = Self::default();
         Some(PeekTransition {
-            show_spaces: false,
-            hide_spaces: was_hidden && reason != PeekDismiss::VisibilityChange,
+            animate_spaces: (was_hidden && reason != PeekDismiss::VisibilityChange)
+                .then_some(Way::Out),
             set_peek_zorder: promoted_zorder.then_some(false),
         })
     }
 }
 
 impl App {
+    pub(super) fn spaces_visible(&self) -> bool {
+        self.hide_mode == HideMode::None
+    }
+
+    pub(super) fn is_quick_hidden(&self) -> bool {
+        self.hide_mode == HideMode::QuickHide
+    }
+
+    pub(super) fn visibility_plan(&self) -> VisibilityPlan {
+        visibility_plan(
+            self.hide_mode,
+            self.peek.is_active(),
+            self.config.window.keep_loose_icons_visible,
+        )
+    }
+
+    /// Whether `space` should be on screen now (visible, not a hidden tab,
+    /// and kept when Quick-hidden if `never_hide`).
+    pub(super) fn space_is_shown(&self, space: &Space) -> bool {
+        if space.is_hidden_tab() {
+            return false;
+        }
+        let plan = self.visibility_plan();
+        plan.spaces_visible || (plan.keep_never_hide && space.never_hide())
+    }
+
+    fn keep_visible_ids(&self, plan: VisibilityPlan) -> Vec<u64> {
+        if !plan.keep_never_hide {
+            return Vec::new();
+        }
+        self.config
+            .desktop
+            .spaces()
+            .iter()
+            .filter(|space| space.never_hide())
+            .map(|space| space.id.0)
+            .collect()
+    }
+
+    fn apply_space_visibility(&mut self, ui: &mut Ui, way: Way) {
+        let plan = self.visibility_plan();
+        let keep = self.keep_visible_ids(plan);
+        ui.set_spaces_visible(plan.spaces_visible, &keep, self.play(Kind::Startup, way));
+    }
+
+    fn is_surface_hidden(&self, surface: Surface) -> bool {
+        match surface {
+            Surface::Space(id) => self
+                .config
+                .desktop
+                .space(id)
+                .is_some_and(|space| !self.space_is_shown(space)),
+            Surface::Desktop => self.visibility_plan().hide_loose_icons,
+        }
+    }
+
+    fn clear_hidden_interaction(&mut self, ui: &mut Ui) {
+        if self
+            .selection
+            .surface
+            .is_some_and(|surface| self.is_surface_hidden(surface))
+        {
+            self.clear_selection(ui);
+        }
+        if self
+            .edit
+            .surface()
+            .is_some_and(|surface| self.is_surface_hidden(surface))
+        {
+            self.cancel_edit(ui);
+        }
+    }
+
     pub(super) fn toggle_peek(&mut self, ui: &mut Ui) {
-        let transition = self.peek.toggle(self.visible, ui.is_on_top());
+        let transition = self.peek.toggle(self.hide_mode, ui.is_on_top());
         self.apply_peek_transition(ui, transition);
         tracing::debug!(active = self.peek.is_active(), "toggled peek");
     }
@@ -97,14 +213,15 @@ impl App {
     }
 
     fn apply_peek_transition(&mut self, ui: &mut Ui, transition: PeekTransition) {
-        if transition.show_spaces {
-            self.set_visible(ui, true);
+        if transition.animate_spaces == Some(Way::In) {
+            self.apply_space_visibility(ui, Way::In);
         }
         if let Some(active) = transition.set_peek_zorder {
             ui.set_peek(active);
         }
-        if transition.hide_spaces {
-            self.set_visible(ui, false);
+        if transition.animate_spaces == Some(Way::Out) {
+            self.clear_hidden_interaction(ui);
+            self.apply_space_visibility(ui, Way::Out);
         }
     }
 
@@ -118,18 +235,67 @@ impl App {
     }
 
     pub(super) fn set_visible(&mut self, ui: &mut Ui, visible: bool) {
-        if !visible {
-            self.dismiss_peek(ui, PeekDismiss::VisibilityChange);
-        }
+        let mode = if visible {
+            HideMode::None
+        } else {
+            HideMode::SpacesOnly
+        };
+        self.set_hide_mode(ui, mode);
+    }
+
+    pub(super) fn toggle_quick_hide(&mut self, ui: &mut Ui) {
+        self.set_hide_mode(ui, toggle_quick_hide_mode(self.hide_mode));
+    }
+
+    pub(super) fn set_hide_mode(&mut self, ui: &mut Ui, mode: HideMode) {
+        self.dismiss_peek(ui, PeekDismiss::VisibilityChange);
         self.dismiss_info_tip(ui);
-        if !visible {
-            self.clear_selection(ui);
-        }
-        self.visible = visible;
-        let way = if visible { Way::In } else { Way::Out };
-        ui.set_spaces_visible(visible, self.play(Kind::Startup, way));
+        self.hide_mode = mode;
+        self.clear_hidden_interaction(ui);
+        let way = if mode == HideMode::None {
+            Way::In
+        } else {
+            Way::Out
+        };
+        self.apply_space_visibility(ui, way);
+        self.sync_desktop_icons_visibility(ui);
         self.sync_desktop_verbs();
-        tracing::info!(visible, "toggled space visibility");
+        tracing::info!(?mode, "updated space visibility");
+    }
+
+    /// Refreshes which spaces are shown when a space's `never_hide` flag
+    /// changes while Quick-hide is active.
+    pub(super) fn sync_quick_hide_visibility(&mut self, ui: &mut Ui) {
+        if !self.is_quick_hidden() || self.peek.is_active() {
+            return;
+        }
+        self.clear_hidden_interaction(ui);
+        self.apply_space_visibility(ui, Way::Out);
+    }
+
+    /// Toggles whether Quick-hide leaves space `id` visible, as one undo
+    /// step.
+    pub(super) fn toggle_space_never_hide(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
+        let Some(on) = self
+            .config
+            .desktop
+            .space(id)
+            .map(|space| !space.never_hide())
+        else {
+            return;
+        };
+        let label = if on {
+            "Keep visible during quick-hide"
+        } else {
+            "Allow quick-hide to hide"
+        };
+        let (applied, effects) =
+            self.record_outcome(label, Command::SetSpaceNeverHide { id, on }, at, Vec::new());
+        self.run(ui, effects);
+        if applied {
+            self.sync_quick_hide_visibility(ui);
+            self.resnapshot_settings(ui, id);
+        }
     }
 
     /// Writes the desktop background verbs: New space and DeskSpace Settings
@@ -143,7 +309,7 @@ impl App {
             return;
         };
         let exe = exe.to_string_lossy();
-        let verbs = desktop_verbs(&exe, !self.visible);
+        let verbs = desktop_verbs(&exe, !self.spaces_visible());
         if let Err(error) = set_desktop_verbs(&verbs) {
             tracing::warn!(%error, "could not update the desktop menu entries");
         }
@@ -172,12 +338,16 @@ impl App {
     }
 
     pub(super) fn visibility_entry(&self) -> MenuEntry {
-        let label = if self.visible {
+        let label = if self.spaces_visible() {
             "Hide spaces"
         } else {
             "Show spaces"
         };
         menu_item(MenuId::ToggleVisible, label)
+    }
+
+    pub(super) fn quick_hide_entry(&self) -> MenuEntry {
+        menu_item(MenuId::QuickHide, "Quick-hide").checked(self.is_quick_hidden())
     }
 }
 
@@ -244,10 +414,9 @@ mod tests {
 
         // Visible spaces, not on-top: promotes z-order without showing/hiding.
         assert_eq!(
-            peek.toggle(true, false),
+            peek.toggle(HideMode::None, false),
             PeekTransition {
-                show_spaces: false,
-                hide_spaces: false,
+                animate_spaces: None,
                 set_peek_zorder: Some(true),
             }
         );
@@ -255,54 +424,53 @@ mod tests {
 
         // Toggle off with hotkey: demotes z-order, leaves spaces visible.
         assert_eq!(
-            peek.toggle(true, false),
+            peek.toggle(HideMode::None, false),
             PeekTransition {
-                show_spaces: false,
-                hide_spaces: false,
+                animate_spaces: None,
                 set_peek_zorder: Some(false),
             }
         );
         assert!(!peek.is_active());
 
-        // Hidden spaces: temporarily show on enter, re-hide on dismiss.
-        assert_eq!(
-            peek.toggle(false, false),
-            PeekTransition {
-                show_spaces: true,
-                hide_spaces: false,
-                set_peek_zorder: Some(true),
-            }
-        );
-        for reason in [
-            PeekDismiss::Hotkey,
-            PeekDismiss::Escape,
-            PeekDismiss::OutsideClick,
-            PeekDismiss::ItemOpen,
-            PeekDismiss::DragOut,
-            PeekDismiss::Shutdown,
-        ] {
-            let mut p = PeekState::default();
-            p.toggle(false, false);
+        // Hidden spaces (SpacesOnly or QuickHide): temporarily show on enter, re-hide on dismiss.
+        for hidden_mode in [HideMode::SpacesOnly, HideMode::QuickHide] {
             assert_eq!(
-                p.dismiss(reason),
-                Some(PeekTransition {
-                    show_spaces: false,
-                    hide_spaces: true,
-                    set_peek_zorder: Some(false),
-                }),
-                "{reason:?}"
+                peek.toggle(hidden_mode, false),
+                PeekTransition {
+                    animate_spaces: Some(Way::In),
+                    set_peek_zorder: Some(true),
+                }
             );
-            assert!(!p.is_active());
+            assert!(peek.dismiss(PeekDismiss::Hotkey).is_some());
+            for reason in [
+                PeekDismiss::Hotkey,
+                PeekDismiss::Escape,
+                PeekDismiss::OutsideClick,
+                PeekDismiss::ItemOpen,
+                PeekDismiss::DragOut,
+                PeekDismiss::Shutdown,
+            ] {
+                let mut p = PeekState::default();
+                p.toggle(hidden_mode, false);
+                assert_eq!(
+                    p.dismiss(reason),
+                    Some(PeekTransition {
+                        animate_spaces: Some(Way::Out),
+                        set_peek_zorder: Some(false),
+                    }),
+                    "{hidden_mode:?} {reason:?}"
+                );
+                assert!(!p.is_active());
+            }
         }
 
         // VisibilityChange already hid spaces, so it does not re-hide again.
         let mut p = PeekState::default();
-        p.toggle(false, false);
+        p.toggle(HideMode::QuickHide, false);
         assert_eq!(
             p.dismiss(PeekDismiss::VisibilityChange),
             Some(PeekTransition {
-                show_spaces: false,
-                hide_spaces: false,
+                animate_spaces: None,
                 set_peek_zorder: Some(false),
             })
         );
@@ -312,38 +480,144 @@ mod tests {
     fn peek_state_leaves_on_top_zorder_untouched() {
         let mut peek = PeekState::default();
         assert_eq!(
-            peek.toggle(true, true),
+            peek.toggle(HideMode::None, true),
             PeekTransition {
-                show_spaces: false,
-                hide_spaces: false,
+                animate_spaces: None,
                 set_peek_zorder: None,
             }
         );
         assert_eq!(
             peek.dismiss(PeekDismiss::Hotkey),
             Some(PeekTransition {
-                show_spaces: false,
-                hide_spaces: false,
+                animate_spaces: None,
                 set_peek_zorder: None,
             })
         );
 
         // Hidden + on_top still temporarily shows and re-hides without changing z-order.
         assert_eq!(
-            peek.toggle(false, true),
+            peek.toggle(HideMode::QuickHide, true),
             PeekTransition {
-                show_spaces: true,
-                hide_spaces: false,
+                animate_spaces: Some(Way::In),
                 set_peek_zorder: None,
             }
         );
         assert_eq!(
             peek.dismiss(PeekDismiss::Hotkey),
             Some(PeekTransition {
-                show_spaces: false,
-                hide_spaces: true,
+                animate_spaces: Some(Way::Out),
                 set_peek_zorder: None,
             })
         );
+    }
+
+    #[test]
+    fn visibility_plan_and_quick_hide_toggle_follow_d35() {
+        assert_eq!(toggle_quick_hide_mode(HideMode::None), HideMode::QuickHide);
+        assert_eq!(
+            toggle_quick_hide_mode(HideMode::SpacesOnly),
+            HideMode::QuickHide
+        );
+        assert_eq!(toggle_quick_hide_mode(HideMode::QuickHide), HideMode::None);
+
+        assert_eq!(
+            visibility_plan(HideMode::None, false, false),
+            VisibilityPlan {
+                spaces_visible: true,
+                keep_never_hide: false,
+                hide_loose_icons: false,
+            }
+        );
+        assert_eq!(
+            visibility_plan(HideMode::SpacesOnly, false, false),
+            VisibilityPlan {
+                spaces_visible: false,
+                keep_never_hide: false,
+                hide_loose_icons: false,
+            }
+        );
+        assert_eq!(
+            visibility_plan(HideMode::QuickHide, false, false),
+            VisibilityPlan {
+                spaces_visible: false,
+                keep_never_hide: true,
+                hide_loose_icons: true,
+            }
+        );
+        assert_eq!(
+            visibility_plan(HideMode::QuickHide, false, true),
+            VisibilityPlan {
+                spaces_visible: false,
+                keep_never_hide: true,
+                hide_loose_icons: false,
+            }
+        );
+        // Peeking while Quick-hidden shows spaces without showing desktop icons.
+        assert_eq!(
+            visibility_plan(HideMode::QuickHide, true, false),
+            VisibilityPlan {
+                spaces_visible: true,
+                keep_never_hide: false,
+                hide_loose_icons: true,
+            }
+        );
+    }
+
+    #[test]
+    fn quick_hide_keeps_never_hide_spaces_shown_and_hides_tabs() {
+        use crate::fixtures;
+        use deskspace_config::{Config, ConfigStore};
+        use deskspace_core::Rect;
+
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let normal =
+            fixtures::create_space(&mut app.config.desktop, "Normal", Rect::new(0, 0, 200, 150));
+        let pinned = fixtures::create_space(
+            &mut app.config.desktop,
+            "Pinned",
+            Rect::new(220, 0, 200, 150),
+        );
+        let hidden_tab =
+            fixtures::create_space(&mut app.config.desktop, "Tab", Rect::new(440, 0, 200, 150));
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetSpaceNeverHide {
+                id: pinned,
+                on: true,
+            },
+        );
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetSpaceNeverHide {
+                id: hidden_tab,
+                on: true,
+            },
+        );
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::MergeSpaces {
+                source: hidden_tab,
+                target: normal,
+                index: 1,
+            },
+        );
+        fixtures::apply(&mut app.config.desktop, Command::SelectTab { id: normal });
+
+        app.hide_mode = HideMode::QuickHide;
+        let plan = app.visibility_plan();
+        assert!(!app.space_is_shown(app.config.desktop.space(normal).unwrap()));
+        assert!(app.space_is_shown(app.config.desktop.space(pinned).unwrap()));
+        assert!(!app.space_is_shown(app.config.desktop.space(hidden_tab).unwrap()));
+        assert_eq!(app.keep_visible_ids(plan), vec![pinned.0, hidden_tab.0]);
+
+        app.hide_mode = HideMode::SpacesOnly;
+        assert!(!app.space_is_shown(app.config.desktop.space(pinned).unwrap()));
+        assert!(app.keep_visible_ids(app.visibility_plan()).is_empty());
+
+        app.peek.toggle(HideMode::QuickHide, false);
+        assert!(app.space_is_shown(app.config.desktop.space(normal).unwrap()));
+        assert!(app.space_is_shown(app.config.desktop.space(pinned).unwrap()));
+        assert!(!app.space_is_shown(app.config.desktop.space(hidden_tab).unwrap()));
     }
 }

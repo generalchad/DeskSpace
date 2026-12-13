@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use windows::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+use windows::Win32::UI::WindowsAndMessaging::{IsWindowVisible, SW_HIDE, ShowWindow};
 
 use super::*;
 use crate::render::{ItemLayout, Way};
@@ -104,9 +104,7 @@ impl Ui {
     /// spaces are hidden; then it shows with the rest. A hidden tab stays
     /// hidden.
     pub fn show_space(&mut self, id: u64, play: Play) {
-        let visible =
-            with_runtime(|runtime| runtime.spaces_visible && !runtime.hidden_tabs.contains(&id))
-                .unwrap_or(false);
+        let visible = with_runtime(|runtime| runtime.is_space_shown(id)).unwrap_or(false);
         if let (true, Some(hwnd)) = (visible, space_hwnd(id)) {
             // SAFETY: a live space window, and no runtime borrow is held.
             unsafe { space_animation::set_visible(hwnd, true, play) };
@@ -120,6 +118,7 @@ impl Ui {
     pub fn destroy_space(&mut self, id: u64, play: Play) {
         let Some(hwnd) = with_runtime(|runtime| {
             runtime.hidden_tabs.remove(&id);
+            runtime.kept_visible.remove(&id);
             let hwnd = runtime.spaces.remove(&id)?;
             runtime.dying.push(hwnd);
             Some(hwnd)
@@ -183,19 +182,31 @@ impl Ui {
         }
     }
 
-    /// Shows or hides every space with `play` (ROADMAP D12); an animation
-    /// already running the other way turns around from where it is. Hidden
-    /// tabs stay hidden.
-    pub fn set_spaces_visible(&mut self, visible: bool, play: Play) {
-        let windows = with_runtime(|runtime| {
+    /// Shows or hides spaces with `play` (ROADMAP D12, D35); an animation
+    /// already running the other way turns around from where it is. When
+    /// hiding, spaces in `keep_visible` stay shown (for Quick-hide's "Never
+    /// hide" spaces). Hidden tabs always stay hidden.
+    pub fn set_spaces_visible(&mut self, visible: bool, keep_visible: &[u64], play: Play) {
+        let targets: Vec<(HWND, bool)> = with_runtime(|runtime| {
             runtime.spaces_visible = visible;
-            runtime.showable_spaces()
+            runtime.kept_visible.clear();
+            if !visible {
+                runtime.kept_visible.extend(keep_visible.iter().copied());
+            }
+            runtime
+                .spaces
+                .iter()
+                .filter(|(id, _)| !runtime.hidden_tabs.contains(id))
+                .map(|(id, hwnd)| (*hwnd, runtime.is_space_shown(*id)))
+                .collect()
         })
         .unwrap_or_default();
-        for hwnd in windows {
+        for (hwnd, show) in targets {
+            let way = if show { Way::In } else { Way::Out };
+            let space_play = Play { way, ..play };
             // SAFETY: space windows are owned by this runtime, and no
             // runtime borrow is held.
-            unsafe { space_animation::set_visible(hwnd, visible, play) };
+            unsafe { space_animation::set_visible(hwnd, show, space_play) };
         }
     }
 
@@ -221,7 +232,7 @@ impl Ui {
     pub fn show_tab(&mut self, id: u64, over: Option<u64>) {
         let Some(visible) = with_runtime(|runtime| {
             runtime.hidden_tabs.remove(&id);
-            runtime.spaces_visible
+            runtime.is_space_shown(id)
         }) else {
             return;
         };
@@ -260,16 +271,22 @@ impl Ui {
         rect: Rect,
         style: SpaceStyle,
     ) -> Result<(), PlatformError> {
-        let Some((host, click_through, exists)) =
-            with_runtime(|runtime| (runtime.host, runtime.click_through, runtime.layer.is_some()))
-        else {
+        let Some((host, click_through, layer_visible, exists)) = with_runtime(|runtime| {
+            (
+                runtime.host,
+                runtime.click_through,
+                runtime.layer_visible,
+                runtime.layer.is_some(),
+            )
+        }) else {
             return Err(PlatformError::NotRunning);
         };
         if exists {
             return Ok(());
         }
-        let options =
+        let mut options =
             space_window::SpaceWindowOptions::desktop_layer(rect, style, host, click_through);
+        options.visible = layer_visible;
         let hwnd = space_window::create(options)?;
         // A new child goes above its siblings, so a hosted layer made after
         // the hosted spaces (takeover turned on from Settings) would cover
@@ -311,6 +328,38 @@ impl Ui {
             // SAFETY: the layer window was created by this runtime.
             unsafe {
                 let _ = DestroyWindow(hwnd);
+            }
+        }
+    }
+
+    pub fn has_desktop_layer(&self) -> bool {
+        with_runtime(|runtime| runtime.layer.is_some()).unwrap_or(false)
+    }
+
+    /// Shows or hides the takeover desktop layer window (ROADMAP D35).
+    /// Remembered in `layer_visible` so a layer recreated while hidden starts
+    /// hidden too.
+    pub fn set_desktop_layer_visible(&mut self, visible: bool) {
+        let layer = with_runtime(|runtime| {
+            runtime.layer_visible = visible;
+            runtime.layer
+        })
+        .flatten();
+        let Some(hwnd) = layer else {
+            return;
+        };
+        // SAFETY: `hwnd` is the runtime's own desktop layer window, and no
+        // runtime borrow is held.
+        unsafe {
+            if IsWindowVisible(hwnd).as_bool() == visible {
+                return;
+            }
+            if visible {
+                space_window::show(hwnd);
+                space_window::sink(hwnd);
+                space_window::reanchor_desktop_stack();
+            } else {
+                let _ = ShowWindow(hwnd, SW_HIDE);
             }
         }
     }

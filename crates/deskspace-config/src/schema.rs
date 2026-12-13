@@ -48,6 +48,9 @@ pub struct WindowSettings {
     /// Turns Privacy mode for every space on or off (ROADMAP D34). Empty
     /// means unbound.
     pub privacy_hotkey: String,
+    /// Hides or shows spaces and desktop icons together (Quick-hide, ROADMAP
+    /// D35). Empty means unbound.
+    pub quick_hide_hotkey: String,
     /// Start with the spaces hidden (`--show` overrides it).
     pub start_hidden: bool,
     /// Run DeskSpace at sign-in through the per-user `Run` key.
@@ -221,6 +224,7 @@ impl Default for WindowSettings {
             settings_hotkey: String::new(),
             peek_hotkey: String::new(),
             privacy_hotkey: String::new(),
+            quick_hide_hotkey: String::new(),
             start_hidden: false,
             start_with_windows: false,
             take_over_desktop: false,
@@ -912,6 +916,18 @@ mod tests {
         let text = toml::to_string(&config).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
         assert!(back.window.keep_loose_icons_visible);
+    }
+
+    #[test]
+    fn quick_hide_hotkey_defaults_to_empty_and_round_trips() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert!(parsed.window.quick_hide_hotkey.is_empty());
+
+        let mut config = Config::new();
+        config.window.quick_hide_hotkey = "Ctrl+Alt+Q".to_string();
+        let text = toml::to_string(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(back.window.quick_hide_hotkey, "Ctrl+Alt+Q");
     }
 
     #[test]

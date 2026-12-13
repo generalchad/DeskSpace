@@ -215,10 +215,15 @@ pub(crate) enum MenuId {
     HideFromCapture = 111,
     /// The tray's "Privacy mode" check, for every space (D34).
     GlobalPrivacy = 112,
+    /// The tray's "Quick-hide" toggle, hiding spaces and desktop icons (D35).
+    QuickHide = 113,
+    /// The space menu's "Never hide" check, keeping the space visible during
+    /// Quick-hide (D35).
+    NeverHide = 114,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 93] = [
+    pub(crate) const ALL: [Self; 95] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -312,6 +317,8 @@ impl MenuId {
         Self::PrivacyMode,
         Self::HideFromCapture,
         Self::GlobalPrivacy,
+        Self::QuickHide,
+        Self::NeverHide,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {

@@ -31,6 +31,8 @@ pub struct SpaceSnapshot {
     pub privacy: bool,
     /// Whether the space is kept out of screen captures (D34).
     pub exclude_capture: bool,
+    /// Whether Quick-hide leaves the space visible (D35).
+    pub never_hide: bool,
 }
 
 impl SpaceSnapshot {
@@ -46,6 +48,7 @@ impl SpaceSnapshot {
             folder: space.folder_view().cloned(),
             privacy: space.privacy(),
             exclude_capture: space.exclude_capture(),
+            never_hide: space.never_hide(),
         }
     }
 
@@ -95,6 +98,14 @@ impl SpaceSnapshot {
                 on: self.exclude_capture,
             },
         ]
+    }
+
+    /// The command that puts the space's Quick-hide "Never hide" flag back.
+    pub fn restore_never_hide(&self) -> Command {
+        Command::SetSpaceNeverHide {
+            id: self.id,
+            on: self.never_hide,
+        }
     }
 
     /// The command that puts a lens's folder view back, if it had one.

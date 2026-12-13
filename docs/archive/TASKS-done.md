@@ -7268,3 +7268,4 @@ takes an id listed here or used anywhere above
 - **K21.** Move the icon sets' download decisions from `app.rs` into `app/space_icons.rs` (app).
 - **K22.** Split `app/settings_session.rs`: Apply and Cancel into `settings_session/apply_cancel.rs` (app).
 - **C36b.** Quick-hide data: the keep-loose-icons setting, the never-hide flag, and `SetSpaceNeverHide` (junior, core, config).
+- **C36c.** Quick-hide from the tray and a hotkey (senior, platform, app).

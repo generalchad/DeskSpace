@@ -196,17 +196,29 @@ impl App {
         true
     }
 
-    /// Brings the layer and Explorer-icon hiding in line with the settings:
-    /// draw the layer, then hide or restore Explorer's icons. Hiding waits
-    /// until the layer is up, so a failure never leaves the desktop blank.
+    /// Brings the layer and Explorer-icon hiding in line with the settings and
+    /// Quick-hide state: draw the layer, then hide or restore Explorer's icons.
+    /// Hiding waits until the layer is up when takeover is on, so a failure
+    /// never leaves the desktop blank.
     pub(in crate::app) fn apply_takeover(&mut self, ui: &mut Ui) {
-        let takeover = self.desktop_takeover();
         // Follow the Desktop folder while the layer is drawn, and every
         // lens's folder, so files added or removed outside DeskSpace reach
         // what DeskSpace draws (M4 phase 2).
         self.sync_watches(ui);
-        let layer_up = self.sync_desktop_layer(ui);
-        if takeover && layer_up {
+        let _ = self.sync_desktop_layer(ui);
+        if !self.layer_active() {
+            ui.destroy_desktop_layer();
+        }
+        self.sync_desktop_icons_visibility(ui);
+    }
+
+    /// Shows or hides the takeover layer and Explorer's desktop listview so
+    /// desktop icons follow both takeover and Quick-hide (D8, D35).
+    pub(in crate::app) fn sync_desktop_icons_visibility(&mut self, ui: &mut Ui) {
+        let hide_loose = self.visibility_plan().hide_loose_icons;
+        ui.set_desktop_layer_visible(!hide_loose);
+        let layer_up = self.layer_active() && ui.has_desktop_layer();
+        if should_hide_explorer_icons(self.desktop_takeover(), layer_up, hide_loose) {
             // Tests must not hide the developer's real desktop.
             if !cfg!(test) {
                 // The watchdog must be running before the icons are hidden, so
@@ -221,9 +233,6 @@ impl App {
             }
             Self::clear_timer(ui, Timer::Health);
         }
-        if !self.layer_active() {
-            ui.destroy_desktop_layer();
-        }
     }
 
     /// The health timer: re-hide Explorer's icons if it recreated its layer
@@ -235,7 +244,7 @@ impl App {
     /// occurrence is logged with what Windows reports, and whether the
     /// repair held.
     pub(in crate::app) fn check_taskbars(&mut self, ui: &mut Ui) {
-        if !self.layer_active() {
+        if !self.layer_active() || self.visibility_plan().hide_loose_icons {
             self.layer.taskbar_blocked = false;
             return;
         }
@@ -317,11 +326,29 @@ impl App {
     }
 }
 
+/// Whether Explorer's desktop listview should be hidden now: either takeover
+/// is active with the layer window up, or Quick-hide is hiding loose icons.
+fn should_hide_explorer_icons(takeover: bool, layer_up: bool, hide_loose_icons: bool) -> bool {
+    (takeover && layer_up) || hide_loose_icons
+}
+
 #[cfg(test)]
 mod tests {
     use deskspace_config::{Config, ConfigStore};
 
     use super::*;
+
+    #[test]
+    fn should_hide_explorer_icons_covers_takeover_and_quick_hide() {
+        assert!(!should_hide_explorer_icons(false, false, false));
+        assert!(!should_hide_explorer_icons(false, true, false));
+        assert!(!should_hide_explorer_icons(true, false, false));
+        assert!(should_hide_explorer_icons(true, true, false));
+        assert!(should_hide_explorer_icons(false, false, true));
+        assert!(should_hide_explorer_icons(false, true, true));
+        assert!(should_hide_explorer_icons(true, false, true));
+        assert!(should_hide_explorer_icons(true, true, true));
+    }
 
     #[test]
     fn the_session_takeover_wins_without_touching_the_setting() {

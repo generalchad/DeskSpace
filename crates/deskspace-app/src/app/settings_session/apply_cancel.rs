@@ -50,8 +50,14 @@ impl App {
         let takeover_changed = self.settings_ui.session.as_ref().is_some_and(|session| {
             session.saved_window.take_over_desktop != self.config.window.take_over_desktop
         });
+        let keep_loose_changed = self.settings_ui.session.as_ref().is_some_and(|session| {
+            session.saved_window.keep_loose_icons_visible
+                != self.config.window.keep_loose_icons_visible
+        });
         if takeover_changed {
             self.apply_takeover(ui);
+        } else if keep_loose_changed {
+            self.sync_desktop_icons_visibility(ui);
         }
         let update_check_changed = self.settings_ui.session.as_ref().is_some_and(|session| {
             session.saved_window.check_for_updates != self.config.window.check_for_updates
@@ -90,6 +96,8 @@ impl App {
             Self::clear_timer(ui, Timer::Preview);
         }
         self.clear_highlight(ui);
+        let keep_loose_changed = session.saved_window.keep_loose_icons_visible
+            != self.config.window.keep_loose_icons_visible;
         let restyle = settings::needs_restyle(&session, &self.config);
         // A revert re-flows when the grid changed: the layout itself, the
         // icon size that scales it, or a Match Explorer toggle, which
@@ -97,6 +105,9 @@ impl App {
         let relayout = settings::needs_relayout(&session, &self.config);
         self.restore_spaces(ui, &session.saved_spaces);
         session.revert(&mut self.config);
+        if keep_loose_changed {
+            self.sync_desktop_icons_visibility(ui);
+        }
         ui.set_ui_dark(self.ui_dark());
         self.sync_typography(ui);
         if restyle {
@@ -149,6 +160,9 @@ impl App {
                 .restore_privacy()
                 .map(|command| self.dispatch(command, at).is_applied())
                 .contains(&true);
+            let never_hide_restored = self
+                .dispatch(snapshot.restore_never_hide(), at)
+                .is_applied();
             if look_restored
                 || view_restored
                 || tabs_restored
@@ -159,6 +173,9 @@ impl App {
             {
                 self.restyle_space(ui, snapshot.id);
                 self.reflow_space(ui, snapshot.id);
+            }
+            if never_hide_restored {
+                self.sync_quick_hide_visibility(ui);
             }
             if fold_restored {
                 self.arm_fold_timer(ui, std::time::Instant::now());

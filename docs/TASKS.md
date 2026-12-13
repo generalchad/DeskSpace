@@ -34,8 +34,9 @@ are collected in section V instead of blocking:
 2. **Pre-v0.4 groundwork:** done. C21 made normal spaces hold shortcuts
    (D3), ahead of C29; its on-screen checks are the C21a and C21b rows in
    section V.
-3. **v0.4 "Flow" (M5) flagships:** C36c and C36e (Quick-hide, then its
-   double-click on the shared Explorer mouse hook, D35), and C39 / C50 (Icon tint and Wallpaper tint, D37,
+3. **v0.4 "Flow" (M5) flagships:** C36e (Quick-hide's double-click on the
+   shared Explorer mouse hook, D35; tray and hotkey Quick-hide `C36c` is
+   built), and C39 / C50 (Icon tint and Wallpaper tint, D37,
    reusing `C38`'s shared wallpaper sampler). (C37 Fold open modes, C38 Mica
    backdrop, and C25 Privacy mode & capture exclusion are built.)
 4. **Stability alongside:** P52 (dropped UNC share hang on a lens) is the
@@ -836,39 +837,16 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
     segment.
 
 - [ ] **C36. Quick-hide and auto-hide (ROADMAP F-10, F-11, F-77, D35; core,
-  config, app, platform).** Design in `ROADMAP.md` D35 and D27.
-  - [ ] **C36c (senior, platform, app).** Quick-hide from the tray and a
-    hotkey. C36b landed the data: `WindowSettings::keep_loose_icons_visible`,
-    `Space::never_hide`, and `Command::SetSpaceNeverHide`. Decided 2026-12-13
-    (maintainer): nothing that does nothing ships ahead of the hiding, so
-    everything else C36b listed moved here.
-    - The pure Quick-hide transitions, with tests: Peek stays a temporary
-      reveal while hidden, as `PeekState` is for "Hide spaces".
-    - A tray entry beside "Hide spaces", which stays spaces-only (D9), and a
-      hotkey binding (the global hotkey recipe).
-    - Controls: "Keep loose icons visible" as a `CONFIG_SETTINGS` row on the
-      Desktop page under "Desktop icons", beside Take over the desktop.
-      "Never hide" as a checked space-menu entry and a row on the space's
-      own page, as the Privacy switches are, and Cancel restores it as
-      `SpaceSnapshot::restore_privacy` does.
-    - Platform: hide every space but the "Never hide" ones (the runtime shows
-      or hides all spaces at once today, `Ui::set_spaces_visible`), and the
-      desktop's icons unless kept: the layer when takeover is on, otherwise
-      Explorer's listview through `desktop_icons::hide` with the watchdog
-      armed. Startup's Out and In play (`D12`).
-    - Update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
-      `CHANGELOG.md`.
-    - **[needs human]** check: the tray entry and the hotkey with takeover
-      off and on, "Keep loose icons visible", "Never hide", Peek while
-      hidden, and that exit and a crash restore Explorer's icons.
-  - [ ] **C36e (senior, platform, app).** After: C36c. Double-clicking an
+  config, app, platform).** Design in `ROADMAP.md` D35 and D27. Quick-hide
+  from the tray and a hotkey (`C36c`) is built (on-screen check in section V).
+  - [ ] **C36e (senior, platform, app).** Double-clicking an
     empty spot of the desktop toggles Quick-hide: the taken-over layer
     handles it, and with takeover off the shared `WH_MOUSE_LL` hook on
     `win32/hook_thread.rs` detects it without swallowing input (D27). Update
     `CONTEXT.md` and `README.md`. **[needs human]** check: double-click empty
     desktop with takeover off and on, and a double-click on an icon or a
     space still opens it.
-  - [ ] **C36d (senior, app, platform).** After: C36c. Add optional
+  - [ ] **C36d (senior, app, platform).** Add optional
     auto-hide after idle (`F-11`) in `WindowSettings` and Settings, reusing
     Quick-hide's hide/reveal path with idle timer reset on desktop/space
     activity.
@@ -2098,6 +2076,7 @@ that has it.
 | C55 (D6) | After the first tag cut with this change (maintainer, on GitHub): the release run's "Refresh the pre-release update feed" step created the `update-prerelease` pre-release, its `latest.json` names that tag, and the Releases page's Latest badge stays on the newest stable release. On an installed build older than a published pre-release: with Settings > Updates & About > "Get pre-release updates" off, "Check for updates now" offers nothing newer than the latest stable release; Apply it on and the same check offers the pre-release, which installs and relaunches. A later stable tag of an older line (a 0.x.y fix after a newer pre-release) leaves the feed on the pre-release, and the run's log says so. |
 | C25d (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, on Acrylic, Blur, Mica, Solid, and Clear, on a normal space and a lens over a throwaway folder in Large icons, List, Details (Date, Type, and Size shown, grouped by Type), Tiles, and Content: turn on the space menu's **Privacy** › **Privacy mode**. At rest each icon is a soft patch of its colors with no readable shape, and each name, Details cell, tile or Content line, and group header is a row of rounded bars, one per word, where the text would sit and never wider than its column; no letter shows. Point at the space: everything shows at once, with no flicker; leave: it masks again after about 400 ms. Right-click an item and move into the menu, rename an item and the title with `F2`, and move the selection with the arrow keys after the pointer leaves: it stays revealed through each. No info tip shows over a masked item. The tray's "Privacy mode for every space", Settings > General's "Privacy mode for all spaces", and a bound hotkey mask every space and lens but not the taken-over desktop's icons, act at once, survive Cancel, and are off after a restart; the View page's Privacy card previews the space's own switches and Cancel puts them back. Delete, fold, and hide a masked space with Magic lamp: the lamp shows the blurred icons and bars, never the names. Repeat the masking once with `--placement desktop-background` (spaces drawn without composition). Turn on **Hide from screen capture**: the space stays on screen, while `Win+Shift+S`, PrintScreen, and a Teams or OBS screen share show what is behind it, its shadow, and its animations; turned off, they show it again. |
 | Privacy choices (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, with "Privacy mode for all spaces" on, a lens browsed into a subfolder, a tab group of two spaces, and a space with per-space tabs: Settings > DeskSpace > General's Privacy card lists "Blur icons", "Hide item names and details", "Hide titles and tabs" (off), and "Show a space when you point at it", with a note under them. Turn each off and on: every masked space follows at once, icons sharp or blurred, names as letters or bars. With "Hide titles and tabs" on, the title, the lens's `… › Sub` title, every tab-group tab, and every per-space tab are bars, the title icon stays, a folded or compact space shows only bars, and no tooltip names the lens's folder; renaming the title shows the real title. With "Hide item names and details" off, item tooltips come back. With "Show a space when you point at it" off, pointing leaves a space masked, while `F2` and the arrow keys still reveal it, and with titles hidden too, `Ctrl`+wheel over it shows bars for the zoom pop-up's title. Cancel puts every choice back and repaints; Apply keeps them after a restart, and Export settings… carries them. |
+| C36c (D35) | With a scratch `--config`, both with Takeover off and with Takeover on, and at least one normal space, one lens, and one tab group: bind a Quick-hide hotkey in **Settings > Hotkeys**, mark one space **Never hide** (via its space menu and via **Settings > This space > View > Quick-hide**, checking `Ctrl+Z` and Settings `Cancel`), and toggle **Quick-hide** from the tray (beside **Hide spaces**) and via the hotkey. Verify spaces without **Never hide** and loose desktop icons (Explorer's icons when takeover is off, the desktop layer when takeover is on) hide and return cleanly with Startup Out/In animations, **Never hide** spaces stay visible and interactive (and toggling **Never hide** while Quick-hidden updates the space live), and **Hide spaces** still hides only spaces. Toggle **Settings > DeskSpace > Desktop > Keep loose icons visible** (testing Apply and Cancel) and confirm loose icons stay visible during Quick-hide. While Quick-hidden, trigger **Peek spaces** / `Esc` and verify hidden spaces temporarily appear without flashing desktop icons and return to Quick-hidden on dismiss. Finally, verify both clean Exit (`Exit DeskSpace`) and a forced kill / `--debug` Crash while Quick-hidden restore Explorer's desktop icons. |
 
 ## Found while working
 

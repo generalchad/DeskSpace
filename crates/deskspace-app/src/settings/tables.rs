@@ -362,6 +362,7 @@ pub enum HotkeyAction {
     OpenSettings,
     Peek,
     TogglePrivacy,
+    QuickHide,
 }
 
 /// A global hotkey the Hotkeys page can bind: what it does, the field that
@@ -392,7 +393,7 @@ impl HotkeyBinding {
 /// its `WindowSettings` field, its two `field::` ids, and (for a new action)
 /// a `HotkeyAction` variant; the app registers, applies, and dispatches every
 /// binding from this table.
-pub const HOTKEY_BINDINGS: [HotkeyBinding; 5] = [
+pub const HOTKEY_BINDINGS: [HotkeyBinding; 6] = [
     HotkeyBinding {
         action: HotkeyAction::ToggleSpaces,
         field: field::HOTKEY,
@@ -432,6 +433,14 @@ pub const HOTKEY_BINDINGS: [HotkeyBinding; 5] = [
         label: "Turn privacy mode on or off",
         stored: |window| &window.privacy_hotkey,
         stored_mut: |window| &mut window.privacy_hotkey,
+    },
+    HotkeyBinding {
+        action: HotkeyAction::QuickHide,
+        field: field::HOTKEY_QUICK_HIDE,
+        note: field::HOTKEY_QUICK_HIDE_NOTE,
+        label: "Quick-hide spaces and desktop icons",
+        stored: |window| &window.quick_hide_hotkey,
+        stored_mut: |window| &mut window.quick_hide_hotkey,
     },
 ];
 
@@ -678,6 +687,7 @@ mod tests {
         assert_eq!(window.settings_hotkey, "Ctrl+F3");
         assert_eq!(window.peek_hotkey, "Ctrl+F4");
         assert_eq!(window.privacy_hotkey, "Ctrl+F5");
+        assert_eq!(window.quick_hide_hotkey, "Ctrl+F6");
         for (slot, binding) in HOTKEY_BINDINGS.iter().enumerate() {
             assert_eq!(binding.text(&window), format!("Ctrl+F{}", slot + 1));
         }
@@ -751,6 +761,7 @@ mod tests {
             HotkeyAction::OpenSettings,
             HotkeyAction::Peek,
             HotkeyAction::TogglePrivacy,
+            HotkeyAction::QuickHide,
         ] {
             let count = HOTKEY_BINDINGS
                 .iter()

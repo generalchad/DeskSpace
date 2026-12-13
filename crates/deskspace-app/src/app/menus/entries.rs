@@ -419,6 +419,7 @@ pub(super) fn tray_menu_entries(
     undo: [MenuEntry; 2],
     has_debug: bool,
     visibility: MenuEntry,
+    quick_hide: MenuEntry,
     peek: MenuEntry,
     privacy: MenuEntry,
     ready_version: Option<&str>,
@@ -433,7 +434,7 @@ pub(super) fn tray_menu_entries(
     if has_debug {
         entries.push(menu_item(MenuId::Debug, "Debug\u{2026}"));
     }
-    entries.extend([visibility, peek, privacy]);
+    entries.extend([visibility, quick_hide, peek, privacy]);
     entries.extend(new_entries());
     entries.extend([
         MenuEntry::Separator,
@@ -1265,5 +1266,24 @@ mod tests {
                 (Some(MenuId::HideFromCapture), true),
             ]
         );
+    }
+
+    #[test]
+    fn tray_menu_places_quick_hide_beside_visibility() {
+        let entries = tray_menu_entries(
+            undo_menu_entries(None, None),
+            false,
+            menu_item(MenuId::ToggleVisible, "Hide spaces"),
+            menu_item(MenuId::QuickHide, "Quick-hide").checked(true),
+            menu_item(MenuId::Peek, "Peek spaces"),
+            menu_item(MenuId::GlobalPrivacy, "Privacy mode"),
+            None,
+        );
+        let checks = item_checks(&entries);
+        let toggle_at = checks
+            .iter()
+            .position(|(id, _)| *id == Some(MenuId::ToggleVisible))
+            .unwrap();
+        assert_eq!(checks[toggle_at + 1], (Some(MenuId::QuickHide), true));
     }
 }

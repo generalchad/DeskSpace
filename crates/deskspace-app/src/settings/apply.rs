@@ -5,7 +5,7 @@ use super::config_pages::{ANIMATION_SETTINGS, CONFIG_SETTINGS};
 use super::fold_fields::{NEW_SPACE_FOLD_SETTINGS, fold_edit};
 use super::ids::field;
 use super::look_pages::{LOOK_SETTINGS, SHADOW_SETTINGS};
-use super::pages::{FOLDER_SETTINGS, TAB_SETTINGS, parse_patterns, privacy_edit};
+use super::pages::{FOLDER_SETTINGS, TAB_SETTINGS, never_hide_edit, parse_patterns, privacy_edit};
 use super::session::Session;
 use super::setting;
 use super::tables::{
@@ -302,6 +302,9 @@ pub fn space_edit(
         return Some(edit);
     }
     if let Some(edit) = privacy_edit(config, session, id, &value) {
+        return Some(edit);
+    }
+    if let Some(edit) = never_hide_edit(config, session, id, &value) {
         return Some(edit);
     }
     if let Some(edit) = tabs_edit(config, session, id, &value) {
@@ -663,6 +666,20 @@ mod tests {
         );
         assert_eq!(effect, FieldEffect::Pending);
         assert!(config.window.take_over_desktop);
+    }
+
+    #[test]
+    fn keep_loose_icons_visible_is_pending() {
+        let (mut config, mut session) = setup();
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::KEEP_LOOSE_ICONS_VISIBLE,
+            FieldValue::Toggle(true),
+            true,
+        );
+        assert_eq!(effect, FieldEffect::Pending);
+        assert!(config.window.keep_loose_icons_visible);
     }
 
     #[test]
@@ -1848,5 +1865,34 @@ mod tests {
             config.desktop.space(id).unwrap().view().thumbnails,
             Thumbnails::Automatic
         );
+    }
+
+    #[test]
+    fn space_never_hide_edit_emits_command_and_cancel_restores() {
+        let (mut config, id) = config_with_space("Work");
+        let mut session = Session::new(&config);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
+
+        let (target_id, command, effect) = space_edit(
+            &config,
+            &mut session,
+            field::SPACE_NEVER_HIDE,
+            FieldValue::Toggle(true),
+            true,
+            Path::new(""),
+        )
+        .unwrap();
+        assert_eq!(target_id, id);
+        assert_eq!(effect, FieldEffect::Appearance);
+        assert_eq!(command, Command::SetSpaceNeverHide { id, on: true });
+        assert!(session.dirty);
+        assert!(config.desktop.apply(command, Rect::default()).is_applied());
+        assert!(config.desktop.space(id).unwrap().never_hide());
+
+        apply(
+            &mut config.desktop,
+            session.saved_spaces[0].restore_never_hide(),
+        );
+        assert!(!config.desktop.space(id).unwrap().never_hide());
     }
 }
