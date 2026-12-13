@@ -27,6 +27,11 @@ use deskspace_platform::{GlyphCache, Icon, IconChoice, IconPickerRequest, Picker
 
 use super::App;
 use super::ICONS_WAKE;
+use super::Timer;
+
+/// How long the icon consent question waits, so a new space's animation
+/// starts and an OLE drop returns first.
+const ICON_CONSENT_DELAY_MS: u32 = 300;
 
 /// What one set's cache holds, or why it cannot be used.
 #[derive(Debug)]
@@ -336,6 +341,69 @@ impl SpaceIcons {
 }
 
 impl App {
+    /// Decides what to do about one icon set and does it: read the cache, ask
+    /// the user once, download it, or leave it. The one place a download is
+    /// decided (D16).
+    pub(super) fn need_icon_set(&mut self, ui: &mut Ui, spec: &'static IconSetSpec) {
+        match self.icon_step(spec) {
+            IconStep::Nothing | IconStep::Unavailable => {}
+            IconStep::Load => self.space_icons.load(&self.store, ui, spec),
+            IconStep::Fetch => self.space_icons.fetch(&self.store, ui, spec),
+            IconStep::Ask => {
+                self.space_icons.set_pending(spec);
+                Self::set_timer(ui, Timer::IconConsent, ICON_CONSENT_DELAY_MS);
+            }
+        }
+    }
+
+    /// The next step for one icon set, from its state and the user's answer.
+    pub(in crate::app) fn icon_step(&self, spec: &'static IconSetSpec) -> IconStep {
+        next_step(
+            self.space_icons.state(spec.prefix),
+            self.config.window.icon_downloads,
+            self.space_icons.asked(),
+            deskspace_update::is_configured(),
+        )
+    }
+
+    /// Asks whether DeskSpace may download the icon set once, and remembers
+    /// the answer. Esc counts as "No thanks".
+    pub(super) fn ask_icon_consent(&mut self, ui: &mut Ui) {
+        let Some(spec) = self.space_icons.take_pending() else {
+            return;
+        };
+        let text = format!(
+            "Space icons come from {} by {}, {}. DeskSpace downloads that set once, from \
+             DeskSpace's releases on GitHub, and asks nothing else of you: nothing about you \
+             or your files is sent.\n\nYou can change this later in Settings > General.",
+            spec.label, spec.author, spec.license
+        );
+        let allowed = ui.choose(
+            "Show icons on spaces?",
+            &text,
+            &["Download icons", "No thanks"],
+            0,
+        ) == Some(0);
+        self.config.window.icon_downloads = if allowed {
+            IconDownloads::Allowed
+        } else {
+            IconDownloads::Declined
+        };
+        self.schedule_save(ui);
+        if allowed {
+            for spec in SpaceIcons::sets_in_use(self.config.desktop.spaces()) {
+                self.need_icon_set(ui, spec);
+            }
+            // "Suggest icons" needs the default set even when no space asks
+            // for it yet.
+            if self.space_icons.pending_suggest() {
+                self.need_icon_set(ui, default_set());
+            }
+        } else {
+            self.space_icons.set_pending_suggest(false);
+        }
+    }
+
     /// Opens the icon picker for `id`, from its title's rename on the desktop
     /// (D16) or the settings window's header, and applies a choice at once.
     /// Keys go to the picker meanwhile, and a desktop rename stays open

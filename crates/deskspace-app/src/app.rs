@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use deskspace_config::{Config, ConfigStore, IconDownloads, IconSetSpec, default_set};
+use deskspace_config::{Config, ConfigStore};
 use deskspace_core::geometry::Point;
 use deskspace_core::{Command, ItemId, SpaceId, UnavailableReason};
 use deskspace_platform::{
@@ -64,7 +64,7 @@ use pointer::PointerState;
 use rename::EditState;
 use selection::Selection;
 use settings_session::SettingsUi;
-use space_icons::{IconStep, SpaceIcons};
+use space_icons::SpaceIcons;
 use undo::UndoStack;
 use update::UpdateState;
 pub(crate) use view::{LayerState, SystemLook, ViewCache};
@@ -82,9 +82,6 @@ const ICON_SIZE_WHEEL_STEP: i32 = 10;
 const UPDATE_WAKE: usize = 0;
 const UPDATE_DOWNLOADED_WAKE: usize = 1;
 const ICONS_WAKE: usize = 2;
-/// How long the icon consent question waits, so a new space's animation
-/// starts and an OLE drop returns first.
-const ICON_CONSENT_DELAY_MS: u32 = 300;
 
 /// The event id the platform gives the chrome-less desktop layer window
 /// (`Ui::create_desktop_layer`). Real spaces get ids from `Desktop::next_space_id`
@@ -458,69 +455,6 @@ impl App {
 
     fn clear_timer(ui: &mut Ui, timer: Timer) {
         ui.clear_timer(timer as usize);
-    }
-
-    /// Decides what to do about one icon set and does it: read the cache, ask
-    /// the user once, download it, or leave it. The one place a download is
-    /// decided (D16).
-    pub(super) fn need_icon_set(&mut self, ui: &mut Ui, spec: &'static IconSetSpec) {
-        match self.icon_step(spec) {
-            IconStep::Nothing | IconStep::Unavailable => {}
-            IconStep::Load => self.space_icons.load(&self.store, ui, spec),
-            IconStep::Fetch => self.space_icons.fetch(&self.store, ui, spec),
-            IconStep::Ask => {
-                self.space_icons.set_pending(spec);
-                Self::set_timer(ui, Timer::IconConsent, ICON_CONSENT_DELAY_MS);
-            }
-        }
-    }
-
-    /// The next step for one icon set, from its state and the user's answer.
-    pub(in crate::app) fn icon_step(&self, spec: &'static IconSetSpec) -> IconStep {
-        space_icons::next_step(
-            self.space_icons.state(spec.prefix),
-            self.config.window.icon_downloads,
-            self.space_icons.asked(),
-            deskspace_update::is_configured(),
-        )
-    }
-
-    /// Asks whether DeskSpace may download the icon set once, and remembers
-    /// the answer. Esc counts as "No thanks".
-    fn ask_icon_consent(&mut self, ui: &mut Ui) {
-        let Some(spec) = self.space_icons.take_pending() else {
-            return;
-        };
-        let text = format!(
-            "Space icons come from {} by {}, {}. DeskSpace downloads that set once, from \
-             DeskSpace's releases on GitHub, and asks nothing else of you: nothing about you \
-             or your files is sent.\n\nYou can change this later in Settings > General.",
-            spec.label, spec.author, spec.license
-        );
-        let allowed = ui.choose(
-            "Show icons on spaces?",
-            &text,
-            &["Download icons", "No thanks"],
-            0,
-        ) == Some(0);
-        self.config.window.icon_downloads = if allowed {
-            IconDownloads::Allowed
-        } else {
-            IconDownloads::Declined
-        };
-        self.schedule_save(ui);
-        if allowed {
-            for spec in SpaceIcons::sets_in_use(self.config.desktop.spaces()) {
-                self.need_icon_set(ui, spec);
-            }
-            // "Suggest icons" needs the default set even when no space asks
-            // for it yet.
-            if self.space_icons.pending_suggest() {
-                self.need_icon_set(ui, default_set());
-            }
-        } else {
-            self.space_icons.set_pending_suggest(false);
-        }
     }
 
     /// Runs the work of a timer that fired.

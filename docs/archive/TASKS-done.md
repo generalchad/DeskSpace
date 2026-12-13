@@ -7265,3 +7265,4 @@ takes an id listed here or used anywhere above
 - **C25d.** Draw Privacy mode and hide spaces from screen capture (senior, platform, render).
 - **C25.** Privacy mode and capture exclusion (ROADMAP F-70, F-98, D34; core, config, app, platform).
 - **K20.** Split `app/menus/mod.rs`: the space menu into `space_menu.rs` (app).
+- **K21.** Move the icon sets' download decisions from `app.rs` into `app/space_icons.rs` (app).
