@@ -46,6 +46,7 @@ mod keyboard;
 mod lamp_overlay;
 mod layered_overlay;
 mod menu;
+mod message_dialog;
 mod messages;
 pub(crate) mod names;
 pub(crate) mod onedrive;

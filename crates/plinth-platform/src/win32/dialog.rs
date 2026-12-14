@@ -273,7 +273,7 @@ pub(crate) unsafe fn create_frame(
             work.y + (work.height - height) / 2,
             width,
             height,
-            Some(owner),
+            (!owner.is_invalid()).then_some(owner),
             None,
             instance(),
             Some(state),
@@ -376,7 +376,9 @@ pub(crate) unsafe fn run_modal(owner: HWND, dialog: HWND) {
     // SAFETY: both windows belong to this thread; the loop ends when the
     // dialog is gone, and the owner is re-enabled whichever way it ends.
     unsafe {
-        let _ = EnableWindow(owner, false);
+        if !owner.is_invalid() {
+            let _ = EnableWindow(owner, false);
+        }
         let mut message = MSG::default();
         while IsWindow(Some(dialog)).as_bool() {
             let status = GetMessageW(&mut message, None, 0, 0);
@@ -394,7 +396,9 @@ pub(crate) unsafe fn run_modal(owner: HWND, dialog: HWND) {
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
         }
-        let _ = EnableWindow(owner, true);
+        if !owner.is_invalid() {
+            let _ = EnableWindow(owner, true);
+        }
         if IsWindow(Some(dialog)).as_bool() {
             let _ = DestroyWindow(dialog);
         }
@@ -576,7 +580,9 @@ pub(crate) unsafe fn pick_save_path(
 pub(crate) unsafe fn close(owner: HWND, dialog: HWND) {
     // SAFETY: both windows belong to this thread.
     unsafe {
-        let _ = EnableWindow(owner, true);
+        if !owner.is_invalid() {
+            let _ = EnableWindow(owner, true);
+        }
         let _ = DestroyWindow(dialog);
     }
 }

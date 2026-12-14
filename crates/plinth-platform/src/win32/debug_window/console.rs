@@ -20,10 +20,8 @@ use windows::Win32::UI::Controls::{
 use windows::Win32::UI::WindowsAndMessaging::{
     BM_GETCHECK, BM_SETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, BS_PUSHBUTTON, CB_ADDSTRING,
     CB_GETCURSEL, CB_SETCURSEL, CBN_SELCHANGE, CBS_DROPDOWNLIST, EN_CHANGE, ES_AUTOHSCROLL,
-    MB_ICONWARNING, MB_OK, MessageBoxW, SendMessageW, WINDOW_EX_STYLE, WS_EX_CLIENTEDGE,
-    WS_TABSTOP, WS_VSCROLL,
+    SendMessageW, WINDOW_EX_STYLE, WS_EX_CLIENTEDGE, WS_TABSTOP, WS_VSCROLL,
 };
-use windows::core::PCWSTR;
 
 use super::build::{color_table, control};
 use super::layout::{ConsoleLayout, s, with_drop_down};
@@ -33,6 +31,8 @@ use crate::input::{DebugEvent, Event};
 use crate::ui::{LogLevel, LogLine};
 use crate::win32::dark_mode::UiColors;
 use crate::win32::dialog::{self, window_text};
+use crate::win32::message_dialog::{self, MessageDialogRequest};
+use crate::win32::runtime::visible_owner_rect;
 use crate::win32::settings_window::colorref;
 use crate::win32::system::wide;
 use crate::win32::{clipboard, runtime};
@@ -374,17 +374,22 @@ unsafe fn save_log(window: HWND) {
         };
         let text = shown_text(window);
         if let Err(error) = std::fs::write(&path, text) {
-            let message = wide(&format!(
+            let message = format!(
                 "Plinth could not save the log to {}.\n\n{error}",
                 path.display()
-            ));
-            let title = wide("Plinth Debug");
-            MessageBoxW(
-                Some(window),
-                PCWSTR(message.as_ptr()),
-                PCWSTR(title.as_ptr()),
-                MB_OK | MB_ICONWARNING,
             );
+            let dark = with_state(window, |state| state.chrome.colors.dark).unwrap_or(false);
+            let _ = message_dialog::show(MessageDialogRequest {
+                title: "Plinth Debug",
+                heading: "Plinth could not save the log",
+                text: &message,
+                buttons: &["OK"],
+                default_button: 0,
+                cancel_button: Some(0),
+                dark,
+                owner: Some(window),
+                center_over: visible_owner_rect(window),
+            });
         }
     }
 }

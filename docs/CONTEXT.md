@@ -810,7 +810,7 @@ Everything with `unsafe` is under `win32/`:
 | Area | Modules |
 |------|---------|
 | Runtime and controller | `runtime`, `controller`, `tray`, `console`, `hotkey`, `outside_click`, `desktop_watch`, `verb_signal` (a `Verb` between processes) |
-| Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `screen_capture`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
+| Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `screen_capture`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `dialog_controls`, `message_dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
 | Input | `keyboard` (the low-level hook), `key_modes` (what the hook is on for), `hook_thread` (the thread both hooks run on), `drop_target`, `drop_plan` (what a drop does), `drop_formats` |
 | Shell | `desktop_items`, `icons`, `glyphs`, `shell_items`, `shell_view`, `shell_selection`, `display_settings`, `clipboard`, `file_op`, `drag_image`, `folder_watch`, `shortcuts` |
 | Desktop takeover | `desktop_shell`, `desktop_icons`, `watchdog`, `desktop_entry` |
@@ -1117,8 +1117,9 @@ one arm in `App::on_event`, whose match is exhaustive.
 
 The menus, the settings form, the color picker, the dialogs, and dark mode
 are described in their module docs (`win32/menu.rs`, `win32/settings_window/`,
-`win32/color_picker/`, `win32/dialog.rs`, `win32/app_picker.rs`,
-`win32/app_catalog.rs`, `win32/shortcut_dialog.rs`, `win32/dark_mode.rs`) and
+`win32/color_picker/`, `win32/dialog.rs`, `win32/dialog_controls.rs`,
+`win32/message_dialog.rs`, `win32/app_picker.rs`, `win32/app_catalog.rs`,
+`win32/shortcut_dialog.rs`, `win32/info_tip.rs`, `win32/dark_mode.rs`) and
 in `ui.rs`. What spans them:
 
 - **Panes.** The platform knows nothing about spaces: the app fills the
@@ -1147,12 +1148,18 @@ in `ui.rs`. What spans them:
   the focus. Drop-downs and sliders in the settings and debug windows hand the
   mouse wheel to their page (`win32/wheel_to_page.rs`), so a scroll past
   one never changes it.
-- **Modal windows.** The color picker, the installed-apps picker, and the
-  custom shortcut dialog are owned by the settings window when it is open,
+- **Modal windows.** The color picker, the installed-apps picker, the icon
+  picker, the custom shortcut dialog, and `message_dialog` (`Ui::confirm`,
+  `Ui::alert`, `Ui::choose`, standalone `alert`, and the Debug window's log-save
+  warning) are owned by the settings window (or caller window) when visible,
   else the controller; each disables its owner and pumps every message while
-  open. Picked apps become `ShellItem`s through `shortcuts::shell_item`, the
-  function drops use; the custom dialog's `CustomShortcut` is written by
-  `shortcuts::create_custom_shortcut`.
+  open. Modal dialogs share `dialog_controls` Fluent chrome (Mica caption,
+  bottom command bar with primary actions left of `Cancel`, subtle rounded
+  `Edit` frames, ListView frames, dark-mode disabled push buttons, and D2D
+  Fluent checkboxes rendered by `d2d::render_checkbox`), while `info_tip` follows
+  `Ui::set_ui_dark` (`InfoTip::set_dark`). Picked apps become `ShellItem`s
+  through `shortcuts::shell_item`, the function drops use; the custom dialog's
+  `CustomShortcut` is written by `shortcuts::create_custom_shortcut`.
 - **Recent colors.** Every pick, from the settings window or a menu, goes
   through `runtime::pick_color`, which updates the runtime's recent colors
   and queues `Event::RecentColors` (queued, so the settings window's color
@@ -1468,13 +1475,18 @@ exact steps, ranges, edge cases, and the code behind them.
   animating in. "Custom…" makes one titled "Filter" with no patterns and
   opens its Folder page with "Show only" focused
   (`Ui::focus_settings_field`).
-- Renaming a space (menu or F2) commits on Enter or a click away and cancels
-  on Escape. While it is open, the title icon is a button: a click opens the
-  icon picker (D16), the picked icon applies at once, and the rename stays open
-  behind the picker. A typed title on a lens is a nickname that stops the title
-  following the folder. An empty one follows again, as the New lenses page's
-  "Show as" says (Folder name when that is Custom), as one undo entry; on a
-  normal space, or on a lens that already follows its folder, it is ignored.
+- Renaming a space (menu or F2) uses a Fluent rounded input box matching the
+  inline filter bar, with equal spacing from the left border to the title icon
+  and from the icon to the text box, click-to-caret (`IBeam`), and horizontal
+  scrolling; it commits on Enter or a click away and cancels on Escape. While it
+  is open, the title icon is a button: a click opens the icon picker (D16) —
+  asking `App::ask_icon_consent` before opening the picker if a downloadable
+  icon set still needs consent — the picked icon applies at once, and the
+  rename stays open behind the picker (`dialog::is_modal_dialog`). A typed
+  title on a lens is a nickname that stops the title following the folder. An
+  empty one follows again, as the New lenses page's "Show as" says (Folder
+  name when that is Custom), as one undo entry; on a normal space, or on a lens
+  that already follows its folder, it is ignored.
 
 **Menus**
 

@@ -4,17 +4,10 @@
 
 use std::time::Duration;
 
-use windows::Win32::Foundation::{RECT, S_OK};
-use windows::Win32::UI::Controls::{
-    TASKDIALOG_BUTTON, TASKDIALOG_FLAGS, TASKDIALOG_NOTIFICATIONS, TASKDIALOGCONFIG,
-    TDF_ALLOW_DIALOG_CANCELLATION, TDF_POSITION_RELATIVE_TO_WINDOW, TDF_SIZE_TO_CONTENT,
-    TDN_CREATED, TaskDialogIndirect,
-};
+use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowRect, IDCANCEL, IsIconic, IsWindowVisible, KillTimer, MB_SETFOREGROUND,
-    MESSAGEBOX_STYLE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
+    GetWindowRect, IsIconic, IsWindowVisible, KillTimer, MB_SETFOREGROUND, MESSAGEBOX_STYLE,
 };
-use windows::core::HRESULT;
 
 use super::*;
 use crate::input::ShellItem;
@@ -22,13 +15,29 @@ use crate::render::{GuidesVisual, ZoomBar};
 use crate::ui::{CustomShortcut, IconChoice, IconPickerRequest, LogLine};
 use crate::win32::debug_info::WindowRow;
 use crate::win32::guide_overlay;
-use crate::win32::system::{cursor_pos, work_area_at};
+use crate::win32::message_dialog::{self, MessageDialogRequest};
+use crate::win32::system::system_uses_dark_mode;
 
 /// Tells the user something went wrong when there is no `Ui` to ask, such as
 /// after the message loop has ended. Blocks until the box is dismissed.
 pub fn alert(title: &str, text: &str) {
-    // With no window of its own, the box would open behind the active app.
-    warning_box(None, title, text, MB_SETFOREGROUND);
+    if message_dialog::show(MessageDialogRequest {
+        title,
+        heading: title,
+        text,
+        buttons: &["OK"],
+        default_button: 0,
+        cancel_button: Some(0),
+        dark: system_uses_dark_mode(),
+        owner: None,
+        center_over: None,
+    })
+    .is_err()
+    {
+        // With no window of its own, the fallback box opens behind the active
+        // app without foreground priority.
+        warning_box(None, title, text, MB_SETFOREGROUND);
+    }
 }
 
 fn warning_box(owner: Option<HWND>, title: &str, text: &str, extra: MESSAGEBOX_STYLE) {
@@ -386,46 +395,70 @@ impl Ui {
         }
     }
 
-    /// Asks a yes/no question in a modal message box; "No" is the default.
+    /// Asks a yes/no question in a themed modal dialog; "No" is the default.
     pub fn confirm(&mut self, title: &str, text: &str) -> bool {
-        let owner = with_runtime(|runtime| runtime.settings.unwrap_or(runtime.controller));
-        let title = wide(title);
-        let text = wide(text);
-        // SAFETY: both strings are NUL-terminated and outlive the modal call.
-        let answer = unsafe {
-            if let Some(owner) = owner {
-                // A message box owned by a background window opens behind the
-                // active app unless its owner is made foreground first.
-                let _ = SetForegroundWindow(owner);
+        let (owner, center_over, dark) = modal_prompt_context();
+        match message_dialog::show(MessageDialogRequest {
+            title,
+            heading: title,
+            text,
+            buttons: &["Yes", "No"],
+            default_button: 1,
+            cancel_button: Some(1),
+            dark,
+            owner,
+            center_over,
+        }) {
+            Ok(choice) => choice == Some(0),
+            Err(()) => {
+                let title_w = wide(title);
+                let text_w = wide(text);
+                // SAFETY: both strings are NUL-terminated and outlive the modal fallback.
+                let answer = unsafe {
+                    if let Some(owner) = owner {
+                        let _ = SetForegroundWindow(owner);
+                    }
+                    MessageBoxW(
+                        owner,
+                        PCWSTR(text_w.as_ptr()),
+                        PCWSTR(title_w.as_ptr()),
+                        MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+                    )
+                };
+                answer == IDYES
             }
-            MessageBoxW(
-                owner,
-                PCWSTR(text.as_ptr()),
-                PCWSTR(title.as_ptr()),
-                MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
-            )
-        };
-        answer == IDYES
+        }
     }
 
-    /// Tells the user something went wrong, in a modal message box with an
+    /// Tells the user something went wrong, in a themed modal dialog with an
     /// OK button. Blocks until it is dismissed.
     pub fn alert(&mut self, title: &str, text: &str) {
-        let owner = with_runtime(|runtime| runtime.settings.unwrap_or(runtime.controller));
-        if let Some(owner) = owner {
-            // A message box owned by a background window opens behind the
-            // active app unless its owner is made foreground first.
-            // SAFETY: `owner` is a window of this thread, or a stale handle,
-            // which the call rejects.
-            let _ = unsafe { SetForegroundWindow(owner) };
+        let (owner, center_over, dark) = modal_prompt_context();
+        if message_dialog::show(MessageDialogRequest {
+            title,
+            heading: title,
+            text,
+            buttons: &["OK"],
+            default_button: 0,
+            cancel_button: Some(0),
+            dark,
+            owner,
+            center_over,
+        })
+        .is_err()
+        {
+            if let Some(owner) = owner {
+                // SAFETY: `owner` is a window of this thread, or a stale
+                // handle, which the call rejects.
+                let _ = unsafe { SetForegroundWindow(owner) };
+            }
+            warning_box(owner, title, text, MESSAGEBOX_STYLE(0));
         }
-        warning_box(owner, title, text, MESSAGEBOX_STYLE(0));
     }
 
     /// Asks a question with `buttons` labels, returning the index of the button
     /// the user chose, or `None` if the dialog was dismissed (Escape, the close
     /// button). `default` marks the default button. Blocks in a modal loop.
-    /// https://learn.microsoft.com/en-us/windows/win32/api/commctrl/nf-commctrl-taskdialogindirect
     pub fn choose(
         &mut self,
         title: &str,
@@ -433,65 +466,20 @@ impl Ui {
         buttons: &[&str],
         default: usize,
     ) -> Option<usize> {
-        let visible_owner = with_runtime(|runtime| runtime.settings)
-            .flatten()
-            .and_then(|hwnd| visible_owner_rect(hwnd).map(|rect| (hwnd, rect)));
-        let center_target = match visible_owner {
-            Some((_, owner_rect)) => CenterTarget {
-                target: owner_rect,
-                work: work_area_at(owner_rect.center()),
-            },
-            None => {
-                let work = work_area_at(cursor_pos());
-                CenterTarget { target: work, work }
-            }
-        };
-        let foreground = visible_owner
-            .map(|(hwnd, _)| hwnd)
-            .or_else(|| with_runtime(|runtime| runtime.controller));
-        let owner = visible_owner.map(|(hwnd, _)| hwnd);
-        let title = wide(title);
-        let text = wide(text);
-        let labels: Vec<Vec<u16>> = buttons.iter().map(|label| wide(label)).collect();
-        let entries: Vec<TASKDIALOG_BUTTON> = labels
-            .iter()
-            .enumerate()
-            .map(|(index, label)| TASKDIALOG_BUTTON {
-                nButtonID: CHOOSE_BUTTON_BASE + index as i32,
-                pszButtonText: PCWSTR(label.as_ptr()),
-            })
-            .collect();
-        let config = TASKDIALOGCONFIG {
-            cbSize: std::mem::size_of::<TASKDIALOGCONFIG>() as u32,
-            hwndParent: owner.unwrap_or_default(),
-            dwFlags: choose_flags(visible_owner.is_some()),
-            pszWindowTitle: PCWSTR(title.as_ptr()),
-            pszMainInstruction: PCWSTR(title.as_ptr()),
-            pszContent: PCWSTR(text.as_ptr()),
-            cButtons: entries.len() as u32,
-            pButtons: entries.as_ptr(),
-            nDefaultButton: CHOOSE_BUTTON_BASE + default as i32,
-            pfCallback: Some(center_task_dialog),
-            lpCallbackData: &center_target as *const CenterTarget as isize,
-            ..Default::default()
-        };
-        let mut pressed = -1i32;
-        // SAFETY: the wide strings, `entries`, and `center_target` outlive the
-        // synchronous modal call; a failure (for example comctl32 v6 missing)
-        // returns an error.
-        let result = unsafe {
-            if let Some(foreground) = foreground {
-                // The settings window or controller is a background window, so
-                // the dialog would otherwise open behind the active app.
-                let _ = SetForegroundWindow(foreground);
-            }
-            TaskDialogIndirect(&config, Some(&mut pressed), None, None)
-        };
-        if result.is_err() {
-            None
-        } else {
-            choose_result(pressed, buttons.len())
-        }
+        let (owner, center_over, dark) = modal_prompt_context();
+        message_dialog::show(MessageDialogRequest {
+            title,
+            heading: title,
+            text,
+            buttons,
+            default_button: default.min(buttons.len().saturating_sub(1)),
+            cancel_button: None,
+            dark,
+            owner,
+            center_over,
+        })
+        .ok()
+        .flatten()
     }
 
     /// Shows the zoom pop-up (ROADMAP F-57) with `bar`, or updates it in
@@ -650,19 +638,24 @@ unsafe extern "system" fn close_at_limit(_: HWND, _: u32, id: usize, _: u32) {
     post_close();
 }
 
-#[derive(Clone, Copy)]
-struct CenterTarget {
-    target: Rect,
-    work: Rect,
+fn modal_prompt_context() -> (Option<HWND>, Option<Rect>, bool) {
+    let (settings, controller, dark) =
+        with_runtime(|runtime| (runtime.settings, runtime.controller, runtime.ui_dark))
+            .unwrap_or_else(|| (None, HWND::default(), system_uses_dark_mode()));
+    let visible_owner = settings.and_then(|hwnd| visible_owner_rect(hwnd).map(|rect| (hwnd, rect)));
+    match visible_owner {
+        Some((hwnd, rect)) => (Some(hwnd), Some(rect), dark),
+        None => ((!controller.is_invalid()).then_some(controller), None, dark),
+    }
 }
 
 fn usable_owner_rect(visible: bool, iconic: bool, rect: Rect) -> Option<Rect> {
     (visible && !iconic && !rect.is_empty()).then_some(rect)
 }
 
-fn visible_owner_rect(hwnd: HWND) -> Option<Rect> {
+pub(crate) fn visible_owner_rect(hwnd: HWND) -> Option<Rect> {
     let mut rect = RECT::default();
-    // SAFETY: `hwnd` is our own live settings window; plain queries only.
+    // SAFETY: `hwnd` is our own live window; plain queries only.
     let (visible, iconic, has_rect) = unsafe {
         (
             IsWindowVisible(hwnd).as_bool(),
@@ -685,15 +678,7 @@ fn visible_owner_rect(hwnd: HWND) -> Option<Rect> {
     )
 }
 
-fn choose_flags(has_visible_owner: bool) -> TASKDIALOG_FLAGS {
-    let mut flags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT;
-    if has_visible_owner {
-        flags |= TDF_POSITION_RELATIVE_TO_WINDOW;
-    }
-    flags
-}
-
-fn centered_in_bounds(target: Rect, work: Rect, width: i32, height: i32) -> Point {
+pub(crate) fn centered_in_bounds(target: Rect, work: Rect, width: i32, height: i32) -> Point {
     let x = target.x + (target.width - width) / 2;
     let y = target.y + (target.height - height) / 2;
     let max_x = work.x + (work.width - width).max(0);
@@ -701,88 +686,9 @@ fn centered_in_bounds(target: Rect, work: Rect, width: i32, height: i32) -> Poin
     Point::new(x.clamp(work.x, max_x), y.clamp(work.y, max_y))
 }
 
-unsafe extern "system" fn center_task_dialog(
-    hwnd: HWND,
-    msg: TASKDIALOG_NOTIFICATIONS,
-    _wparam: WPARAM,
-    _lparam: LPARAM,
-    data: isize,
-) -> HRESULT {
-    if msg == TDN_CREATED && data != 0 {
-        // SAFETY: `Ui::choose` passes `&center_target` on its stack, which
-        // outlives the synchronous `TaskDialogIndirect` call.
-        let bounds = unsafe { *(data as *const CenterTarget) };
-        let mut rect = RECT::default();
-        // SAFETY: `hwnd` is the live task dialog created by Windows just
-        // before this callback; `GetWindowRect` and `SetWindowPos` only query
-        // and move the dialog inside its monitor's work area.
-        unsafe {
-            if GetWindowRect(hwnd, &mut rect).is_ok() {
-                let width = rect.right - rect.left;
-                let height = rect.bottom - rect.top;
-                let origin = centered_in_bounds(bounds.target, bounds.work, width, height);
-                let _ = SetWindowPos(
-                    hwnd,
-                    None,
-                    origin.x,
-                    origin.y,
-                    0,
-                    0,
-                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-                );
-                let mut after = RECT::default();
-                if GetWindowRect(hwnd, &mut after).is_ok() {
-                    let after_w = after.right - after.left;
-                    let after_h = after.bottom - after.top;
-                    if (after_w, after_h) != (width, height) {
-                        let origin2 =
-                            centered_in_bounds(bounds.target, bounds.work, after_w, after_h);
-                        let _ = SetWindowPos(
-                            hwnd,
-                            None,
-                            origin2.x,
-                            origin2.y,
-                            0,
-                            0,
-                            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-                        );
-                    }
-                }
-            }
-        }
-    }
-    S_OK
-}
-
-/// First custom button id passed to `TaskDialogIndirect`, above Windows'
-/// standard dialog ids (`IDOK`, `IDCANCEL`, ...), so Esc (`IDCANCEL` = 2)
-/// can never collide with a caller's button.
-const CHOOSE_BUTTON_BASE: i32 = 100;
-
-fn choose_result(pressed: i32, button_count: usize) -> Option<usize> {
-    if pressed == IDCANCEL.0 {
-        return None;
-    }
-    let index = usize::try_from(pressed.checked_sub(CHOOSE_BUTTON_BASE)?).ok()?;
-    (index < button_count).then_some(index)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn choose_flags_positions_relative_to_window_only_for_a_visible_owner() {
-        let with_owner = choose_flags(true);
-        assert!(with_owner.contains(TDF_POSITION_RELATIVE_TO_WINDOW));
-        assert!(with_owner.contains(TDF_ALLOW_DIALOG_CANCELLATION));
-        assert!(with_owner.contains(TDF_SIZE_TO_CONTENT));
-
-        let without_owner = choose_flags(false);
-        assert!(!without_owner.contains(TDF_POSITION_RELATIVE_TO_WINDOW));
-        assert!(without_owner.contains(TDF_ALLOW_DIALOG_CANCELLATION));
-        assert!(without_owner.contains(TDF_SIZE_TO_CONTENT));
-    }
 
     #[test]
     fn centered_in_bounds_centers_over_target_and_clamps_to_work_area() {
@@ -823,21 +729,5 @@ mod tests {
         assert_eq!(usable_owner_rect(false, false, rect), None);
         assert_eq!(usable_owner_rect(true, true, rect), None);
         assert_eq!(usable_owner_rect(true, false, Rect::new(0, 0, 0, 0)), None);
-    }
-
-    #[test]
-    fn choose_result_maps_cancel_and_out_of_range_to_none() {
-        assert_eq!(choose_result(IDCANCEL.0, 3), None);
-        assert_eq!(choose_result(-1, 3), None);
-        assert_eq!(choose_result(0, 3), None);
-        assert_eq!(choose_result(CHOOSE_BUTTON_BASE - 1, 3), None);
-        assert_eq!(choose_result(CHOOSE_BUTTON_BASE + 3, 3), None);
-    }
-
-    #[test]
-    fn choose_result_maps_button_ids_to_indices() {
-        assert_eq!(choose_result(CHOOSE_BUTTON_BASE, 3), Some(0));
-        assert_eq!(choose_result(CHOOSE_BUTTON_BASE + 1, 3), Some(1));
-        assert_eq!(choose_result(CHOOSE_BUTTON_BASE + 2, 3), Some(2));
     }
 }

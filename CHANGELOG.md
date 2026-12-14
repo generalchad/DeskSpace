@@ -24,8 +24,12 @@ Notable changes to Plinth, newest first. The format follows
   icons with Explorer is preserved. Turn off **Take over the desktop** in
   Settings > Plinth > Desktop to use Explorer's icons.
 
+- **Unified modal dialog and tooltip theme**: updated Plinth's modal dialogs (`Add apps`, `Choose an icon`, `Custom shortcut`), Debug window chrome, `InfoTip` hover tooltips, and confirmation/choice/alert prompts (`confirm`, `alert`, `choose`) to share Mica captions, a Fluent bottom command bar with primary actions left of `Cancel`, subtle rounded edit borders, dark disabled push buttons, and themed Fluent checkboxes (with full-row click toggling in `Add apps`).
+
 ### Fixed
 
+- **Space and lens title renaming**: switched inline title renaming to a Fluent rounded field with equal spacing around the title icon and click-to-caret positioning (`IBeam`), fixed tab-group box overlap when renaming an iconless active tab, and added horizontal scroll for long titles.
+- **Icon download consent timing**: ask for icon download consent before opening the icon picker rather than after an empty picker closes.
 - **Acrylic frosted texture**: replaced the coarse 1-bit grain on Windows 11 Composition with a fine, high-pass continuous micro-texture at low opacity, eliminating the grainy appearance while keeping **Acrylic (frosted)** distinct from smooth **Blur**.
 - Two hotkeys can now swap keys in one Apply. If one hotkey cannot be registered, Apply leaves every hotkey as it was, instead of keeping the ones changed before it. Keys given to two actions are reported under the field you changed.
 - If saving settings fails on Apply or OK, Plinth keeps Settings open with your edits intact, restores the previous hotkeys, skips external changes until the save succeeds, and lets you retry or cancel.

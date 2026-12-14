@@ -16,6 +16,7 @@ mod ui_shell;
 mod ui_spaces;
 
 pub use ui_chrome::alert;
+pub(crate) use ui_chrome::{centered_in_bounds, visible_owner_rect};
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
