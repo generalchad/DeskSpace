@@ -34,15 +34,13 @@ explain the order. Skip a blocked task and take the next independent one.
 1. **Wave 1 (quick standalone fixes).** Take the zero-dependency bug fixes P61
    (stale filter on equal-length list), P62 (relaunch stripping one-shot
    verbs), and P63 (hidden filter keeping keyboard focus).
-2. **Wave 2 (urgent space-deletion recovery).** Land P58b to roll back and
-   reconcile completed file steps.
-3. **Wave 3 (settings atomicity, preview isolation, and update behavior).**
+2. **Wave 3 (settings atomicity, preview isolation, and update behavior).**
    Land P59a (atomic hotkey registration), P59b (failed Apply), P60a–P60c
    (preview isolation, field-scoped menu merge, windowless end-to-end test),
    and P64a–P64b (testable update transitions and channel invalidation). P65
    (local `deskspace-update` edge-case tests) is independent and ready for any
    contributor.
-4. **Wave 4 (measurement, platform decoupling, and M5).** Measure tabbed views
+3. **Wave 4 (measurement, platform decoupling, and M5).** Measure tabbed views
    (B58a) and the pickers (B49), and investigate P52 when a live share is
    available. Feed the P58–P60 seams into the reserved R20 design, pair with
    O10 and R19 to reduce `deskspace-platform`'s maintenance burden, and
@@ -1537,24 +1535,6 @@ Logs, tooling, readability, docs, and checks that may close a task.
 Each part lands alone. Paths starting with `app/` or `settings/` are
 relative to `crates/deskspace-app/src/`.
 
-- [ ] **P58. Recover a failed space deletion (app, D3, D11).** **[urgent]**
-  Reproduced by simulating a recycle of just the first of two shortcuts.
-  `delete_space_with` kept the space with one missing path and cancelled
-  the undo entry. `UndoStack::cancel` only discards the record.
-  - [ ] **P58b. Roll back and reconcile.** After P58a. Follow D11 and the
-    reverse-step logic in `app/undo/files.rs`. Keep the space until the
-    operation succeeds. Reverse only completed steps, newest first. Use
-    commands to restore or reconcile membership, refresh affected surfaces
-    and save the reconciled state. Report paths that could not be restored.
-    Recovery must work even when undo recording is suppressed.
-    Test failure after success for both destinations, cancellation, an
-    occupied original path during rollback, a disconnected store, and
-    reload. Assert no overwrite, no phantom undo, intact previous history
-    after full rollback, and one working Undo/Redo after full success.
-    **[needs human]** With disposable shortcuts, hold one open and check
-    that a failed deletion leaves the space usable and reports any file
-    still out of place.
-
 - [ ] **P52. Stay responsive when a lens's network share drops (fix;
   thread).** Found 2026-11-15 (maintainer, Z5a's W25 sitting).
   - Seen: with a lens on `\\MINAS-MORGUL\Share` and DeskSpace running, the
@@ -2314,6 +2294,7 @@ that has it.
 | Privacy choices (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, with "Privacy mode for all spaces" on, a lens browsed into a subfolder, a tab group of two spaces, and a space with per-space tabs: Settings > DeskSpace > General's Privacy card lists "Blur icons", "Hide item names and details", "Hide titles and tabs" (off), and "Show a space when you point at it", with a note under them. Turn each off and on: every masked space follows at once, icons sharp or blurred, names as letters or bars. With "Hide titles and tabs" on, the title, the lens's `… › Sub` title, every tab-group tab, and every per-space tab are bars, the title icon stays, a folded or compact space shows only bars, and no tooltip names the lens's folder; renaming the title shows the real title. With "Hide item names and details" off, item tooltips come back. With "Show a space when you point at it" off, pointing leaves a space masked, while `F2` and the arrow keys still reveal it, and with titles hidden too, `Ctrl`+wheel over it shows bars for the zoom pop-up's title. Cancel puts every choice back and repaints; Apply keeps them after a restart, and Export settings… carries them. |
 | C36c (D35) | With a scratch `--config`, both with Takeover off and with Takeover on, and at least one normal space, one lens, and one tab group: bind a Quick-hide hotkey in **Settings > Hotkeys**, mark one space **Never hide** (via its space menu and via **Settings > This space > View > Quick-hide**, checking `Ctrl+Z` and Settings `Cancel`), and toggle **Quick-hide** from the tray (beside **Hide spaces**) and via the hotkey. Verify spaces without **Never hide** and loose desktop icons (Explorer's icons when takeover is off, the desktop layer when takeover is on) hide and return cleanly with Startup Out/In animations, **Never hide** spaces stay visible and interactive (and toggling **Never hide** while Quick-hidden updates the space live), and **Hide spaces** still hides only spaces. Toggle **Settings > DeskSpace > Desktop > Keep loose icons visible** (testing Apply and Cancel) and confirm loose icons stay visible during Quick-hide. While Quick-hidden, trigger **Peek spaces** / `Esc` and verify hidden spaces temporarily appear without flashing desktop icons and return to Quick-hidden on dismiss. Finally, verify both clean Exit (`Exit DeskSpace`) and a forced kill / `--debug` Crash while Quick-hidden restore Explorer's desktop icons. |
 | C36c with D33 (P63 investigation) | With two scratch spaces, mark one Never hide. Focus Ctrl+F on the other and type a query. Schedule a second launch with the same scratch config and `--verb hide` so no intervening click or Alt/Win key blurs the bar. Verify typing and Enter no longer reach it. Show spaces and check the query remains. Repeat with Quick-hide and with Peek dismissed while hidden. During Quick-hide a focused Never hide space should keep working. Record any failure against P63. |
+| P58b | With two disposable stored shortcuts, hold the second open and try deleting the space to the desktop and then to the Recycle Bin. Check the space remains usable, recovered shortcuts work, and the alert names any path still out of place. |
 | P57 | Start with a scratch `--config` whose name has a 240-character stem and `.toml`, containing `version = 99` and `future_field = true` on separate lines. Check the startup alert identifies the file and backup failure and no replacement layout opens. |
 
 ## Found while working

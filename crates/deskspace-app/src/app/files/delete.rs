@@ -351,9 +351,7 @@ impl App {
         self.delete_space_now(ui, id, stored_files);
     }
 
-    /// Deletes space `id` without asking, sending its stored files where
-    /// `stored` says. If any cannot be moved or recycled, the space stays, so
-    /// its files stay reachable.
+    /// Keep the space until all stored files reach their destination.
     pub(in crate::app) fn delete_space_now(
         &mut self,
         ui: &mut Ui,
@@ -364,12 +362,20 @@ impl App {
             return;
         }
         let group_peers = self.tab_group_peers(id);
-        let deleted = self.delete_space_with(id, stored, |paths| {
+        let steps = self.release_files(id, stored, None, |paths| {
             ui.delete_files(paths, false);
         });
-        if !deleted {
+        let desktop_changed = stored == StoredFiles::ToDesktop && !steps.completed.is_empty();
+        let result = self.finish_deletion(id, steps, Some(ui));
+        if desktop_changed {
+            self.resync_desktop_layer(ui);
+        }
+        if let Err(message) = result {
             self.refresh_space(ui, id);
+            self.refresh_tray(ui);
+            self.refresh_settings(ui);
             self.save(ui);
+            ui.alert("DeskSpace kept the space", &message);
             return;
         }
         for &peer in &group_peers {
@@ -403,39 +409,16 @@ impl App {
             .unwrap_or_default()
     }
 
+    #[cfg(test)]
     pub(in crate::app) fn delete_space_with(
         &mut self,
         id: SpaceId,
         stored: StoredFiles,
+        desktop: Option<&Path>,
         recycle: impl FnOnce(&[PathBuf]),
-    ) -> bool {
-        if self.config.desktop.space(id).is_none() {
-            return false;
-        }
-        self.undo.begin("Delete space");
-        let steps = self.release_files(id, stored, None, recycle);
-        if !self.finish_deletion(id, stored, steps) {
-            self.undo.cancel();
-            return false;
-        }
-        self.undo.finish(&self.config.desktop);
-        true
-    }
-
-    #[cfg(test)]
-    pub(in crate::app) fn release_and_delete_space(&mut self, id: SpaceId) -> bool {
-        self.release_and_delete_space_to(id, None)
-    }
-
-    #[cfg(test)]
-    pub(in crate::app) fn release_and_delete_space_to(
-        &mut self,
-        id: SpaceId,
-        desktop_override: Option<&Path>,
-    ) -> bool {
-        let stored = StoredFiles::ToDesktop;
-        let steps = self.release_files(id, stored, desktop_override, |_| unreachable!());
-        self.finish_deletion(id, stored, steps)
+    ) -> Result<(), String> {
+        let steps = self.release_files(id, stored, desktop, recycle);
+        self.finish_deletion(id, steps, None)
     }
 
     fn release_files(
@@ -504,27 +487,27 @@ impl App {
         steps
     }
 
-    fn finish_deletion(&mut self, id: SpaceId, stored: StoredFiles, steps: FileSteps) -> bool {
-        let near = self.space_center(id);
+    fn finish_deletion(
+        &mut self,
+        id: SpaceId,
+        steps: FileSteps,
+        ui: Option<&mut Ui>,
+    ) -> Result<(), String> {
         if !steps.failed.is_empty() {
-            tracing::error!(paths = ?steps.failed, "space kept because some files could not be released");
-            if stored == StoredFiles::ToDesktop {
-                for (item, _) in steps.completed {
-                    self.dispatch(Command::RemoveItem { id: item }, near);
-                }
-            }
-            return false;
+            return Err(self.recover_deletion(id, steps, ui));
+        }
+        self.undo.begin("Delete space");
+        if !self
+            .dispatch(Command::DeleteSpace { id }, self.space_center(id))
+            .is_applied()
+        {
+            self.undo.cancel();
+            return Err(self.recover_deletion(id, steps, ui));
         }
         for (_, change) in steps.completed {
             self.undo.note_file(change);
         }
-        // Not `commit`: a deleted space closes its window and saves at once.
-        if !self
-            .dispatch(Command::DeleteSpace { id }, near)
-            .is_applied()
-        {
-            return false;
-        }
+        self.undo.finish(&self.config.desktop);
         if self.selection.surface == Some(Surface::Space(id)) {
             self.selection.clear();
         }
@@ -533,7 +516,50 @@ impl App {
         self.icons.forget_user(IconUser::Space(id.0));
         // A deleted lens's folder stops being watched; its files stay.
         self.unavailable_lenses.remove(&id);
-        true
+        Ok(())
+    }
+
+    fn recover_deletion(
+        &mut self,
+        id: SpaceId,
+        steps: FileSteps,
+        mut ui: Option<&mut Ui>,
+    ) -> String {
+        let mut message = String::from("DeskSpace could not finish deleting the space.");
+        for path in steps.failed {
+            message.push_str(&format!("\n{}", path.display()));
+        }
+        let near = self.space_center(id);
+        let mut unrestored = Vec::new();
+        for (item, mut change) in steps.completed.into_iter().rev() {
+            let original = match &change {
+                FileChange::Moved { from, .. } => from.clone(),
+                FileChange::Recycled { original, .. } => original.clone(),
+                _ => unreachable!("only moves and recycles release stored files"),
+            };
+            // A replacement at the old name belongs to somebody else. The
+            // shell's undelete verb must never be asked to replace it.
+            if file_is_gone(&original) && self.reverse_step(&mut ui, &mut change, true) {
+                continue;
+            }
+            let location = if let FileChange::Moved { to, .. } = change {
+                to.display().to_string()
+            } else {
+                "Recycle Bin".to_owned()
+            };
+            unrestored.push(format!("{} (check {location})", original.display()));
+            // Keep an unreachable drive's entries until its contents are known.
+            if original.exists() || file_is_gone(&original) {
+                self.dispatch(Command::RemoveItem { id: item }, near);
+                self.forget_item(item);
+            }
+        }
+        if !unrestored.is_empty() {
+            message.push_str("\n\nDeskSpace could not put these files back:\n");
+            message.push_str(&unrestored.join("\n"));
+        }
+        tracing::warn!(%message, "space deletion failed");
+        message
     }
 }
 
@@ -650,6 +676,137 @@ mod tests {
             crate::fixtures::add_item(&mut app.config.desktop, id, &path.to_string_lossy());
         }
         (scratch, app, id, paths)
+    }
+
+    #[test]
+    fn partial_deletion_restores_files_and_preserves_history_even_when_suppressed() {
+        use crate::app::undo::StepOutcome;
+        use std::os::windows::fs::OpenOptionsExt;
+        for stored in [StoredFiles::ToDesktop, StoredFiles::ToRecycleBin] {
+            for suppressed in [false, true] {
+                let (scratch, mut app, id, paths) = stored_pair("partial");
+                let desktop = scratch.0.join("Desktop");
+                let bin = app.storage.root().join(".test-recycle");
+                std::fs::create_dir(&bin).unwrap();
+                for title in ["First", "Second"] {
+                    app.record_effects(
+                        title,
+                        Command::RenameSpace {
+                            id,
+                            title: title.into(),
+                        },
+                        app.space_center(id),
+                        vec![],
+                    );
+                }
+                assert!(matches!(app.apply_undo(), StepOutcome::Applied { .. }));
+                let before = app.config.desktop.clone();
+                app.undo.set_suppressed(suppressed);
+                let held = std::fs::OpenOptions::new()
+                    .read(true)
+                    .share_mode(0)
+                    .open(&paths[1])
+                    .unwrap();
+                let message = app
+                    .delete_space_with(id, stored, Some(&desktop), |batch| {
+                        std::fs::rename(&batch[0], bin.join("first.lnk")).unwrap();
+                    })
+                    .unwrap_err();
+                drop(held);
+                app.undo.set_suppressed(false);
+                assert!(message.contains("second.lnk"));
+                assert!(!message.contains("first.lnk"));
+                assert_eq!(
+                    std::fs::read_to_string(&paths[0]).unwrap(),
+                    "storage/first.lnk"
+                );
+                assert!(paths[1].exists());
+                assert!(!desktop.join("first (2).lnk").exists());
+                assert_eq!(app.config.desktop, before);
+                assert!(!app.undo.is_recording());
+                assert_eq!(app.undo.undo_label(), Some("First"));
+                assert_eq!(app.undo.redo_label(), Some("Second"));
+                assert!(matches!(app.apply_redo(), StepOutcome::Applied { .. }));
+                assert_eq!(app.config.desktop.space(id).unwrap().title(), "Second");
+                assert!(matches!(app.apply_undo(), StepOutcome::Applied { .. }));
+                assert_eq!(app.config.desktop, before);
+            }
+        }
+    }
+
+    #[test]
+    fn rollback_skips_an_occupied_name_but_restores_other_files_and_reloads() {
+        for stored in [StoredFiles::ToDesktop, StoredFiles::ToRecycleBin] {
+            let (scratch, mut app, id, paths) = stored_pair("occupied");
+            let desktop = scratch.0.join("Desktop");
+            let bin = app.storage.root().join(".test-recycle");
+            std::fs::create_dir(&bin).unwrap();
+            let third = app.storage.root().join("third.lnk");
+            std::fs::write(&third, "third").unwrap();
+            crate::fixtures::add_item(&mut app.config.desktop, id, &third.to_string_lossy());
+            use std::os::windows::fs::OpenOptionsExt;
+            let held = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&third)
+                .unwrap();
+            let steps = app.release_files(id, stored, Some(&desktop), |batch| {
+                for path in &batch[..2] {
+                    std::fs::rename(path, bin.join(path.file_name().unwrap())).unwrap();
+                }
+            });
+            drop(held);
+            assert_eq!(steps.completed.len(), 2);
+            std::fs::write(&paths[1], "replacement").unwrap();
+            let message = app.finish_deletion(id, steps, None).unwrap_err();
+            assert!(message.contains(&*paths[1].to_string_lossy()));
+            assert!(!message.contains("first.lnk"));
+            assert_eq!(std::fs::read_to_string(&paths[1]).unwrap(), "replacement");
+            let out_of_place = match stored {
+                StoredFiles::ToDesktop => desktop.join("second.lnk"),
+                StoredFiles::ToRecycleBin => bin.join("second.lnk"),
+            };
+            assert_eq!(
+                std::fs::read_to_string(out_of_place).unwrap(),
+                "storage/second.lnk"
+            );
+            assert!(paths[0].exists() && third.exists());
+            assert_eq!(app.undo.undo_label(), None);
+            assert_eq!(app.undo.redo_label(), None);
+            app.store.save(&app.config).unwrap();
+            let reloaded = app.store.load().unwrap();
+            let items = reloaded.desktop.space(id).unwrap().items();
+            assert_eq!(items.len(), 2);
+            assert_eq!(items[0].path, paths[0]);
+            assert_eq!(items[1].path, third);
+        }
+    }
+
+    #[test]
+    fn a_disconnected_store_keeps_its_space_without_attempting_a_recycle() {
+        let Some(root) = ('D'..='Z')
+            .map(|letter| PathBuf::from(format!(r"{letter}:\")))
+            .find(|root| !root.exists())
+        else {
+            return;
+        };
+        let store = deskspace_config::ConfigStore::with_path(root.join("scratch.toml"));
+        let mut app = App::new(deskspace_config::Config::new(), store, false);
+        let id = crate::fixtures::create_space(
+            &mut app.config.desktop,
+            "Work",
+            deskspace_core::Rect::new(0, 0, 300, 200),
+        );
+        let path = app.storage.root().join("offline.lnk");
+        crate::fixtures::add_item(&mut app.config.desktop, id, &path.to_string_lossy());
+        for stored in [StoredFiles::ToDesktop, StoredFiles::ToRecycleBin] {
+            let message = app
+                .delete_space_with(id, stored, None, |_| panic!("offline"))
+                .unwrap_err();
+            assert!(message.contains("offline.lnk"));
+            assert_eq!(app.config.desktop.space(id).unwrap().items()[0].path, path);
+            assert_eq!(app.undo.undo_label(), None);
+        }
     }
 
     #[test]
@@ -800,14 +957,16 @@ mod tests {
             },
         );
         assert_eq!(app.tab_group_peers(c), vec![a, b]);
-        assert!(app.delete_space_with(c, StoredFiles::ToDesktop, |_| {}));
+        app.delete_space_with(c, StoredFiles::ToDesktop, None, |_| {})
+            .unwrap();
         let group = app.config.desktop.space(a).unwrap().tab().unwrap().group;
         assert_eq!(app.config.desktop.tab_members(group), vec![a, b]);
         assert_eq!(app.config.desktop.active_tab(group), Some(b));
 
         // Deleting a hidden tab from a pair dissolves the remaining tab to lone.
         assert_eq!(app.tab_group_peers(a), vec![b]);
-        assert!(app.delete_space_with(a, StoredFiles::ToDesktop, |_| {}));
+        app.delete_space_with(a, StoredFiles::ToDesktop, None, |_| {})
+            .unwrap();
         assert_eq!(app.config.desktop.space(b).unwrap().tab(), None);
     }
 }

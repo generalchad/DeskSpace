@@ -1607,9 +1607,12 @@ section numbers stable.
   foreground window (Debug → Windows → Taskbars shows them live). If the
   repair does not hold, the robust fix is one layer per monitor sized to
   its work area.
-- **Stored files are not watched.** Deleting a space returns its stored
-  files to the desktop; files on another drive stay in place, since a move
-  there would copy. Only the Desktop folder is watched (while the layer is drawn), so a stored
+- **Stored files are not watched.** Deleting a space moves its stored
+  files to the desktop or recycles them. If a step fails, the space stays.
+  DeskSpace reverses completed steps newest first, even with Undo off.
+  It reports files it cannot put back, unlists items whose old paths are
+  missing or occupied by replacements, and keeps unreachable items (D11).
+  Only the Desktop folder is watched (while the layer is drawn), so a stored
   file deleted, moved, or restored by an undo outside DeskSpace stays listed
   until an item action or the next startup prunes it. An item whose drive
   or share cannot be reached is never pruned, so one whose drive is gone

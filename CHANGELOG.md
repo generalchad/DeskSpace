@@ -29,6 +29,7 @@ Notable changes to DeskSpace, newest first. The format follows
 ### Fixed
 
 - The Debug window's table column headers now follow dark mode.
+- If deleting a space stops partway through, DeskSpace keeps the space, tries to return each moved or recycled file, and reports any it cannot put back.
 - DeskSpace stops before opening a newer configuration if it cannot back it up, preserving settings an older version would lose on exit.
 
 ## [0.4.0] - 2026-12-09

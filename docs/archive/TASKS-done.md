@@ -7271,3 +7271,5 @@ takes an id listed here or used anywhere above
 - **C36c.** Quick-hide from the tray and a hotkey (senior, platform, app).
 - **P57.** Refuse a writable downgrade if backup fails (config).
 - **P58a.** Account for completed file steps.
+- **P58b.** Roll back and reconcile.
+- **P58.** Recover a failed space deletion (app, D3, D11).

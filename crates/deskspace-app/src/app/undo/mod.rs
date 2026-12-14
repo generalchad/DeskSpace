@@ -622,9 +622,8 @@ mod tests {
         assert_eq!(app.config.desktop.space(b).unwrap().items().len(), 2);
 
         // Delete space with in-place items.
-        app.undo.begin("Delete space");
-        assert!(app.release_and_delete_space(b));
-        app.undo.finish(&app.config.desktop);
+        app.delete_space_with(b, crate::app::files::StoredFiles::ToDesktop, None, |_| {})
+            .unwrap();
         assert_eq!(app.undo.undo_label(), Some("Delete space"));
         assert!(app.config.desktop.space(b).is_none());
         assert!(matches!(app.apply_undo(), StepOutcome::Applied { .. }));
@@ -694,9 +693,13 @@ mod tests {
         assert_eq!(app.config.desktop.item(item_a).unwrap().label, "gamma");
 
         // Delete the space with stored files: files release to `desktop_dir`.
-        app.undo.begin("Delete space");
-        assert!(app.release_and_delete_space_to(space, Some(&desktop_dir)));
-        app.undo.finish(&app.config.desktop);
+        app.delete_space_with(
+            space,
+            crate::app::files::StoredFiles::ToDesktop,
+            Some(&desktop_dir),
+            |_| {},
+        )
+        .unwrap();
         assert_eq!(app.undo.undo_label(), Some("Delete space"));
         let released_gamma = desktop_dir.join("gamma.lnk");
         assert!(app.config.desktop.space(space).is_none());
@@ -1063,6 +1066,7 @@ mod tests {
         let deleted = app.delete_space_with(
             space,
             crate::app::files::StoredFiles::ToRecycleBin,
+            None,
             |paths| {
                 assert_eq!(
                     paths,
@@ -1074,7 +1078,7 @@ mod tests {
                 }
             },
         );
-        assert!(deleted);
+        deleted.unwrap();
         assert_eq!(app.undo.undo_label(), Some("Delete space"));
         assert!(app.config.desktop.space(space).is_none());
         assert!(!first.exists() && !second.exists());
@@ -1102,9 +1106,13 @@ mod tests {
         std::fs::write(&stored, "x").unwrap();
         add_item(&mut app.config.desktop, space, &stored.to_string_lossy());
 
-        let deleted =
-            app.delete_space_with(space, crate::app::files::StoredFiles::ToRecycleBin, |_| {});
-        assert!(!deleted);
+        let deleted = app.delete_space_with(
+            space,
+            crate::app::files::StoredFiles::ToRecycleBin,
+            None,
+            |_| {},
+        );
+        assert!(deleted.is_err());
         assert!(app.config.desktop.space(space).is_some());
         assert!(stored.exists());
         assert_eq!(app.undo.undo_label(), None);

@@ -54,7 +54,7 @@ impl App {
         let len = files.len();
         for step in 0..len {
             let index = if undo { len - 1 - step } else { step };
-            if !self.reverse_step(ui, files, index, undo) {
+            if !self.reverse_step(ui, &mut files[index], undo) {
                 return self.roll_back(ui, files, &before, step, undo);
             }
         }
@@ -76,7 +76,7 @@ impl App {
         let len = files.len();
         for step in (0..applied).rev() {
             let index = if undo { len - 1 - step } else { step };
-            if !self.reverse_step(ui, files, index, !undo) {
+            if !self.reverse_step(ui, &mut files[index], !undo) {
                 let mut paths = Vec::new();
                 for remaining in (0..=step).rev() {
                     let index = if undo { len - 1 - remaining } else { remaining };
@@ -97,17 +97,15 @@ impl App {
         Reversed::Stale
     }
 
-    /// Reverses one change in `files` and returns whether it could be applied.
-    /// A `Created` change becomes `Recycled` and the other way round, so
-    /// applying the same step again reverses it.
-    fn reverse_step(
+    /// The caller must check the original path is free before restoring a file.
+    /// Created and recycled changes switch roles so the next step reverses this one.
+    pub(in crate::app) fn reverse_step(
         &mut self,
         ui: &mut Option<&mut Ui>,
-        files: &mut [FileChange],
-        index: usize,
+        change: &mut FileChange,
         undo: bool,
     ) -> bool {
-        match &files[index] {
+        match &*change {
             FileChange::Moved { from, to } => {
                 let (src, dst) = if undo {
                     (to.clone(), from.clone())
@@ -134,7 +132,7 @@ impl App {
                 match self.reverse_created(ui, &target) {
                     Some(at) => {
                         self.icons.invalidate(&target);
-                        files[index] = FileChange::Recycled {
+                        *change = FileChange::Recycled {
                             original: target,
                             at,
                         };
@@ -150,7 +148,7 @@ impl App {
                     Some(restored) => {
                         self.icons.invalidate(&target);
                         self.icons.invalidate(&restored);
-                        files[index] = FileChange::Created { path: restored };
+                        *change = FileChange::Created { path: restored };
                         true
                     }
                     None => false,
