@@ -5,12 +5,14 @@
 ; rendered by cargo-packager through Handlebars. Keep it in step with the
 ; pinned cargo-packager version when that dependency is bumped.
 ;
-; Two Plinth edits are marked `; Plinth:` below:
+; Three Plinth edits are marked `; Plinth:` below:
 ;   1. install into `%LocalAppData%\Plinth.App`, a sibling of the user's
-;      data at `%LocalAppData%\Plinth` (see ROADMAP D6), and
+;      data at `%LocalAppData%\Plinth` (see ROADMAP D6),
 ;   2. on uninstall, remove the per-user Run value and the desktop
 ;      "Show spaces" verb the app writes (F-34; `win32/autostart.rs` and
-;      `win32/desktop_entry.rs`).
+;      `win32/desktop_entry.rs`), and
+;   3. on install, silently uninstall DeskSpace, this app's name through
+;      v0.4.1, so an update from it leaves one app installed, not two.
 
 ; Set the compression algorithm.
 !if "{{compression}}" == ""
@@ -566,6 +568,9 @@ Section Install
       Call CreateStartMenuShortcut
   shortcuts_done:
 
+  ; Plinth: last, so a failed install leaves DeskSpace in place.
+  Call RemoveLegacyDeskSpace
+
   ; Auto close this page for passive mode
   ${IfThen} $PassiveMode == 1 ${|} SetAutoClose true ${|}
 SectionEnd
@@ -687,6 +692,41 @@ FunctionEnd
 
 Function SkipIfPassive
   ${IfThen} $PassiveMode == 1  ${|} Abort ${|}
+FunctionEnd
+
+; Plinth: DeskSpace's installer wrote its own Apps & features entry and
+; install folder, so installing Plinth over it, including an in-app update,
+; would otherwise leave both apps installed. DeskSpace's own uninstaller
+; removes its files, shortcuts, Run value, desktop verbs, and entry. It never
+; deletes the config or the stored files, which stay for Plinth to copy on
+; first launch (`migrate_legacy.rs`). `/S` keeps it from prompting, also
+; during a passive update. `_?=` runs it in place so ExecWait waits for it,
+; which leaves it unable to delete itself, so this deletes it.
+Function RemoveLegacyDeskSpace
+  ReadRegStr $R0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DeskSpace" "UninstallString"
+  ReadRegStr $R1 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DeskSpace" "Publisher"
+  ; DeskSpace had this publisher; another app named DeskSpace is left alone.
+  ${If} $R0 == ""
+  ${OrIf} $R1 != "${MANUFACTURER}"
+    Return
+  ${EndIf}
+  StrCpy $R1 $R0 1
+  ${IfThen} $R1 == '"' ${|} StrCpy $R0 $R0 -1 1 ${|} ; Strip quotes from UninstallString
+  ${IfNot} ${FileExists} "$R0"
+    Return
+  ${EndIf}
+  ${GetParent} "$R0" $R1
+
+  DetailPrint "Removing DeskSpace, the previous name of ${PRODUCTNAME}"
+  ClearErrors
+  ExecWait '"$R0" /S _?=$R1' $R2
+  ${If} ${Errors}
+  ${OrIf} $R2 <> 0
+    DetailPrint "DeskSpace was not removed. Uninstall it from Settings > Apps."
+    Return
+  ${EndIf}
+  Delete "$R0"
+  RMDir "$R1"
 FunctionEnd
 
 Function CreateDesktopShortcut

@@ -19,7 +19,7 @@ Notable changes to Plinth, newest first. The format follows
 
 - Moved the inline search/filter bar into the space's title bar (beside the title or tabs on wide spaces, spanning the title slot on narrow spaces) so filtering no longer shifts items down.
 
-- Renamed the project, executables (`plinth.exe`, `plinth-watchdog.exe`), config paths, and pack extensions (`.plinth-theme.toml`, `.plinth-settings.toml`) from DeskSpace to Plinth. Existing DeskSpace configurations, stored shortcuts, cached icons, and packs are copied non-destructively on first launch, and legacy `.deskspace-theme.toml` / `.deskspace-settings.toml` files remain readable.
+- Renamed the project, executables (`plinth.exe`, `plinth-watchdog.exe`), config paths, and pack extensions (`.plinth-theme.toml`, `.plinth-settings.toml`) from DeskSpace to Plinth. Existing DeskSpace configurations, stored shortcuts, cached icons, and packs are copied non-destructively on first launch, and legacy `.deskspace-theme.toml` / `.deskspace-settings.toml` files remain readable. Installing Plinth, including through DeskSpace's in-app update, uninstalls DeskSpace and keeps its settings and stored files.
 - Plinth now draws desktop icons by default. An existing choice to leave
   icons with Explorer is preserved. Turn off **Take over the desktop** in
   Settings > Plinth > Desktop to use Explorer's icons.

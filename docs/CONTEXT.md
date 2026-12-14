@@ -1735,7 +1735,10 @@ section numbers stable.
     packaging) that stay inactive until the SignPath secrets are configured
     after approval. It is built by the CI-only `cargo-packager` from
     `[package.metadata.packager]` in `crates/plinth-app/Cargo.toml` and the
-    vendored `packaging/nsis/installer.nsi`.
+    vendored `packaging/nsis/installer.nsi`. After installing, it silently
+    uninstalls a DeskSpace install (the name through v0.4.1), which keeps
+    DeskSpace's config and stored files for the first-launch copy (ROADMAP
+    D6).
   - Auto-update (F-45, `plinth-update`, driven by `app/update.rs`) is
     opt-in and installs the full package from a minisign-signed
     `latest.json`. "Install updates automatically" is enabled only with the

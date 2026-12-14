@@ -164,6 +164,12 @@ A native, lightweight, offline Windows desktop organizer that:
     and the desktop "Show spaces" verb and deletes the install root. It never
     touches stored files: the storage folder stays where it is, and a reinstall
     picks it up again.
+  - *Upgrade from DeskSpace (2026-12-14, maintainer):* the app was named
+    DeskSpace through v0.4.1, and its installer wrote another Apps & features
+    entry and install folder. After installing, the installer runs a
+    DeskSpace install's own uninstaller silently, so an update leaves one app.
+    DeskSpace's config and stored files stay for Plinth to copy on first
+    launch.
   - *Check policy:* opt-in. "Check for updates automatically" on the General
     page is off by default, with no first-run prompt. When it is on, the app
     checks about a minute after start and then every 24 h while running. A
