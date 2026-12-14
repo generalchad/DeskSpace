@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-    Prints line coverage for DeskSpace's pure crates and the least covered files.
+    Prints line coverage for Plinth's pure crates and the least covered files.
 
 .DESCRIPTION
-    Runs `cargo llvm-cov` over deskspace-core, deskspace-config,
-    deskspace-update, and deskspace-app, then summarizes line coverage per
+    Runs `cargo llvm-cov` over plinth-core, plinth-config,
+    plinth-update, and plinth-app, then summarizes line coverage per
     crate and lists the least covered source files. Requires `cargo-llvm-cov`
     and the `llvm-tools-preview` rustup component.
 
@@ -46,17 +46,17 @@ if ($LASTEXITCODE -ne 0) {
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $repoPrefix = ($repoRoot -replace '\\', '/').TrimEnd('/') + '/'
-$jsonPath = Join-Path ([IO.Path]::GetTempPath()) "deskspace-coverage-$PID.json"
-$crates = @('deskspace-core', 'deskspace-config', 'deskspace-update', 'deskspace-app')
+$jsonPath = Join-Path ([IO.Path]::GetTempPath()) "plinth-coverage-$PID.json"
+$crates = @('plinth-core', 'plinth-config', 'plinth-update', 'plinth-app')
 
 Push-Location $repoRoot
 try {
     & cargo llvm-cov `
-        -p deskspace-core `
-        -p deskspace-config `
-        -p deskspace-update `
-        -p deskspace-app `
-        --exclude-from-report deskspace-platform `
+        -p plinth-core `
+        -p plinth-config `
+        -p plinth-update `
+        -p plinth-app `
+        --exclude-from-report plinth-platform `
         --locked `
         --json `
         --summary-only `
@@ -74,7 +74,7 @@ try {
         } else {
             $rel = $normalized
         }
-        if ($rel -match '^crates/(deskspace-core|deskspace-config|deskspace-update|deskspace-app)/src/.+\.rs$') {
+        if ($rel -match '^crates/(plinth-core|plinth-config|plinth-update|plinth-app)/src/.+\.rs$') {
             $crate = $Matches[1]
             $covered = [int]$entry.summary.lines.covered
             $count = [int]$entry.summary.lines.count

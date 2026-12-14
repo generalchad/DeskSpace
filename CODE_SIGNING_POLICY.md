@@ -11,14 +11,14 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 
 Only official tagged releases built by [`.github/workflows/release.yml`](.github/workflows/release.yml) on GitHub-hosted runners are signed:
 
-- `deskspace.exe` and `deskspace-watchdog.exe` (distributed inside both the portable ZIP and the NSIS installer)
-- `deskspace_<version>_x64-setup.exe` (the per-user NSIS installer, Authenticode-signed before minisign writes `latest.json`)
+- `plinth.exe` and `plinth-watchdog.exe` (distributed inside both the portable ZIP and the NSIS installer)
+- `plinth_<version>_x64-setup.exe` (the per-user NSIS installer, Authenticode-signed before minisign writes `latest.json`)
 
 Local developer builds, pull-request builds, nightly builds, and unofficial forks are never signed.
 
 ## Source and build provenance
 
-- **Official repository:** <https://github.com/generalchad/DeskSpace> (licensed under Apache-2.0; see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE))
+- **Official repository:** <https://github.com/generalchad/Plinth> (licensed under Apache-2.0; see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE))
 - **Build system:** Release artifacts are compiled exclusively on clean GitHub-hosted runners in [`.github/workflows/release.yml`](.github/workflows/release.yml) using the toolchain pinned in [`rust-toolchain.toml`](rust-toolchain.toml), `--locked` dependencies, `--remap-path-prefix`, and `/Brepro`.
 
 ## Team roles and access control
@@ -34,7 +34,7 @@ Local developer builds, pull-request builds, nightly builds, and unofficial fork
 
 ## Privacy
 
-DeskSpace collects no telemetry and stays offline except for opt-in update checks and user-confirmed icon-set downloads. See [`SECURITY.md`](SECURITY.md#privacy) for details.
+Plinth collects no telemetry and stays offline except for opt-in update checks and user-confirmed icon-set downloads. See [`SECURITY.md`](SECURITY.md#privacy) for details.
 
 ## Verifying a download
 
@@ -42,9 +42,9 @@ DeskSpace collects no telemetry and stays offline except for opt-in update check
 2. **Authenticode signature (once signing is active):** Right-click the executable or installer in Windows Explorer, open **Properties** > **Digital Signatures**, and confirm a valid signature issued to SignPath Foundation, or verify with PowerShell:
 
 ```powershell
-Get-AuthenticodeSignature .\deskspace_<version>_x64-setup.exe | Format-List Status, SignerCertificate
+Get-AuthenticodeSignature .\plinth_<version>_x64-setup.exe | Format-List Status, SignerCertificate
 ```
 
 ## Reporting issues
 
-Report security vulnerabilities, tampered artifacts, or certificate concerns privately through [`SECURITY.md`](SECURITY.md) or [GitHub Security Advisories](https://github.com/generalchad/DeskSpace/security/advisories/new).
+Report security vulnerabilities, tampered artifacts, or certificate concerns privately through [`SECURITY.md`](SECURITY.md) or [GitHub Security Advisories](https://github.com/generalchad/Plinth/security/advisories/new).

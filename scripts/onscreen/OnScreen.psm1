@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-    Runs DeskSpace against a scratch configuration and reads the screen.
+    Runs Plinth against a scratch configuration and reads the screen.
 
 .DESCRIPTION
     The shared module for the on-screen checks in `docs/TASKS.md` section O.
-    Every check imports it, starts DeskSpace with a config of its own, puts a
+    Every check imports it, starts Plinth with a config of its own, puts a
     plain backdrop behind the `--on-top` spaces, and reads pixels or window
     facts back. Nothing here changes a Windows setting, and every process and
-    window it makes is removed by Stop-DeskSpace and Stop-Backdrop.
+    window it makes is removed by Stop-Plinth and Stop-Backdrop.
 
     The P/Invoke class lives here, once, and `scripts/zorder.ps1` imports it
     too, so there is one copy of the Win32 declarations.
@@ -26,7 +26,7 @@ using System.Threading;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 
-public static class DeskSpaceOnScreen {
+public static class PlinthOnScreen {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
   [StructLayout(LayoutKind.Sequential)] public struct SIZE { public int CX, CY; }
@@ -681,9 +681,9 @@ $script:WS_EX_NOACTIVATE = [uint32]134217728
 $script:WS_EX_TOOLWINDOW = [uint32]128
 $script:SW_SHOWNOACTIVATE = 4
 $script:SRCCOPY_CAPTUREBLT = 0x40CC0020 # SRCCOPY | CAPTUREBLT
-$script:SPACE_CLASS = 'DeskSpaceSpace'
-$script:BACKDROP_CLASS = 'DeskSpaceOnScreenBackdrop'
-$script:BACKDROP_TITLE = 'DeskSpace on-screen backdrop'
+$script:SPACE_CLASS = 'PlinthSpace'
+$script:BACKDROP_CLASS = 'PlinthOnScreenBackdrop'
+$script:BACKDROP_TITLE = 'Plinth on-screen backdrop'
 
 # The running instance and the backdrop's window.
 $script:Instance = $null
@@ -760,15 +760,15 @@ function Format-CloakState {
 
 function New-WindowInfo {
     param([IntPtr]$Handle, [int]$Index)
-    $rect = New-Object DeskSpaceOnScreen+RECT
-    [void][DeskSpaceOnScreen]::GetWindowRect($Handle, [ref]$rect)
-    $style = [DeskSpaceOnScreen]::GetWindowLongPtrW($Handle, $script:GWL_STYLE).ToInt64()
-    $exStyle = [DeskSpaceOnScreen]::GetWindowLongPtrW($Handle, $script:GWL_EXSTYLE).ToInt64()
-    $cloaked = [DeskSpaceOnScreen]::WindowCloaked($Handle)
+    $rect = New-Object PlinthOnScreen+RECT
+    [void][PlinthOnScreen]::GetWindowRect($Handle, [ref]$rect)
+    $style = [PlinthOnScreen]::GetWindowLongPtrW($Handle, $script:GWL_STYLE).ToInt64()
+    $exStyle = [PlinthOnScreen]::GetWindowLongPtrW($Handle, $script:GWL_EXSTYLE).ToInt64()
+    $cloaked = [PlinthOnScreen]::WindowCloaked($Handle)
     [pscustomobject]@{
-        Class   = [DeskSpaceOnScreen]::ClassOf($Handle)
+        Class   = [PlinthOnScreen]::ClassOf($Handle)
         Handle  = $Handle
-        Visible = [DeskSpaceOnScreen]::IsWindowVisible($Handle)
+        Visible = [PlinthOnScreen]::IsWindowVisible($Handle)
         Cloaked = $cloaked
         Cloak   = (Format-CloakState $cloaked)
         Left    = $rect.L
@@ -781,7 +781,7 @@ function New-WindowInfo {
         Child   = ($style -band $script:WS_CHILD) -ne 0
         ExStyle = $exStyle
         Topmost = ($exStyle -band $script:WS_EX_TOPMOST) -ne 0
-        Dpi     = [DeskSpaceOnScreen]::GetDpiForWindow($Handle)
+        Dpi     = [PlinthOnScreen]::GetDpiForWindow($Handle)
         Z       = $Index
     }
 }
@@ -792,15 +792,15 @@ function Get-CaptureState {
         The session, input desktop, and per-window cloak state before a screen capture.
     #>
     $sessionId = [uint32]0
-    [void][DeskSpaceOnScreen]::ProcessIdToSessionId(
-        [DeskSpaceOnScreen]::GetCurrentProcessId(), [ref]$sessionId
+    [void][PlinthOnScreen]::ProcessIdToSessionId(
+        [PlinthOnScreen]::GetCurrentProcessId(), [ref]$sessionId
     )
-    $consoleSessionId = [DeskSpaceOnScreen]::WTSGetActiveConsoleSessionId()
+    $consoleSessionId = [PlinthOnScreen]::WTSGetActiveConsoleSessionId()
     $isConsole = ($sessionId -eq $consoleSessionId)
-    $locked = [DeskSpaceOnScreen]::IsWorkstationLocked()
-    $inputDesktop = [DeskSpaceOnScreen]::InputDesktopName()
+    $locked = [PlinthOnScreen]::IsWorkstationLocked()
+    $inputDesktop = [PlinthOnScreen]::InputDesktopName()
     $windows = @(if ($script:Instance) {
-            Get-DeskSpaceWindows | ForEach-Object {
+            Get-PlinthWindows | ForEach-Object {
                 [pscustomobject]@{
                     Handle  = $_.Handle
                     Class   = $_.Class
@@ -830,31 +830,31 @@ function Get-CaptureState {
     }
 }
 
-function Get-DeskSpaceWindows {
+function Get-PlinthWindows {
     <#
     .SYNOPSIS
-        Every window of the running DeskSpace: top-level ones in z-order, then
+        Every window of the running Plinth: top-level ones in z-order, then
         any hosted children. `Z` is -1 for a child.
     #>
     if (-not $script:Instance) {
-        throw 'DeskSpace is not running; call Start-DeskSpace first.'
+        throw 'Plinth is not running; call Start-Plinth first.'
     }
     $pidOfInterest = [uint32]$script:Instance.Process.Id
     $windows = [System.Collections.Generic.List[object]]::new()
     $seen = [System.Collections.Generic.HashSet[IntPtr]]::new()
-    $window = [DeskSpaceOnScreen]::GetTopWindow([IntPtr]::Zero)
+    $window = [PlinthOnScreen]::GetTopWindow([IntPtr]::Zero)
     $index = 0
     while ($window -ne [IntPtr]::Zero) {
         $owner = [uint32]0
-        [void][DeskSpaceOnScreen]::GetWindowThreadProcessId($window, [ref]$owner)
+        [void][PlinthOnScreen]::GetWindowThreadProcessId($window, [ref]$owner)
         if ($owner -eq $pidOfInterest) {
             $windows.Add((New-WindowInfo $window $index))
             [void]$seen.Add($window)
         }
-        $window = [DeskSpaceOnScreen]::GetWindow($window, $script:GW_HWNDNEXT)
+        $window = [PlinthOnScreen]::GetWindow($window, $script:GW_HWNDNEXT)
         $index++
     }
-    foreach ($handle in [DeskSpaceOnScreen]::WindowsOfProcess($pidOfInterest)) {
+    foreach ($handle in [PlinthOnScreen]::WindowsOfProcess($pidOfInterest)) {
         if (-not $seen.Contains($handle)) {
             $windows.Add((New-WindowInfo $handle -1))
         }
@@ -875,29 +875,29 @@ function Show-Backdrop {
         The backdrop is topmost and covers the primary monitor, so other
         applications cannot show through where a shadow is measured. A
         topmost window created after the spaces would cover them, so show
-        the backdrop first: Start-DeskSpace's `-BackdropColor` does that in
-        the right order, and calling this while DeskSpace runs is refused.
+        the backdrop first: Start-Plinth's `-BackdropColor` does that in
+        the right order, and calling this while Plinth runs is refused.
     #>
     param([Parameter(Mandatory)][string]$Color)
 
     if ($script:Instance) {
-        throw 'DeskSpace is running; pass -BackdropColor to Start-DeskSpace so the backdrop is created before the spaces.'
+        throw 'Plinth is running; pass -BackdropColor to Start-Plinth so the backdrop is created before the spaces.'
     }
     if ($script:Backdrop) { Stop-Backdrop }
 
     # Best effort: the coordinates and pixels agree only when this process
     # shares the spaces' per-monitor DPI awareness. An already-aware host
     # refuses the call, which is fine.
-    [void][DeskSpaceOnScreen]::SetProcessDpiAwarenessContext([IntPtr](-4))
+    [void][PlinthOnScreen]::SetProcessDpiAwarenessContext([IntPtr](-4))
 
-    $instance = [DeskSpaceOnScreen]::GetModuleHandleW($null)
-    $class = New-Object DeskSpaceOnScreen+WNDCLASSW
+    $instance = [PlinthOnScreen]::GetModuleHandleW($null)
+    $class = New-Object PlinthOnScreen+WNDCLASSW
     $class.style = 0
-    $class.lpfnWndProc = [DeskSpaceOnScreen]::BackdropProcPtr()
+    $class.lpfnWndProc = [PlinthOnScreen]::BackdropProcPtr()
     $class.hInstance = $instance
     $class.hbrBackground = [IntPtr]::Zero
     $class.lpszClassName = $script:BACKDROP_CLASS
-    $atom = [DeskSpaceOnScreen]::RegisterClassW([ref]$class)
+    $atom = [PlinthOnScreen]::RegisterClassW([ref]$class)
     if ($atom -eq 0) {
         # 1410: the class is already registered in this process, which
         # happens when a second run imports the module again. Its procedure
@@ -908,23 +908,23 @@ function Show-Backdrop {
         }
     }
 
-    [DeskSpaceOnScreen]::BackdropBrush = [DeskSpaceOnScreen]::CreateSolidBrush((ConvertTo-ColorRef $Color))
-    $width = [DeskSpaceOnScreen]::GetSystemMetrics(0)
-    $height = [DeskSpaceOnScreen]::GetSystemMetrics(1)
+    [PlinthOnScreen]::BackdropBrush = [PlinthOnScreen]::CreateSolidBrush((ConvertTo-ColorRef $Color))
+    $width = [PlinthOnScreen]::GetSystemMetrics(0)
+    $height = [PlinthOnScreen]::GetSystemMetrics(1)
     if ($width -le 0 -or $height -le 0) {
         throw 'could not read the primary monitor size'
     }
 
     $style = [uint32]($script:WS_POPUP -bor $script:WS_VISIBLE)
     $exStyle = [uint32]($script:WS_EX_NOACTIVATE -bor $script:WS_EX_TOOLWINDOW -bor $script:WS_EX_TOPMOST)
-    $window = [DeskSpaceOnScreen]::CreateWindowExW(
+    $window = [PlinthOnScreen]::CreateWindowExW(
         $exStyle, $script:BACKDROP_CLASS, $script:BACKDROP_TITLE, $style,
         0, 0, $width, $height,
         [IntPtr]::Zero, [IntPtr]::Zero, $instance, [IntPtr]::Zero)
     if ($window -eq [IntPtr]::Zero) {
         throw 'could not create the backdrop window'
     }
-    [void][DeskSpaceOnScreen]::ShowWindow($window, $script:SW_SHOWNOACTIVATE)
+    [void][PlinthOnScreen]::ShowWindow($window, $script:SW_SHOWNOACTIVATE)
     $script:Backdrop = $window
 }
 
@@ -934,26 +934,26 @@ function Stop-Backdrop {
         Removes the backdrop window Show-Backdrop made, if any.
     #>
     if ($script:Backdrop) {
-        [void][DeskSpaceOnScreen]::DestroyWindow($script:Backdrop)
+        [void][PlinthOnScreen]::DestroyWindow($script:Backdrop)
         $script:Backdrop = $null
     }
-    if ([DeskSpaceOnScreen]::BackdropBrush -ne [IntPtr]::Zero) {
-        [void][DeskSpaceOnScreen]::DeleteObject([DeskSpaceOnScreen]::BackdropBrush)
-        [DeskSpaceOnScreen]::BackdropBrush = [IntPtr]::Zero
+    if ([PlinthOnScreen]::BackdropBrush -ne [IntPtr]::Zero) {
+        [void][PlinthOnScreen]::DeleteObject([PlinthOnScreen]::BackdropBrush)
+        [PlinthOnScreen]::BackdropBrush = [IntPtr]::Zero
     }
 }
 
-function Start-DeskSpace {
+function Start-Plinth {
     <#
     .SYNOPSIS
-        Builds DeskSpace, starts it on a scratch config, and waits for its spaces.
+        Builds Plinth, starts it on a scratch config, and waits for its spaces.
 
     .DESCRIPTION
         The config is TOML text (or the path to a file), written to a fresh
         folder under %TEMP%. The app runs with `--config`, `--on-top`, and
         `--no-icons`, so the spaces draw above other windows and Explorer's
         desktop is untouched. Returns once every space window is visible and
-        its rect has held still for 500 ms. Stop-DeskSpace ends it and removes
+        its rect has held still for 500 ms. Stop-Plinth ends it and removes
         the folder.
 
         `-BackdropColor` shows a plain window of that color under the spaces
@@ -970,18 +970,18 @@ function Start-DeskSpace {
         [string[]]$AppArgs = @()
     )
 
-    if ($script:Instance) { Stop-DeskSpace }
+    if ($script:Instance) { Stop-Plinth }
 
     $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
     & (Join-Path $repo 'scripts/dev.ps1') -NoRun | Out-Null
-    $exe = Join-Path $repo 'target/debug/deskspace.exe'
+    $exe = Join-Path $repo 'target/debug/plinth.exe'
     if (-not (Test-Path $exe)) {
         throw "the build did not write $exe"
     }
 
-    $folder = Join-Path $env:TEMP ('deskspace-onscreen-' + [guid]::NewGuid().ToString('N'))
+    $folder = Join-Path $env:TEMP ('plinth-onscreen-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path $folder | Out-Null
-    $configPath = Join-Path $folder 'deskspace.toml'
+    $configPath = Join-Path $folder 'plinth.toml'
     if (-not $Config.Contains("`n") -and -not $Config.Contains("`r") -and $Config.IndexOfAny([System.IO.Path]::GetInvalidPathChars()) -lt 0 -and (Test-Path -LiteralPath $Config -PathType Leaf)) {
         $Config = Get-Content -Raw -LiteralPath $Config
     }
@@ -1004,10 +1004,10 @@ function Start-DeskSpace {
     $steadySince = $null
     while ((Get-Date) -lt $deadline) {
         if ($process.HasExited) {
-            Stop-DeskSpace
-            throw ('DeskSpace exited with code ' + $process.ExitCode + ' before its spaces showed')
+            Stop-Plinth
+            throw ('Plinth exited with code ' + $process.ExitCode + ' before its spaces showed')
         }
-        $spaces = @(Get-DeskSpaceWindows | Where-Object {
+        $spaces = @(Get-PlinthWindows | Where-Object {
                 $_.Class -eq $script:SPACE_CLASS -and $_.Visible
             })
         if ($spaces.Count -gt 0) {
@@ -1022,14 +1022,14 @@ function Start-DeskSpace {
         Start-Sleep -Milliseconds 100
     }
 
-    Stop-DeskSpace
-    throw "DeskSpace's spaces did not settle within $TimeoutSeconds s"
+    Stop-Plinth
+    throw "Plinth's spaces did not settle within $TimeoutSeconds s"
 }
 
-function Stop-DeskSpace {
+function Stop-Plinth {
     <#
     .SYNOPSIS
-        Ends the instance Start-DeskSpace made and deletes its scratch folder.
+        Ends the instance Start-Plinth made and deletes its scratch folder.
         The backdrop goes too, even when no instance ever started.
     #>
     Stop-Backdrop
@@ -1066,19 +1066,19 @@ function Get-ScreenPixels {
         throw "the capture rectangle is empty: ${width}x${height}"
     }
 
-    $screen = [DeskSpaceOnScreen]::GetDC([IntPtr]::Zero)
+    $screen = [PlinthOnScreen]::GetDC([IntPtr]::Zero)
     if ($screen -eq [IntPtr]::Zero) { throw 'could not read the screen' }
-    $memory = [DeskSpaceOnScreen]::CreateCompatibleDC($screen)
-    $bitmap = [DeskSpaceOnScreen]::CreateCompatibleBitmap($screen, $width, $height)
+    $memory = [PlinthOnScreen]::CreateCompatibleDC($screen)
+    $bitmap = [PlinthOnScreen]::CreateCompatibleBitmap($screen, $width, $height)
     if ($bitmap -eq [IntPtr]::Zero) {
-        [void][DeskSpaceOnScreen]::DeleteDC($memory)
-        [void][DeskSpaceOnScreen]::ReleaseDC([IntPtr]::Zero, $screen)
+        [void][PlinthOnScreen]::DeleteDC($memory)
+        [void][PlinthOnScreen]::ReleaseDC([IntPtr]::Zero, $screen)
         throw 'could not make the capture bitmap'
     }
 
     try {
-        $previous = [DeskSpaceOnScreen]::SelectObject($memory, $bitmap)
-        $copied = [DeskSpaceOnScreen]::BitBlt(
+        $previous = [PlinthOnScreen]::SelectObject($memory, $bitmap)
+        $copied = [PlinthOnScreen]::BitBlt(
             $memory, 0, 0, $width, $height,
             $screen, $left, $top, $script:SRCCOPY_CAPTUREBLT)
         if (-not $copied) {
@@ -1087,22 +1087,22 @@ function Get-ScreenPixels {
 
         # A struct nested in another is copied on property access, so build the
         # header on its own and assign it once.
-        $header = New-Object DeskSpaceOnScreen+BITMAPINFOHEADER
-        $header.biSize = [System.Runtime.InteropServices.Marshal]::SizeOf([type][DeskSpaceOnScreen+BITMAPINFOHEADER])
+        $header = New-Object PlinthOnScreen+BITMAPINFOHEADER
+        $header.biSize = [System.Runtime.InteropServices.Marshal]::SizeOf([type][PlinthOnScreen+BITMAPINFOHEADER])
         $header.biWidth = $width
         # Negative: top-down rows, as Get-Pixel reads them.
         $header.biHeight = -$height
         $header.biPlanes = 1
         $header.biBitCount = 32
         $header.biCompression = 0
-        $info = New-Object DeskSpaceOnScreen+BITMAPINFO
+        $info = New-Object PlinthOnScreen+BITMAPINFO
         $info.bmiHeader = $header
         $bytes = New-Object byte[] ($width * $height * 4)
         # GetDIBits refuses a bitmap that is still selected into a DC.
-        [void][DeskSpaceOnScreen]::SelectObject($memory, $previous)
+        [void][PlinthOnScreen]::SelectObject($memory, $previous)
         $buffer = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($bytes.Length)
         try {
-            $lines = [DeskSpaceOnScreen]::GetDIBits($screen, $bitmap, 0, $height, $buffer, [ref]$info, 0)
+            $lines = [PlinthOnScreen]::GetDIBits($screen, $bitmap, 0, $height, $buffer, [ref]$info, 0)
             if ($lines -ne $height) {
                 $win32Error = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
                 throw "GetDIBits read $lines of $height rows (Win32 error $win32Error)"
@@ -1112,9 +1112,9 @@ function Get-ScreenPixels {
             [System.Runtime.InteropServices.Marshal]::FreeHGlobal($buffer)
         }
     } finally {
-        [void][DeskSpaceOnScreen]::DeleteObject($bitmap)
-        [void][DeskSpaceOnScreen]::DeleteDC($memory)
-        [void][DeskSpaceOnScreen]::ReleaseDC([IntPtr]::Zero, $screen)
+        [void][PlinthOnScreen]::DeleteObject($bitmap)
+        [void][PlinthOnScreen]::DeleteDC($memory)
+        [void][PlinthOnScreen]::ReleaseDC([IntPtr]::Zero, $screen)
     }
 
     [pscustomobject]@{ Width = $width; Height = $height; Top = $top; Left = $left; Bgr = $bytes }
@@ -1146,15 +1146,15 @@ function Assert-ValidFixture {
     param([Parameter(Mandatory)][psobject]$Fixture)
     if ($null -eq $Fixture -or -not ($Fixture.PSObject.Properties.Name -contains 'Root') -or
         [string]::IsNullOrWhiteSpace([string]$Fixture.Root)) {
-        throw 'Fixture must be an object returned by New-DeskSpaceFixture.'
+        throw 'Fixture must be an object returned by New-PlinthFixture.'
     }
-    $root = [DeskSpaceOnScreen]::LongPath([string]$Fixture.Root).TrimEnd('\', '/')
-    $tempRoot = [DeskSpaceOnScreen]::LongPath($env:TEMP).TrimEnd('\', '/')
+    $root = [PlinthOnScreen]::LongPath([string]$Fixture.Root).TrimEnd('\', '/')
+    $tempRoot = [PlinthOnScreen]::LongPath($env:TEMP).TrimEnd('\', '/')
     $parent = [System.IO.Path]::GetDirectoryName($root)
     $leaf = [System.IO.Path]::GetFileName($root)
     if ($null -eq $parent -or $parent.TrimEnd('\', '/') -ine $tempRoot -or
-        $leaf -notmatch '^deskspace-fixture-[0-9a-f]{32}$') {
-        throw "Refused fixture root outside %TEMP%\deskspace-fixture-*: $root"
+        $leaf -notmatch '^plinth-fixture-[0-9a-f]{32}$') {
+        throw "Refused fixture root outside %TEMP%\plinth-fixture-*: $root"
     }
     $root
 }
@@ -1168,7 +1168,7 @@ function Assert-FixturePath {
     if ([string]::IsNullOrWhiteSpace($Path)) {
         throw "Refused empty path for fixture '$root'."
     }
-    $resolved = [DeskSpaceOnScreen]::LongPath($Path)
+    $resolved = [PlinthOnScreen]::LongPath($Path)
     $prefix = $root + '\'
     if (-not $resolved.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
         throw "Refused path outside fixture '$root': $Path"
@@ -1190,15 +1190,15 @@ function Set-FixedTimes {
     }
 }
 
-function New-DeskSpaceFixture {
+function New-PlinthFixture {
     <#
     .SYNOPSIS
         Creates a fresh %TEMP% fixture folder with named files, folders, a
         shortcut, and fixed sizes and timestamps.
     #>
-    $rawRoot = Join-Path $env:TEMP ('deskspace-fixture-' + [guid]::NewGuid().ToString('N'))
+    $rawRoot = Join-Path $env:TEMP ('plinth-fixture-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path $rawRoot | Out-Null
-    $root = [DeskSpaceOnScreen]::LongPath($rawRoot).TrimEnd('\', '/')
+    $root = [PlinthOnScreen]::LongPath($rawRoot).TrimEnd('\', '/')
 
     $alpha = Join-Path $root 'alpha.txt'
     $beta = Join-Path $root 'beta.log'
@@ -1219,7 +1219,7 @@ function New-DeskSpaceFixture {
         $lnk = $wsh.CreateShortcut($shortcut)
         $lnk.TargetPath = $alpha
         $lnk.WorkingDirectory = $root
-        $lnk.Description = 'DeskSpace fixture shortcut'
+        $lnk.Description = 'Plinth fixture shortcut'
         $lnk.Save()
     } finally {
         [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($wsh)
@@ -1324,7 +1324,7 @@ function Get-RecycleBinItem {
                 -not [string]::IsNullOrEmpty([System.IO.Path]::GetExtension($recyclePath))) {
                 $origin = $origin + [System.IO.Path]::GetExtension($recyclePath)
             }
-            $origin = [DeskSpaceOnScreen]::LongPath($origin)
+            $origin = [PlinthOnScreen]::LongPath($origin)
             if (-not $origin.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
                 continue
             }
@@ -1387,11 +1387,11 @@ function Send-MousePacket {
     if ($null -ne $script:MousePacketHook) {
         & $script:MousePacketHook $Dx $Dy $Flags
     } else {
-        [DeskSpaceOnScreen]::SendMousePacket($Dx, $Dy, $Flags)
+        [PlinthOnScreen]::SendMousePacket($Dx, $Dy, $Flags)
     }
 }
 
-function Invoke-DeskSpaceClick {
+function Invoke-PlinthClick {
     <#
     .SYNOPSIS
         Clicks, double-clicks, or drags on the virtual desktop via SendInput
@@ -1405,14 +1405,14 @@ function Invoke-DeskSpaceClick {
         [ValidateRange(1, 500)][int]$Steps = 12
     )
     if ($At.Count -ne 2) {
-        throw "Invoke-DeskSpaceClick -At expects two coordinates (x, y), got $($At.Count)."
+        throw "Invoke-PlinthClick -At expects two coordinates (x, y), got $($At.Count)."
     }
     if ($null -ne $DragTo) {
         if ($DragTo.Count -ne 2) {
-            throw "Invoke-DeskSpaceClick -DragTo expects two coordinates (x, y), got $($DragTo.Count)."
+            throw "Invoke-PlinthClick -DragTo expects two coordinates (x, y), got $($DragTo.Count)."
         }
         if ($Count -ne 1) {
-            throw 'Invoke-DeskSpaceClick cannot combine -DragTo with -Count 2.'
+            throw 'Invoke-PlinthClick cannot combine -DragTo with -Count 2.'
         }
     }
 
@@ -1427,7 +1427,7 @@ function Invoke-DeskSpaceClick {
 
     $startDx = 0
     $startDy = 0
-    [DeskSpaceOnScreen]::VirtualDesktopPoint($At[0], $At[1], [ref]$startDx, [ref]$startDy)
+    [PlinthOnScreen]::VirtualDesktopPoint($At[0], $At[1], [ref]$startDx, [ref]$startDy)
     $curDx = $startDx
     $curDy = $startDy
     $leftDown = $false
@@ -1446,7 +1446,7 @@ function Invoke-DeskSpaceClick {
                 $t = [double]$step / [double]$Steps
                 $ix = [int][Math]::Round($At[0] + ($DragTo[0] - $At[0]) * $t)
                 $iy = [int][Math]::Round($At[1] + ($DragTo[1] - $At[1]) * $t)
-                [DeskSpaceOnScreen]::VirtualDesktopPoint($ix, $iy, [ref]$curDx, [ref]$curDy)
+                [PlinthOnScreen]::VirtualDesktopPoint($ix, $iy, [ref]$curDx, [ref]$curDy)
                 Send-MousePacket -Dx $curDx -Dy $curDy -Flags $MOVE_ABS_VDESK
                 Start-Sleep -Milliseconds 15
             }
@@ -1478,32 +1478,32 @@ function Invoke-DeskSpaceClick {
     }
 }
 
-function Get-DeskSpaceTrayRect {
+function Get-PlinthTrayRect {
     <#
     .SYNOPSIS
-        The screen rectangle of the running DeskSpace's notification-area icon
+        The screen rectangle of the running Plinth's notification-area icon
         via Shell_NotifyIconGetRect, or $null when hidden or unavailable.
     #>
     if (-not $script:Instance) {
-        throw 'DeskSpace is not running; call Start-DeskSpace first.'
+        throw 'Plinth is not running; call Start-Plinth first.'
     }
-    # Controller class ("DeskSpaceController", win32/controller.rs) and tray
+    # Controller class ("PlinthController", win32/controller.rs) and tray
     # icon id (TRAY_ID = 1, win32/tray.rs).
-    $controller = Get-DeskSpaceWindows |
-        Where-Object { $_.Class -eq 'DeskSpaceController' } |
+    $controller = Get-PlinthWindows |
+        Where-Object { $_.Class -eq 'PlinthController' } |
         Select-Object -First 1
     if ($null -eq $controller) {
-        throw 'DeskSpaceController window was not found for the running instance.'
+        throw 'PlinthController window was not found for the running instance.'
     }
 
-    $id = New-Object DeskSpaceOnScreen+NOTIFYICONIDENTIFIER
-    $id.cbSize = [uint32][System.Runtime.InteropServices.Marshal]::SizeOf([type][DeskSpaceOnScreen+NOTIFYICONIDENTIFIER])
+    $id = New-Object PlinthOnScreen+NOTIFYICONIDENTIFIER
+    $id.cbSize = [uint32][System.Runtime.InteropServices.Marshal]::SizeOf([type][PlinthOnScreen+NOTIFYICONIDENTIFIER])
     $id.hWnd = $controller.Handle
     $id.uID = [uint32]1
     $id.guidItem = [Guid]::Empty
 
-    $rect = New-Object DeskSpaceOnScreen+RECT
-    $hr = [DeskSpaceOnScreen]::Shell_NotifyIconGetRect([ref]$id, [ref]$rect)
+    $rect = New-Object PlinthOnScreen+RECT
+    $hr = [PlinthOnScreen]::Shell_NotifyIconGetRect([ref]$id, [ref]$rect)
     if ($hr -lt 0) {
         return $null
     }
@@ -1522,7 +1522,7 @@ function Send-KeyPacket {
     if ($null -ne $script:KeyPacketHook) {
         & $script:KeyPacketHook $Vk $Scan $Flags
     } else {
-        [DeskSpaceOnScreen]::SendKeyPacket($Vk, $Scan, $Flags)
+        [PlinthOnScreen]::SendKeyPacket($Vk, $Scan, $Flags)
     }
 }
 
@@ -1639,11 +1639,11 @@ function ConvertFrom-KeyChord {
     }
 }
 
-function Send-DeskSpaceKey {
+function Send-PlinthKey {
     <#
     .SYNOPSIS
         Focuses the desktop shell (Progman/WorkerW), sends a key chord or typed
-        text via SendInput (KEYBDINPUT), and waits for DeskSpace to process it.
+        text via SendInput (KEYBDINPUT), and waits for Plinth to process it.
     #>
     [CmdletBinding(DefaultParameterSetName = 'Chord')]
     param(
@@ -1669,7 +1669,7 @@ function Send-DeskSpaceKey {
     $focused = if ($null -ne $script:FocusDesktopHook) {
         & $script:FocusDesktopHook
     } else {
-        [DeskSpaceOnScreen]::FocusDesktopShell()
+        [PlinthOnScreen]::FocusDesktopShell()
     }
     if (-not $focused) {
         throw 'Could not bring the desktop shell (Progman/WorkerW) to the foreground.'
@@ -1695,7 +1695,7 @@ function Send-DeskSpaceKey {
             }
         } else {
             foreach ($ch in $Text.ToCharArray()) {
-                $scan = [DeskSpaceOnScreen]::VkKeyScanW($ch)
+                $scan = [PlinthOnScreen]::VkKeyScanW($ch)
                 if ($scan -ne -1) {
                     $vk = [uint16]($scan -band 0xFF)
                     $shiftState = ($scan -shr 8) -band 0xFF
@@ -1731,11 +1731,11 @@ function Send-DeskSpaceKey {
 
     if ($script:Instance -and $null -eq $script:KeyPacketHook) {
         Start-Sleep -Milliseconds 80
-        $controller = Get-DeskSpaceWindows |
-            Where-Object { $_.Class -eq 'DeskSpaceController' } |
+        $controller = Get-PlinthWindows |
+            Where-Object { $_.Class -eq 'PlinthController' } |
             Select-Object -First 1
         if ($null -ne $controller) {
-            [DeskSpaceOnScreen]::WaitWindowProcessed($controller.Handle, 2000)
+            [PlinthOnScreen]::WaitWindowProcessed($controller.Handle, 2000)
         }
     }
 }
@@ -1751,7 +1751,7 @@ function ConvertFrom-DropEffect {
     }
 }
 
-function Invoke-DeskSpaceDrop {
+function Invoke-PlinthDrop {
     <#
     .SYNOPSIS
         Drives an OLE SHDoDragDrop of files (CF_HDROP) or a virtual shell item
@@ -1779,7 +1779,7 @@ function Invoke-DeskSpaceDrop {
     )
 
     if ($At.Count -ne 2) {
-        throw "Invoke-DeskSpaceDrop -At expects two coordinates (x, y), got $($At.Count)."
+        throw "Invoke-PlinthDrop -At expects two coordinates (x, y), got $($At.Count)."
     }
 
     [uint32]$DROPEFFECT_MOVE = 1
@@ -1796,20 +1796,20 @@ function Invoke-DeskSpaceDrop {
         $resolved = [System.Collections.Generic.List[string]]::new()
         foreach ($item in $Path) {
             if ([string]::IsNullOrWhiteSpace($item)) {
-                throw 'Invoke-DeskSpaceDrop -Path received an empty path.'
+                throw 'Invoke-PlinthDrop -Path received an empty path.'
             }
             $full = [System.IO.Path]::GetFullPath($item)
             if (-not (Test-Path -LiteralPath $full)) {
-                throw "Invoke-DeskSpaceDrop -Path target does not exist: $full"
+                throw "Invoke-PlinthDrop -Path target does not exist: $full"
             }
-            $resolved.Add([DeskSpaceOnScreen]::LongPath($full))
+            $resolved.Add([PlinthOnScreen]::LongPath($full))
         }
-        [DeskSpaceOnScreen+ScriptDataObject]::ForPaths($resolved.ToArray())
+        [PlinthOnScreen+ScriptDataObject]::ForPaths($resolved.ToArray())
     } else {
         if ([string]::IsNullOrWhiteSpace($ShellItemName)) {
-            throw 'Invoke-DeskSpaceDrop -ShellItemName must not be empty.'
+            throw 'Invoke-PlinthDrop -ShellItemName must not be empty.'
         }
-        [DeskSpaceOnScreen+ScriptDataObject]::ForShellItem($ShellItemName, $ShellItemBytes)
+        [PlinthOnScreen+ScriptDataObject]::ForShellItem($ShellItemName, $ShellItemBytes)
     }
 
     [uint16]$VK_SHIFT = 0x10
@@ -1832,7 +1832,7 @@ function Invoke-DeskSpaceDrop {
         if ($null -ne $script:DropHook) {
             $raw = & $script:DropHook $At[0] $At[1] $dataObject $allowed
         } else {
-            $raw = [DeskSpaceOnScreen]::RunOleDrop($At[0], $At[1], $dataObject, $allowed)
+            $raw = [PlinthOnScreen]::RunOleDrop($At[0], $At[1], $dataObject, $allowed)
         }
     } finally {
         for ($i = $heldMods.Count - 1; $i -ge 0; $i--) {
@@ -1842,11 +1842,11 @@ function Invoke-DeskSpaceDrop {
 
     if ($script:Instance -and $null -eq $script:DropHook) {
         Start-Sleep -Milliseconds 80
-        $controller = Get-DeskSpaceWindows |
-            Where-Object { $_.Class -eq 'DeskSpaceController' } |
+        $controller = Get-PlinthWindows |
+            Where-Object { $_.Class -eq 'PlinthController' } |
             Select-Object -First 1
         if ($null -ne $controller) {
-            [DeskSpaceOnScreen]::WaitWindowProcessed($controller.Handle, 2000)
+            [PlinthOnScreen]::WaitWindowProcessed($controller.Handle, 2000)
         }
     }
 
@@ -1859,6 +1859,6 @@ function Invoke-DeskSpaceDrop {
 }
 
 Export-ModuleMember -Function Assert-Check, Clear-FixtureRecycleBin, Complete-Checks, Get-CaptureState,
-    Get-DeskSpaceTrayRect, Get-DeskSpaceWindows, Get-Pixel, Get-RecycleBinItem, Get-ScreenPixels,
-    Hold-FixtureOpen, Invoke-DeskSpaceClick, Invoke-DeskSpaceDrop, New-DeskSpaceFixture, Send-DeskSpaceKey,
-    Set-FixtureReadOnly, Show-Backdrop, Start-DeskSpace, Stop-Backdrop, Stop-DeskSpace
+    Get-PlinthTrayRect, Get-PlinthWindows, Get-Pixel, Get-RecycleBinItem, Get-ScreenPixels,
+    Hold-FixtureOpen, Invoke-PlinthClick, Invoke-PlinthDrop, New-PlinthFixture, Send-PlinthKey,
+    Set-FixtureReadOnly, Show-Backdrop, Start-Plinth, Stop-Backdrop, Stop-Plinth

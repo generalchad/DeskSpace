@@ -1,15 +1,15 @@
 <#
 .SYNOPSIS
-    Builds and runs DeskSpace for quick manual testing.
+    Builds and runs Plinth for quick manual testing.
 
 .DESCRIPTION
-    Stops any DeskSpace started from this repository's target folder (a
+    Stops any Plinth started from this repository's target folder (a
     running instance locks the executable and makes the build fail), builds,
     and runs the app in the foreground. Press Ctrl+C or use the tray menu's
     Exit to stop it; both save the configuration.
 
     By default the app uses a scratch configuration under
-    %TEMP%\deskspace-dev, so your real configuration is never touched. The
+    %TEMP%\plinth-dev, so your real configuration is never touched. The
     scratch file persists between runs; use -Fresh to start over.
 
 .EXAMPLE
@@ -32,18 +32,18 @@
 
 .EXAMPLE
     ./scripts/dev.ps1 -RealConfig -- --placement desktop-background
-    Use the real configuration and pass extra arguments to DeskSpace.
+    Use the real configuration and pass extra arguments to Plinth.
 
 .EXAMPLE
     ./scripts/dev.ps1 -Fresh --debug
     Open the debug window. Arguments the script does not know go to
-    DeskSpace, with or without a `--` before them.
+    Plinth, with or without a `--` before them.
 
 .EXAMPLE
     ./scripts/dev.ps1 --OnTop --Debug
     The same switches and flags in either spelling, in any order: a `--Name`
     that names one of this script's switches sets it (`--OnTop`, `--on-top`),
-    any other `--PascalCase` flag reaches DeskSpace as `--kebab-case`, and
+    any other `--PascalCase` flag reaches Plinth as `--kebab-case`, and
     -Debug opens the debug window like `--debug`.
 #>
 # No positional binding: a bare app flag such as `--debug` would otherwise
@@ -73,7 +73,7 @@ param(
     # Log verbosity: 0 = info, 1 = debug, 2 = trace.
     [ValidateRange(0, 2)]
     [int]$Verbosity = 0,
-    # Extra arguments passed to DeskSpace unchanged.
+    # Extra arguments passed to Plinth unchanged.
     [Parameter(ValueFromRemainingArguments)]
     [string[]]$AppArgs
 )
@@ -100,16 +100,16 @@ foreach ($arg in $AppArgs) {
     $passThrough += $arg
 }
 # -Debug is PowerShell's own common parameter (from CmdletBinding); without
-# this it would be taken silently and DeskSpace would never see it.
+# this it would be taken silently and Plinth would never see it.
 if ($PSBoundParameters.ContainsKey('Debug') -and $passThrough -notcontains '--debug') {
     $passThrough += '--debug'
 }
 
 $root = Split-Path -Parent $PSScriptRoot
 $profileDir = if ($Release) { 'release' } else { 'debug' }
-$exe = Join-Path $root "target\$profileDir\deskspace.exe"
-$scratchDir = Join-Path $env:TEMP 'deskspace-dev'
-$scratchConfig = Join-Path $scratchDir 'deskspace.toml'
+$exe = Join-Path $root "target\$profileDir\plinth.exe"
+$scratchDir = Join-Path $env:TEMP 'plinth-dev'
+$scratchConfig = Join-Path $scratchDir 'plinth.toml'
 
 function Invoke-Cargo {
     param([string[]]$Arguments)
@@ -198,10 +198,10 @@ function Invoke-AffectedTests {
 Push-Location $root
 try {
     $targetDir = Join-Path $root 'target'
-    $running = Get-Process -Name deskspace -ErrorAction SilentlyContinue |
+    $running = Get-Process -Name plinth -ErrorAction SilentlyContinue |
         Where-Object { $_.Path -and $_.Path.StartsWith($targetDir, [StringComparison]::OrdinalIgnoreCase) }
     foreach ($process in $running) {
-        Write-Host "Stopping DeskSpace (pid $($process.Id)) so the build can replace it" -ForegroundColor Yellow
+        Write-Host "Stopping Plinth (pid $($process.Id)) so the build can replace it" -ForegroundColor Yellow
         Stop-Process -Id $process.Id -Force
         $process.WaitForExit(5000) | Out-Null
     }
@@ -217,7 +217,7 @@ try {
         }
     }
 
-    $build = @('build', '-p', 'deskspace-app')
+    $build = @('build', '-p', 'plinth-app')
     if ($Release) { $build += '--release' }
     Invoke-Cargo $build
 
@@ -241,10 +241,10 @@ try {
     $arguments += $passThrough
 
     $configLabel = if ($RealConfig) { 'real config' } else { $scratchConfig }
-    Write-Host "Running DeskSpace ($profileDir, $configLabel). Ctrl+C or tray > Exit to stop." -ForegroundColor Green
+    Write-Host "Running Plinth ($profileDir, $configLabel). Ctrl+C or tray > Exit to stop." -ForegroundColor Green
     & $exe @arguments
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "DeskSpace exited with code $LASTEXITCODE" -ForegroundColor Red
+        Write-Host "Plinth exited with code $LASTEXITCODE" -ForegroundColor Red
     }
 }
 finally {

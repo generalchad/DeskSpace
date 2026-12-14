@@ -1,18 +1,18 @@
 <#
 .SYNOPSIS
-    Measures DeskSpace's idle CPU usage and thread wake-ups per second
+    Measures Plinth's idle CPU usage and thread wake-ups per second
     (TASKS.md O5).
 
 .DESCRIPTION
-    Starts DeskSpace via Start-DeskSpace on a scratch configuration with five
+    Starts Plinth via Start-Plinth on a scratch configuration with five
     spaces and one lens on a quiet temporary folder, waits for initial listings
     to settle, then samples process CPU time (`TotalProcessorTime`) and
-    per-thread context switches (`\Thread(deskspace*)\Context Switches/sec`).
+    per-thread context switches (`\Thread(plinth*)\Context Switches/sec`).
 
     Fails and names the busiest thread if idle CPU meets or exceeds
     `-MaxCpuPercent` or average wake-ups per second meet or exceed
-    `-MaxWakeupsPerSec`. Run only when no build is in progress (`Start-DeskSpace`
-    runs `dev.ps1`, which stops a running DeskSpace).
+    `-MaxWakeupsPerSec`. Run only when no build is in progress (`Start-Plinth`
+    runs `dev.ps1`, which stops a running Plinth).
 
     Run from the repository root: ./scripts/onscreen/idle.ps1
 #>
@@ -34,7 +34,7 @@ Import-Module (Join-Path $PSScriptRoot 'OnScreen.psm1') -Force
 if ($SampleSeconds -le 0) { throw 'SampleSeconds must be positive.' }
 if ($SampleIntervalSeconds -le 0) { throw 'SampleIntervalSeconds must be positive.' }
 
-$lensFolder = Join-Path $env:TEMP ('deskspace-idle-lens-' + [guid]::NewGuid().ToString('N'))
+$lensFolder = Join-Path $env:TEMP ('plinth-idle-lens-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $lensFolder | Out-Null
 Set-Content -Path (Join-Path $lensFolder 'alpha.txt') -Value 'alpha' -Encoding utf8 -NoNewline
 Set-Content -Path (Join-Path $lensFolder 'beta.txt') -Value 'beta' -Encoding utf8 -NoNewline
@@ -96,10 +96,10 @@ $busiestRate = 0.0
 $threadSummary = @()
 
 try {
-    $instance = Start-DeskSpace -Config $config
+    $instance = Start-Plinth -Config $config
 
-    $spaces = @(Get-DeskSpaceWindows | Where-Object {
-            $_.Class -eq 'DeskSpaceSpace' -and $_.Visible
+    $spaces = @(Get-PlinthWindows | Where-Object {
+            $_.Class -eq 'PlinthSpace' -and $_.Visible
         })
     Assert-Check 'five spaces and one lens are visible' ($spaces.Count -eq 6) "$($spaces.Count) of 6 visible"
     if ($spaces.Count -lt 6) {
@@ -113,20 +113,20 @@ try {
     $proc = $instance.Process
     $proc.Refresh()
     if ($proc.HasExited) {
-        throw "DeskSpace exited with code $($proc.ExitCode) before sampling started."
+        throw "Plinth exited with code $($proc.ExitCode) before sampling started."
     }
 
     $cpuStart = $proc.TotalProcessorTime
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     $rawSamples = @(Get-Counter -Counter @(
-        '\Thread(deskspace*)\Context Switches/sec',
-        '\Thread(deskspace*)\ID Thread'
+        '\Thread(plinth*)\Context Switches/sec',
+        '\Thread(plinth*)\ID Thread'
     ) -SampleInterval $SampleIntervalSeconds -MaxSamples ($SampleSeconds + 1) -ErrorAction SilentlyContinue)
     $stopwatch.Stop()
 
     $proc.Refresh()
     if ($proc.HasExited) {
-        throw "DeskSpace exited with code $($proc.ExitCode) during sampling."
+        throw "Plinth exited with code $($proc.ExitCode) during sampling."
     }
     $cpuEnd = $proc.TotalProcessorTime
 
@@ -138,7 +138,7 @@ try {
     # covers a full interval.
     $rateSamples = @($rawSamples | Select-Object -Skip 1)
     if ($rateSamples.Count -eq 0) {
-        throw 'No Thread(deskspace*) rate counter samples were collected.'
+        throw 'No Thread(plinth*) rate counter samples were collected.'
     }
 
     $tickTotals = [System.Collections.Generic.List[double]]::new()
@@ -150,7 +150,7 @@ try {
         foreach ($counter in $sample.CounterSamples) {
             $regexMatch = [regex]::Match(
                 $counter.Path,
-                '\\thread\((deskspace/\d+)\)\\(context switches/sec|id thread)$',
+                '\\thread\((plinth/\d+)\)\\(context switches/sec|id thread)$',
                 [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
             )
             if (-not $regexMatch.Success) { continue }
@@ -176,10 +176,10 @@ try {
             if (-not $byThreadKey.ContainsKey($key)) {
                 $description = ''
                 if ($tid -gt 0) {
-                    $description = [DeskSpaceOnScreen]::ThreadDescription($tid)
+                    $description = [PlinthOnScreen]::ThreadDescription($tid)
                 }
                 if ([string]::IsNullOrWhiteSpace($description)) {
-                    $description = if ($inst -eq 'deskspace/0') { 'main (unnamed)' } else { 'unnamed' }
+                    $description = if ($inst -eq 'plinth/0') { 'main (unnamed)' } else { 'unnamed' }
                 }
                 $byThreadKey[$key] = [pscustomobject]@{
                     Key         = $key
@@ -222,7 +222,7 @@ try {
         Write-Output ('    - {0,-28} ({1}, tid {2}): {3:F2}/s' -f $entry.Description, $entry.Instance, $entry.ThreadId, $entry.WakeupsSec)
     }
 } finally {
-    Stop-DeskSpace
+    Stop-Plinth
     Remove-Item -Recurse -Force $lensFolder -ErrorAction SilentlyContinue
 }
 

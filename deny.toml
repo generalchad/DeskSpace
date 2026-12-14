@@ -1,7 +1,7 @@
 # Dependency policy, checked in CI with `cargo deny check all`.
 
 [graph]
-# DeskSpace is Windows-only; skip dependencies that only apply to other
+# Plinth is Windows-only; skip dependencies that only apply to other
 # targets (for example the Redox crates `directories` pulls in).
 targets = ["x86_64-pc-windows-msvc"]
 

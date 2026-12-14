@@ -1,12 +1,12 @@
 <div align="center">
-  <img src="docs/media/logo.png" alt="DeskSpace logo" width="96" height="96">
-  <h1>DeskSpace</h1>
+  <img src="docs/media/logo.png" alt="Plinth logo" width="96" height="96">
+  <h1>Plinth</h1>
   <p><strong>A fast, native, offline desktop organizer for Windows 10 and 11.</strong></p>
   <p>
-    <a href="https://github.com/generalchad/DeskSpace/releases/latest"><img src="https://img.shields.io/github/v/release/generalchad/DeskSpace?style=flat-square" alt="Latest release"></a>
+    <a href="https://github.com/generalchad/Plinth/releases/latest"><img src="https://img.shields.io/github/v/release/generalchad/Plinth?style=flat-square" alt="Latest release"></a>
     <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20(x64)-0078D4?style=flat-square" alt="Windows 10 and 11 x64">
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square" alt="Apache-2.0 license"></a>
-    <a href="https://github.com/generalchad/DeskSpace/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/generalchad/DeskSpace/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
+    <a href="https://github.com/generalchad/Plinth/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/generalchad/Plinth/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
   </p>
   <p>
     <a href="#features">Features</a> &middot;
@@ -16,15 +16,15 @@
     <a href="#documentation">Docs</a>
   </p>
   <p>
-    <img src="docs/media/hero-desktop.png" alt="DeskSpace organizing desktop apps, quick-access tiles, and a live Projects folder lens with Windows 11 acrylic blur" width="100%">
+    <img src="docs/media/hero-desktop.png" alt="Plinth organizing desktop apps, quick-access tiles, and a live Projects folder lens with Windows 11 acrylic blur" width="100%">
   </p>
 </div>
 
-DeskSpace groups desktop icons into movable, frosted-glass **spaces** and mirrors any folder on your PC as a live **lens**. Written in Rust directly on Win32 and Direct2D, it starts fast, stays quiet at idle, and works completely offline without telemetry or background services.
+Plinth groups desktop icons into movable, frosted-glass **spaces** and mirrors any folder on your PC as a live **lens**. Written in Rust directly on Win32 and Direct2D, it starts fast, stays quiet at idle, and works completely offline without telemetry or background services.
 
 > **Status:** Early but usable. Core spaces, lenses, themes, and settings are in place; see [`ROADMAP.md`](docs/ROADMAP.md) for upcoming work such as auto-hide, multi-page layouts, and snapshots.
 
-## Why DeskSpace
+## Why Plinth
 
 - **Native performance.** Built directly on Win32, Direct2D, and DirectWrite with no web view or JavaScript runtime.
 - **Private and offline.** No accounts, analytics, or telemetry. Network access happens only when you check for updates or accept the one-time Fluent icon download.
@@ -40,7 +40,7 @@ Organize shortcuts to your apps, files, and folders into clean containers anywhe
 - **Shortcuts, not moves.** Dropping a file or folder into a space adds a shortcut to it and leaves the original where it is; a dropped shortcut file moves into a shared local store. Drop onto a lens to move files into its folder.
 - **Space icons and per-space looks.** Match Fluent UI icons automatically from space names or pick your own while renaming. Customize colors, acrylic/blur/Mica/solid/clear backdrops, borders, shadows, and fonts globally or per space.
 - **Privacy mode and screen-capture hiding.** Privacy mode blurs a space's icons and turns its names into plain bars until you point at it; turn it on per space, or for every space from the tray or a hotkey, and choose in Settings whether it also hides titles and tabs. *Hide from screen capture* keeps a space out of screenshots and screen sharing while it stays on your screen.
-- **Desktop takeover.** DeskSpace draws loose desktop icons by default and respects your saved preference. To leave icons with Explorer, clear *Take over the desktop* in Settings > DeskSpace > Desktop and click Apply. Closing DeskSpace restores Explorer's icons, and `deskspace-watchdog.exe` restores them if the app exits unexpectedly.
+- **Desktop takeover.** Plinth draws loose desktop icons by default and respects your saved preference. To leave icons with Explorer, clear *Take over the desktop* in Settings > Plinth > Desktop and click Apply. Closing Plinth restores Explorer's icons, and `plinth-watchdog.exe` restores them if the app exits unexpectedly.
 
 ### Lenses and Explorer views
 
@@ -51,7 +51,7 @@ Create a **lens** from any folder to mirror its live contents directly on your d
 - Sort by Name, Date modified, Type, Size, or Date created; group items under collapsible headers; or tighten rows with Compact view.
 
 <p align="center">
-  <img src="docs/media/lenses-views.png" alt="Three live DeskSpace lenses showing the same folder in Details, Tiles, and Grouped icon views" width="100%">
+  <img src="docs/media/lenses-views.png" alt="Three live Plinth lenses showing the same folder in Details, Tiles, and Grouped icon views" width="100%">
 </p>
 
 ### Native animations
@@ -61,11 +61,11 @@ Smooth animations accompany hiding, showing, startup, exit, deleting, and foldin
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/media/demo-burn.gif" alt="DeskSpace Burn animation showing spaces burning away with flames and smoke and un-burning back in" width="100%"><br>
+      <img src="docs/media/demo-burn.gif" alt="Plinth Burn animation showing spaces burning away with flames and smoke and un-burning back in" width="100%"><br>
       <strong>Burn</strong> &mdash; seeded fire spread, embers, and rising smoke
     </td>
     <td align="center" width="50%">
-      <img src="docs/media/demo-scroll.gif" alt="DeskSpace Scroll animation curling spaces smoothly into their title bar and unrolling them" width="100%"><br>
+      <img src="docs/media/demo-scroll.gif" alt="Plinth Scroll animation curling spaces smoothly into their title bar and unrolling them" width="100%"><br>
       <strong>Scroll</strong> &mdash; shaded page curl on show, hide, and fold
     </td>
   </tr>
@@ -73,22 +73,22 @@ Smooth animations accompany hiding, showing, startup, exit, deleting, and foldin
 
 ### Settings and themes
 
-Open Settings from the tray icon or `Alt+Enter` to adjust every option with live preview. Changes are organized clearly by scope (**DeskSpace**, **All spaces**, and each individual space), and the custom color picker includes an eyedropper and recent colors. Save and share any space's look as a `.deskspace-theme.toml` theme file. Export all of DeskSpace's settings to a `.deskspace-settings.toml` file, import them on another PC, or reset them to their defaults, without touching your spaces; scripts can do the same with `deskspace --verb export-settings <file>` and `--verb import-settings <file>`.
+Open Settings from the tray icon or `Alt+Enter` to adjust every option with live preview. Changes are organized clearly by scope (**Plinth**, **All spaces**, and each individual space), and the custom color picker includes an eyedropper and recent colors. Save and share any space's look as a `.plinth-theme.toml` theme file (legacy `.deskspace-theme.toml` files also load). Export all of Plinth's settings to a `.plinth-settings.toml` file (legacy `.deskspace-settings.toml` files also import), import them on another PC, or reset them to their defaults, without touching your spaces; scripts can do the same with `plinth --verb export-settings <file>` and `--verb import-settings <file>`.
 
 <p align="center">
-  <img src="docs/media/settings-window.png" alt="DeskSpace Settings window showing grouped scopes, theme controls, and color picker swatches" width="90%">
+  <img src="docs/media/settings-window.png" alt="Plinth Settings window showing grouped scopes, theme controls, and color picker swatches" width="90%">
 </p>
 
 ## Download
 
 Requires **Windows 10 or 11 (x64)**. Acrylic blur requires Windows 10 1803 or newer; rounded corners require Windows 11.
 
-Download the latest release from the [Releases page](https://github.com/generalchad/DeskSpace/releases/latest):
+Download the latest release from the [Releases page](https://github.com/generalchad/Plinth/releases/latest):
 
 | Package | File | Notes |
 |---------|------|-------|
-| **Installer** *(recommended)* | `deskspace_<version>_x64-setup.exe` | Per-user install with Start menu entry, uninstaller, and signed in-app auto-updates. |
-| **Portable ZIP** | `deskspace-v<version>-x86_64-pc-windows-msvc.zip` | Extract anywhere and run `deskspace.exe` (keep `deskspace-watchdog.exe` beside it). Verify with the `.sha256` file. |
+| **Installer** *(recommended)* | `plinth_<version>_x64-setup.exe` | Per-user install with Start menu entry, uninstaller, and signed in-app auto-updates. |
+| **Portable ZIP** | `plinth-v<version>-x86_64-pc-windows-msvc.zip` | Extract anywhere and run `plinth.exe` (keep `plinth-watchdog.exe` beside it). Verify with the `.sha256` file. |
 
 > **Note:** Releases are not code-signed yet while SignPath Foundation approval is pending (see [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md)), so Windows SmartScreen may warn on first launch. Choose **More info**, then **Run anyway**.
 
@@ -124,7 +124,7 @@ Shortcuts apply while a space or the desktop is active.
 | `Ctrl+Alt+D` | Show or hide all spaces (customizable in Settings > Hotkeys; Quick-hide, Peek spaces, and Privacy mode can also be bound there) |
 | `F2` | Rename selected item, or space title when nothing is selected (click the title icon while renaming to pick an icon) |
 | `Enter` / `Escape` | Open selected item / clear selection |
-| `Alt+Enter` | Open Properties for the selected items (one dialog for all of them), or DeskSpace Settings |
+| `Alt+Enter` | Open Properties for the selected items (one dialog for all of them), or Plinth Settings |
 | `Delete` / `Shift+Delete` | Send selected items to Recycle Bin / permanently delete |
 | `Ctrl+X` / `Ctrl+C` / `Ctrl+V` | Cut, copy, and paste items |
 | `Ctrl+Z` / `Ctrl+Y` | Undo and redo layout, view, and file actions |
@@ -136,7 +136,7 @@ Shortcuts apply while a space or the desktop is active.
 
 ## Configuration and CLI
 
-Settings live in `%APPDATA%\DeskSpace\DeskSpace\config\deskspace.toml`, and dropped files are stored in `%LOCALAPPDATA%\DeskSpace\DeskSpace\data\storage`. Passing `--config <FILE>` keeps both the settings file and its `storage` folder beside that file for isolated testing. Older configs upgrade automatically on load.
+Settings live in `%APPDATA%\Plinth\Plinth\config\plinth.toml`, and dropped files are stored in `%LOCALAPPDATA%\Plinth\Plinth\data\storage`. On first launch, Plinth automatically copies any existing DeskSpace configuration, stored shortcuts, cached icons, and packs without modifying the original DeskSpace files. Passing `--config <FILE>` keeps both the settings file and its `storage` folder beside that file for isolated testing. Older configs upgrade automatically on load.
 
 <details>
 <summary>Command-line options</summary>
@@ -169,33 +169,33 @@ Development inspection flags (`--on-top`, `--takeover`, `--takeover-layer`) are 
 
 ### Scripting
 
-Scripts, shortcuts, and hotkey tools can drive DeskSpace with `deskspace --verb <verb> [arguments]`. The verb goes to the DeskSpace already running for the same settings file, and the command exits; when none is running, DeskSpace starts and does it. Add `--config <FILE>` to reach a test copy instead. DeskSpace is a windowed program, so PowerShell does not show what it prints; to list every verb with its arguments, run `deskspace.exe --help | more` in Command Prompt.
+Scripts, shortcuts, and hotkey tools can drive Plinth with `plinth --verb <verb> [arguments]`. The verb goes to the Plinth already running for the same settings file, and the command exits; when none is running, Plinth starts and does it. Add `--config <FILE>` to reach a test copy instead. Plinth is a windowed program, so PowerShell does not show what it prints; to list every verb with its arguments, run `plinth.exe --help | more` in Command Prompt.
 
 ```powershell
-# The installer puts DeskSpace here; for the portable ZIP, use your own folder.
-$deskspace = "$env:LOCALAPPDATA\DeskSpace.App\deskspace.exe"
+# The installer puts Plinth here; for the portable ZIP, use your own folder.
+$plinth = "$env:LOCALAPPDATA\Plinth.App\plinth.exe"
 
 # Hide or show the spaces, open a new space under the pointer, or open Settings.
-& $deskspace --verb hide
-& $deskspace --verb show
-& $deskspace --verb new-space
-& $deskspace --verb settings
+& $plinth --verb hide
+& $plinth --verb show
+& $plinth --verb new-space
+& $plinth --verb settings
 
 # Give All spaces a saved look; a space with its own look keeps it.
-& $deskspace --verb apply-theme "$HOME\Documents\night.deskspace-theme.toml"
+& $plinth --verb apply-theme "$HOME\Documents\night.plinth-theme.toml"
 
 # Back up the settings, then apply them on another PC.
-& $deskspace --verb export-settings "$HOME\Documents\my-desk"
-& $deskspace --verb import-settings "$HOME\Documents\my-desk.deskspace-settings.toml"
+& $plinth --verb export-settings "$HOME\Documents\my-desk"
+& $plinth --verb import-settings "$HOME\Documents\my-desk.plinth-settings.toml"
 
-# With DeskSpace running, wait to learn whether the verb worked; any error goes to
-# the file. With none running, this would start DeskSpace and wait until it quits.
-$run = Start-Process $deskspace -ArgumentList '--verb', 'show' -Wait -PassThru `
-    -RedirectStandardOutput "$env:TEMP\deskspace-verb.log"
-if ($run.ExitCode -ne 0) { Get-Content "$env:TEMP\deskspace-verb.log" }
+# With Plinth running, wait to learn whether the verb worked; any error goes to
+# the file. With none running, this would start Plinth and wait until it quits.
+$run = Start-Process $plinth -ArgumentList '--verb', 'show' -Wait -PassThru `
+    -RedirectStandardOutput "$env:TEMP\plinth-verb.log"
+if ($run.ExitCode -ne 0) { Get-Content "$env:TEMP\plinth-verb.log" }
 ```
 
-The exit code is 0 when DeskSpace took the verb. It is 1 when the verb is unknown, its arguments are wrong, a theme or settings file to load does not load, or the running DeskSpace refused the verb or did not answer within 5 seconds. A relative path is read from the script's current folder. `export-settings` replaces the file, adding `.deskspace-settings.toml` when the name lacks it. `import-settings` applies the file at once and keeps a copy of the old settings beside them, but leaves **Start with Windows** and **Take over the desktop** as they are. When Settings is open, an import or a theme shows there instead, for you to Apply or Cancel.
+The exit code is 0 when Plinth took the verb. It is 1 when the verb is unknown, its arguments are wrong, a theme or settings file to load does not load, or the running Plinth refused the verb or did not answer within 5 seconds. A relative path is read from the script's current folder. `export-settings` replaces the file, adding `.plinth-settings.toml` when the name lacks it. `import-settings` applies the file at once and keeps a copy of the old settings beside them, but leaves **Start with Windows** and **Take over the desktop** as they are. When Settings is open, an import or a theme shows there instead, for you to Apply or Cancel.
 
 ## Build from source
 
@@ -203,7 +203,7 @@ Install [rustup](https://rustup.rs) with the Windows MSVC toolchain. `rust-toolc
 
 ```powershell
 cargo build --release
-cargo run -p deskspace-app -- --no-icons
+cargo run -p plinth-app -- --no-icons
 ```
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the development loop, test suite, and quality checks.
@@ -212,11 +212,11 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the development loop, test suite, a
 
 | Crate | Responsibility |
 |-------|----------------|
-| [`crates/deskspace-core`](crates/deskspace-core) | Pure domain model, views, sorting, and layout logic (no Windows code) |
-| [`crates/deskspace-config`](crates/deskspace-config) | Reading, writing, and migrating the TOML configuration |
-| [`crates/deskspace-platform`](crates/deskspace-platform) | Win32, Direct2D, DWM, shell integration, tray, menus, and settings UI |
-| [`crates/deskspace-update`](crates/deskspace-update) | Signed update checking, download, and installation |
-| [`crates/deskspace-app`](crates/deskspace-app) | Application binary, CLI, event loop, and crash-recovery watchdog |
+| [`crates/plinth-core`](crates/plinth-core) | Pure domain model, views, sorting, and layout logic (no Windows code) |
+| [`crates/plinth-config`](crates/plinth-config) | Reading, writing, and migrating the TOML configuration |
+| [`crates/plinth-platform`](crates/plinth-platform) | Win32, Direct2D, DWM, shell integration, tray, menus, and settings UI |
+| [`crates/plinth-update`](crates/plinth-update) | Signed update checking, download, and installation |
+| [`crates/plinth-app`](crates/plinth-app) | Application binary, CLI, event loop, and crash-recovery watchdog |
 
 ## Documentation
 

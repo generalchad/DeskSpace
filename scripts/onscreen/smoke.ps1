@@ -3,7 +3,7 @@
     Proves the on-screen harness can read a space's pixels.
 
 .DESCRIPTION
-    Starts DeskSpace on a scratch config with one Solid, opaque red space, puts
+    Starts Plinth on a scratch config with one Solid, opaque red space, puts
     a white backdrop behind it, and reads the composed screen: red at the
     space's center, white well away from it. If the space's own pixels cannot
     be read (composition content missing from a BitBlt capture), the check
@@ -44,14 +44,14 @@ user_sized = true
 '@
 
 try {
-    Start-DeskSpace -Config $config -BackdropColor 'ffffff' | Out-Null
+    Start-Plinth -Config $config -BackdropColor 'ffffff' | Out-Null
     Start-Sleep -Milliseconds 400
 
     $captureState = Get-CaptureState
     Write-Output "Capture state: $($captureState.Summary)"
 
-    $spaces = @(Get-DeskSpaceWindows | Where-Object {
-            $_.Class -eq 'DeskSpaceSpace' -and $_.Visible
+    $spaces = @(Get-PlinthWindows | Where-Object {
+            $_.Class -eq 'PlinthSpace' -and $_.Visible
         })
     Assert-Check 'a space window is visible' ($spaces.Count -ge 1) "$($spaces.Count) seen"
 
@@ -87,7 +87,7 @@ try {
         $white.R -ge 235 -and $white.G -ge 235 -and $white.B -ge 235
     ) "corner is rgb($($white.R), $($white.G), $($white.B))"
 } finally {
-    Stop-DeskSpace
+    Stop-Plinth
 }
 
 Complete-Checks

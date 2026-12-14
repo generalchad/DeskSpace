@@ -24,7 +24,7 @@ jobs:
         shell: pwsh
         run: |
           $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages |
-            Where-Object name -eq 'deskspace-app' | Select-Object -ExpandProperty version
+            Where-Object name -eq 'plinth-app' | Select-Object -ExpandProperty version
           if ("v$version" -ne $env:GITHUB_REF_NAME) {
             throw "Tag $env:GITHUB_REF_NAME does not match workspace version $version"
           }
@@ -33,7 +33,7 @@ jobs:
       - name: Build
         env:
           RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=. --remap-path-prefix=C:\Users\runneradmin\.cargo=cargo
-        run: cargo build --release --locked -p deskspace-app
+        run: cargo build --release --locked -p plinth-app
       - name: Check for SignPath configuration
         id: signpath
         shell: pwsh
@@ -48,7 +48,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force signpath-unsigned-binaries | Out-Null
-          Copy-Item target/release/deskspace.exe, target/release/deskspace-watchdog.exe -Destination signpath-unsigned-binaries
+          Copy-Item target/release/plinth.exe, target/release/plinth-watchdog.exe -Destination signpath-unsigned-binaries
       - name: Upload unsigned binaries for SignPath
         id: upload_unsigned_binaries
         if: ${{ steps.signpath.outputs.enabled == 'true' }}
@@ -63,7 +63,7 @@ jobs:
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'deskspace' }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'plinth' }}
           signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
           artifact-configuration-slug: ${{ vars.SIGNPATH_BINARIES_ARTIFACT_CONFIG || 'binaries' }}
           github-artifact-id: ${{ steps.upload_unsigned_binaries.outputs.artifact-id }}
@@ -84,7 +84,7 @@ jobs:
             }
             $searchRoot = $extractDir
           }
-          foreach ($name in @('deskspace.exe', 'deskspace-watchdog.exe')) {
+          foreach ($name in @('plinth.exe', 'plinth-watchdog.exe')) {
             $found = @(Get-ChildItem -Path $searchRoot -Filter $name -File -Recurse)
             if ($found.Count -ne 1) {
               throw "Expected 1 signed $name under $searchRoot, found $($found.Count)"
@@ -101,7 +101,7 @@ jobs:
       - name: Build installer
         shell: pwsh
         run: |
-          cargo packager -p deskspace-app --release --formats nsis
+          cargo packager -p plinth-app --release --formats nsis
           $setup = Get-ChildItem target/release/*-setup.exe | Select-Object -First 1
           if (-not $setup) { throw "cargo-packager produced no NSIS setup.exe" }
           "SETUP=$($setup.FullName)" >> $env:GITHUB_ENV
@@ -119,7 +119,7 @@ jobs:
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'deskspace' }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'plinth' }}
           signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
           artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_ARTIFACT_CONFIG || 'installer' }}
           github-artifact-id: ${{ steps.upload_unsigned_installer.outputs.artifact-id }}
@@ -156,19 +156,20 @@ jobs:
         id: signing_key
         shell: pwsh
         env:
-          MINISIGN_KEY: ${{ secrets.DESKSPACE_MINISIGN_KEY }}
+          MINISIGN_KEY: ${{ secrets.PLINTH_MINISIGN_KEY || secrets.DESKSPACE_MINISIGN_KEY }}
         run: |
           $present = if ($env:MINISIGN_KEY) { 'true' } else { 'false' }
           "present=$present" >> $env:GITHUB_OUTPUT
       # Signs the installer with the minisign key and writes the update feed
       # (`latest.json`) the in-app updater reads. Skipped until the
-      # DESKSPACE_MINISIGN_KEY secret exists, so releases still work without it.
-      # The public half goes in `crates/deskspace-update/src/lib.rs`
+      # PLINTH_MINISIGN_KEY (or legacy DESKSPACE_MINISIGN_KEY) secret exists,
+      # so releases still work without it.
+      # The public half goes in `crates/plinth-update/src/lib.rs`
       # (`UPDATE_PUBKEY`), base64-encoded like the secret.
       - name: Sign installer and build the update feed
         if: ${{ steps.signing_key.outputs.present == 'true' }}
         env:
-          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.DESKSPACE_MINISIGN_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.PLINTH_MINISIGN_KEY || secrets.DESKSPACE_MINISIGN_KEY }}
         shell: pwsh
         run: |
           cargo packager signer sign "$env:SETUP"
@@ -187,16 +188,16 @@ jobs:
               }
             }
           }
-          # The name must match `UPDATE_ENDPOINT` in crates/deskspace-update/src/lib.rs,
+          # The name must match `UPDATE_ENDPOINT` in crates/plinth-update/src/lib.rs,
           # and both channels' feeds use it.
           $feed | ConvertTo-Json -Depth 6 | Out-File -Encoding utf8 latest.json
           "FEED=latest.json" >> $env:GITHUB_ENV
       - name: Package
         shell: pwsh
         run: |
-          $name = "deskspace-$env:GITHUB_REF_NAME-x86_64-pc-windows-msvc"
+          $name = "plinth-$env:GITHUB_REF_NAME-x86_64-pc-windows-msvc"
           New-Item -ItemType Directory $name | Out-Null
-          Copy-Item target/release/deskspace.exe, target/release/deskspace-watchdog.exe, LICENSE, NOTICE, README.md -Destination $name
+          Copy-Item target/release/plinth.exe, target/release/plinth-watchdog.exe, LICENSE, NOTICE, README.md -Destination $name
           Compress-Archive -Path "$name/*" -DestinationPath "$name.zip"
           (Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower() + "  $name.zip" |
             Out-File -Encoding ascii "$name.zip.sha256"
@@ -216,10 +217,10 @@ jobs:
           $assets = @("$env:ASSET.zip", "$env:ASSET.zip.sha256", "$env:SETUP")
           if ($env:FEED) { $assets += $env:FEED }
           gh release create $env:GITHUB_REF_NAME @assets `
-            --title "DeskSpace $env:GITHUB_REF_NAME" --generate-notes @extra
+            --title "Plinth $env:GITHUB_REF_NAME" --generate-notes @extra
       # The pre-release update channel reads `latest.json` from the
       # `update-prerelease` release (`PRERELEASE_TAG` in
-      # crates/deskspace-update/src/lib.rs). Every tag, stable or not, replaces
+      # crates/plinth-update/src/lib.rs). Every tag, stable or not, replaces
       # that feed unless it already names a newer version, so a fix to an older
       # line never takes it back. The release is a pre-release, so GitHub's
       # "latest", which the stable feed reads, never names it. Never delete it.
@@ -235,7 +236,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             gh release create $channel --prerelease --latest=false --target $env:GITHUB_SHA `
               --title "Pre-release update feed" `
-              --notes "The update feed DeskSpace's pre-release channel reads. Do not delete this release."
+              --notes "The update feed Plinth's pre-release channel reads. Do not delete this release."
             if ($LASTEXITCODE -ne 0) { throw "could not create the $channel release" }
           }
           $new = [semver]$env:GITHUB_REF_NAME.TrimStart('v')

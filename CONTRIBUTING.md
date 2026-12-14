@@ -1,4 +1,4 @@
-# Contributing to DeskSpace
+# Contributing to Plinth
 
 Thanks for helping. Bug reports, ideas, and code are all welcome. By taking
 part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
@@ -12,26 +12,26 @@ Enough to make a small fix safely. The longer docs are for when you need them.
 pinned Rust version on the first build. There is nothing else to install.
 
 ```powershell
-git clone https://github.com/generalchad/DeskSpace.git
-cd DeskSpace
+git clone https://github.com/generalchad/Plinth.git
+cd Plinth
 ./scripts/dev.ps1 -OnTop
 ```
 
-`dev.ps1` builds and runs DeskSpace with a scratch profile in
-`%TEMP%\deskspace-dev`, so your real settings and files are never touched.
+`dev.ps1` builds and runs Plinth with a scratch profile in
+`%TEMP%\plinth-dev`, so your real settings and files are never touched.
 Spaces normally sit behind every other window; `-OnTop` brings them in front
 of your editor. `Get-Help ./scripts/dev.ps1` lists the other switches.
 
 **2. Know the shape.** Five crates, with dependencies pointing down only:
 
 ```text
-                         deskspace-app
+                         plinth-app
          CLI, event handling; builds scenes, menus, and settings forms
            /                    |                     \
-  deskspace-config      deskspace-platform        deskspace-update
+  plinth-config      plinth-platform        plinth-update
   the settings file     all Win32 and unsafe      the updater; no
            \                    /                 workspace dependency
-                         deskspace-core
+                         plinth-core
             the pure model: spaces, items, layout, commands
 ```
 
@@ -40,8 +40,8 @@ of your editor. `Get-Help ./scripts/dev.ps1` lists the other switches.
 - **The model changes only through a `Command`.** To change a space or item,
   add or reuse a `Command` variant and apply it with `Desktop::apply`. The
   compiler enforces it: the model's fields and mutators are private to
-  `deskspace-core`.
-- **`unsafe` and Win32 live only in `deskspace-platform`.** Every `unsafe`
+  `plinth-core`.
+- **`unsafe` and Win32 live only in `plinth-platform`.** Every `unsafe`
   block needs a `// SAFETY:` comment (a lint enforces it). `core`, `config`,
   `update`, and `app` forbid `unsafe` outright.
 - **The app describes and the platform draws.** The app builds plain data
@@ -111,7 +111,7 @@ Security problems go through a private report instead of an issue; see
 
 ## Licensing
 
-DeskSpace is licensed under the [Apache License 2.0](LICENSE). Unless you say
+Plinth is licensed under the [Apache License 2.0](LICENSE). Unless you say
 otherwise, any contribution you submit is licensed under the same terms, as
 section 5 of the license states. New dependencies must pass `cargo deny`
 (`deny.toml` lists the allowed licenses).

@@ -1,6 +1,6 @@
 # Agent stacks
 
-Optional role definitions for agentic coding tools. Nothing in DeskSpace depends
+Optional role definitions for agentic coding tools. Nothing in Plinth depends
 on them. They hold orchestration only; the rules are in the root `AGENTS.md` and
 the documents it references.
 

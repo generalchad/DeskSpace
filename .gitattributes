@@ -1,2 +1,2 @@
 assets/icons/*.txt text eol=lf
-crates/deskspace-update/tests/fixtures/** -text
+crates/plinth-update/tests/fixtures/** -text

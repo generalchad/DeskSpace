@@ -1,6 +1,6 @@
 # Changelog
 
-Notable changes to DeskSpace, newest first. The format follows
+Notable changes to Plinth, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) as described in
 [`RELEASING.md`](RELEASING.md).
@@ -9,14 +9,15 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ### Changed
 
-- DeskSpace now draws desktop icons by default. An existing choice to leave
+- Renamed the project, executables (`plinth.exe`, `plinth-watchdog.exe`), config paths, and pack extensions (`.plinth-theme.toml`, `.plinth-settings.toml`) from DeskSpace to Plinth. Existing DeskSpace configurations, stored shortcuts, cached icons, and packs are copied non-destructively on first launch, and legacy `.deskspace-theme.toml` / `.deskspace-settings.toml` files remain readable.
+- Plinth now draws desktop icons by default. An existing choice to leave
   icons with Explorer is preserved. Turn off **Take over the desktop** in
-  Settings > DeskSpace > Desktop to use Explorer's icons.
+  Settings > Plinth > Desktop to use Explorer's icons.
 
 ### Fixed
 
 - Two hotkeys can now swap keys in one Apply. If one hotkey cannot be registered, Apply leaves every hotkey as it was, instead of keeping the ones changed before it. Keys given to two actions are reported under the field you changed.
-- If saving settings fails on Apply or OK, DeskSpace keeps Settings open with your edits intact, restores the previous hotkeys, skips external changes until the save succeeds, and lets you retry or cancel.
+- If saving settings fails on Apply or OK, Plinth keeps Settings open with your edits intact, restores the previous hotkeys, skips external changes until the save succeeds, and lets you retry or cancel.
 - Ordinary saves while Settings is open (such as dropping a file or moving a space) no longer write unapplied global previews or staged imports/resets to disk or into the pre-Apply backup, and pending system preferences wait for Apply before taking effect.
 
 ## [0.4.1] - 2026-12-13
@@ -663,7 +664,7 @@ The first public release (preceded by `0.2.0-alpha.1` the same day).
   settings window with live preview.
 - A portable zip and an NSIS installer.
 
-[Unreleased]: https://github.com/generalchad/DeskSpace/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/generalchad/Plinth/compare/v0.4.1...HEAD
 [0.4.1]: https://github.com/generalchad/DeskSpace/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/generalchad/DeskSpace/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/generalchad/DeskSpace/compare/v0.3.1...v0.3.2

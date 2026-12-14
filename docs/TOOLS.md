@@ -66,10 +66,10 @@ switches; do not copy them here.
 
 | Script | Use it to | Careful |
 |--------|-----------|---------|
-| `scripts/dev.ps1` | Stop a running build, build, and run with a scratch config in `%TEMP%\deskspace-dev`; `-Check` runs the gates first | `-Fresh` deletes the scratch config and its stored items. Its own switches take one dash (`-OnTop`); `--OnTop` and `--on-top` work too, and other `--flags` go to the app |
-| `scripts/coverage.ps1` | Run `cargo llvm-cov` over `deskspace-core`, `deskspace-config`, `deskspace-update`, and `deskspace-app`, and print each crate's line coverage and the least covered files | Read-only on source and config; writes instrumented build artifacts under `target\` and requires `cargo-llvm-cov` and `llvm-tools-preview` |
+| `scripts/dev.ps1` | Stop a running build, build, and run with a scratch config in `%TEMP%\plinth-dev`; `-Check` runs the gates first | `-Fresh` deletes the scratch config and its stored items. Its own switches take one dash (`-OnTop`); `--OnTop` and `--on-top` work too, and other `--flags` go to the app |
+| `scripts/coverage.ps1` | Run `cargo llvm-cov` over `plinth-core`, `plinth-config`, `plinth-update`, and `plinth-app`, and print each crate's line coverage and the least covered files | Read-only on source and config; writes instrumented build artifacts under `target\` and requires `cargo-llvm-cov` and `llvm-tools-preview` |
 | `scripts/agents/sync.ps1` | Generate the agent files from `stacks.psd1` and `roles/`; `-Check` fails on drift | Overwrites the generated agent files, so edit the source. It reports a stale file and leaves it |
-| `scripts/zorder.ps1` | List DeskSpace's windows with rects and z-order, and which window a click at each space's or taskbar's center reaches | Read-only. Run it while a space will not take clicks or drops |
+| `scripts/zorder.ps1` | List Plinth's windows with rects and z-order, and which window a click at each space's or taskbar's center reaches | Read-only. Run it while a space will not take clicks or drops |
 
 When you test a script's argument handling, copy it and stub its destructive
 and long-running steps (the build, the app launch, any `Remove-Item`) so it
@@ -85,20 +85,20 @@ only prints what it would do. Never run a copy with the real steps in place.
   storage, and the per-user registry entries. Always use it when testing;
   `dev.ps1` does by default.
 - The Burn contact sheet (`burn_sheet`) composes nine frames of a burn on the
-  CPU and writes one PNG per case to `%TEMP%` (`deskspace-burn-320x240.png`,
+  CPU and writes one PNG per case to `%TEMP%` (`plinth-burn-320x240.png`,
   `-1200x900`, and `-320x240-144dpi`):
-  `cargo test -p deskspace-platform burn_sheet -- --ignored`. It shows what
+  `cargo test -p plinth-platform burn_sheet -- --ignored`. It shows what
   Burn looks like without a screen, so compare its pictures before and after a
   change to Burn's paint.
-- `scripts/onscreen/OnScreen.psm1` drives DeskSpace against a scratch folder in
-  `%TEMP%`: `Start-DeskSpace` (stops a running `target\` build via `dev.ps1`),
-  `Stop-DeskSpace`, `Get-DeskSpaceWindows`, `Get-DeskSpaceTrayRect`,
-  `Get-CaptureState`, `Send-DeskSpaceKey` (focuses `Progman`/`WorkerW` and
-  sends key chords or typed text via `SendInput`), `Invoke-DeskSpaceClick`
+- `scripts/onscreen/OnScreen.psm1` drives Plinth against a scratch folder in
+  `%TEMP%`: `Start-Plinth` (stops a running `target\` build via `dev.ps1`),
+  `Stop-Plinth`, `Get-PlinthWindows`, `Get-PlinthTrayRect`,
+  `Get-CaptureState`, `Send-PlinthKey` (focuses `Progman`/`WorkerW` and
+  sends key chords or typed text via `SendInput`), `Invoke-PlinthClick`
   (`SendInput` mouse clicks, double-clicks, and stepped drags),
-  `Invoke-DeskSpaceDrop` (OLE `SHDoDragDrop` drops of `CF_HDROP` paths or
+  `Invoke-PlinthDrop` (OLE `SHDoDragDrop` drops of `CF_HDROP` paths or
   `FileGroupDescriptorW` shell items), and the
-  `%TEMP%` file and Recycle Bin helpers (`New-DeskSpaceFixture`,
+  `%TEMP%` file and Recycle Bin helpers (`New-PlinthFixture`,
   `Set-FixtureReadOnly`, `Hold-FixtureOpen`, `Get-RecycleBinItem`,
   `Clear-FixtureRecycleBin`, which refuse paths outside their fixture).
 
@@ -113,7 +113,7 @@ and nothing is paused or killed. Installing WinDbg is an install on the
 user's machine: ask first (`winget install --id Microsoft.WinDbg --exact`).
 
 ```powershell
-cdbX64.exe -pv -p <pid> -y "srv*$env:LOCALAPPDATA\deskspace-symbols*https://msdl.microsoft.com/download/symbols;<repo>\target\debug" -lines -c ".symopt+ 0x40; ~*kc 25; qd"
+cdbX64.exe -pv -p <pid> -y "srv*$env:LOCALAPPDATA\plinth-symbols*https://msdl.microsoft.com/download/symbols;<repo>\target\debug" -lines -c ".symopt+ 0x40; ~*kc 25; qd"
 ```
 
 A debug build's PDB in `target\debug` gives Rust frames with names. The UI

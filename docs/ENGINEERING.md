@@ -8,7 +8,7 @@ step-by-step recipe for each kind of change.
 ## 1. Setup and commands
 
 You need Windows 10 or 11 (x64) and Rust with the MSVC toolchain; there are no
-other system dependencies. The workspace is Windows-only: `deskspace-platform`
+other system dependencies. The workspace is Windows-only: `plinth-platform`
 links the `windows` crate under `cfg(windows)`.
 
 - `rust-toolchain.toml` pins the exact stable version, which rustup installs
@@ -22,8 +22,8 @@ links the `windows` crate under `cfg(windows)`.
 | Task   | Command |
 |--------|---------|
 | Build  | `cargo build --workspace` |
-| Run    | `cargo run -p deskspace-app -- --no-icons` |
-| Inspect| `cargo run -p deskspace-app -- --config <scratch.toml> --on-top --settings` |
+| Run    | `cargo run -p plinth-app -- --no-icons` |
+| Inspect| `cargo run -p plinth-app -- --config <scratch.toml> --on-top --settings` |
 | Test   | `cargo test --workspace --locked` |
 | Lint   | `cargo clippy --workspace --all-targets --locked -- -D warnings` |
 | Format | `cargo fmt --all` |
@@ -32,9 +32,9 @@ links the `windows` crate under `cfg(windows)`.
 | Dev loop | `./scripts/dev.ps1` (below) |
 | On-screen checks | `./scripts/onscreen/smoke.ps1`, `shadows.ps1 [-Pixels]` (they import `scripts/onscreen/OnScreen.psm1`; `TASKS.md` section O) |
 
-`scripts/dev.ps1` stops any DeskSpace running from `target\` (the running
+`scripts/dev.ps1` stops any Plinth running from `target\` (the running
 executable is locked), builds, and runs the app with a scratch config at
-`%TEMP%\deskspace-dev\deskspace.toml`. Switches: `-Release`, `-Fresh` (delete
+`%TEMP%\plinth-dev\plinth.toml`. Switches: `-Release`, `-Fresh` (delete
 the scratch config), `-RealConfig`, `-OnTop`, `-Settings`, `-NoIcons`, `-Check`
 (fmt, clippy `-D warnings`, and tests first), `-Changed` (with `-Check`, test
 only the crates a change can affect; `-Base` names the branch to compare
@@ -52,7 +52,7 @@ warnings, also builds on the minimum supported Rust, and runs
 ## 2. Design priorities
 
 Readability, maintainability, and extensibility come before cleverness and
-before saving a few lines. DeskSpace grows feature by feature (the ROADMAP
+before saving a few lines. Plinth grows feature by feature (the ROADMAP
 feature index) through contributors and models of varying strength, so every
 change leaves the code easier to read and extend than it found it.
 
@@ -81,7 +81,7 @@ Four rules come first, because the rest follow from them:
   constants instead of magic numbers, one concept per module. When a file
   passes about 800 lines of non-test code, split it along its existing seams
   (`TASKS.md` section K) rather than adding to it. The limit is enforced:
-  `crates/deskspace-app/tests/guards/file_size.rs` fails on a file past it unless
+  `crates/plinth-app/tests/guards/file_size.rs` fails on a file past it unless
   the file is in its `ALLOWED` table with a reason, and with its task once
   one is written.
 - **Maintainable.** One source of truth per fact. Tables drive menus
@@ -91,7 +91,7 @@ Four rules come first, because the rest follow from them:
   `HotkeyAction`), so the compiler or a guard test points at every place still
   to wire up; the `TASKS.md` recipes list them. Delete dead code and branches
   instead of keeping them "just in case"; the compiler finds unused private
-  items, and `crates/deskspace-app/tests/guards/dead_pub.rs` a library's unused
+  items, and `crates/plinth-app/tests/guards/dead_pub.rs` a library's unused
   `pub` ones. Keep pure logic (core,
   `settings/`, `scene/`, helpers such as `next_in_direction`) apart from
   Win32 calls so it can be unit-tested. When code and docs disagree, fix the
@@ -114,15 +114,15 @@ The crates and what each owns are in `CONTEXT.md` section 3.
 
 - Dependencies point one way: `app -> {config, platform, update} -> core`.
   `core` depends on nothing in the workspace. Never add an upward dependency.
-- `deskspace-core`, `deskspace-config`, `deskspace-update`, and
-  `deskspace-app` use `#![forbid(unsafe_code)]`. Keep OS and IO concerns out of `core`.
-- All `unsafe` and Win32 code lives in `deskspace-platform`.
+- `plinth-core`, `plinth-config`, `plinth-update`, and
+  `plinth-app` use `#![forbid(unsafe_code)]`. Keep OS and IO concerns out of `core`.
+- All `unsafe` and Win32 code lives in `plinth-platform`.
 - Mutate the domain only through `Command` and `Desktop::apply`. Add a
   `Command` variant instead of mutating `Desktop` from UI or platform code.
   The compiler enforces it: `Space`'s fields and `Desktop`'s spaces and
-  mutators are private to `deskspace-core`, so other crates read through
+  mutators are private to `plinth-core`, so other crates read through
   accessors. App tests build their model with `Command`s too
-  (`deskspace-app/src/fixtures.rs`).
+  (`plinth-app/src/fixtures.rs`).
 - Rendering and UI are data-driven. The app turns the model into a
   `SpaceScene` / `SpaceStyle` per space, menus into `MenuEntry` lists, and
   settings into a `SettingsForm`; the platform only turns that data into
@@ -145,7 +145,7 @@ The crates and what each owns are in `CONTEXT.md` section 3.
   crates that depend on it. So put a pure type or pure logic in the
   lowest crate that can hold it. In particular, keep it out of a crate
   that needs the `windows` crate, or every test that uses it pays for
-  Win32. `deskspace-platform` still mixes the two; R20 plans the split.
+  Win32. `plinth-platform` still mixes the two; R20 plans the split.
 - While working, test only what a change can affect with
   `./scripts/dev.ps1 -Check -Changed` (B31). The gates (section 1)
   still run on the whole workspace before every commit, and CI always
@@ -185,7 +185,7 @@ https://stackoverflow.blog/2021/12/23/best-practices-for-writing-code-comments/)
 10. Keep task ids (`W3c`, `T12`) and dates out of new comments: say the why
     in the comment and put the id in the commit message. Ids are decoded
     only through `TASKS.md`, its archive, and git history, and they age as
-    tasks finish. `crates/deskspace-app/tests/guards/comment_ids.rs` refuses one
+    tasks finish. `crates/plinth-app/tests/guards/comment_ids.rs` refuses one
     in a comment.
 
 Rust specifics: `///` doc comments are expected on non-obvious public library
@@ -216,7 +216,7 @@ says why; the diff already shows what. Run the gates (section 1) first.
   not work for them. `DWMWA_SYSTEMBACKDROP_TYPE` (Mica/Acrylic system
   backdrops) renders a flat color on inactive windows; the blur comes from
   the accent policy in `win32/dwm.rs`.
-- **DeskSpace never holds the foreground**, so shell UI it starts opens
+- **Plinth never holds the foreground**, so shell UI it starts opens
   behind the foreground app unless it is raised. A prompt nobody can see
   looks like a hang: the user force-quits and the operation is lost.
   `SetForegroundWindow` fails without the foreground, so
@@ -227,7 +227,7 @@ says why; the diff already shows what. Run the gates (section 1) first.
   editor; use `--on-top` with a scratch `--config`. To check the look, run over
   a high-contrast window (bright stripes or text) and take a screenshot: over a
   dark editor, blur and flat translucency look the same. `scripts/zorder.ps1`
-  lists DeskSpace's windows with their rects and z-order, and which window
+  lists Plinth's windows with their rects and z-order, and which window
   a click at each space's or taskbar's center reaches; run it while a window
   will not take clicks or drops. Remove the scratch config afterwards.
 - **Hidden launch hides settings.** Starting the binary with a hidden show
@@ -238,7 +238,7 @@ says why; the diff already shows what. Run the gates (section 1) first.
   `win32/window_state.rs`. Owned state is freed exactly once in `WM_NCDESTROY`
   (`window_state::free`); a modal window's borrowed state is only detached
   there. Do not free it anywhere else.
-- **Re-entrancy.** `deskspace_platform::run` takes the `EventHandler` and
+- **Re-entrancy.** `plinth_platform::run` takes the `EventHandler` and
   blocks on the message pump. The handler is checked out of the runtime while
   it runs: never hold a `with_runtime` / `with_state` borrow across a Win32
   call that can send messages, and make `runtime::dispatch` the last statement
@@ -253,7 +253,7 @@ says why; the diff already shows what. Run the gates (section 1) first.
   once the pointer leaves the space does the app start an OLE shell drag,
   which is what moves the real file.
 - **Keys.** The keyboard hook (`win32/keyboard.rs`) is the only
-  way DeskSpace sees keys, because spaces are never activated, so new key
+  way Plinth sees keys, because spaces are never activated, so new key
   handling goes there, not in a window procedure. This table is the one list
   of which key needs which flag (`fn watched_key` is the source of truth, and
   its `keys_for_*` tests check every row). The
@@ -316,7 +316,7 @@ not own it links to it instead of copying it.
   is fine; a number every commit must update is not.
 - A rule a test can check gets the test, and the doc points at it.
 - Change or delete a sentence in the same commit as the code it describes.
-  When in doubt, delete it. `crates/deskspace-app/tests/guards/doc_refs.rs` fails
+  When in doubt, delete it. `crates/plinth-app/tests/guards/doc_refs.rs` fails
   on a backticked path or Rust name, or a relative link, that the docs
   describing the code (not the plans) no longer match.
 - Short sentences, one parenthetical at most, plain words.

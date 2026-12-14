@@ -1,10 +1,10 @@
 # CONTEXT
 
-DeskSpace's architecture and current behavior; read it before making changes.
+Plinth's architecture and current behavior; read it before making changes.
 `ENGINEERING.md` has the workflow and engineering rules, `ROADMAP.md` the
 plan, the `D`-numbered decisions, and feature status.
 
-## 1. What DeskSpace is
+## 1. What Plinth is
 
 A free and open-source desktop space organizer for Windows. It groups desktop
 items into movable containers ("spaces") and mirrors folders as live "lenses"
@@ -32,27 +32,27 @@ finished product. The direction is decided in `ROADMAP.md` section 2.
 - History: commits `07dba93`..`18ffac2` replace the old overlay together and
   only build as a series; bisect across them as one step.
 - Code health: a non-test file past the ~800-line guideline gets a K task in
-  `TASKS.md` section K; `crates/deskspace-app/tests/guards/file_size.rs` enforces the
+  `TASKS.md` section K; `crates/plinth-app/tests/guards/file_size.rs` enforces the
   limit and lists the exceptions. Section 3 lists the `app/` modules.
 
 ## 3. Architecture
 
 ```
                  +------------------+
-                 |  deskspace-app   |  binary: CLI, event handler, scene and
+                 |  plinth-app   |  binary: CLI, event handler, scene and
                  +---------+--------+  settings-form builders
                            |  depends on
              +-------------+-------------+---------------------+
              v                           v                     v
    +------------------+        +----------------------+  +------------------+
-   | deskspace-config |        | deskspace-platform   |  | deskspace-update |
+   | plinth-config |        | plinth-platform   |  | plinth-update |
    +---------+--------+        |  Win32, DWM, D2D,    |  |  update check    |
              |                 |  shell, native UI    |  |  and install     |
              |                 +----------+-----------+  +------------------+
              +------------+---------------+
                           v
                  +------------------+
-                 |  deskspace-core  |
+                 |  plinth-core  |
                  +------------------+
 ```
 
@@ -63,22 +63,24 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
 
 `core`, `config`, `update`, and `app` are `#![forbid(unsafe_code)]`.
 
-- `deskspace-core`: the pure domain: geometry, ids, items, spaces, desktop,
+- `plinth-core`: the pure domain: geometry, ids, items, spaces, desktop,
   layout engine, command layer, theme and palette. No OS dependencies, no IO.
-- `deskspace-config`: the persisted schema (`Config`, `WindowSettings`),
-  versioning and migration, and an atomic `ConfigStore` over TOML.
-- `deskspace-update`: update checking and installation (ROADMAP F-45) on
+- `plinth-config`: the persisted schema (`Config`, `WindowSettings`),
+  versioning and migration, an atomic `ConfigStore` over TOML, and
+  non-destructive first-run migration from an existing DeskSpace installation
+  (`ConfigStore::migrate_from_legacy`).
+- `plinth-update`: update checking and installation (ROADMAP F-45) on
   `cargo-packager-updater`; it depends on no workspace crate.
-- `deskspace-platform`: the UI runtime and message loop, space windows, DWM
+- `plinth-platform`: the UI runtime and message loop, space windows, DWM
   styling, the Direct2D painter, tray, popup menus, the data-driven settings
   window, desktop-shell discovery, shell items and the icon cache, DPI, and
   global hotkeys.
-- `deskspace-app`: two binaries. `deskspace` (`main.rs`) holds the `clap` CLI
+- `plinth-app`: two binaries. `plinth` (`main.rs`) holds the `clap` CLI
   (`cli.rs`), startup and seeding (`bootstrap.rs`), the `EventHandler`
   (`App`, `app.rs`), model-to-scene conversion (`scene/`), the settings
   form and its mapping onto `Config` (`settings/`, pure), and the managed
   store that holds a normal space's shortcuts (`storage.rs`).
-  `deskspace-watchdog` (`watchdog_main.rs`) is the takeover crash helper.
+  `plinth-watchdog` (`watchdog_main.rs`) is the takeover crash helper.
   `app.rs` keeps the `App` struct and `on_event`;
   the rest of `App` is split across `app/`, one `impl App` block each:
 
@@ -116,7 +118,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `update` | `UpdateState`, update checks, downloads, the quiet-moment install, `InstallOnExit` |
   | `verbs` | `on_verb`: answering a `Verb` from a script or another launch, and `apply_without_window` for a verb that changes settings while the window is closed (ROADMAP D46) |
 
-## 4. Domain model (`deskspace-core`)
+## 4. Domain model (`plinth-core`)
 
 ### Geometry and ids
 
@@ -139,7 +141,7 @@ stored or listed in place before spaces held shortcuts; a lens's items are
 its folder's files (ROADMAP D3).
 
 `core` does no IO, so whoever creates an `Item` passes in the `ItemFacts` it
-read with `deskspace_platform::item_facts` (to `Item::new` or
+read with `plinth_platform::item_facts` (to `Item::new` or
 `Command::AddItem`): `kind`, `size`, `modified`, `compressed`, `encrypted`, and
 `cloud_status`; tests pass `ItemFacts::default()`. A lens's listing brings
 them again each time. A normal space's files are read again at each startup
@@ -565,12 +567,12 @@ beside it.
 
 - `Preset` bundles the item-display choices: `MatchExplorer` mirrors
   Explorer's icon size, spacing, check boxes, and extensions; `Custom` uses
-  DeskSpace's own item settings (`Theme::match_explorer()` reports which). It
+  Plinth's own item settings (`Theme::match_explorer()` reports which). It
   is the Icons & labels page's "Item preset" dropdown, and that page's
   icon-size, icon-spacing, and edge-padding fields are greyed under
   `MatchExplorer`. More presets and import/export are planned (ROADMAP F-48).
 - Ranges live beside their field (`theme.rs`); `GAP_RANGE` and `SNAP_RANGE`
-  are in `layout.rs`, `NEW_SPACE_SIZE_RANGE` in `deskspace-config`'s
+  are in `layout.rs`, `NEW_SPACE_SIZE_RANGE` in `plinth-config`'s
   `schema.rs`. Use the constant, never a literal range.
 - `Theme::palette(system_dark) -> Palette` resolves concrete colors from the
   Windows 11 dark (`#202020` / white) or light (`#F3F3F3` / `#1A1A1A`) base,
@@ -579,12 +581,12 @@ beside it.
   border, `check_fill`, and `edit: EditColors` for the rename field (which
   follows the system mode, not the space's). `ThemeMode::resolve(system_dark)`
   decides dark or light; `mode` (through `Theme::is_dark`) colors the spaces,
-  and `ui_mode` drives `App::ui_dark` and `Ui::set_ui_dark` for DeskSpace's
+  and `ui_mode` drives `App::ui_dark` and `Ui::set_ui_dark` for Plinth's
   own chrome.
 - `Palette::with_accent(accent)` replaces only `selected_fill` and `marquee`
   (made the opaque accent) with the accent at their current alphas.
   `Theme::palette_with_accent`, which `App::surface_palette` (`app/hit.rs`,
-  via `palette_for`) calls with `deskspace_platform::system_accent_color()`
+  via `palette_for`) calls with `plinth_platform::system_accent_color()`
   (the DWM `AccentColor` registry value, `0xAABBGGRR`), applies it when
   `use_accent` is on. The border takes the accent only with
   `BorderSource::Accent`; by default it is white in dark mode and black in
@@ -633,7 +635,7 @@ open debug window in place. A settings window open at the time keeps the fonts i
 built with until it is reopened.
 
 The saved scale is `Config::typography`, which holds only the spaces' roles
-(`Role::SPACES`): DeskSpace's own windows and dialogs keep their defaults, so
+(`Role::SPACES`): Plinth's own windows and dialogs keep their defaults, so
 nothing loads or saves theirs (D26). The Debug window's typography box
 can override it for the session (`DebugTools::typography`): its picks are a
 draft until "Apply fonts", so browsing a list of families rebuilds nothing,
@@ -662,7 +664,7 @@ only reader; `Language` is English or a pseudo-localization that accents and
 frames each string, which the Debug window can switch to. This is the seam
 ROADMAP D20's Fluent catalogs fill; call sites name a key, never a sentence.
 
-## 5. Configuration (`deskspace-config`)
+## 5. Configuration (`plinth-config`)
 
 `Config { version, desktop, theme, window }` and `WindowSettings`, the
 non-look settings, are in `schema.rs`, with each field documented and its
@@ -687,16 +689,16 @@ default in `Default`.
   drops any items a hand-edited file listed under a lens, and the next
   `SyncLens` fills them again.
 - `ConfigStore` resolves its paths through `directories::ProjectDirs`
-  (`%APPDATA%\DeskSpace\DeskSpace\config\deskspace.toml`) or takes an explicit
+  (`%APPDATA%\Plinth\Plinth\config\plinth.toml`) or takes an explicit
   path. `storage_dir()`, where a normal space's shortcuts live, is
-  `%LOCALAPPDATA%\DeskSpace\DeskSpace\data\storage`, or a `storage` folder
+  `%LOCALAPPDATA%\Plinth\Plinth\data\storage`, or a `storage` folder
   beside an explicit config file, so scratch configs never touch real
   storage. A scratch config writes no per-user registry entries either: the
   desktop verbs and the Run value are left as the installed build set them.
   `save` writes a sibling `*.toml.tmp`, flushes it to disk, and
   renames it, so a crash or a power cut never truncates the config.
 - `icons_dir()`, the cache of downloaded icon sets (`icons.rs`,
-  `IconStore`, D16), is `%LOCALAPPDATA%\DeskSpace\DeskSpace\data\icons`, or
+  `IconStore`, D16), is `%LOCALAPPDATA%\Plinth\Plinth\data\icons`, or
   an `icons` folder beside an explicit config. One file per set and
   revision. The cache is trusted once written: only the download is
   verified, and a cached file that does not parse is deleted so the next
@@ -716,7 +718,7 @@ default in `Default`.
   page uses the file dialogs (C10b) to save and load one, and lists the
   folder's files when the window opens (C10c). A word this build does not know in an enum field, in a theme file or
   the config, loads as that field's default through
-  `deskspace_core::lenient::known_or_default`, so a file from a newer build
+  `plinth_core::lenient::known_or_default`, so a file from a newer build
   still opens; a value of the wrong type still fails the file.
 - `SettingsBackup` (`settings_backup.rs`, F-99, D50) is the settings pack:
   the header and the config's settings tables, with the grid
@@ -733,7 +735,7 @@ default in `Default`.
   window opened with. Apply then asks before a staged restore turns Start
   with Windows or Take over the desktop on or off (No keeps them and
   applies the rest), and copies the saved config to
-  `deskspace.toml.<import|reset>-<millis>.bak` (`ConfigStore::backup`); if
+  `plinth.toml.<import|reset>-<millis>.bak` (`ConfigStore::backup`); if
   that copy fails, or if saving the updated configuration fails, it rolls
   hotkeys back and applies nothing. Ordinary saves and shutdown flushes swap
   in the session's committed global settings (`Session::swap_global`) so
@@ -765,29 +767,29 @@ default in `Default`.
   but cannot be read (another program holds it open, or a roaming profile has
   not synced it) is tried for about a second, then is an error, and the file
   is never touched. An unparsable file is copied to
-  `deskspace.toml.unreadable-<millis>.bak` before falling back to defaults,
+  `plinth.toml.unreadable-<millis>.bak` before falling back to defaults,
   because saving defaults would replace the layout. A file from a newer
   version needs a `*.newer-<millis>.bak` copy before loading because saving
   would drop unknown fields. `--reset` copies the file to `*.reset-<millis>.bak`.
   If any of these backups fails, startup stops.
 - `window.start_with_windows` is applied through
-  `deskspace_platform::set_start_with_windows` (`win32/autostart.rs`), which
-  writes or deletes the value `DeskSpace` under
+  `plinth_platform::set_start_with_windows` (`win32/autostart.rs`), which
+  writes or deletes the value `Plinth` under
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (the quoted
   `current_exe()` path). The app writes it on Apply when the value changed and
   once at startup when enabled, so the path follows a moved install; a failure
   is logged at `warn` and never blocks Apply. The uninstaller removes it
   (`packaging/nsis/installer.nsi`).
 - `window.take_over_desktop` (M2, ROADMAP D7-D9) hides Explorer's
-  desktop icons and draws the loose items on DeskSpace's own layer. New
+  desktop icons and draws the loose items on Plinth's own layer. New
   configs and files without the key enable it. A saved `false` keeps it off
   unless the hidden `--takeover` flag forces it on. A clean exit
   and every startup restore the icons, and `TaskbarCreated`, sleep resume
   (`WM_POWERBROADCAST`), and a 5-second health timer re-hide them after
-  Explorer restarts or wakes. The `deskspace-watchdog` helper restores them
+  Explorer restarts or wakes. The `plinth-watchdog` helper restores them
   after a crash (section 6). Apply turns it on or off at once.
 
-## 6. Platform layer (`deskspace-platform`)
+## 6. Platform layer (`plinth-platform`)
 
 ### Module map
 
@@ -821,8 +823,8 @@ exhaustive match:
 | Ids | Where | Guard |
 |-----|-------|-------|
 | `WM_APP + n` messages to the controller (and `FRAME` to space windows) | `win32/messages.rs` (each says who posts it; `SHOW_SPACES`, `NEW_SPACE`, and `OPEN_SETTINGS` cross processes; `TaskbarCreated` is a registered message outside the range) | the `ALL` list in its tests |
-| App timers | `enum Timer` in `deskspace-app/src/app.rs`, delivered as `Event::Timer` and set through `App::set_timer` / `clear_timer`; each delay is a constant in the module that starts it | `Timer::ALL` and the exhaustive `App::on_timer` |
-| Menu ids | `enum MenuId` in `deskspace-app/src/app.rs`, below `0x8000` (`shell_items::SHELL_FIRST_ID`, where the shell's item-menu ids start); a chosen id becomes a `MenuId` through `MenuId::from_id` | `menu_ids_round_trip` and `menu_ids_stay_below_the_shell_range` |
+| App timers | `enum Timer` in `plinth-app/src/app.rs`, delivered as `Event::Timer` and set through `App::set_timer` / `clear_timer`; each delay is a constant in the module that starts it | `Timer::ALL` and the exhaustive `App::on_timer` |
+| Menu ids | `enum MenuId` in `plinth-app/src/app.rs`, below `0x8000` (`shell_items::SHELL_FIRST_ID`, where the shell's item-menu ids start); a chosen id becomes a `MenuId` through `MenuId::from_id` | `menu_ids_round_trip` and `menu_ids_stay_below_the_shell_range` |
 | Settings field ids | `settings/ids.rs`'s `mod field` | `field_ids_are_unique` |
 
 Page indices (`mod page`) are build positions, so a new page goes at the
@@ -871,7 +873,7 @@ one arm in `App::on_event`, whose match is exhaustive.
   converge on one `CloseRequested`. `console.rs` bounds its wait because
   Windows ends the process soon after a console close handler returns.
 - The desktop entries and their flags are one re-launch path
-  (`desktop_entry.rs`): New space, DeskSpace Settings, and Show spaces (only
+  (`desktop_entry.rs`): New space, Plinth Settings, and Show spaces (only
   while hidden) each find the running instance by class and hand it the
   request, else the new process starts and does it.
 - `--show`, `--new-space`, `--settings`, and `--verb` hand the running
@@ -986,10 +988,10 @@ one arm in `App::on_event`, whose match is exhaustive.
 - A drop's destination comes from the app through the scene
   (`SpaceScene::drop_into`), so a lens receives a folder and a space its own
   list. The app owns what a drop becomes: `App::add_to_space` moves an item
-  DeskSpace already lists whatever the keys, moves a shortcut file into the
+  Plinth already lists whatever the keys, moves a shortcut file into the
   store (copying one in a lens's folder or one that cannot move), and hands
   everything else, like a dropped shell item, to `App::create_shortcuts`.
-  Every file DeskSpace moves is announced with `notify_moved`
+  Every file Plinth moves is announced with `notify_moved`
   (`win32/desktop_items.rs`), so open shell views follow.
 
 ### Drag out and the drag image
@@ -1056,9 +1058,9 @@ one arm in `App::on_event`, whose match is exhaustive.
   `"undelete"` verb.
 - **The shell's own window** (`win32/file_op.rs`): while a transfer, delete,
   rename, or restore runs, `RaiseOperationWindows` makes the shell's progress
-  or conflict window topmost once it shows. DeskSpace never holds the
+  or conflict window topmost once it shows. Plinth never holds the
   foreground, so the shell would otherwise open it behind the foreground app,
-  and a prompt nobody sees looks like a frozen DeskSpace. The shell runs that
+  and a prompt nobody sees looks like a frozen Plinth. The shell runs that
   window on its own thread and keeps it hidden through a quick operation, so
   the guard looks at this process's top-level windows and leaves a hidden one
   alone.
@@ -1160,7 +1162,7 @@ in `ui.rs`. What spans them:
   for animations. Selecting another space moves it; Cancel, OK, and closing
   the window clear it.
 - **The app's form** (`settings/`): the scopes (`settings::Scope`) are
-  DeskSpace itself, then All spaces, the look and defaults every space that is
+  Plinth itself, then All spaces, the look and defaults every space that is
   not customized follows, then every space indented, with an accent dot once
   it is customized. Each row shows its kind's glyph in the row's text color,
   or the space's own icon in its place. The header names the scope and the
@@ -1178,7 +1180,7 @@ in `ui.rs`. What spans them:
   never side by side.
   The pages are `settings::Page`, and the categories pane lists each scope's
   in groups (`settings/nav_groups.rs`, the one source for the pane and
-  `listed_pages`): DeskSpace's without titles, All spaces' look and the
+  `listed_pages`): Plinth's without titles, All spaces' look and the
   defaults for new items, and a space's own pages before its look, a lens's
   starting with its Folder page. A scope that does not list the current page
   opens on its first one. A look page holds every setting of the thing it
@@ -1214,7 +1216,7 @@ in `ui.rs`. What spans them:
   without reading the folder (`FieldEffect::Lens`); the field shows the text as typed
   (`Session::filter_texts`), so the form never rewrites it mid-edit. A
   lens whose filters leave no entry says "No items match the filter".
-  DeskSpace's and All spaces' edits write `Config` directly; a space's edits
+  Plinth's and All spaces' edits write `Config` directly; a space's edits
   become `SetSpaceLook` commands, the banner's button `CustomizeSpace`, and the theme
   page's reset becomes "Copy from All spaces". Cancel restores each space's
   `SpaceSnapshot` (its look, its view, a lens's folder view, and its title); a space menu edit
@@ -1297,8 +1299,8 @@ in `ui.rs`. What spans them:
 - `desktop_items.rs`, `icons.rs`, and `info_tip.rs` read the shell without
   blocking the UI thread; their module docs own the enumeration, the icon
   cache (`IconCache`, byte-bounded by `DEFAULT_MAX_BYTES`) and its
-  two-phase workers (`win32/icons/`: `"deskspace-icons"` serves icons and
-  cached shell thumbnails ahead of `"deskspace-thumbs"` generating uncached
+  two-phase workers (`win32/icons/`: `"plinth-icons"` serves icons and
+  cached shell thumbnails ahead of `"plinth-thumbs"` generating uncached
   `IShellItemImageFactory` thumbnails without blocking), and `fact_jobs.rs` for the item
   facts it reads behind the icons), and the tracking tooltip.
 - `shell_items.rs` is Explorer behavior for items: open, Properties, the
@@ -1333,9 +1335,9 @@ in `ui.rs`. What spans them:
    the file, rather than replace a file it could not read or back up), merges
    legacy per-space overrides into looks (saving if anything changed), seeds a
    "Desktop" space if there are none (filled from the desktop folder unless
-   `--no-icons`), and calls `deskspace_platform::run`. The instance claim is
+   `--no-icons`), and calls `plinth_platform::run`. The instance claim is
    released as soon as that returns, before an update's installer relaunches
-   DeskSpace. Placement is
+   Plinth. Placement is
    `--placement` when given, else top-level. A `show` or `hide` verb at the
    head of the list (`--show` too) overrides `--hidden` and start-hidden.
 3. On `Started`, the app sets the menu and settings dark mode, registers every
@@ -1568,10 +1570,10 @@ exact steps, ranges, edge cases, and the code behind them.
 - Delete has no prompt and is undoable; Shift+Delete is permanent and records
   no undo. A stored file leaves only by dragging it to the desktop (not with
   takeover on) or deleting its space.
-- The desktop layer's menu has DeskSpace's entries above Explorer's; a shell
+- The desktop layer's menu has Plinth's entries above Explorer's; a shell
   command re-syncs the layer, and `take_explorer_rename` hands New › Folder's
-  rename to DeskSpace. If the view's menu adds nothing, the Desktop folder's
-  own menu stands in, so the menu never ends after DeskSpace's entries.
+  rename to Plinth. If the view's menu adds nothing, the Desktop folder's
+  own menu stands in, so the menu never ends after Plinth's entries.
 
 **Keys** (`ENGINEERING.md`'s Keys table says when each is watched)
 
@@ -1601,8 +1603,8 @@ exact steps, ranges, edge cases, and the code behind them.
 - The Hotkeys page binds show/hide (`Ctrl+Alt+D`), a new space on the
   pointer's monitor, Settings, Peek spaces, Privacy mode for every space, and
   Quick-hide; the last five start unbound. The desktop
-  background menu offers "New space", "DeskSpace Settings", and, while spaces
-  are hidden, "Show DeskSpace spaces"; each runs its flag (`--new-space`,
+  background menu offers "New space", "Plinth Settings", and, while spaces
+  are hidden, "Show Plinth spaces"; each runs its flag (`--new-space`,
   `--settings`, `--show`), which signals the running instance instead of
   starting a second.
 - CLI flags are in README; the hidden `--debug` (D14) is not, and `cli.rs` is
@@ -1617,7 +1619,7 @@ section numbers stable.
 
 - **Desktop takeover** (ROADMAP D8, D9). Sections 5 and 6 describe the
   setting and crash recovery. The release zip ships
-  `deskspace-watchdog.exe` beside `deskspace.exe` (I6).
+  `plinth-watchdog.exe` beside `plinth.exe` (I6).
 - **A taskbar can fall under the desktop layer.** With takeover on, the
   primary taskbar was once seen with its topmost style cleared and below
   the layer, which spans the whole desktop, so its clicks reached the
@@ -1630,17 +1632,17 @@ section numbers stable.
   its work area.
 - **Stored files are not watched.** Deleting a space moves its stored
   files to the desktop or recycles them. If a step fails, the space stays.
-  DeskSpace reverses completed steps newest first, even with Undo off.
+  Plinth reverses completed steps newest first, even with Undo off.
   It reports files it cannot put back, unlists items whose old paths are
   missing or occupied by replacements, and keeps unreachable items (D11).
   Only the Desktop folder is watched (while the layer is drawn), so a stored
-  file deleted, moved, or restored by an undo outside DeskSpace stays listed
+  file deleted, moved, or restored by an undo outside Plinth stays listed
   until an item action or the next startup prunes it. An item whose drive
   or share cannot be reached is never pruned, so one whose drive is gone
   for good stays until the user deletes it. A normal space's item
   facts (its size, dates, and attributes, which sorting, grouping, and
   Details use) are read when the item is added and again at each startup, so
-  a file that changes while DeskSpace runs shows its old ones until the next
+  a file that changes while Plinth runs shows its old ones until the next
   start.
 - **Blur relies on an undocumented API** (`SetWindowCompositionAttribute`).
   If a Windows build removes it, spaces fall back to a translucent tint
@@ -1657,7 +1659,7 @@ section numbers stable.
   by observation (`TASKS.md` L1): Start offered `MOVE` and a `CF_HDROP`
   holding an AppUserModelID rather than a path, and the effects it offers vary
   by item. `drop_plan` and `is_file_list` handle what has been seen; a future
-  build may differ, and the L1 debug log is the way to find out. If DeskSpace
+  build may differ, and the L1 debug log is the way to find out. If Plinth
   runs elevated, Windows blocks every drop from Explorer and Start (UIPI).
 - **Placement is fixed for a run.** Only `--placement` chooses it; there is no
   live switch, because recreating every space window would drop the blur.
@@ -1670,7 +1672,7 @@ section numbers stable.
   so an icon-size or DPI change reloads, and `sync_desktop_layer` forgets a
   loose item whose modification time changed. A lens listing invalidates
   every entry whose `modified` changed. Nothing watches the files in spaces,
-  so one whose icon changed in place outside DeskSpace keeps the old one.
+  so one whose icon changed in place outside Plinth keeps the old one.
 - **The scroll indicators are display-only.** A Details space whose columns
   pass its edge has a second one along the bottom (`scroll_thumb_x`). Spaces
   scroll with the wheel, Home/End/PageUp/PageDown, and by keeping a
@@ -1707,19 +1709,19 @@ section numbers stable.
   resource (`"{exe}",0`), not a file beside the storage folder.
 - **Packaging, signing, and auto-update.** Policy: ROADMAP D6; release steps
   and what `release.yml` publishes: `RELEASING.md`. In the code:
-  - The installer is per user, installs to `%LocalAppData%\DeskSpace.App`
-    (apart from the stored files under `%LocalAppData%\DeskSpace`), and ships
+  - The installer is per user, installs to `%LocalAppData%\Plinth.App`
+    (apart from the stored files under `%LocalAppData%\Plinth`), and ships
     unsigned until R10 completes. `.github/workflows/release.yml` includes
-    secret-gated SignPath Foundation signing steps (for `deskspace.exe`,
-    `deskspace-watchdog.exe`, and the NSIS installer, before minisign and zip
+    secret-gated SignPath Foundation signing steps (for `plinth.exe`,
+    `plinth-watchdog.exe`, and the NSIS installer, before minisign and zip
     packaging) that stay inactive until the SignPath secrets are configured
     after approval. It is built by the CI-only `cargo-packager` from
-    `[package.metadata.packager]` in `crates/deskspace-app/Cargo.toml` and the
+    `[package.metadata.packager]` in `crates/plinth-app/Cargo.toml` and the
     vendored `packaging/nsis/installer.nsi`.
-  - Auto-update (F-45, `deskspace-update`, driven by `app/update.rs`) is
+  - Auto-update (F-45, `plinth-update`, driven by `app/update.rs`) is
     opt-in and installs the full package from a minisign-signed
     `latest.json`. "Install updates automatically" is enabled only with the
-    check on and in the installed build (`deskspace_update::is_installed`).
+    check on and in the installed build (`plinth_update::is_installed`).
     Without it, a found update is offered in a prompt (Update and restart /
     Later / Skip this version). With it, the app downloads and verifies in the
     background and installs silently once the user has been idle 10 minutes
@@ -1728,21 +1730,21 @@ section numbers stable.
     open; until then the tray offers "Restart to update to X". A skipped
     version is never installed automatically.
   - "Get pre-release updates" picks the feed every check reads
-    (`deskspace_update::Channel`): the stable one from GitHub's latest
+    (`plinth_update::Channel`): the stable one from GitHub's latest
     release, or the `update-prerelease` release's, which `release.yml`
     refreshes on every tag so it also carries stable releases.
   - Every install first quits through the normal teardown (save, restore
     Explorer's icons, signal the watchdog); `bootstrap::run` runs the
-    installer (`InstallOnExit`) after `deskspace_platform::run` returns, and
-    the NSIS installer (`/P` or `/S`, plus `/R`) relaunches DeskSpace. If the
-    installer cannot start, DeskSpace restarts with the persistent options
+    installer (`InstallOnExit`) after `plinth_platform::run` returns, and
+    the NSIS installer (`/P` or `/S`, plus `/R`) relaunches Plinth. If the
+    installer cannot start, Plinth restarts with the persistent options
     from `Cli::relaunch_args`. This preserves the config path without
     repeating a reset or verb. It explains the failure in a box with no
-    owner window (`deskspace_platform::alert`).
+    owner window (`plinth_platform::alert`).
   - A build without `UPDATE_PUBKEY` (or a release built without the
-    `DESKSPACE_MINISIGN_KEY` secret) ships without a feed, and the app greys
+    `PLINTH_MINISIGN_KEY` secret) ships without a feed, and the app greys
     out the tray's "Check for updates…" and the Settings update controls
-    (`deskspace_update::is_configured`).
+    (`plinth_update::is_configured`).
   - The release build is reproducible (`--remap-path-prefix` in
     `release.yml`, `/Brepro` in `build.rs`) on the toolchain pinned in
     `rust-toolchain.toml`.

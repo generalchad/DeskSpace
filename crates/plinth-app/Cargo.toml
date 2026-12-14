@@ -1,0 +1,61 @@
+[package]
+name = "plinth-app"
+description = "Plinth desktop application"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "plinth"
+path = "src/main.rs"
+
+[[bin]]
+name = "plinth-watchdog"
+path = "src/watchdog_main.rs"
+
+[dependencies]
+plinth-core.workspace = true
+plinth-config.workspace = true
+plinth-platform.workspace = true
+plinth-update.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[build-dependencies]
+winresource = "0.1.31"
+
+# Windows installer and uninstaller, built by the CI-only `cargo-packager`
+# tool (ROADMAP D6). Run from the repository root:
+#   cargo build --release -p plinth-app
+#   cargo packager -p plinth-app --release --formats nsis
+# `binaries` is explicit because the package has two bin targets and neither
+# is named `plinth-app`, so auto-detection would mark both as non-main.
+# cargo-packager changes into this package's directory before packaging, so
+# `resources`, `template`, and `installerIcon` are relative to it.
+[package.metadata.packager]
+productName = "Plinth"
+identifier = "com.generalchad.plinth"
+publisher = "Timothy W. Brown"
+description = "A free and open-source desktop space organizer for Windows"
+homepage = "https://github.com/generalchad/Plinth"
+formats = ["nsis"]
+binaries = [
+    { path = "plinth", main = true },
+    { path = "plinth-watchdog" },
+]
+resources = ["../../LICENSE", "../../NOTICE", "../../README.md"]
+
+[package.metadata.packager.nsis]
+installMode = "currentUser"
+installerIcon = "../../assets/plinth.ico"
+template = "../../packaging/nsis/installer.nsi"
+
+[lints]
+workspace = true

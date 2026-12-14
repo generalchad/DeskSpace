@@ -252,67 +252,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "deskspace-app"
-version = "0.4.1"
-dependencies = [
- "anyhow",
- "clap",
- "deskspace-config",
- "deskspace-core",
- "deskspace-platform",
- "deskspace-update",
- "thiserror 2.0.21",
- "tracing",
- "tracing-subscriber",
- "winresource",
-]
-
-[[package]]
-name = "deskspace-config"
-version = "0.4.1"
-dependencies = [
- "deskspace-core",
- "directories",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "toml",
- "tracing",
-]
-
-[[package]]
-name = "deskspace-core"
-version = "0.4.1"
-dependencies = [
- "serde",
- "toml",
-]
-
-[[package]]
-name = "deskspace-platform"
-version = "0.4.1"
-dependencies = [
- "deskspace-core",
- "thiserror 2.0.21",
- "tracing",
- "windows",
- "windows-core",
- "windows-numerics",
-]
-
-[[package]]
-name = "deskspace-update"
-version = "0.4.1"
-dependencies = [
- "base64 0.22.1",
- "cargo-packager-updater",
- "minisign-verify",
- "reqwest",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "directories"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -969,6 +908,67 @@ name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
+
+[[package]]
+name = "plinth-app"
+version = "0.4.1"
+dependencies = [
+ "anyhow",
+ "clap",
+ "plinth-config",
+ "plinth-core",
+ "plinth-platform",
+ "plinth-update",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+ "winresource",
+]
+
+[[package]]
+name = "plinth-config"
+version = "0.4.1"
+dependencies = [
+ "directories",
+ "plinth-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+ "tracing",
+]
+
+[[package]]
+name = "plinth-core"
+version = "0.4.1"
+dependencies = [
+ "serde",
+ "toml",
+]
+
+[[package]]
+name = "plinth-platform"
+version = "0.4.1"
+dependencies = [
+ "plinth-core",
+ "thiserror 2.0.21",
+ "tracing",
+ "windows",
+ "windows-core",
+ "windows-numerics",
+]
+
+[[package]]
+name = "plinth-update"
+version = "0.4.1"
+dependencies = [
+ "base64 0.22.1",
+ "cargo-packager-updater",
+ "minisign-verify",
+ "reqwest",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "potential_utf"

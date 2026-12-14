@@ -8,8 +8,8 @@ edition = "2024"
 rust-version = "1.88"
 license = "Apache-2.0"
 authors = ["Timothy W. Brown"]
-repository = "https://github.com/generalchad/DeskSpace"
-homepage = "https://github.com/generalchad/DeskSpace"
+repository = "https://github.com/generalchad/Plinth"
+homepage = "https://github.com/generalchad/Plinth"
 description = "A free and open-source desktop space organizer for Windows"
 # The crates are internal to the app; nothing is published to crates.io.
 publish = false
@@ -21,10 +21,10 @@ undocumented_unsafe_blocks = "deny"
 redundant_closure_for_method_calls = "warn"
 
 [workspace.dependencies]
-deskspace-core = { path = "crates/deskspace-core" }
-deskspace-config = { path = "crates/deskspace-config" }
-deskspace-platform = { path = "crates/deskspace-platform" }
-deskspace-update = { path = "crates/deskspace-update" }
+plinth-core = { path = "crates/plinth-core" }
+plinth-config = { path = "crates/plinth-config" }
+plinth-platform = { path = "crates/plinth-platform" }
+plinth-update = { path = "crates/plinth-update" }
 
 serde = { version = "1", features = ["derive"] }
 toml = "1"

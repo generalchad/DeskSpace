@@ -4,10 +4,10 @@
     D15, TASKS.md O2 and O3).
 
 .DESCRIPTION
-    Runs DeskSpace on a scratch config and checks the shadow windows'
+    Runs Plinth on a scratch config and checks the shadow windows'
     structure, not their pixels:
 
-    - one visible DeskSpaceShadow per space that should cast one, directly
+    - one visible PlinthShadow per space that should cast one, directly
       below its space, and none for the spaces that should not (Clear, a
       desktop-hosted placement, the desktop layer, or show_shadow off);
     - the shadow's rect against ShadowLook::rect at the space's DPI, including
@@ -23,7 +23,7 @@
     falloffs reaching 0 by the reach, a 16 px corner thinner than a square
     one, opacity 0 leaving the screen untouched, and a Solid space's centre
     equal to its tint. Both runs show the backdrop through
-    Start-DeskSpace -BackdropColor, which puts it under the spaces.
+    Start-Plinth -BackdropColor, which puts it under the spaces.
 
     Which spaces cast one follows the code's rule: a chrome space that is not
     Clear, not hosted, and has show_shadow on. Under a composition backdrop
@@ -53,9 +53,9 @@ $EX_LAYERED = 0x00080000
 $EX_TRANSPARENT = 0x00000020
 $EX_NOACTIVATE = 0x08000000
 $EX_TOOLWINDOW = 0x00000080
-$BACKDROP_CLASS = 'DeskSpaceOnScreenBackdrop'
-$SHADOW_CLASS = 'DeskSpaceShadow'
-$SPACE_CLASS = 'DeskSpaceSpace'
+$BACKDROP_CLASS = 'PlinthOnScreenBackdrop'
+$SHADOW_CLASS = 'PlinthShadow'
+$SPACE_CLASS = 'PlinthSpace'
 
 function Get-AlphaAt {
     # Alpha of one pixel of a Get-ScreenPixels capture over the white backdrop.
@@ -150,13 +150,13 @@ look = { theme = { $theme } }
 
 function Get-WindowClassAt {
     param([int]$X, [int]$Y)
-    $point = New-Object DeskSpaceOnScreen+POINT
+    $point = New-Object PlinthOnScreen+POINT
     $point.X = $X
     $point.Y = $Y
-    [DeskSpaceOnScreen]::ClassOf([DeskSpaceOnScreen]::WindowFromPoint($point))
+    [PlinthOnScreen]::ClassOf([PlinthOnScreen]::WindowFromPoint($point))
 }
 
-if ([DeskSpaceOnScreen]::IsWorkstationLocked()) {
+if ([PlinthOnScreen]::IsWorkstationLocked()) {
     Assert-Check 'the workstation is unlocked' $false 'the lock screen is up; unlock and rerun' -NotCovered
     Complete-Checks
     return
@@ -220,10 +220,10 @@ $body += New-SpaceBlock $id 'size 16' 200 560 160 110 'solid' 16
 $id++
 
 try {
-    Start-DeskSpace -Config (New-ShadowConfig -Body $body) -BackdropColor 'ffffff' | Out-Null
+    Start-Plinth -Config (New-ShadowConfig -Body $body) -BackdropColor 'ffffff' | Out-Null
     Start-Sleep -Milliseconds 400
 
-    $windows = @(Get-DeskSpaceWindows)
+    $windows = @(Get-PlinthWindows)
     $spaces = @($windows | Where-Object { $_.Class -eq $SPACE_CLASS -and $_.Visible -and -not $_.Child })
     $shadows = @($windows | Where-Object { $_.Class -eq $SHADOW_CLASS -and $_.Visible })
     $expectedCasts = @($cases | Where-Object { $_.Casts })
@@ -246,9 +246,9 @@ try {
             $_.Left -eq $case.X -and $_.Top -eq $case.Y -and $_.Width -eq 160
         } | Select-Object -First 1
         if (-not $space) { $wrong.Add("$($case.Title): no window"); continue }
-        $below = [DeskSpaceOnScreen]::GetWindow($space.Handle, $GW_HWNDNEXT)
-        $belowIsShadow = [DeskSpaceOnScreen]::ClassOf($below) -eq $SHADOW_CLASS
-        $belowVisible = [DeskSpaceOnScreen]::IsWindowVisible($below)
+        $below = [PlinthOnScreen]::GetWindow($space.Handle, $GW_HWNDNEXT)
+        $belowIsShadow = [PlinthOnScreen]::ClassOf($below) -eq $SHADOW_CLASS
+        $belowVisible = [PlinthOnScreen]::IsWindowVisible($below)
         $hasShadow = $belowIsShadow -and $belowVisible
         if ($hasShadow -ne $case.Casts) {
             $wrong.Add("$($case.Title): expected $(if ($case.Casts) { 'a shadow' } else { 'none' })")
@@ -265,8 +265,8 @@ try {
 
     # Every shadow sits directly below a space: the window above it is one.
     $misplaced = @($shadows | Where-Object {
-            $above = [DeskSpaceOnScreen]::GetWindow($_.Handle, 3)
-            [DeskSpaceOnScreen]::ClassOf($above) -ne $SPACE_CLASS
+            $above = [PlinthOnScreen]::GetWindow($_.Handle, 3)
+            [PlinthOnScreen]::ClassOf($above) -ne $SPACE_CLASS
         })
     Assert-Check 'each shadow sits directly below its space' ($misplaced.Count -eq 0) (
         "$($misplaced.Count) misplaced"
@@ -280,7 +280,7 @@ try {
             $_.Left -eq $case.X -and $_.Top -eq $case.Y -and $_.Width -eq 160
         } | Select-Object -First 1
         if (-not $space) { continue }
-        $shadowHandle = [DeskSpaceOnScreen]::GetWindow($space.Handle, $GW_HWNDNEXT)
+        $shadowHandle = [PlinthOnScreen]::GetWindow($space.Handle, $GW_HWNDNEXT)
         $shadow = $shadows | Where-Object { $_.Handle -eq $shadowHandle } | Select-Object -First 1
         if (-not $shadow) { continue }
 
@@ -325,10 +325,10 @@ try {
     $size40 = $spaces | Where-Object { $_.Left -eq 20 -and $_.Top -eq 560 } | Select-Object -First 1
     $size16 = $spaces | Where-Object { $_.Left -eq 200 -and $_.Top -eq 560 } | Select-Object -First 1
     $reach40 = if ($size40) { $shadows | Where-Object {
-            $_.Handle -eq [DeskSpaceOnScreen]::GetWindow($size40.Handle, $GW_HWNDNEXT)
+            $_.Handle -eq [PlinthOnScreen]::GetWindow($size40.Handle, $GW_HWNDNEXT)
         } | Select-Object -First 1 } else { $null }
     $reach16 = if ($size16) { $shadows | Where-Object {
-            $_.Handle -eq [DeskSpaceOnScreen]::GetWindow($size16.Handle, $GW_HWNDNEXT)
+            $_.Handle -eq [PlinthOnScreen]::GetWindow($size16.Handle, $GW_HWNDNEXT)
         } | Select-Object -First 1 } else { $null }
     $ok = $false
     $detail = 'a space is missing'
@@ -342,15 +342,15 @@ try {
     }
     Assert-Check 'a customized shadow_size uses its own theme' $ok $detail
 } finally {
-    Stop-DeskSpace
+    Stop-Plinth
 }
 
 # Desktop-hosted placement: hosted windows get no materials, so no shadows.
 try {
     $one = New-SpaceBlock 1 'hosted' 100 100 320 200 'solid' 8
-    Start-DeskSpace -Config (New-ShadowConfig -Body $one) -AppArgs @('--placement', 'desktop-background') | Out-Null
+    Start-Plinth -Config (New-ShadowConfig -Body $one) -AppArgs @('--placement', 'desktop-background') | Out-Null
     Start-Sleep -Milliseconds 400
-    $windows = @(Get-DeskSpaceWindows)
+    $windows = @(Get-PlinthWindows)
     $spaces = @($windows | Where-Object { $_.Class -eq $SPACE_CLASS -and $_.Visible })
     $shadows = @($windows | Where-Object { $_.Class -eq $SHADOW_CLASS -and $_.Visible })
     $hosted = @($spaces | Where-Object { $_.Child })
@@ -362,18 +362,18 @@ try {
         )
     }
 } finally {
-    Stop-DeskSpace
+    Stop-Plinth
 }
 
 # The chrome-less desktop layer casts none either.
 try {
     $one = New-SpaceBlock 1 'layer test' 100 100 320 200 'solid' 8
-    Start-DeskSpace -Config (New-ShadowConfig -Body $one) -AppArgs @('--takeover-layer') | Out-Null
+    Start-Plinth -Config (New-ShadowConfig -Body $one) -AppArgs @('--takeover-layer') | Out-Null
     Start-Sleep -Milliseconds 400
-    $windows = @(Get-DeskSpaceWindows)
+    $windows = @(Get-PlinthWindows)
     $shadows = @($windows | Where-Object { $_.Class -eq $SHADOW_CLASS -and $_.Visible })
-    $virtualWidth = [DeskSpaceOnScreen]::GetSystemMetrics(78)
-    $virtualHeight = [DeskSpaceOnScreen]::GetSystemMetrics(79)
+    $virtualWidth = [PlinthOnScreen]::GetSystemMetrics(78)
+    $virtualHeight = [PlinthOnScreen]::GetSystemMetrics(79)
     $layer = $windows | Where-Object {
         $_.Width -eq $virtualWidth -and $_.Height -eq $virtualHeight -and $_.Visible
     } | Select-Object -First 1
@@ -385,26 +385,26 @@ try {
     $others = if ($layer) { @($spaces | Where-Object { $_.Handle -ne $layer.Handle }) } else { @() }
     $expected = if (Test-Casts 'solid' 8) { $others.Count } else { 0 }
     $layerBelow = if ($layer) {
-        [DeskSpaceOnScreen]::ClassOf([DeskSpaceOnScreen]::GetWindow($layer.Handle, $GW_HWNDNEXT))
+        [PlinthOnScreen]::ClassOf([PlinthOnScreen]::GetWindow($layer.Handle, $GW_HWNDNEXT))
     } else { '' }
     Assert-Check 'the desktop layer casts none' (
         $null -ne $layer -and $layerBelow -ne $SHADOW_CLASS -and $shadows.Count -eq $expected
     ) $layerDetail
 } finally {
-    Stop-DeskSpace
+    Stop-Plinth
 }
 
 # show_shadow off: no shadows at all.
 try {
     $one = New-SpaceBlock 1 'no shadow' 100 100 320 200 'solid' 8 -Plain
-    Start-DeskSpace -Config (New-ShadowConfig -Body $one -ShowShadow $false) | Out-Null
+    Start-Plinth -Config (New-ShadowConfig -Body $one -ShowShadow $false) | Out-Null
     Start-Sleep -Milliseconds 400
-    $shadows = @(Get-DeskSpaceWindows | Where-Object {
+    $shadows = @(Get-PlinthWindows | Where-Object {
             $_.Class -eq $SHADOW_CLASS -and $_.Visible
         })
     Assert-Check 'show_shadow off casts none' ($shadows.Count -eq 0) "$($shadows.Count) shadows"
 } finally {
-    Stop-DeskSpace
+    Stop-Plinth
 }
 
 # O3: the shadow's pixels, over a white backdrop.
@@ -448,11 +448,11 @@ if ($Pixels) {
         }
 
         try {
-            Start-DeskSpace -Config (New-ShadowConfig -Body $body) -BackdropColor 'ffffff' | Out-Null
+            Start-Plinth -Config (New-ShadowConfig -Body $body) -BackdropColor 'ffffff' | Out-Null
             Start-Sleep -Milliseconds 300
             $captureState = Get-CaptureState
             Write-Output "Capture state (run $runNumber): $($captureState.Summary)"
-            $windows = @(Get-DeskSpaceWindows)
+            $windows = @(Get-PlinthWindows)
             $cloaked = @($windows | Where-Object {
                     ($_.Class -eq $SPACE_CLASS -or $_.Class -eq $SHADOW_CLASS) -and
                     $_.Visible -and $_.Cloaked -ne 0
@@ -483,9 +483,9 @@ if ($Pixels) {
                 if ($case.Opacity -eq 0) {
                     # The window may exist so a later change can show it, but
                     # it must be hidden and paint nothing.
-                    $below = [DeskSpaceOnScreen]::GetWindow($space.Handle, $GW_HWNDNEXT)
-                    if ([DeskSpaceOnScreen]::ClassOf($below) -eq $SHADOW_CLASS -and
-                        [DeskSpaceOnScreen]::IsWindowVisible($below)) {
+                    $below = [PlinthOnScreen]::GetWindow($space.Handle, $GW_HWNDNEXT)
+                    if ([PlinthOnScreen]::ClassOf($below) -eq $SHADOW_CLASS -and
+                        [PlinthOnScreen]::IsWindowVisible($below)) {
                         $noneWrong.Add("${case.Title}: a shadow shows")
                     }
                     $points = @(
@@ -507,7 +507,7 @@ if ($Pixels) {
                     continue
                 }
 
-                $shadowHandle = [DeskSpaceOnScreen]::GetWindow($space.Handle, $GW_HWNDNEXT)
+                $shadowHandle = [PlinthOnScreen]::GetWindow($space.Handle, $GW_HWNDNEXT)
                 $shadow = $shadows | Where-Object { $_.Handle -eq $shadowHandle } | Select-Object -First 1
                 if (-not $shadow) { $darkWrong.Add("${case.Title}: no shadow"); continue }
 
@@ -616,7 +616,7 @@ if ($Pixels) {
                 }
             }
         } finally {
-            Stop-DeskSpace
+            Stop-Plinth
         }
     }
 

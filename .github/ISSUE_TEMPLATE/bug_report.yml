@@ -1,12 +1,12 @@
 name: Bug report
-description: Something in DeskSpace does not work as it should.
+description: Something in Plinth does not work as it should.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
         Thanks for the report. Please search the existing issues first.
-        Security problems go through a [private report](https://github.com/generalchad/DeskSpace/security/advisories/new) instead.
+        Security problems go through a [private report](https://github.com/generalchad/Plinth/security/advisories/new) instead.
         Do not paste personal file names or paths you would rather keep private; describe them instead.
   - type: textarea
     id: what-happened
@@ -27,7 +27,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: DeskSpace version
+      label: Plinth version
       description: Settings > About shows it.
       placeholder: "0.2.3"
     validations:
@@ -35,7 +35,7 @@ body:
   - type: dropdown
     id: install
     attributes:
-      label: How did you install DeskSpace?
+      label: How did you install Plinth?
       options:
         - Installer (setup.exe)
         - Portable zip
@@ -59,5 +59,5 @@ body:
     id: logs
     attributes:
       label: Log output
-      description: Optional. When built from source, `cargo run -p deskspace-app -- -vv` prints a detailed log; paste the part around the problem.
+      description: Optional. When built from source, `cargo run -p plinth-app -- -vv` prints a detailed log; paste the part around the problem.
       render: text

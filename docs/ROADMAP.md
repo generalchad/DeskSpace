@@ -1,6 +1,6 @@
 # ROADMAP
 
-The plan for bringing DeskSpace to feature parity with comparable tools.
+The plan for bringing Plinth to feature parity with comparable tools.
 `CONTEXT.md` describes the current architecture and `ENGINEERING.md` the engineering
 rules. `TASKS.md` breaks the next steps into concrete, one-commit work items.
 
@@ -36,7 +36,7 @@ A native, lightweight, offline Windows desktop organizer that:
 
 ## 2. Decisions locked
 
-- **D1. Desktop takeover.** DeskSpace hides Explorer's `SHELLDLL_DefView` icon
+- **D1. Desktop takeover.** Plinth hides Explorer's `SHELLDLL_DefView` icon
   listview and draws the desktop items itself on a desktop-hosted window.
   Items are real filesystem entries, so moving an item into a space relocates
   the real file.
@@ -88,19 +88,19 @@ A native, lightweight, offline Windows desktop organizer that:
       into the store.
     - A shortcut file that cannot move (another drive, or held open) or that
       lies in a lens's folder is copied into the store instead.
-    - An item DeskSpace already lists moves between spaces whatever the keys.
+    - An item Plinth already lists moves between spaces whatever the keys.
     - The source is told a move only when every file it offered was taken,
       so a source that deletes after a move never loses a file that stayed.
 
     Paste and "Add files…" on a normal space keep every original, as Shift
-    does (`C21b`). A cut still moves an item DeskSpace lists between spaces;
+    does (`C21b`). A cut still moves an item Plinth lists between spaces;
     a pasted copy leaves it where it is and links to its file.
   - *Normal spaces* hold individual items. Dropping an item into a normal
     space puts that one item in a managed store: a shortcut file moves there
     (an atomic rename on the same volume, so nothing is duplicated), and the
     shortcut made for anything else is written there.
     - The store is one folder shared by all spaces:
-      `%LOCALAPPDATA%\DeskSpace\DeskSpace\data\storage`, or a `storage` folder
+      `%LOCALAPPDATA%\Plinth\Plinth\data\storage`, or a `storage` folder
       beside an explicit `--config` file. Moving an item between spaces
       therefore never touches the file.
     - Before `C21`, two kinds of file were listed in place: one dropped with
@@ -109,7 +109,7 @@ A native, lightweight, offline Windows desktop organizer that:
     - Decided 2026-11-16 (maintainer): an item whose drive or share cannot
       be reached stays listed. Only a file that is gone for certain, on a
       drive that answers, takes its item with it. Before, a USB stick left
-      out or a share that was down when DeskSpace started cost the space its
+      out or a share that was down when Plinth started cost the space its
       items for good.
     - Name clashes get " (2)" as in Explorer, and nothing is overwritten.
     - Deleting a space moves its stored files back to the desktop. Amended
@@ -153,13 +153,13 @@ A native, lightweight, offline Windows desktop organizer that:
     installs the **full** package; there are no delta updates.
   - *Install root vs user data:* the custom NSIS template
     (`packaging/nsis/installer.nsi`) installs into
-    `%LocalAppData%\DeskSpace.App`. NSIS would otherwise default to
-    `%LocalAppData%\DeskSpace`, the parent of the item storage
-    (`%LocalAppData%\DeskSpace\DeskSpace\data`, via `ProjectDirs`); the two
+    `%LocalAppData%\Plinth.App`. NSIS would otherwise default to
+    `%LocalAppData%\Plinth`, the parent of the item storage
+    (`%LocalAppData%\Plinth\Plinth\data`, via `ProjectDirs`); the two
     must stay apart, or uninstalling would delete the user's stored files.
     The config and the storage live under
-    `%AppData%\DeskSpace\DeskSpace\config` and
-    `%LocalAppData%\DeskSpace\DeskSpace\data`.
+    `%AppData%\Plinth\Plinth\config` and
+    `%LocalAppData%\Plinth\Plinth\data`.
   - *Uninstall:* the template's uninstall section removes the Run value (F-34)
     and the desktop "Show spaces" verb and deletes the install root. It never
     touches stored files: the storage folder stays where it is, and a reinstall
@@ -172,9 +172,9 @@ A native, lightweight, offline Windows desktop organizer that:
     download (D16) asks first.
   - *Apply:* prompt, then restart. The prompt shows the version and notes
     and offers Update / Later / Skip this version. Update downloads,
-    installs, and restarts DeskSpace with the same config. Later asks again
+    installs, and restarts Plinth with the same config. Later asks again
     at the next check. A skipped version is stored and not offered again.
-    An install that cannot start never leaves DeskSpace closed: it starts
+    An install that cannot start never leaves Plinth closed: it starts
     again on the current version and says why (2026-10-18).
   - *Automatic install (2026-10-16):* an opt-in "Install updates
     automatically" toggle under the check toggle, off by default and only for
@@ -212,8 +212,8 @@ A native, lightweight, offline Windows desktop organizer that:
     the release page and never replaces its own files.
   - *Signing:* SignPath Foundation (free for open source), wired into
     `release.yml` via `signpath/github-action-submit-signing-request@v3`
-    (asynchronous two-stage signing for `deskspace.exe`,
-    `deskspace-watchdog.exe`, and the NSIS installer, before minisign), gated
+    (asynchronous two-stage signing for `plinth.exe`,
+    `plinth-watchdog.exe`, and the NSIS installer, before minisign), gated
     on Actions secrets until SignPath Foundation approves the application.
     Amended 2026-10-31 (maintainer): the update feed turns on in v0.3.0, ahead
     of signing. The minisign signature already proves an update is ours, and
@@ -249,7 +249,7 @@ A native, lightweight, offline Windows desktop organizer that:
     size, and lock. So while takeover is on, an item leaves its space for the
     desktop only when the space is deleted. Before this the layer refused
     every drop. Later, an option may allow loose items on a taken-over
-    desktop (DeskSpace drawing its own desktop).
+    desktop (Plinth drawing its own desktop).
 
 - **D8. Takeover placement and safety (2026-10-10).** Resolves open questions
   1 and 2.
@@ -289,9 +289,9 @@ A native, lightweight, offline Windows desktop organizer that:
     only acts on a crash.
   - *Default (amended 2026-12-13, maintainer).* Takeover was opt-in through
     v0.4.1. With the layer and watchdog in place, enable takeover for new
-    configurations and missing settings so DeskSpace also manages loose
+    configurations and missing settings so Plinth also manages loose
     icons from first launch. Preserve saved choices, including an explicit
-    opt-out. Settings > DeskSpace > Desktop gives control back to Explorer
+    opt-out. Settings > Plinth > Desktop gives control back to Explorer
     on Apply. The on-screen checks remain in `TASKS.md` section V.
 
 - **D9. Interaction and build decisions (2026-10-11).**
@@ -301,7 +301,7 @@ A native, lightweight, offline Windows desktop organizer that:
     Ctrl+wheel on the desktop does, and spaces that match Explorer follow
     it, so they stay 1:1 with the desktop (amended by D28: the icon size
     and the column, not the row). Under the `Custom` preset it keeps
-    changing DeskSpace's own global icon size. A customized space with its
+    changing Plinth's own global icon size. A customized space with its
     own `Custom` look keeps its size either way. Done (`TASKS.md` F13).
     Amended 2026-12-09 (maintainer, D52; C59): Ctrl+wheel and zoom keys over
     spaces zoom one space at a time across 16–256 px with optional
@@ -314,7 +314,7 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Right-button drag:* Explorer-style. A right drag on an item always
     starts a shell drag (it never reorders inside the space). Dropping on
     Explorer or the desktop shows the shell's own Move / Copy / Create
-    shortcut menu; dropping on a space shows DeskSpace's equivalent menu.
+    shortcut menu; dropping on a space shows Plinth's equivalent menu.
     Work items: `TASKS.md` G5a-G5c.
   - *Hiding spaces leaves the desktop layer visible:* "Hide spaces" (tray,
     space menu, hotkey) hides spaces only. The takeover layer stands in for
@@ -336,7 +336,7 @@ A native, lightweight, offline Windows desktop organizer that:
     `DEFAULT_SPACE_GAP`, scaled for the monitor's DPI.
   - A slot must keep half a gutter clear of every space. When none does,
     the space opens at the click or the pointer, as before.
-  - Code: `deskspace-core/src/placement.rs`.
+  - Code: `plinth-core/src/placement.rs`.
 
 - **D11. Undo (2026-10-17).** Resolves open question 3.
   - *Depth:* multi-level, with redo. One user action is one entry (a drag of
@@ -344,7 +344,7 @@ A native, lightweight, offline Windows desktop organizer that:
     keeps about 50 entries, and a new action clears the redo side.
   - *Session only:* the history lives in the app, like scroll state, and is
     cleared on exit. Nothing is added to the config.
-  - *Scope:* every change DeskSpace makes through a user action: arranging,
+  - *Scope:* every change Plinth makes through a user action: arranging,
     moving, resizing, sorting, locking, folding, and renaming spaces;
     creating and deleting spaces; moving items between spaces; and the
     files behind them. Files dropped into the store go back where they came
@@ -360,7 +360,7 @@ A native, lightweight, offline Windows desktop organizer that:
     those spaces still equal its after state, and every file is still where
     the action left it with its old place free; redo checks the before
     state the same way. Anything else changed them since (a prune, a look
-    edit, a re-flow that moved items, a file moved outside DeskSpace), so
+    edit, a re-flow that moved items, a file moved outside Plinth), so
     the entry is stale: it is dropped with a message naming it, and nothing
     is changed. All checks run before the first file is touched. A lens's
     items are not part of this (amended 2026-10-31, maintainer): they are a
@@ -398,9 +398,9 @@ A native, lightweight, offline Windows desktop organizer that:
     settings (amended 2026-10-18, maintainer: Hide and show and New space
     merged into Startup). The desktop layer never animates.
     - **Startup:** spaces coming onto the screen and leaving it. Its In
-      plays when DeskSpace starts, when the spaces are shown (tray, space
+      plays when Plinth starts, when the spaces are shown (tray, space
       menu, hotkey, desktop verb), and when a space comes into being (a
-      menu, the hotkey, a drop, or undo); its Out when DeskSpace exits
+      menu, the hotkey, a drop, or undo); its Out when Plinth exits
       (D13) and when the spaces are hidden. Only startup and exit stagger:
       all at once, or one space after another (startup in reading order:
       top to bottom, left to right where tops are level; exit in reverse)
@@ -467,7 +467,7 @@ A native, lightweight, offline Windows desktop organizer that:
       stays put while the body pinches into a narrow central genie waist (~24 %)
       and tapers smoothly into it without flattening. On Delete and Startup's
       Out (exit and hide), the entire space streams along one continuous curved
-      Genie funnel straight into DeskSpace's tray icon (falling back to the
+      Genie funnel straight into Plinth's tray icon (falling back to the
       primary monitor's notification area, then the middle of the bottom edge of
       the space's work area). Startup's In plays it backwards, out of the tray.
 
@@ -536,21 +536,21 @@ A native, lightweight, offline Windows desktop organizer that:
     the accent blur: it appears at the start of an "in" and goes at the end
     of an "out", in one step. The host backdrop
     ignores Windows' "Transparency effects" switch (T1), so with the switch
-    off when DeskSpace starts, spaces keep the accent blur too, and a
+    off when Plinth starts, spaces keep the accent blur too, and a
     change while it runs applies at the next start (amended 2026-10-18,
     maintainer). Clear and Solid
     spaces have no blur, so they animate fully either way.
   - *Fold, not roll-up:* "roll up" read like a kind of hiding, so a space
     collapsed to its title bar is now **folded**, and the menu says "Fold"
     and "Unfold". The config key stays `rolled_up`, so every config still
-    loads, and an older DeskSpace still reads a newer file.
+    loads, and an older Plinth still reads a newer file.
   - *Recipes, packs, GPU flames, and debug-only effects (amended 2026-12-07,
     maintainer):*
     - **Recipes (`T34`–`T39`):** simple effects move to a pure `Recipe` in
-      `deskspace-core/src/animation.rs` reusing the existing `Curve` type and
+      `plinth-core/src/animation.rs` reusing the existing `Curve` type and
       accepting `Detail` and `Direction` parameters so `Fade`, `Roll`, `Fly`,
       `Gradient`, and `Pixelate` become declarative rows.
-    - **Effect packs (`T40`):** `.deskspace-effect.toml` packs are stored by
+    - **Effect packs (`T40`):** `.plinth-effect.toml` packs are stored by
       file name in a kind's settings (falling back to `Fade` with a warning if
       missing), excluded from Fold unless Roll-compatible, and ship with 1–2
       example files.
@@ -562,7 +562,7 @@ A native, lightweight, offline Windows desktop organizer that:
       them selectable in the Debug window.
   - Work items: `TASKS.md` section T.
 
-- **D13. Graceful startup and exit (2026-10-18).** DeskSpace comes onto
+- **D13. Graceful startup and exit (2026-10-18).** Plinth comes onto
   the screen and leaves it the way a space does, with the Startup
   animation (D12).
   - *Startup:* already so (T10): every window is created hidden, gets its
@@ -587,7 +587,7 @@ A native, lightweight, offline Windows desktop organizer that:
   - Work items: `TASKS.md` T16.
 
 - **D14. The debug window (2026-10-18, maintainer).** Decides F-61.
-  `--debug` opens a DeskSpace Debug window: a live log console plus tools
+  `--debug` opens a Plinth Debug window: a live log console plus tools
   for setting up, inspecting, and breaking the app on purpose while
   developing and checking the section V rows.
   - *Who and where:* a hidden flag, like `--on-top`, accepted by every
@@ -599,7 +599,7 @@ A native, lightweight, offline Windows desktop organizer that:
     must stay open while the spaces and the settings window are used. A
     section list on the left, the chosen section's controls to its right,
     and the console under both. It follows the dark or light setting as
-    the dialogs do. Closing it does not quit DeskSpace; the tray's
+    the dialogs do. Closing it does not quit Plinth; the tray's
     "Debug…" entry (only with `--debug`) opens it again.
   - *Data-driven like settings:* the app describes the window as a
     `DebugPanel` (sections of buttons, toggles, choices, readouts, and
@@ -661,7 +661,7 @@ A native, lightweight, offline Windows desktop organizer that:
 - **D15. Drawn shadows (2026-10-19, maintainer).** Moving spaces to
   composition (D12) took away the Windows 11 window shadow: it comes with
   DWM's rounded corners, and it could not fade with an animation, so
-  composition spaces turned DWM's corners off. DeskSpace draws its own.
+  composition spaces turned DWM's corners off. Plinth draws its own.
   - *Where:* each space gets a shadow window of its own. It is layered,
     click-through, and never activated, kept directly below its space and
     above the desktop layer, and sized to the space plus the shadow's
@@ -707,7 +707,7 @@ A native, lightweight, offline Windows desktop organizer that:
     later (the colorful Fluent System Color Icons and Fluent Emoji Flat
     first, then Lucide, Phosphor, Tabler, or Material Symbols) with no new
     loader. Each set's license and author show on Settings > About, and
-    `NOTICE` names the sets DeskSpace offers.
+    `NOTICE` names the sets Plinth offers.
   - *Packs (amended 2026-10-18, maintainer: scaffold for more packs soon):*
     every set is one row of a table (prefix, upstream package and version,
     the size and style kept, a revision, its curated words, its credits),
@@ -717,15 +717,15 @@ A native, lightweight, offline Windows desktop organizer that:
     a choice of set once there are two.
   - *Delivery:* downloaded on first use, not bundled. A script trims the
     pinned upstream set to one size and style and publishes it as an asset
-    of DeskSpace's own GitHub release, signed with the updater's minisign
-    key (D6). DeskSpace fetches it the first time an icon is needed (a new
+    of Plinth's own GitHub release, signed with the updater's minisign
+    key (D6). Plinth fetches it the first time an icon is needed (a new
     space with an automatic icon, or the picker opening), verifies it, and
     keeps it under `%LocalAppData%`; a release that needs a newer set
     fetches it once. Offline or on a failed check, spaces show no icon and
     the picker says why; nothing else waits on it.
   - *Consent (amended 2026-10-18, maintainer):* D6's promise holds: no
     network traffic unless the user starts it or opts in. The first time
-    an icon is needed, DeskSpace asks once whether to download the icons
+    an icon is needed, Plinth asks once whether to download the icons
     from GitHub, and saves the answer (allowed or declined); the General
     page can change it. The first-run seed space starts with no icon, so
     the very first launch never asks. Declined, spaces show no icon and
@@ -801,7 +801,7 @@ A native, lightweight, offline Windows desktop organizer that:
     (Amended 2026-11-11, maintainer: the cell is as wide as Explorer's narrowest
     column and as tall as the item draws with the space's label lines and
     size. Explorer's rows grow to their longest label, which one row height per
-    space cannot copy, and its row would clip DeskSpace's looser label. The
+    space cannot copy, and its row would clip Plinth's looser label. The
     icon stops at 256 physical pixels, as Explorer's Extra large does.)
   - *One sort rule for both kinds:* `SortRule { key, descending,
     folders_first }`. A space keeps its last rule, and "Keep sorted"
@@ -898,7 +898,7 @@ A native, lightweight, offline Windows desktop organizer that:
   - When a lens's folder is renamed or moved, the lens follows it, but
     only on the same volume, where a move is a rename the watch's handle
     follows. It never follows into the Recycle Bin (deleting in Explorer
-    moves a folder there) or into DeskSpace's storage folder (D3). In
+    moves a folder there) or into Plinth's storage folder (D3). In
     every other case it says "Folder not available", as today.
   - Following is one undo entry, as Change folder… is. Ctrl+Z points the
     lens back at the old path.
@@ -915,7 +915,7 @@ A native, lightweight, offline Windows desktop organizer that:
     the lens's own folder therefore stays possible, and the lens follows it;
     a renamed subfolder still returns to the lens's own folder.
   - F2 on a lens's title stays a nickname, never a folder rename (W46).
-    Renaming the folder from DeskSpace is a later, explicit
+    Renaming the folder from Plinth is a later, explicit
     "Rename folder…" in the lens menu.
   - Work items: `TASKS.md` W45.
 
@@ -956,7 +956,7 @@ A native, lightweight, offline Windows desktop organizer that:
 
 - **D23. Fit to contents on an item's menu (2026-10-31, maintainer).**
   - An item's right-click menu in a space offers "Fit to contents" beside
-    DeskSpace's Rename, before Explorer's own entries. It fits the space
+    Plinth's Rename, before Explorer's own entries. It fits the space
     that holds the item, as the space menu's entry does, and is greyed when
     the space is locked or already fits. A desktop item's menu does not
     offer it.
@@ -1028,7 +1028,7 @@ A native, lightweight, offline Windows desktop organizer that:
     page, which it describes.
   - *Grouped by what a setting changes (amended 2026-11-30, maintainer).*
     The old layout confused its own maintainer, so settings do move. The
-    Global scope mixed three things and becomes two: DeskSpace (the program
+    Global scope mixed three things and becomes two: Plinth (the program
     itself) and All spaces (the look and defaults spaces share). The look has
     four pages, each holding every setting of what it names: Theme & colors,
     Background, Border & shadow, and Icons & labels, in place of Appearance,
@@ -1044,7 +1044,7 @@ A native, lightweight, offline Windows desktop organizer that:
     is marked in the scopes pane, and one that follows is no longer dimmed,
     which read as disabled. A greyed group says why, and an action that Cancel
     does not undo says so.
-  - *No fonts for DeskSpace's own windows (same day).* Nobody should want or
+  - *No fonts for Plinth's own windows (same day).* Nobody should want or
     need to change how Settings and the dialogs look, so only the spaces'
     text roles are offered, loaded, and saved. The debug window's session-only
     box still lists every role.
@@ -1070,10 +1070,10 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Undo.* One entry each, as a new space or lens is today (D11); "with
     these N items" is still one entry.
   - *Both desktops, as one piece of work.* It works on the taken-over
-    desktop, where DeskSpace owns the right button and the menu, and on
+    desktop, where Plinth owns the right button and the menu, and on
     Explorer's own (takeover off, the default). F-69 is done only when it
-    works on both. On Explorer's desktop DeskSpace has to learn the
-    rectangle from outside, and Explorer's menu carries only DeskSpace's
+    works on both. On Explorer's desktop Plinth has to learn the
+    rectangle from outside, and Explorer's menu carries only Plinth's
     registry verbs (F-52), so that half needs a design: `TASKS.md` C13,
     settled before any of the code lands.
     - *Amended 2026-12-07 (maintainer):* when takeover is off and either
@@ -1203,7 +1203,7 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Per-space session lifecycle:* Each space keeps its own session-only
     filter query and open state; nothing is persisted to config and nothing
     enters the undo stack. Clicking outside the filter bar (on items, on
-    another space, or outside DeskSpace) unfocuses the bar while keeping it
+    another space, or outside Plinth) unfocuses the bar while keeping it
     open and active until dismissed with `Esc` (on an empty query) or the
     bar's `×` clear button, or closed automatically when the space is folded
     or deleted.
@@ -1247,7 +1247,7 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Decided 2026-12-12 (maintainer, `C25c`):* a space's menu holds a
     "Privacy" submenu after "Lock position" with "Privacy mode" and "Hide
     from screen capture". In Settings, a space's View page has a Privacy card
-    with both, and DeskSpace › General has "Privacy mode for all spaces",
+    with both, and Plinth › General has "Privacy mode for all spaces",
     which acts at once, is never saved, and is not undone by Cancel. Global
     Privacy mode masks spaces and lenses only, never the taken-over desktop's
     loose icons. A space masks again 400 ms after the pointer leaves it, the
@@ -1257,7 +1257,7 @@ A native, lightweight, offline Windows desktop organizer that:
     also runs effects, so every space blurs, and the CPU pixelate runs only
     where an effect fails. Label bars are sized from the font, not measured.
   - *Decided 2026-12-12 (maintainer, after `C25d`):* what Privacy mode hides
-    is the user's choice, one for every space, on DeskSpace › General under
+    is the user's choice, one for every space, on Plinth › General under
     "Privacy mode for all spaces", saved and backed up with the settings:
     "Blur icons", "Hide item names and details", and "Hide titles and tabs"
     (the title and the names of the title bar's and the tab strip's tabs,
@@ -1357,7 +1357,7 @@ A native, lightweight, offline Windows desktop organizer that:
     coordinates, and return to their home monitor when it reconnects.
 
 - **D39. Layout and store snapshots (2026-12-07, maintainer)** (`F-20`, `C27`):
-  - *Format:* `.deskspace-snapshot.toml` pack sharing `N3`'s `PackHeader` and
+  - *Format:* `.plinth-snapshot.toml` pack sharing `N3`'s `PackHeader` and
     holding the full layout plus a manifest of managed-store entries (no binary
     file copies).
   - *Retention & restore safety:* Retains rolling automatic snapshots (last 10)
@@ -1376,7 +1376,7 @@ A native, lightweight, offline Windows desktop organizer that:
     (without conflicting with scrolling or marquee drags), using Instant or
     `D12` Fly/Fade transitions.
   - *Virtual desktops (`F-94`, `C53`):* Runs a spike first to confirm
-    `IVirtualDesktopManager` works on DeskSpace's never-activated tool windows;
+    `IVirtualDesktopManager` works on Plinth's never-activated tool windows;
     if viable, ships per-space `"All virtual desktops vs. one"` independently of
     Pages.
 
@@ -1460,11 +1460,11 @@ A native, lightweight, offline Windows desktop organizer that:
 
 - **D46. Packs, colour schemes, and scripting verbs (2026-12-07, maintainer)**
   (`F-59`, `N3`, `N4`, `N5`, `R16`):
-  - *Shared pack loader (`N3`):* `deskspace-config/src/pack.rs` holds
+  - *Shared pack loader (`N3`):* `plinth-config/src/pack.rs` holds
     `PackHeader { format, name, author }`, `read_capped`, `list`, and `PackKind`
     (with `ConfigStore::pack_dir(kind)` replacing `themes_dir`).
-  - *Colour schemes (`N4`):* Dedicated `ColorScheme` type in `deskspace-core`
-    (`Theme::colors` and `Theme::with_colors`) saved in `.deskspace-colors.toml`
+  - *Colour schemes (`N4`):* Dedicated `ColorScheme` type in `plinth-core`
+    (`Theme::colors` and `Theme::with_colors`) saved in `.plinth-colors.toml`
     packs.
   - *Scripting verbs (`N5`, `R16`):* `WM_COPYDATA` with `SendMessageTimeoutW`
     (4 KiB UTF-8 payload, same-session + UIPI trust check) and a `Verb` /
@@ -1517,11 +1517,11 @@ A native, lightweight, offline Windows desktop organizer that:
 
 - **D48. Workplace policies, layout templates, and shared-device cleanup
   (2026-12-07, maintainer)** (`F-83`, `F-84`, `F-85`, `C42`–`C44`):
-  - *Policies (`F-83`, `C42`):* `HKLM\SOFTWARE\Policies\DeskSpace` (winning over
-    `HKCU`), overlaid as a pure `Policy` in `deskspace-config` without writing
+  - *Policies (`F-83`, `C42`):* `HKLM\SOFTWARE\Policies\Plinth` (winning over
+    `HKCU`), overlaid as a pure `Policy` in `plinth-config` without writing
     to user config, plus ADMX/ADML templates verified by a completeness test,
     `"Set by your organization"` UI states, and `Command` enforcement.
-  - *Layout templates (`F-84`, `C43`):* `.deskspace-layout.toml` pack via `N3`'s
+  - *Layout templates (`F-84`, `C43`):* `.plinth-layout.toml` pack via `N3`'s
     loader sharing `C27`'s layout schema without the store manifest, supporting
     known-folder tokens (`{Documents}`, `{Downloads}`, `{OneDrive}`,
     `%USERPROFILE%`), `Locked`/`Flexible`/`Unlocked` modes, UNC read-only cached
@@ -1550,17 +1550,17 @@ A native, lightweight, offline Windows desktop organizer that:
     state (`last_update_check`, `skipped_version`). Importing a backup that
     would toggle `start_with_windows` or `take_over_desktop` confirms with the
     user before applying those system side-effects.
-  - *Format & validation:* Versioned `.deskspace-settings.toml` pack sharing
+  - *Format & validation:* Versioned `.plinth-settings.toml` pack sharing
     `N3`'s `PackHeader` (`format`, `name`, `author`), read through
     `read_capped` (256 KiB cap), `Config::migrate`, clamping, and lenient enum
     fallback (`known_or_default`). Wrong-type values fail the load, unknown
     keys are ignored, and a newer `format` loads with a warning.
-  - *UI, preview, & rollback:* Lives under `Settings > DeskSpace > Backup &
+  - *UI, preview, & rollback:* Lives under `Settings > Plinth > Backup &
     Reset` (or a Backup & Reset card on General) with **"Export settings…"**,
     **"Import settings…"**, and **"Reset to defaults"** buttons using the
     native Save/Open file dialogs (`C10b`). Import stages into `SettingsSession`
     so visual changes preview live, **Cancel** undoes cleanly, and **Apply**
-    writes an automatic timestamped `.bak` of `deskspace.toml` before
+    writes an automatic timestamped `.bak` of `plinth.toml` before
     committing and syncing hotkeys, Run key, and takeover.
   - *Scripting:* Adds `export-settings <path>` and `import-settings <path>` CLI
     verbs once `N5` lands.
@@ -1581,8 +1581,8 @@ A native, lightweight, offline Windows desktop organizer that:
     Settings open it is staged in the window instead. The launching process
     loads the file first, so a file that does not load exits 1 and changes
     nothing. `export-settings` replaces an existing file and adds the
-    `.deskspace-settings.toml` extension. With no instance running, either
-    verb starts DeskSpace and does it.
+    `.plinth-settings.toml` extension. With no instance running, either
+    verb starts Plinth and does it.
   - *Save and recovery (2026-12-13, maintainer).* Ordinary saves during preview write
     committed settings and current committed desktop changes. The backup
     made at Apply must still contain the settings from before the import or
@@ -1628,9 +1628,9 @@ A native, lightweight, offline Windows desktop organizer that:
     32-bit DIBs with all-zero alpha bytes (common from JPEG/video handlers)
     while preserving true alpha for transparent PNGs/SVGs/folder covers.
   - *Async pipeline, OneDrive safety, & memory budget:* Two-phase loading off
-    the UI thread: `deskspace-icons` serves fast icons and already-cached
+    the UI thread: `plinth-icons` serves fast icons and already-cached
     thumbnails (`SIIGBF_INCACHEONLY`) immediately, while uncached thumbnail
-    extraction runs on a dedicated `deskspace-thumbs` STA worker sharing
+    extraction runs on a dedicated `plinth-thumbs` STA worker sharing
     `IconQueue` (dropping scrolled-out paths and stopping without blocking
     exit so slow video/PDF codecs or dead UNC shares never stall icons or
     shutdown). `CloudStatus::OnlineOnly` placeholders always pass
@@ -1664,7 +1664,7 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Range & Explorer-style view crossing:* Matches Explorer's full `16–256 px`
     range at 96 DPI (`33 %`–`533 %`, with `48 px = 100 %`), supporting large
     `D51` thumbnails. A `WindowSettings.zoom_switches_views: bool` toggle
-    (default `true`, under `Settings > DeskSpace > Desktop`) controls view
+    (default `true`, under `Settings > Plinth > Desktop`) controls view
     crossing:
     - *On (default, Explorer-window style):* Zooming in any icon view
       (`Icons`, `ExtraLargeIcons`, `LargeIcons`, `MediumIcons`) scales smoothly
@@ -1699,7 +1699,7 @@ A native, lightweight, offline Windows desktop organizer that:
     Copy, Delete, Send to, Properties, and the rest act on every item.
     Right-clicking any other item selects it alone first, as before. The
     Menu key and Shift+F10 open the same menu on the focused item.
-    DeskSpace's own Rename still renames the item right-clicked.
+    Plinth's own Rename still renames the item right-clicked.
   - *Order and fallback:* The item right-clicked comes first, so the shell
     takes the menu's verbs from its type. When the shell cannot make one
     menu for the whole set (items in different folders, for example), the
@@ -1720,7 +1720,7 @@ A native, lightweight, offline Windows desktop organizer that:
     suggested destination. Show the files and the actual destination path
     so the user can choose what to move. Resolve Windows known folders
     where they live, including redirected folders. For example, suggest
-    Pictures for PNG, JPEG and other images, and a `DeskSpace Bin` subfolder
+    Pictures for PNG, JPEG and other images, and a `Plinth Bin` subfolder
     of Documents for documents. Leave unmatched items in place.
   - *Lenses.* For each destination, suggest a lens name such as “Pictures”
     or “Documents” and offer a **Create lens based on folder** checkbox.
@@ -1739,7 +1739,7 @@ A native, lightweight, offline Windows desktop organizer that:
 ## 3. Guiding principles
 
 - **Keep the domain pure.** All new behavior is a `Command` variant in
-  `deskspace-core`. Platform code never mutates the model directly.
+  `plinth-core`. Platform code never mutates the model directly.
 - **Keep rendering and UI data-driven.** The app builds a `SpaceScene` /
   `SpaceStyle` per space, `MenuEntry` lists, and `SettingsForm`s. The platform
   only turns them into windows, controls, and pixels.
@@ -1849,11 +1849,11 @@ checks can proceed alongside it.
    for the writer, hotkey registrar and file operations. Use the results to
    inform R20's design. R19 owns native window lifetime. Both designs remain
    reserved for maintainer review. Raw line-coverage percentages in
-   `deskspace-update` and `deskspace-platform` are not the goal:
-   `deskspace-update`'s pure signature and size-cap logic is already tested,
+   `plinth-update` and `plinth-platform` are not the goal:
+   `plinth-update`'s pure signature and size-cap logic is already tested,
    while the real update risk sits in `app/update.rs`'s state machine (`P64`)
    plus local error, cap, and path-matching checks (`P65`). Likewise,
-   `deskspace-platform`'s maintenance burden is architectural rather than a
+   `plinth-platform`'s maintenance burden is architectural rather than a
    missing-mock gap: avoid mocking Win32 APIs, and instead pay it down through
    `R20` (splitting pure UI data and math below Win32), `R19` (a safe
    space-window handle replacing repeated `unsafe fn` contracts), and `O10`
@@ -1865,8 +1865,8 @@ without opening a window. Use Windows checks for actual shell behavior,
 window lifetime, DPI and animation. Measure large tabbed lenses and the
 pickers against the event budget in `ENGINEERING.md` section 3. Capture
 the blocked threads on a disconnected share before changing the watch
-worker. Keep transport thin in `deskspace-update` and avoid Win32 mocks in
-`deskspace-platform`. The implementation and verification steps are in
+worker. Keep transport thin in `plinth-update` and avoid Win32 mocks in
+`plinth-platform`. The implementation and verification steps are in
 `TASKS.md` sections P, B, D and O.
 
 ## 5. Milestones
@@ -1890,7 +1890,7 @@ to check, `TASKS.md` section V). The full section is archived with M0's.
 
 ### M2 - Desktop items and takeover  **[partial]**
 
-Goal: DeskSpace owns the desktop icon layer, and every item behaves like an
+Goal: Plinth owns the desktop icon layer, and every item behaves like an
 Explorer item, both inside spaces and loose on the desktop.
 
 Done (each feature's status is in section 7; the full list is archived with
@@ -1901,7 +1901,7 @@ drag's G5a-G5c (check pending).
 
 Remaining:
 1. **Watch stored files.** Only the Desktop folder is watched; a change to a
-   stored file made outside DeskSpace is noticed only by an item action or at
+   stored file made outside Plinth is noticed only by an item action or at
    startup. Lenses will reuse the same watcher (M4 phase 2). No task covers
    it yet; it is scoped with M4 phase 2.
 2. **[done]** **Sleep/wake z-order and takeover resilience.** `WM_POWERBROADCAST`
@@ -1912,7 +1912,7 @@ Remaining:
    section V, I9).
 
 Exit criteria:
-- With DeskSpace running, Explorer's icon layer is gone and the desktop items
+- With Plinth running, Explorer's icon layer is gone and the desktop items
   are drawn and interactive.
 - Dragging moves real files, and the move can be undone.
 - Exiting, or a crash, restores the Explorer desktop.
@@ -1925,7 +1925,7 @@ Goal: every runtime setting can be edited without touching the TOML file.
 Done (status in section 7; the full list is archived with M0's): the tray
 (F-16), the space menu (F-14, F-24, F-31), the settings window (F-17) with
 per-space looks (F-46), every `WindowSettings` field wired (F-18), dark mode
-for DeskSpace's own chrome (F-30), the zoom pop-up (F-57), the color picker
+for Plinth's own chrome (F-30), the zoom pop-up (F-57), the color picker
 (F-51), the ways to add items without a drag (F-53..F-55), and the desktop
 background verbs (F-52).
 
@@ -1935,7 +1935,7 @@ Remaining:
    - new lens (M4);
    - snapshots (M6);
    - an Arrange submenu.
-2. An Explorer "Send to" or right-click "Add to a DeskSpace space" entry
+2. An Explorer "Send to" or right-click "Add to a Plinth space" entry
    (F-56). Deferred: it needs a hand-off to the running instance (the
    `--show` verb is the model) and, for the Windows 11 top-level menu, the
    M8 item 4 packaging.
@@ -1957,7 +1957,7 @@ Remaining:
    desktop and on Explorer's (`TASKS.md` C13-C16). Not scheduled: it is not
    in section 4's "Next" list.
 7. Settings import/export and reset (F-99, D50, `TASKS.md` C57): export and
-   import `.deskspace-settings.toml` packs and reset global settings to
+   import `.plinth-settings.toml` packs and reset global settings to
    defaults without touching spaces or stored files.
 8. Per-space zoom and space-anchored zoom pop-up (F-101, D52, `TASKS.md` C59):
    focused/hovered per-space Ctrl+scroll across 16–256 px, toggleable
@@ -2135,12 +2135,12 @@ work); the finished E tasks are archived.
 Remaining:
 1. **[done]** A cargo-packager installer (D6), built by `release.yml` since
    v0.2.0; the clean-machine check is R12:
-   - a per-user NSIS install in `%LocalAppData%\DeskSpace.App`, separate from
+   - a per-user NSIS install in `%LocalAppData%\Plinth.App`, separate from
      the user data;
    - an option to start with Windows (F-34);
    - an uninstaller that removes the Run value and the desktop verb, restores
      the desktop if takeover was on, and leaves stored files in place.
-2. **[done]** An `.ico` resource for the executable (`assets/deskspace.ico`,
+2. **[done]** An `.ico` resource for the executable (`assets/plinth.ico`,
    embedded with version info by `winresource`), replacing the icon that was
    drawn in code (`TASKS.md` E1-E2; on-screen check pending).
 3. Code signing through SignPath Foundation (D6), and release notes.
@@ -2151,21 +2151,21 @@ Remaining:
      executable.
    - Registry-only verbs cannot reach the new menu, so this needs code
      signing.
-   - M2 takeover may make it unnecessary by giving DeskSpace its own desktop
+   - M2 takeover may make it unnecessary by giving Plinth its own desktop
      menu.
 5. **[done]** A release checklist and versioning policy (`RELEASING.md`) and
    a reproducible build. `.github/workflows/release.yml` publishes the
-   installer, a zip (`deskspace.exe`, `deskspace-watchdog.exe`, `LICENSE`,
+   installer, a zip (`plinth.exe`, `plinth-watchdog.exe`, `LICENSE`,
    `NOTICE`, `README.md`), and its SHA-256 on a `v*` tag that matches the
    workspace version.
 6. Documentation: a user guide, and troubleshooting for restoring after
    takeover and for conflicts with Explorer.
 7. **[done]** Auto-update from GitHub Releases (F-45), following D6. The
-   `cargo-packager-updater` SDK and the network IO live in `deskspace-update`,
+   `cargo-packager-updater` SDK and the network IO live in `plinth-update`,
    driven by the app, never in `core` or `config`; CONTEXT sections 5, 8, and
    10 describe the settings, controls, and code. `cargo deny` passes (the
    updater's `time` dependency moved the minimum Rust version to 1.88), and
-   the `DESKSPACE_MINISIGN_KEY` secret and `UPDATE_PUBKEY` are set (v0.3.0
+   the `PLINTH_MINISIGN_KEY` secret and `UPDATE_PUBKEY` are set (v0.3.0
    shipped the first signed feed). It does not wait for code signing (item 3;
    D6, amended 2026-10-31), so until then unsigned updates trigger
    SmartScreen on every version.
@@ -2178,11 +2178,11 @@ machine.
 
 ### M9 - Translation
 
-Goal: DeskSpace speaks the user's Windows display language, and adding a
+Goal: Plinth speaks the user's Windows display language, and adding a
 language takes a translator, not a programmer (F-60).
 
 Where we start: the UI is data-driven (section 3), so nearly every string a
-user sees is built in `deskspace-app` (menus, the settings form, message
+user sees is built in `plinth-app` (menus, the settings form, message
 boxes, the tray tooltip) and handed to the platform as data. A few are
 written in the platform: the color picker, the installed-apps picker, the
 custom shortcut dialog, the right-drop menu, and the info tip. Explorer's own
@@ -2224,7 +2224,7 @@ Remaining:
 Not planned for now: translating the docs, and a hosted translation platform
 (Weblate, for example) before there are several translators.
 
-Exit criteria: with Windows set to a bundled language, every DeskSpace string
+Exit criteria: with Windows set to a bundled language, every Plinth string
 is in that language and none is cut off at 100 % and 150 %; the pseudo-locale
 shows no English; and adding a language needs no code change beyond its
 catalog.
@@ -2253,7 +2253,7 @@ Remaining:
 4. Managed install (F-86, C45): a machine-wide silent installer and a
    deployment guide for administrators. It goes with M8 item 8 (winget).
 
-Exit criteria: an administrator installs DeskSpace silently for every user
+Exit criteria: an administrator installs Plinth silently for every user
 of a machine; a template on a share gives each of them the same spaces, and
 a policy locks them; and a cleanup at logon files a shared desktop's clutter
 with a report and an undo.
@@ -2348,13 +2348,13 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-49 | Tabs in spaces (per-space pagination or tabbed container groups, off by default) | M6 | Partial: Phase 1 (per-space pagination & ByGroup) built per D45; check pending (`TASKS.md` V: J1-J6); Phase 2 (titles as tabs) per D45: groups, their commands, one shown window per group, and titles as tabs, the menu entries, and the drag gestures built (J9-J14; checks pending, `TASKS.md` V: J11-J14) |
 | F-50 | Accept non-file shell drags (Start menu / taskbar apps) as shortcuts | M2 | Done; check pending (`TASKS.md` V: L2; L1 findings) |
 | F-51 | Modern color picker (replace the dated system `ChooseColor` dialog) | M3 | Done, and redesigned after the mockup: acrylic, hue and opacity sliders, hex/RGB/HSL entry, copy and paste, an eyedropper, and recent colors; check pending (`TASKS.md` V: F14) |
-| F-52 | Spaces entries on the desktop background context menu (New space, DeskSpace Settings, ...) | M3 | Done: New space, DeskSpace Settings, and Show spaces (only while hidden) on the desktop background menu, each handing off to the running instance; check pending (`TASKS.md` section V: C9). M8 item 4 may move them into the Windows 11 top-level menu |
+| F-52 | Spaces entries on the desktop background context menu (New space, Plinth Settings, ...) | M3 | Done: New space, Plinth Settings, and Show spaces (only while hidden) on the desktop background menu, each handing off to the running instance; check pending (`TASKS.md` section V: C9). M8 item 4 may move them into the Windows 11 top-level menu |
 | F-53 | "New shortcut ▸": pick installed apps (Store apps included), or describe a custom target, to add as shortcuts | M3 | Done: the space menu's submenu and a space's Settings page "Shortcuts" (a preview with an X per item and a + tile); checked on screen 2026-10-13 |
 | F-54 | "Paste shortcut" into a space, as in Explorer | M3 | Done; check pending (`TASKS.md` L5) |
 | F-55 | "Add files…": pick files to add to a space | M3 | Done; check pending (`TASKS.md` V: L6) |
-| F-56 | Explorer "Send to" / "Add to a DeskSpace space" entry | M3, M8 | Deferred; needs an instance hand-off and, for the Windows 11 menu, M8 item 4 |
+| F-56 | Explorer "Send to" / "Add to a Plinth space" entry | M3, M8 | Deferred; needs an instance hand-off and, for the Windows 11 menu, M8 item 4 |
 | F-57 | Zoom pop-up: icon percentage or view name with zoom out, zoom in, and Reset (space-anchored for spaces, top-center for desktop) | M3 | Built (space-anchored update per D52 / F-101); check pending (`TASKS.md` V: C59) |
-| F-58 | Theme files: save, load, and share a look | M3 | Done: the `.deskspace-theme.toml` format, the save/load dialogs, and the Colors page's Save theme, Load theme, and Themes list; check pending (`TASKS.md` section V: C10c) |
+| F-58 | Theme files: save, load, and share a look | M3 | Done: the `.plinth-theme.toml` format, the save/load dialogs, and the Colors page's Save theme, Load theme, and Themes list; check pending (`TASKS.md` section V: C10c) |
 | F-59 | Scripting verbs for the running instance (out-of-process extension point) | M7 | Partial: `--verb` over `WM_COPYDATA` with `show`, `hide`, `new-space`, and `settings`, which `--show`, `--new-space`, and `--settings` now use, `apply-theme` (F-58), and the settings backup verbs (F-99); checks pending (`TASKS.md` V: N5c, N5d hide, N5d settings, N5d apply-theme, C57c); README's Scripting section shows them; decided in D46 (R16) |
 | F-60 | Translation: the UI follows the Windows display language, with a Language override | M9 | Open; format decided in D20, the rest of the design is `TASKS.md` R18 |
 | F-61 | Debug window (`--debug`): live log console, test-space tools, diagnostics, and simulations | Tooling | Built; awaiting on-screen check (`TASKS.md` section V, X4-X20 and extras) |
@@ -2389,13 +2389,13 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-90 | Light and dark theme-file pairs: auto-switch when Windows switches light/dark | M5 | Open; approved from idea Y6 (`TASKS.md` C49) |
 | F-91 | Tint from the wallpaper: average softened wallpaper color under the space as a tint source | M5 | Open; decided in D37, approved from idea Y7 (`TASKS.md` C50) |
 | F-92 | Undo history submenu: "Undo ▸" lists recent entries to roll back to | M5 | Open; approved from idea Y9 (`TASKS.md` C51) |
-| F-93 | Portable mode: `deskspace.portable` marker keeps config and store local with zero registry writes | M8 | Open; approved from idea Y10 (`TASKS.md` C52) |
+| F-93 | Portable mode: `plinth.portable` marker keeps config and store local with zero registry writes | M8 | Open; approved from idea Y10 (`TASKS.md` C52) |
 | F-94 | Spaces per Windows Virtual Desktop: show a space on all virtual desktops or one | M6 | Open; decided in D40, approved from idea Y11 (`TASKS.md` C53; spike first) |
 | F-95 | Items glide on sort, Arrange, or lens change | M5 | Open; approved from idea Y12 (`TASKS.md` T49; after section T groundwork) |
 | F-96 | Shake to tidy: shake a space by its title while dragging to Arrange it | M5 | Open; approved from idea Y13 (`TASKS.md` C54) |
 | F-97 | Pre-release update channel: opt-in second feed for pre-release updates | M8 | Built: "Get pre-release updates" on Updates & About, and the `update-prerelease` feed `release.yml` refreshes; check pending (`TASKS.md` V: C55); decided in D6 |
 | F-98 | Kept out of screen captures: omit spaces from screen shares and screenshots (`WDA_EXCLUDEFROMCAPTURE`) | M5 | Built; decided in D34, approved from idea Y16; check pending (`TASKS.md` V: C25d) |
-| F-99 | Settings import/export (backup & reset): save/load `.deskspace-settings.toml` packs and reset to defaults without touching spaces or stored files | M3, M6 | Built: Export settings…, Import settings…, and Reset to defaults on Settings > General, and the `export-settings` and `import-settings` verbs; checks pending (`TASKS.md` V: C57b, C57c) |
+| F-99 | Settings import/export (backup & reset): save/load `.plinth-settings.toml` packs and reset to defaults without touching spaces or stored files | M3, M6 | Built: Export settings…, Import settings…, and Reset to defaults on Settings > General, and the `export-settings` and `import-settings` verbs; checks pending (`TASKS.md` V: C57b, C57c) |
 | F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Built; decided in D51; check pending (`TASKS.md` V: C58) |
 | F-101 | Per-space zoom: focused/hovered Ctrl+scroll across 16–256 px with toggleable Explorer-style view crossing and space-anchored zoom pop-up | M3 | Built; decided in D52; check pending (`TASKS.md` V: C59) |
 | F-102 | Filter tabs: a lens on the same folder showing only matching files (presets or custom patterns), merged as a tab or standing alone, marked with a magnifier | M6 | Built per D45; check pending (`TASKS.md` V: J15, J16) |
@@ -2453,8 +2453,8 @@ commit.
   before bulk operations.
 - **Uninstall deleting user data.** The installer deletes its install root on
   uninstall. Mitigation (D6): the custom NSIS template installs into
-  `%LocalAppData%\DeskSpace.App`, distinct from the data parent
-  `%LocalAppData%\DeskSpace`, and a test asserts the config and storage paths
+  `%LocalAppData%\Plinth.App`, distinct from the data parent
+  `%LocalAppData%\Plinth`, and a test asserts the config and storage paths
   are never inside the install root (`TASKS.md` E7).
 - **Composition complexity.** DirectComposition plus per-monitor DPI plus
   animation is the largest single technical investment.

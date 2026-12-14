@@ -35,12 +35,12 @@ explain the order. Skip a blocked task and take the next independent one.
    Land P60b–P60c
    (field-scoped menu merge, windowless end-to-end test),
    and P64a–P64b (testable update transitions and channel invalidation). P65
-   (local `deskspace-update` edge-case tests) is independent and ready for any
+   (local `plinth-update` edge-case tests) is independent and ready for any
    contributor.
 2. **Wave 4 (measurement, platform decoupling, and M5).** Measure tabbed views
    (B58a) and the pickers (B49), and investigate P52 when a live share is
    available. Feed the P58–P60 seams into the reserved R20 design, pair with
-   O10 and R19 to reduce `deskspace-platform`'s maintenance burden, and
+   O10 and R19 to reduce `plinth-platform`'s maintenance burden, and
    continue M5's Quick-hide trigger (C36e) and tint work (C39 and C50)
    alongside checks in Z and V. Keep the C21 shortcut checks in V and keep the
    shared settings rows (D47) and pack loader (D46).
@@ -78,7 +78,7 @@ on-screen checks are in section V.
    (`refactor: split d2d.rs (K2)`). In the same commit, delete the task here
    and add its id and title as one line under "Retired ids" at the end of
    `archive/TASKS-done.md`. A new task takes an id that no task here and no
-   line in the archive uses; `crates/deskspace-app/tests/guards/task_ids.rs` fails
+   line in the archive uses; `crates/plinth-app/tests/guards/task_ids.rs` fails
    on a reused one.
 8. **[needs human]** tasks need an on-screen check you cannot do. Implement,
    list exactly what to check in the commit body, add a row to section V
@@ -94,72 +94,72 @@ Where each kind of code lives. Paths are under `crates/`.
 
 | To change... | Look in |
 |--------------|---------|
-| The model (spaces, items, views, the desktop layer) | `deskspace-core/src/{space,view,item,desktop,desktop_layer}.rs`; a space's title bar, tab strip, status bar, and resize edges in `space_chrome.rs` |
-| A lens's list: filter, sort, ids, built on the watch worker | `deskspace-core/src/lens_build.rs` (`LensBuilder`, `LensRules`), `App::sync_watches` in `app/lens.rs` |
-| Item ordering, both kinds | `deskspace-core/src/sort.rs` (`SortRule`) |
-| A model mutation | `deskspace-core/src/command/` (`Command` and the dispatch in `mod.rs`; one `apply_<variant>` method each in `space_ops.rs`, `item_ops.rs`, `lens_ops.rs`, `layer_ops.rs`, `tab_ops.rs`) |
-| Tab groups: membership and what keeps a group whole | `deskspace-core/src/tab_group.rs`, `tabs.rs` (`TabMembership`) |
-| A lens's folder view and entries | `deskspace-core/src/source.rs` (`SpaceSource`, `FolderView`, `FolderEntry`) |
-| Grid, sizes, snapping | `deskspace-core/src/layout.rs` (`GridSpec`, `arrange_space`), `deskspace-core/src/snap.rs` (`snap_move`, `snap_resize`, `auto_gap_axes`, `measure_guides`) |
-| Where each item sits in the current view, the scroll extent, and hit rects | `deskspace-core/src/view_layout.rs` (`ViewLayout`, `ViewMetrics`) |
-| A look setting or color | `deskspace-core/src/theme.rs` (`Theme`, `Palette`, `*_RANGE`) |
-| A non-look setting, config load/migrate | `deskspace-config/src/schema.rs` (`WindowSettings`, `Config::migrate`) |
-| Config file paths and atomic save | `deskspace-config/src/store.rs` |
-| CLI flags | `deskspace-app/src/cli.rs` |
-| Startup before the window loop | `deskspace-app/src/bootstrap.rs` |
-| Handling an `Event` | `deskspace-app/src/app.rs` (`on_event`) |
-| Timer and menu ids, preset tables | `deskspace-app/src/app/ids.rs` (`Timer`, `MenuId`, `*_PRESETS`, `SORT_MENU_IDS`) |
-| Saving, dispatching a `Command` | `deskspace-app/src/app/persist.rs` |
-| Undo and redo stack, applying entries | `deskspace-app/src/app/undo/` (`mod.rs` applying and restoring, `stack.rs` the stack and entries, `files.rs` reversing file changes) |
-| An `Effect` a pure decision returns, and `App::run` that carries it out (R17) | `deskspace-app/src/app/effect.rs` |
-| What a space looks like, refresh/re-flow, takeover | `deskspace-app/src/app/view/` (`mod.rs`, `system_look.rs`, `cache.rs`, `look.rs`, `layer.rs`) |
-| Surface (space or desktop layer) lookups | `deskspace-app/src/app/hit.rs` |
-| Mouse, resize, hover | `deskspace-app/src/app/pointer/` (`mod.rs` gestures, `hover.rs` hover and cursor, `space_events.rs` the event entry) |
-| Privacy mode: which spaces mask, reveal, re-mask | `deskspace-app/src/app/privacy.rs` (`PrivacyRuntime`, `App::is_masked`), `deskspace-app/src/scene/privacy.rs` (what a masked scene carries) |
-| Privacy mode's drawing; hiding from screen capture | `deskspace-platform/src/render/d2d/privacy.rs` (blurred icons, `draw_name`'s bars), `deskspace-platform/src/render/privacy.rs` (the bars' word layout, the pixelate fallback), `deskspace-platform/src/win32/screen_capture.rs` (`WDA_EXCLUDEFROMCAPTURE` on a space, its shadow, and its overlays) |
-| The mouse wheel: zoom, Details sideways, the view's axis | `deskspace-app/src/app/wheel.rs` |
-| Ctrl+wheel, zoom, the zoom pop-up's behavior | `deskspace-app/src/app/zoom.rs` |
-| Drag, drag image, drag out | `deskspace-app/src/app/drag.rs`, `deskspace-app/src/app/snap.rs` |
-| Dragging a Details header or its dividers | `deskspace-app/src/app/columns.rs` |
-| Selection, arrow keys, type-to-select | `deskspace-app/src/app/selection.rs` |
-| Group names and which group an item is in (pure) | `deskspace-app/src/grouping.rs` |
-| A grouped space's display order | `deskspace-core/src/grouping.rs` (`Grouping`), read by `ViewLayout`; `App::sync_grouping` in `app/view/mod.rs` keeps it current |
-| Inline rename | `deskspace-app/src/app/rename.rs` |
-| Drops, delete, prune | `deskspace-app/src/app/files/` (`mod.rs`, `delete.rs`, `shortcuts.rs`) |
-| A normal space's item facts, read again at startup | `deskspace-app/src/app/facts.rs` (asking and applying), `deskspace-platform/src/fact_jobs.rs` (the worker's batches), `IconCache::read_item_facts` in `win32/icons/` |
-| Cut / copy / paste | `deskspace-app/src/app/clipboard.rs` |
-| Space, item, and tray menus | `deskspace-app/src/app/menus/` (`mod.rs` the tray, item, and desktop menus, `space_menu.rs` the space menu's entries and choices, `new_space.rs`, `entries.rs`) |
-| Settings window behavior (open, preview, Apply, Cancel) | `deskspace-app/src/app/settings_session/` (`mod.rs` opening, edits, and previews, `apply_cancel.rs` Apply and Cancel) |
-| Settings pages, fields, `field::` ids (pure) | `deskspace-app/src/settings/` (`mod.rs`, `ids.rs`, `setting.rs` (`Setting`, a field as one row), `tables.rs`, `nav_groups.rs` (`Page`), `look_pages.rs` the look's pages, `config_pages.rs` DeskSpace's and the new-space defaults, `pages.rs` a space's own, `view_fields.rs` and `fold_fields.rs` the cards those share, `apply.rs`, `session.rs`) |
-| Show/hide, desktop verb, start with Windows | `deskspace-app/src/app/visibility.rs` |
-| Update checks, downloads, automatic installs | `deskspace-app/src/app/update.rs`, `deskspace-update/src/lib.rs` |
-| Model → `SpaceScene` (pure) | `deskspace-app/src/scene/` (`mod.rs`, `details.rs`, `status.rs`, `chrome.rs`, `thumbnails.rs`, `privacy.rs`) |
-| Test fixtures that build the model through `Command`s | `deskspace-app/src/fixtures.rs` |
-| Managed store for dropped files | `deskspace-app/src/storage.rs` |
-| Events the platform raises | `deskspace-platform/src/input.rs` |
-| Menu and settings-form data types | `deskspace-platform/src/ui.rs` |
-| `Ui` methods, the message loop | `deskspace-platform/src/win32/runtime/` (`mod.rs`, `ui_spaces.rs`, `ui_input.rs`, `ui_shell.rs`, `ui_chrome.rs`) |
-| Controller window (tray, hotkeys, timers, `WM_APP` dispatch) | `deskspace-platform/src/win32/controller.rs` |
-| `WM_APP` message ids | `deskspace-platform/src/win32/messages.rs` |
-| Keys (spaces are never focused) | `deskspace-platform/src/win32/keyboard.rs` (`fn watched_key`), `win32/key_modes.rs` (the hook's flags), `win32/hook_thread.rs` (the thread the keyboard and mouse hooks run on) |
-| Space window procedure, DWM, shadow window | `deskspace-platform/src/win32/space_window/` (`mod.rs`, `zorder.rs`, `mouse.rs`, `frame.rs`, `paint.rs`), `dwm.rs`, `shadow_window.rs`, `render/shadow.rs`; `win32/press_trace.rs` logs where a press or the desktop menu's click came from |
-| An animation effect | `deskspace-core/src/animation.rs` (the tables), `deskspace-platform/src/render/transition.rs` (frame math), `render/d2d/` (drawing), `win32/space_animation.rs` (playing it on a window), `win32/overlay.rs` and `win32/layered_overlay.rs` (windows beside the space); the recipe is section T |
-| Drawing | `deskspace-platform/src/render/scene.rs`, `render/guides.rs` (`GuidesVisual`), `render/d2d/` (`mod.rs` the `Painter`, `chrome.rs` headers and the status bar, `effects.rs` an animation's resources, `prepared.rs` the `PreparedScene`, `drag_image.rs` the drag image, `guides.rs` the measuring guides renderer) |
-| Live measuring guides overlay | `deskspace-platform/src/win32/guide_overlay.rs`, `render/guides.rs`, `render/d2d/guides.rs` |
-| The zoom pop-up window and its layout | `deskspace-platform/src/win32/zoom_bar.rs`, `render/zoom_bar.rs`, `render/d2d/zoom_bar.rs` |
-| Settings window controls | `deskspace-platform/src/win32/settings_window/` (`mod.rs`, `build.rs`, `field.rs`, `update.rs`, `nav.rs`, `paint.rs`, `commands.rs`, `preview.rs`, `cards.rs`, `header.rs` the line above the page, `title.rs` the title's scroll, `scroll.rs` a page taller than the window); the title's pure motion is `deskspace-platform/src/title_scroll.rs`; the card grouping is `deskspace-platform/src/settings_cards.rs` |
-| The debug window (`--debug`) | `deskspace-platform/src/win32/debug_window/` (`mod.rs`, `build.rs`, `layout.rs`, `pages.rs`, `console.rs`); the console's pure model in `deskspace-platform/src/debug_console.rs`; the log capture in `deskspace-app/src/debug_log.rs`; the panel and actions in `deskspace-app/src/app/debug/` |
-| The color picker popup | `deskspace-platform/src/win32/color_picker/` (`mod.rs` the window, `state.rs` its input, `format.rs` the value box's text, `draw.rs` the settings swatch), `render/color_picker.rs` (layout), `render/d2d/color_picker/` (`mod.rs` the painter, whose ignored `render_preview` test writes PNGs; `pen.rs` its drawing kit) |
-| Shell: open, item menu, drag out | `deskspace-platform/src/win32/shell_items.rs` |
-| Shortcuts from dropped shell items, custom targets | `deskspace-platform/src/win32/shortcuts.rs` |
-| The installed-apps picker and its cache, the custom shortcut dialog | `deskspace-platform/src/win32/{app_picker,app_catalog,shortcut_dialog,dialog}.rs` |
-| Desktop enumeration, icons | `deskspace-platform/src/win32/desktop_items.rs`, `win32/icons/` (`mod.rs` the cache, `load.rs` the shell reads, `worker.rs` the load worker), `icon_queue.rs` (what the worker loads next) |
-| Folder watching (lenses and Desktop) | `deskspace-platform/src/win32/folder_watch/` (`mod.rs`, `worker.rs`, `folder.rs`, `timing.rs`) |
-| Icon-set glyphs (SVG to pixels) | `deskspace-platform/src/render/glyph.rs` (the document), `render/d2d/glyph.rs` (the rasterizer), `win32/glyphs.rs` (the cache) |
-| Takeover: hide icons, watchdog | `deskspace-platform/src/win32/{desktop_icons,watchdog}.rs` |
-| CI and release | `.github/workflows/{ci,release,icons}.yml`, `crates/deskspace-app/build.rs` |
-| The file-size limit and its exceptions | `deskspace-app/tests/guards/file_size.rs` (`ALLOWED`) |
-| The other repository guards: task ids, ids in comments, unused pub items, doc references | `deskspace-app/tests/guards/{task_ids,comment_ids,dead_pub,doc_refs}.rs` |
+| The model (spaces, items, views, the desktop layer) | `plinth-core/src/{space,view,item,desktop,desktop_layer}.rs`; a space's title bar, tab strip, status bar, and resize edges in `space_chrome.rs` |
+| A lens's list: filter, sort, ids, built on the watch worker | `plinth-core/src/lens_build.rs` (`LensBuilder`, `LensRules`), `App::sync_watches` in `app/lens.rs` |
+| Item ordering, both kinds | `plinth-core/src/sort.rs` (`SortRule`) |
+| A model mutation | `plinth-core/src/command/` (`Command` and the dispatch in `mod.rs`; one `apply_<variant>` method each in `space_ops.rs`, `item_ops.rs`, `lens_ops.rs`, `layer_ops.rs`, `tab_ops.rs`) |
+| Tab groups: membership and what keeps a group whole | `plinth-core/src/tab_group.rs`, `tabs.rs` (`TabMembership`) |
+| A lens's folder view and entries | `plinth-core/src/source.rs` (`SpaceSource`, `FolderView`, `FolderEntry`) |
+| Grid, sizes, snapping | `plinth-core/src/layout.rs` (`GridSpec`, `arrange_space`), `plinth-core/src/snap.rs` (`snap_move`, `snap_resize`, `auto_gap_axes`, `measure_guides`) |
+| Where each item sits in the current view, the scroll extent, and hit rects | `plinth-core/src/view_layout.rs` (`ViewLayout`, `ViewMetrics`) |
+| A look setting or color | `plinth-core/src/theme.rs` (`Theme`, `Palette`, `*_RANGE`) |
+| A non-look setting, config load/migrate | `plinth-config/src/schema.rs` (`WindowSettings`, `Config::migrate`) |
+| Config file paths and atomic save | `plinth-config/src/store.rs` |
+| CLI flags | `plinth-app/src/cli.rs` |
+| Startup before the window loop | `plinth-app/src/bootstrap.rs` |
+| Handling an `Event` | `plinth-app/src/app.rs` (`on_event`) |
+| Timer and menu ids, preset tables | `plinth-app/src/app/ids.rs` (`Timer`, `MenuId`, `*_PRESETS`, `SORT_MENU_IDS`) |
+| Saving, dispatching a `Command` | `plinth-app/src/app/persist.rs` |
+| Undo and redo stack, applying entries | `plinth-app/src/app/undo/` (`mod.rs` applying and restoring, `stack.rs` the stack and entries, `files.rs` reversing file changes) |
+| An `Effect` a pure decision returns, and `App::run` that carries it out (R17) | `plinth-app/src/app/effect.rs` |
+| What a space looks like, refresh/re-flow, takeover | `plinth-app/src/app/view/` (`mod.rs`, `system_look.rs`, `cache.rs`, `look.rs`, `layer.rs`) |
+| Surface (space or desktop layer) lookups | `plinth-app/src/app/hit.rs` |
+| Mouse, resize, hover | `plinth-app/src/app/pointer/` (`mod.rs` gestures, `hover.rs` hover and cursor, `space_events.rs` the event entry) |
+| Privacy mode: which spaces mask, reveal, re-mask | `plinth-app/src/app/privacy.rs` (`PrivacyRuntime`, `App::is_masked`), `plinth-app/src/scene/privacy.rs` (what a masked scene carries) |
+| Privacy mode's drawing; hiding from screen capture | `plinth-platform/src/render/d2d/privacy.rs` (blurred icons, `draw_name`'s bars), `plinth-platform/src/render/privacy.rs` (the bars' word layout, the pixelate fallback), `plinth-platform/src/win32/screen_capture.rs` (`WDA_EXCLUDEFROMCAPTURE` on a space, its shadow, and its overlays) |
+| The mouse wheel: zoom, Details sideways, the view's axis | `plinth-app/src/app/wheel.rs` |
+| Ctrl+wheel, zoom, the zoom pop-up's behavior | `plinth-app/src/app/zoom.rs` |
+| Drag, drag image, drag out | `plinth-app/src/app/drag.rs`, `plinth-app/src/app/snap.rs` |
+| Dragging a Details header or its dividers | `plinth-app/src/app/columns.rs` |
+| Selection, arrow keys, type-to-select | `plinth-app/src/app/selection.rs` |
+| Group names and which group an item is in (pure) | `plinth-app/src/grouping.rs` |
+| A grouped space's display order | `plinth-core/src/grouping.rs` (`Grouping`), read by `ViewLayout`; `App::sync_grouping` in `app/view/mod.rs` keeps it current |
+| Inline rename | `plinth-app/src/app/rename.rs` |
+| Drops, delete, prune | `plinth-app/src/app/files/` (`mod.rs`, `delete.rs`, `shortcuts.rs`) |
+| A normal space's item facts, read again at startup | `plinth-app/src/app/facts.rs` (asking and applying), `plinth-platform/src/fact_jobs.rs` (the worker's batches), `IconCache::read_item_facts` in `win32/icons/` |
+| Cut / copy / paste | `plinth-app/src/app/clipboard.rs` |
+| Space, item, and tray menus | `plinth-app/src/app/menus/` (`mod.rs` the tray, item, and desktop menus, `space_menu.rs` the space menu's entries and choices, `new_space.rs`, `entries.rs`) |
+| Settings window behavior (open, preview, Apply, Cancel) | `plinth-app/src/app/settings_session/` (`mod.rs` opening, edits, and previews, `apply_cancel.rs` Apply and Cancel) |
+| Settings pages, fields, `field::` ids (pure) | `plinth-app/src/settings/` (`mod.rs`, `ids.rs`, `setting.rs` (`Setting`, a field as one row), `tables.rs`, `nav_groups.rs` (`Page`), `look_pages.rs` the look's pages, `config_pages.rs` Plinth's and the new-space defaults, `pages.rs` a space's own, `view_fields.rs` and `fold_fields.rs` the cards those share, `apply.rs`, `session.rs`) |
+| Show/hide, desktop verb, start with Windows | `plinth-app/src/app/visibility.rs` |
+| Update checks, downloads, automatic installs | `plinth-app/src/app/update.rs`, `plinth-update/src/lib.rs` |
+| Model → `SpaceScene` (pure) | `plinth-app/src/scene/` (`mod.rs`, `details.rs`, `status.rs`, `chrome.rs`, `thumbnails.rs`, `privacy.rs`) |
+| Test fixtures that build the model through `Command`s | `plinth-app/src/fixtures.rs` |
+| Managed store for dropped files | `plinth-app/src/storage.rs` |
+| Events the platform raises | `plinth-platform/src/input.rs` |
+| Menu and settings-form data types | `plinth-platform/src/ui.rs` |
+| `Ui` methods, the message loop | `plinth-platform/src/win32/runtime/` (`mod.rs`, `ui_spaces.rs`, `ui_input.rs`, `ui_shell.rs`, `ui_chrome.rs`) |
+| Controller window (tray, hotkeys, timers, `WM_APP` dispatch) | `plinth-platform/src/win32/controller.rs` |
+| `WM_APP` message ids | `plinth-platform/src/win32/messages.rs` |
+| Keys (spaces are never focused) | `plinth-platform/src/win32/keyboard.rs` (`fn watched_key`), `win32/key_modes.rs` (the hook's flags), `win32/hook_thread.rs` (the thread the keyboard and mouse hooks run on) |
+| Space window procedure, DWM, shadow window | `plinth-platform/src/win32/space_window/` (`mod.rs`, `zorder.rs`, `mouse.rs`, `frame.rs`, `paint.rs`), `dwm.rs`, `shadow_window.rs`, `render/shadow.rs`; `win32/press_trace.rs` logs where a press or the desktop menu's click came from |
+| An animation effect | `plinth-core/src/animation.rs` (the tables), `plinth-platform/src/render/transition.rs` (frame math), `render/d2d/` (drawing), `win32/space_animation.rs` (playing it on a window), `win32/overlay.rs` and `win32/layered_overlay.rs` (windows beside the space); the recipe is section T |
+| Drawing | `plinth-platform/src/render/scene.rs`, `render/guides.rs` (`GuidesVisual`), `render/d2d/` (`mod.rs` the `Painter`, `chrome.rs` headers and the status bar, `effects.rs` an animation's resources, `prepared.rs` the `PreparedScene`, `drag_image.rs` the drag image, `guides.rs` the measuring guides renderer) |
+| Live measuring guides overlay | `plinth-platform/src/win32/guide_overlay.rs`, `render/guides.rs`, `render/d2d/guides.rs` |
+| The zoom pop-up window and its layout | `plinth-platform/src/win32/zoom_bar.rs`, `render/zoom_bar.rs`, `render/d2d/zoom_bar.rs` |
+| Settings window controls | `plinth-platform/src/win32/settings_window/` (`mod.rs`, `build.rs`, `field.rs`, `update.rs`, `nav.rs`, `paint.rs`, `commands.rs`, `preview.rs`, `cards.rs`, `header.rs` the line above the page, `title.rs` the title's scroll, `scroll.rs` a page taller than the window); the title's pure motion is `plinth-platform/src/title_scroll.rs`; the card grouping is `plinth-platform/src/settings_cards.rs` |
+| The debug window (`--debug`) | `plinth-platform/src/win32/debug_window/` (`mod.rs`, `build.rs`, `layout.rs`, `pages.rs`, `console.rs`); the console's pure model in `plinth-platform/src/debug_console.rs`; the log capture in `plinth-app/src/debug_log.rs`; the panel and actions in `plinth-app/src/app/debug/` |
+| The color picker popup | `plinth-platform/src/win32/color_picker/` (`mod.rs` the window, `state.rs` its input, `format.rs` the value box's text, `draw.rs` the settings swatch), `render/color_picker.rs` (layout), `render/d2d/color_picker/` (`mod.rs` the painter, whose ignored `render_preview` test writes PNGs; `pen.rs` its drawing kit) |
+| Shell: open, item menu, drag out | `plinth-platform/src/win32/shell_items.rs` |
+| Shortcuts from dropped shell items, custom targets | `plinth-platform/src/win32/shortcuts.rs` |
+| The installed-apps picker and its cache, the custom shortcut dialog | `plinth-platform/src/win32/{app_picker,app_catalog,shortcut_dialog,dialog}.rs` |
+| Desktop enumeration, icons | `plinth-platform/src/win32/desktop_items.rs`, `win32/icons/` (`mod.rs` the cache, `load.rs` the shell reads, `worker.rs` the load worker), `icon_queue.rs` (what the worker loads next) |
+| Folder watching (lenses and Desktop) | `plinth-platform/src/win32/folder_watch/` (`mod.rs`, `worker.rs`, `folder.rs`, `timing.rs`) |
+| Icon-set glyphs (SVG to pixels) | `plinth-platform/src/render/glyph.rs` (the document), `render/d2d/glyph.rs` (the rasterizer), `win32/glyphs.rs` (the cache) |
+| Takeover: hide icons, watchdog | `plinth-platform/src/win32/{desktop_icons,watchdog}.rs` |
+| CI and release | `.github/workflows/{ci,release,icons}.yml`, `crates/plinth-app/build.rs` |
+| The file-size limit and its exceptions | `plinth-app/tests/guards/file_size.rs` (`ALLOWED`) |
+| The other repository guards: task ids, ids in comments, unused pub items, doc references | `plinth-app/tests/guards/{task_ids,comment_ids,dead_pub,doc_refs}.rs` |
 
 Ids (`WM_APP` messages, timers, menu ids, `field::` ids): never renumber
 one. "Next free" in the recipes means the highest value in that list plus
@@ -170,12 +170,12 @@ tables", says where each list lives and which test guards it.
 
 The pattern used by `Theme.icon_size` / `Theme.overlay_size`:
 
-1. `deskspace-core/src/theme.rs` (or `deskspace-config/src/schema.rs` for a
+1. `plinth-core/src/theme.rs` (or `plinth-config/src/schema.rs` for a
    `WindowSettings` field): add the field with a `///` doc, give it a value in
    `Default`, and rely on the struct-level `#[serde(default)]`. If it is a
    range, add `pub const <NAME>_RANGE`/`<NAME>_DEFAULT` like `OVERLAY_SIZE_RANGE`,
    and clamp it in `Theme::clamped` so a hand-edited file loads in range.
-2. `deskspace-app/src/settings/`: add a row. A `field::` id goes in `ids.rs`
+2. `plinth-app/src/settings/`: add a row. A `field::` id goes in `ids.rs`
    (next free), and an option table in `tables.rs`. The setting is one
    `Setting` row (`setting.rs`) in the table of what it edits, shown on its
    page with `ROW.field(target, env)`; the row applies its own edits, so it
@@ -183,7 +183,7 @@ The pattern used by `Theme.icon_size` / `Theme.overlay_size`:
    - A look setting is a row in `LOOK_SETTINGS` (`look_pages.rs`; copy
      `ICON_SIZE`, `MODE`, `USE_ACCENT`, or `TINT`). It is fed the look being
      edited, so it is per space with no further work.
-   - A setting over `Config` on DeskSpace's pages or the New pages is a row
+   - A setting over `Config` on Plinth's pages or the New pages is a row
      in `CONFIG_SETTINGS` (`config_pages.rs`; copy `START_HIDDEN` or `SNAP`).
    - A control the View, Sort, or Fold cards share is a `const fn` from a
      field id and an effect to its row (`view_fields.rs`, `fold_fields.rs`),
@@ -221,7 +221,7 @@ through `theme_for(id)`, `grid_for(id)`, and `palette_for(id)`, never
 
 ### Recipe: a new model change (`Command`)
 
-1. `deskspace-core/src/command/mod.rs`: a variant with a `///` doc and a
+1. `plinth-core/src/command/mod.rs`: a variant with a `///` doc and a
    one-line arm in `apply_with_layout` calling `self.apply_<variant>(..)`,
    written in `space_ops.rs`, `item_ops.rs`, `layer_ops.rs`, or `tab_ops.rs` (using
    `with_space` for a single space). Return `NotFound` for a missing id,
@@ -245,7 +245,7 @@ through `theme_for(id)`, `grid_for(id)`, and `palette_for(id)`, never
 
 ### Recipe: a new key
 
-1. `deskspace-platform/src/input.rs`: a `SelectionKey` variant (no data) with
+1. `plinth-platform/src/input.rs`: a `SelectionKey` variant (no data) with
    a `///` doc. Only a key that carries data gets its own `Event` variant and
    `WM_APP` id (in `win32/messages.rs`, decoded in `event_for` in
    `win32/controller.rs`).
@@ -253,7 +253,7 @@ through `theme_for(id)`, `grid_for(id)`, and `palette_for(id)`, never
    the right flag (the `ENGINEERING.md` Keys table) that returns
    `SELECTION_KEY` with it, plus a row in that flag's `keys_for_*` test; map
    the code to the variant in `fn selection_key` (and its test).
-3. `deskspace-app/src/app.rs`: handle it in `App::on_selection_key`, calling
+3. `plinth-app/src/app.rs`: handle it in `App::on_selection_key`, calling
    a method in the `app/` module that owns the behavior.
 4. Add the key to the `ENGINEERING.md` Keys table (the one flag-by-key
    list) and a user-facing line to `README.md` Controls. Add an exact step,
@@ -261,7 +261,7 @@ through `theme_for(id)`, `grid_for(id)`, and `palette_for(id)`, never
 
 ### Recipe: a new global hotkey
 
-1. `deskspace-config/src/schema.rs`: a `WindowSettings` string field for the
+1. `plinth-config/src/schema.rs`: a `WindowSettings` string field for the
    binding (default empty, so it starts unbound).
 2. `settings/ids.rs`: two `field::` ids (the text field and its note).
 3. `settings/tables.rs`: a `HotkeyAction` variant and a `HOTKEY_BINDINGS` row
@@ -290,7 +290,7 @@ through `theme_for(id)`, `grid_for(id)`, and `palette_for(id)`, never
 
 1. `render/scene.rs`: a `SpaceScene` field with a `///` doc and a neutral
    default (copy `highlight`).
-2. `deskspace-app/src/scene/mod.rs`: fill it in `space_scene` (and
+2. `plinth-app/src/scene/mod.rs`: fill it in `space_scene` (and
    `desktop_layer_scene` if the layer needs it), with a scene test (copy
    `the_settings_highlight_reaches_the_scene`).
 3. `render/d2d/`: draw it in `Painter`'s paint path without allocating;
@@ -325,7 +325,7 @@ completion port).
 - **A scratch lens.** Use "New lens…" in `./scripts/dev.ps1 -OnTop` on a
   throwaway folder, never one you care about: Delete in a lens recycles real
   files. To hand-make one, exit the app and add this to
-  `%TEMP%\deskspace-dev\deskspace.toml`, with an `id` no other space has:
+  `%TEMP%\plinth-dev\plinth.toml`, with an `id` no other space has:
 
   ```toml
   [[desktop.spaces]]
@@ -386,7 +386,7 @@ ROADMAP D16, amendments included, is the spec.
   the cache, the download, the picker, and saved names are keyed by its
   `prefix`. Reach a set through `ICON_SETS`, `icon_set(prefix)`, or
   `default_set()`; no code outside the Fluent row names Fluent.
-- **The network only after consent.** `deskspace_update::fetch_signed`,
+- **The network only after consent.** `plinth_update::fetch_signed`,
   started from `IconStep::Fetch`, which only an `Allowed` consent produces,
   is the one way to download a set.
 - **Saved names never change.** A config stores `<prefix>:<name>`;
@@ -469,7 +469,7 @@ Who takes what:
   - Decided 2026-11-13 (maintainer): the feed is tested with v0.3.0
     itself, and a v0.3.0 install updating to v0.3.1 is its first real
     check. The updater reads `releases/latest/download/latest.json`
-    (`UPDATE_ENDPOINT` constant in `deskspace-update/src/lib.rs`), and
+    (`UPDATE_ENDPOINT` constant in `plinth-update/src/lib.rs`), and
     GitHub's "latest" never names a pre-release, so on the stable channel no
     pre-release can update to another. "Get pre-release updates" reads the
     `update-prerelease` release's feed instead (C55, since retired).
@@ -507,7 +507,7 @@ Rules for every task here:
    "Performance" says. To time pure code, write a throwaway `#[ignore]`
    test, run it with `-- --ignored --nocapture`, and delete it before you
    commit. The real
-   Fluent set is `%TEMP%\deskspace-dev\icons\fluent-r1.json` once a
+   Fluent set is `%TEMP%\plinth-dev\icons\fluent-r1.json` once a
    `dev.ps1` run has downloaded it; parse it with
    `serde_json::from_slice::<IconSet>`.
 2. **Same results.** A faster path returns what the slow one did, in the same
@@ -590,7 +590,7 @@ second shortcut writer. The drop side is `win32/drop_target.rs`
     (`com.squirrel.element-desktop.Element`), not a path; other Start apps
     showed no "Link" cursor, so the effects vary by item. L2 was amended for
     this and has landed.
-  - Check (maintainer): with DeskSpace **not elevated** (UIPI silently blocks
+  - Check (maintainer): with Plinth **not elevated** (UIPI silently blocks
     drops from Start or Explorer into an elevated window), run
     `./scripts/dev.ps1 -Verbosity 1` and drag onto a space: an app from
     Start's "Pinned" grid, one from "All apps", a Store app (for example
@@ -628,14 +628,14 @@ lands.
   `win32/hook_thread.rs` observes desktop mouse input without swallowing or
   delaying events (auto-reinstalled if dropped). Spike and propose to the
   maintainer the remaining Explorer-side details:
-  - *The menu.* Explorer's desktop menu shows DeskSpace's registry verbs
+  - *The menu.* Explorer's desktop menu shows Plinth's registry verbs
     (`desktop_verbs` in `app/visibility.rs`), which have fixed labels and no
-    lens entry, and each re-launches DeskSpace with a flag (`--new-space`)
+    lens entry, and each re-launches Plinth with a flag (`--new-space`)
     that signals the running copy. Say how "New space here", "New lens
     here…", and "New space with these N items" reach that menu, or what
     stands in for them, how the rectangle gets from the hook to the copy
     that creates the space, and for how long after the drag it still counts.
-  - *The icons inside.* Say how DeskSpace learns which of Explorer's icons
+  - *The icons inside.* Say how Plinth learns which of Explorer's icons
     the lasso held, for the count and for the move.
   - *Safety.* The hook must never swallow or delay a mouse event, and must
     do nothing while takeover is on (C15 covers that desktop).
@@ -644,7 +644,7 @@ lands.
 
 - [ ] **C14. The rectangle of a drawn space (pure; core).** After: C13.
   - Add one pure function beside `drop_space_origin` in
-    `deskspace-core/src/placement.rs`. It takes the drawn rectangle, the
+    `plinth-core/src/placement.rs`. It takes the drawn rectangle, the
     monitor's work area, `snap`, whether `fit_to_grid` is on, and the new
     space's `ViewMetrics` and chrome height, and returns the space's rect by
     D27's "The rectangle" rule.
@@ -697,7 +697,7 @@ lands.
     logical 96-DPI work-area-relative home-rect fields on `Space`,
     `Command::SetSpaceMonitor` and `Command::ApplyMonitorTopology` (by the
     `Command` recipe with `touched_by`), and pure topology-reconciliation math
-    in `deskspace-core/src/placement.rs` (clamp to work area, DPI rescale
+    in `plinth-core/src/placement.rs` (clamp to work area, DPI rescale
     without cumulative rounding drift, park on disconnect in session state
     without overwriting home coordinates, restore on reconnect). Unit tests
     covering monitor add, remove, rearrange, primary swap, and mixed-DPI
@@ -731,10 +731,10 @@ Prerequisite for Pages (`C28`) and bulk-operation safety (`C29`).
 - [ ] **C27. Layout and store snapshots (core, config, app).** Design in
   `ROADMAP.md` D39.
   - [ ] **C27b (junior, core, config).** After: N3. Implement
-    `.deskspace-snapshot.toml` serialization (using `PackHeader` from `N3`,
+    `.plinth-snapshot.toml` serialization (using `PackHeader` from `N3`,
     full layout, and managed-store manifest with no binary file copies),
     manifest diffing/validation, rolling retention (last 10 automatic
-    snapshots), and untrusted-file clamping/size limits in `deskspace-config`
+    snapshots), and untrusted-file clamping/size limits in `plinth-config`
     (following N-section pack safety rules), with round-trip and hostile-file
     tests.
   - [ ] **C27c (senior, app).** After: C27b. Wire export, import,
@@ -780,7 +780,7 @@ Prerequisite for Pages (`C28`) and bulk-operation safety (`C29`).
     `RuleCondition` (extension, wildcard glob using `wildcard::matches` — no
     regex crate, creation/age), `RuleAction` (target space/lens, create new
     space, ignore), and `evaluate_rules(rules, entry, now) ->
-    Option<RuleAction>` (first-match-wins) in `deskspace-core`, plus
+    Option<RuleAction>` (first-match-wins) in `plinth-core`, plus
     `#[serde(default)]` `WindowSettings` storage with list caps, clamping, and
     hostile-config unit tests.
   - [ ] **C29c (junior, app).** After: C29b. Add the Settings Rules page
@@ -825,7 +825,7 @@ on-screen checks in section V).
     `sort.rs` / `grouping.rs`. Unit tests for serde backward compatibility,
     scene propagation, and tooltip formatting.
   - [ ] **C32c (senior, platform, render).** After: C32b. Implement the
-    off-UI-thread sharing-status reader in `deskspace-platform` (verifying
+    off-UI-thread sharing-status reader in `plinth-platform` (verifying
     zero placeholder hydration and recording 50,000-entry timing in the
     commit body), draw the Shared glyph beside the availability glyph in
     `render/d2d/item.rs` (Details Status column and non-Details views), and
@@ -921,7 +921,7 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
 
 - [ ] **C41. ARM64 builds (ROADMAP F-82, D6; release, maintainer).** Design in
   `ROADMAP.md` D6.
-  - [ ] **C41b (senior, config, update).** Update `deskspace-update` and
+  - [ ] **C41b (senior, config, update).** Update `plinth-update` and
     release feed metadata to support architecture-keyed feeds
     (`windows-x86_64`, `windows-aarch64`) and verify any x64 assumptions in
     watchdog and packaging scripts (`packaging/nsis/installer.nsi`).
@@ -969,14 +969,14 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
   (stopping on stale entries as undo does).
 
 - [ ] **C52. Portable mode (ROADMAP F-93; config, app).** From idea Y10. When
-  a `deskspace.portable` marker sits beside the executable, store config,
+  a `plinth.portable` marker sits beside the executable, store config,
   data/storage, and themes locally beside it and skip Run-key, desktop-verb,
   and registry writes.
 
 - [ ] **C53. Spaces per Windows Virtual Desktop (ROADMAP F-94, D40; platform,
   app).** From idea Y11. First run a spike verifying `IVirtualDesktopManager`
   (`IsWindowOnCurrentVirtualDesktop`, `MoveWindowToDesktop`) works on
-  DeskSpace's never-activated tool windows; if viable, wire per-space
+  Plinth's never-activated tool windows; if viable, wire per-space
   `"All virtual desktops vs. one"` independently of `F-12` Pages.
 
 - [ ] **C54. Shake to tidy (ROADMAP F-96; app).** From idea Y13. Detect a
@@ -997,9 +997,9 @@ name.
 - [ ] **C42. Policies (ROADMAP F-83, D48; config, platform, app, packaging).**
   Design in `ROADMAP.md` D48.
   - [ ] **C42b (junior, config, platform).** Add pure `Policy` overlay in
-    `deskspace-config` applied over `WindowSettings` after load without writing
-    to user config, read `HKLM\SOFTWARE\Policies\DeskSpace` (winning over
-    `HKCU`) in `deskspace-platform`, reload on policy-change notifications, and
+    `plinth-config` applied over `WindowSettings` after load without writing
+    to user config, read `HKLM\SOFTWARE\Policies\Plinth` (winning over
+    `HKCU`) in `plinth-platform`, reload on policy-change notifications, and
     enforce locked spaces at `Command`.
   - [ ] **C42c (senior, app, packaging).** After: C42b. Grey policy-locked
     Settings rows with `"Set by your organization"`, author ADMX and ADML
@@ -1009,7 +1009,7 @@ name.
 
 - [ ] **C43. Layout templates (ROADMAP F-84, D48; config, app).** After: C27b,
   N3, N5b, C42b. Design in `ROADMAP.md` D48.
-  - [ ] **C43b (junior, config).** Add `.deskspace-layout.toml` pack loading
+  - [ ] **C43b (junior, config).** Add `.plinth-layout.toml` pack loading
     via `N3` sharing `C27`'s layout schema (without store manifest),
     known-folder token expansion (`{Documents}`, `{Downloads}`, `{OneDrive}`,
     `%USERPROFILE%`), `Locked`/`Flexible`/`Unlocked` modes, and untrusted-file
@@ -1046,7 +1046,7 @@ name.
 
 ## N. Packs and automation (extensions)
 
-How people extend DeskSpace without forking it (review, 2026-11-03). There are
+How people extend Plinth without forking it (review, 2026-11-03). There are
 three tiers, safest first:
 
 1. **Packs:** files of data the app loads, checks, and clamps. Themes (C10)
@@ -1054,7 +1054,7 @@ three tiers, safest first:
    (N4) and animation effects (T40) are next.
 2. **Verbs:** commands a script hands to the running instance (R16, N5), for
    scripts, hotkey tools, and Explorer's "Send to".
-3. **Code:** native code DeskSpace has to trust. In-process plugins are a
+3. **Code:** native code Plinth has to trust. In-process plugins are a
    non-goal (R16): a crashing plugin with takeover on breaks the user's desktop.
    New behaviour of this kind is built in, through the internal tables
    (`EFFECTS`, `VIEW_MODES`, and the `Paginate` J2 proposes).
@@ -1063,15 +1063,15 @@ The tasks below are ready to build from `ROADMAP.md` D46.
 
 Rules for every N task:
 
-1. **A pack is data.** It never holds code, scripts, shaders, a path DeskSpace
-   runs, or a URL DeskSpace fetches. Images in packs wait for a decision.
+1. **A pack is data.** It never holds code, scripts, shaders, a path Plinth
+   runs, or a URL Plinth fetches. Images in packs wait for a decision.
 2. **A pack file is untrusted.** Check its size before parsing, clamp every
    value, cap every string and list, ignore unknown keys, and load a newer
    `format` with a warning. An enum word this build does not know falls back
    to that field's default (P34). A value of the wrong type still fails the
    file, as N1's `wrong-type` reference pins (maintainer, 2026-11-04). Each
    kind gets a hostile-file test.
-3. **Packs reach the network only through `deskspace_update::fetch_signed`**,
+3. **Packs reach the network only through `plinth_update::fetch_signed`**,
    as icon sets do (the recipe "an icon set").
 4. **A shared file must keep loading.** Once a format is shared, a renamed
    field breaks other people's files. N1's reference files must load forever,
@@ -1090,7 +1090,7 @@ Rules for every N task:
   - [ ] **N4a (junior, core).** `ColorScheme` with `#[serde(default)]`,
     `Theme::colors` and `with_colors`. Tests: a round trip through `Theme`, and
     applying a scheme leaves every other field unchanged.
-  - [ ] **N4b (junior, config).** After N3. A `.deskspace-colors.toml` kind
+  - [ ] **N4b (junior, config).** After N3. A `.plinth-colors.toml` kind
     through N3's loader, and reference files in N1's folder.
   - [ ] **N4c (app).** After C10c. "Save colours…" and "Load colours…" on the
     Colors page, built as C10c builds its buttons. Loading is a previewed edit
@@ -1123,7 +1123,7 @@ Paint code applies a frame without allocating; whatever an animation needs
 
 - [ ] **T1. Composition backdrop spike.** **[needs human]**
   - The example has landed (`feat: add the composition backdrop spike
-    (T1)`); run it with `cargo run -p deskspace-platform --example
+    (T1)`); run it with `cargo run -p plinth-platform --example
     backdrop_spike`. It takes Ctrl+Alt+Shift+F, G, M, D, T, and Q, because
     a never-activated window gets no keys. Found while building it
     (Windows 11 build 26300): `CompositionMaskBrush` refuses a host
@@ -1133,7 +1133,7 @@ Paint code applies a frame without allocating; whatever an animation needs
     brush whose graph is D2D's AlphaMask, the backdrop its source and a
     linear gradient its mask. The compositor accepts that graph (no error
     at startup); whether it renders is part of the check below.
-  - What it is: `crates/deskspace-platform/examples/backdrop_spike.rs`, never shipped: a
+  - What it is: `crates/plinth-platform/examples/backdrop_spike.rs`, never shipped: a
     window styled as a space (`WS_POPUP`, `WS_EX_TOOLWINDOW |
     WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP`, `MA_NOACTIVATE`), with
     `DWMWA_USE_HOSTBACKDROPBRUSH` and a `Windows.UI.Composition` tree
@@ -1144,7 +1144,7 @@ Paint code applies a frame without allocating; whatever an animation needs
     animated linear gradient (`CompositionMaskBrush`); D masks it with a
     noise surface drawn by Direct2D, its threshold stepped by a timer; T
     toggles topmost. Add the `windows` features it needs to
-    `deskspace-platform` only; `cargo deny check all` must still pass.
+    `plinth-platform` only; `cargo deny check all` must still pass.
   - Findings so far (2026-10-18, maintainer, Windows 11 build 26300): the
     blur shows at once on a window that is never activated; the rounded
     clip is smooth; the window stays after Win+D; idle CPU reads 0.00 %.
@@ -1170,16 +1170,16 @@ T20-T21 add the effects D12 plans (amended 2026-10-18). They animate
 today's windows and do not wait for T1 or T12. Each one adds an effect the
 same way:
 
-1. `deskspace-core/src/animation.rs`: an `Effect` variant with a `///`
+1. `plinth-core/src/animation.rs`: an `Effect` variant with a `///`
    doc, and an `EFFECTS` row naming its key and options. The key is saved
    in the config, so it is never renamed. With `Direction`, Automatic is
    the top unless the row adds `.auto_edge(...)`. A kind lists it only
    where the task says (`KINDS`; Startup and Delete offer `Offers::Every`,
    so they get it with no edit). The compiler then points at the core
    test's `every_effect`.
-2. `deskspace-app/src/settings/tables.rs`: a row in `EFFECT_LABELS` (grow
+2. `plinth-app/src/settings/tables.rs`: a row in `EFFECT_LABELS` (grow
    the array's length by one).
-3. `deskspace-platform/src/render/transition.rs`: the effect's arm in the
+3. `plinth-platform/src/render/transition.rs`: the effect's arm in the
    frame `match` (the compiler asks for it), next to the effect it builds
    on. Pure frame math goes in its own `render/<effect>.rs` when it is
    more than a few lines, as `render/burn.rs` is. If it draws the
@@ -1192,11 +1192,11 @@ same way:
    the task asks for its own check.
 
 - [ ] **T22. Own-blur spike (platform).** **[needs human]**: does a blur
-  DeskSpace draws itself look and run well enough to replace Windows'? A
+  Plinth draws itself look and run well enough to replace Windows'? A
   throwaway example, never shipped, as T1's is; the answer may amend D12's
   "The blur" (asked 2026-10-18, maintainer, after T13).
   - The example has landed (`feat: add the own-blur spike (T22)`); run it with
-    `cargo run -p deskspace-platform --example own_blur_spike`. It takes
+    `cargo run -p plinth-platform --example own_blur_spike`. It takes
     Ctrl+Alt+Shift+F, G, D, L, R, T, and Q, and dragging moves it without
     activating.
   - Why: Windows' blur is a host backdrop DWM samples, so its pixels are
@@ -1204,7 +1204,7 @@ same way:
     of the z-order, so what is behind one is mostly the wallpaper. Drawn
     by the painter, the blur would be ordinary pixels: every effect, any
     corner radius, and Windows 10 the same, at almost no idle cost.
-  - What it is: `crates/deskspace-platform/examples/own_blur_spike/`, a
+  - What it is: `crates/plinth-platform/examples/own_blur_spike/`, a
     window styled as a space beside a real Acrylic space. It reads the
     wallpaper and its placement for its monitor (`IDesktopWallpaper`:
     `GetWallpaper`, `GetPosition`, `GetBackgroundColor`), blurs it with
@@ -1245,7 +1245,7 @@ Rules for these, on top of section T's:
    the two differ, and bring over only what the task names. Never merge or
    cherry-pick the branch.
 2. **Look before the human check.** Each task that changes a look runs the
-   Burn contact sheet (`cargo test -p deskspace-platform burn_sheet --
+   Burn contact sheet (`cargo test -p plinth-platform burn_sheet --
    --ignored`) before and after, and the commit body says what changed in the
    pictures. The **[needs human]** check still decides.
 
@@ -1333,7 +1333,7 @@ sweeps the mask, and Fly moves the rect toward an edge. As data, built-ins
 shrink to rows, and a user effect becomes a pack (section N). Effects that
 draw their own art stay native code: Dissolve's noise, CRT, Burn, Bounce's
 physics, and the planned Scroll, Magic lamp, and Black hole. `Recipe` is
-decided (`T34` retired): a pure `Recipe` in `deskspace-core/src/animation.rs`
+decided (`T34` retired): a pure `Recipe` in `plinth-core/src/animation.rs`
 with serde (`rect: RectMotion { Rest, Roll, Fly }`, `opacity: Ramp`,
 `mask: MaskMotion { None, Gradient { feather } }`, `pixelate: Option<Ramp>`),
 reusing the existing `Curve` type on `Ramp { from, to, start, end, curve }` and
@@ -1357,7 +1357,7 @@ visible change; `T40` opens it to users.
   - Commit as `refactor: play <effect> from a recipe (T3n)`.
 
 - [ ] **T40. Effects from files.** After N3 and T35-T39; design in
-  `ROADMAP.md` D12. A `.deskspace-effect.toml` pack holds a `PackHeader` and a
+  `ROADMAP.md` D12. A `.plinth-effect.toml` pack holds a `PackHeader` and a
   `Recipe`:
   - stored by file name in a kind's settings, falling back to `Fade` with a
     warning if missing;
@@ -1386,7 +1386,7 @@ behavior, and section V holds the on-screen checks.
 grows past it, add a K task naming what stays in `mod.rs` and what moves where
 (the archived K tasks are the model). Each K task is a **pure move**: no
 renames, no logic changes, no signature changes beyond visibility. The limit is
-enforced by `crates/deskspace-app/tests/guards/file_size.rs`; its `ALLOWED` table lists
+enforced by `crates/plinth-app/tests/guards/file_size.rs`; its `ALLOWED` table lists
 every file still over it, with the reason it is tolerated, and its K task once
 one is written.
 
@@ -1403,7 +1403,7 @@ Rules for every K task:
 - Commit as `refactor: split <file> (Kn)`. If a function does not clearly
   belong to one group, leave it in `mod.rs`.
 - Delete the split file's entry from `ALLOWED` in
-  `crates/deskspace-app/tests/guards/file_size.rs`; that test fails on a stale one.
+  `crates/plinth-app/tests/guards/file_size.rs`; that test fails on a stale one.
 - Done when: fmt, clippy, and tests pass with the same test count;
   `git diff --stat` shows mostly moved lines; and the file map above names
   the new files.
@@ -1499,8 +1499,8 @@ A rare loss of a user's file, memory that only grows, a broken install's shell e
 
 Logs, tooling, readability, docs, and checks that may close a task.
 
-- [ ] **P65. Tighten local tests in `deskspace-update` (tests).**
-  `fetch_signed_needs_a_key` in `crates/deskspace-update/src/lib.rs` is
+- [ ] **P65. Tighten local tests in `plinth-update` (tests).**
+  `fetch_signed_needs_a_key` in `crates/plinth-update/src/lib.rs` is
   currently a silent no-op now that `UPDATE_PUBKEY` is populated
   (`if !is_configured()` never runs). Replace or refactor it to test an
   empty-key helper directly, add pure path-matching tests for `is_installed`
@@ -1530,11 +1530,11 @@ Logs, tooling, readability, docs, and checks that may close a task.
 ### Seniors only
 
 Each part lands alone. Paths starting with `app/` or `settings/` are
-relative to `crates/deskspace-app/src/`.
+relative to `crates/plinth-app/src/`.
 
 - [ ] **P52. Stay responsive when a lens's network share drops (fix;
   thread).** Found 2026-11-15 (maintainer, Z5a's W25 sitting).
-  - Seen: with a lens on `\\MINAS-MORGUL\Share` and DeskSpace running, the
+  - Seen: with a lens on `\\MINAS-MORGUL\Share` and Plinth running, the
     maintainer disconnected the share: the whole app became mostly
     unresponsive and had to be killed (`dev.ps1` reported exit code -1).
     Starting with the share already unreachable is fine: W25's row passed.
@@ -1565,7 +1565,7 @@ relative to `crates/deskspace-app/src/`.
     complete"). If the fix needs a new thread or a design change, bring the
     stacks and a proposal to the maintainer first.
   - **[needs human]** check: with a lens on a share, disconnect it while
-    DeskSpace runs: every other space keeps responding, the lens shows its
+    Plinth runs: every other space keeps responding, the lens shows its
     unavailable state within the retry period, and reconnecting lists it
     again. Exit still ends the process at once while the share is down.
 
@@ -1601,7 +1601,7 @@ relative to `crates/deskspace-app/src/`.
 
 - [ ] **P64. Reconcile automatic updates with current preferences (app, D6).**
   Inspection found the ready package has no channel and the idle timer
-  checks only the install switch. Keep transport in `deskspace-update`.
+  checks only the install switch. Keep transport in `plinth-update`.
   - [ ] **P64a. Test update transitions without installing (refactor).**
     In `app/update.rs` separate decisions from worker, timer, prompt and
     installer calls. Use plain inputs for idle time, presentation, open
@@ -1705,7 +1705,7 @@ relative to `crates/deskspace-app/src/`.
     a capture fails again, read what P18b prints, and run it from the maintainer's
     own terminal as well as an agent's, to split the environment from the code. Until
     then there is nothing to do.
-  - Never run this while the maintainer has a build running: `Start-DeskSpace`
+  - Never run this while the maintainer has a build running: `Start-Plinth`
     calls `dev.ps1`, which stops one.
   - Stop and ask before reaching for `Windows.Graphics.Capture`, as `smoke.ps1`
     says.
@@ -1768,13 +1768,13 @@ relative to `crates/deskspace-app/src/`.
   (fix; z-order).** Found 2026-11-15 (maintainer), takeover on, Windows 11,
   two monitors at 100 %.
   - Seen: now and then, a right-click on the main monitor's taskbar opened
-    the taken-over desktop's menu (New space, New lens…, DeskSpace
+    the taken-over desktop's menu (New space, New lens…, Plinth
     settings…, Hide spaces, then Explorer's desktop menu) instead of the
     taskbar's. No pattern noticed. The log shows nothing, because opening
     the desktop menu logs no line.
   - Read: the desktop layer window spans the whole virtual screen,
     taskbar rectangles included (`scripts/zorder.ps1` on 2026-11-15:
-    `DeskSpaceSpace` at (0,-673)-(3640,1247), just above `Progman`, both
+    `PlinthSpace` at (0,-673)-(3640,1247), just above `Progman`, both
     `Shell_TrayWnd` and `Shell_SecondaryTrayWnd` topmost above it, and a
     click at each taskbar's center reaching the taskbar). So the layer
     takes a taskbar click only while the taskbar is not above it: the
@@ -1814,7 +1814,7 @@ relative to `crates/deskspace-app/src/`.
   - **[needs human]** check: with takeover on, right-click the taskbar on
     every monitor many times, including right after Win+D, a full-screen
     app, and a space or desktop menu closing: the taskbar's own menu shows
-    every time, and a right-click on empty desktop still opens DeskSpace's.
+    every time, and a right-click on empty desktop still opens Plinth's.
 
 ## D. Reserved (strong model or maintainer; do not start)
 
@@ -1837,12 +1837,12 @@ the ROADMAP decision ids (`D1`-`D9`).
 - **R12. Release dry run on clean machines (maintainer).** Do it before the
   next release, following `RELEASING.md` with a pre-release version (for
   example `0.3.0-alpha.1`). Check:
-  - the zip contains `deskspace-watchdog.exe` beside `deskspace.exe` (E12);
+  - the zip contains `plinth-watchdog.exe` beside `plinth.exe` (E12);
   - the workflow publishes a pre-release with the zip, the `.sha256`, and
-    `deskspace_<version>_x64-setup.exe`;
+    `plinth_<version>_x64-setup.exe`;
   - on clean Windows 10 and 11 VMs: the extracted exe runs, shows its icon,
     and lists the version under Properties > Details; the installer installs
-    into `%LocalAppData%\DeskSpace.App` with no admin prompt and creates a
+    into `%LocalAppData%\Plinth.App` with no admin prompt and creates a
     Start-menu shortcut;
   - uninstalling removes the install root, the Run value, and the desktop
     verb, and leaves the storage folder and the config (E7);
@@ -1856,7 +1856,7 @@ the ROADMAP decision ids (`D1`-`D9`).
 - **R13. winget (maintainer, ROADMAP M8 item 8).** After the first stable
   version with the installer: submit the first manifest to
   `microsoft/winget-pkgs` by hand (`wingetcreate new`, package identifier
-  `generalchad.DeskSpace`), then add a `release.yml` job for non-pre-release
+  `generalchad.Plinth`), then add a `release.yml` job for non-pre-release
   tags that updates it (`wingetcreate update --submit` or the
   `winget-releaser` action) with a fine-grained PAT as an Actions secret.
 - **R16. Scripting verbs as an out-of-process extension point (F-59).**
@@ -1891,9 +1891,9 @@ the ROADMAP decision ids (`D1`-`D9`).
   `window_state.rs` and every window module, so plan it after K8.
 
 - **R20. Test the app without Win32 (design, `ENGINEERING.md` section 3).**
-  Pure UI data and math currently live with Win32 in `deskspace-platform`.
+  Pure UI data and math currently live with Win32 in `plinth-platform`.
   The app's tests compile Windows bindings even for pure decisions.
-  Mocking Win32 APIs inside `deskspace-platform` is explicitly out of scope;
+  Mocking Win32 APIs inside `plinth-platform` is explicitly out of scope;
   the goal is separating the pure UI/math layer below Win32 while keeping real
   Windows verification in O10 and V.
   Use the file recovery, registrar and writer tests in P58–P60 to
@@ -1930,7 +1930,7 @@ section V by the V rules; what a script cannot judge (taste, Windows 10, a
 DPI this machine lacks) stays there.
 
 The harness is PowerShell with C# P/Invoke, like `zorder.ps1`, so no
-`unsafe` or Win32 code lands outside `deskspace-platform` (`ENGINEERING.md`
+`unsafe` or Win32 code lands outside `plinth-platform` (`ENGINEERING.md`
 section 3). It only reads: it changes a scratch config and its own
 backdrop window, never a Windows setting. A check whose branch this
 machine's settings do not select (Transparency effects on or off, a 150 %
@@ -1973,12 +1973,12 @@ that has it.
 
 | Id | What to check |
 |----|---------------|
-| Drawn shadows (part script) (D15) | Windows 11 with "Transparency effects" on, at 100 % and 150 % (O2 and O3 ran at 125 %), over Acrylic and Blur as well as Solid: the shadow reads as a soft shadow, not a box. With "Transparency effects" off, Solid at 16 px shows a drawn shadow while 4 and 8 px keep DWM's own; Windows 10 casts one at every radius. On a machine with a desktop host, `--placement desktop-*` casts none (O2 could not cover that here). Roll, Fly, Bounce, and CRT move and crop the shadow with the space; Fade, Dissolve, Gradient, Pixelate, and Burn fade it out to nothing with no ghost box left. Settings > Appearance: "Show shadow" greys "Shadow size" and "Shadow opacity"; Size (2–48 px) and Opacity (0–100 %) preview live and Cancel restores. `--debug` → Windows: "Outline every shadow window" draws a 1 px magenta box around each one, "Hide every shadow" hides them for the session, the "Shadow settings" box edits and saves the three settings (reflected in an open Settings window, kept on Cancel), and the Windows table lists each `DeskSpaceShadow` below its space. The structure and the pixels (one per space, z-order, rect, ex-styles, click-through, Clear/desktop/layer, show_shadow off, a per-space size, half the setting beside and three quarters below, both falloffs to 0, the drop band, the corner, opacity 0, and the Solid cut-out) passed O2 and O3 on 2026-10-27 at 125 % on the composition path (`archive/ROADMAP-progress-log.md`). |
+| Drawn shadows (part script) (D15) | Windows 11 with "Transparency effects" on, at 100 % and 150 % (O2 and O3 ran at 125 %), over Acrylic and Blur as well as Solid: the shadow reads as a soft shadow, not a box. With "Transparency effects" off, Solid at 16 px shows a drawn shadow while 4 and 8 px keep DWM's own; Windows 10 casts one at every radius. On a machine with a desktop host, `--placement desktop-*` casts none (O2 could not cover that here). Roll, Fly, Bounce, and CRT move and crop the shadow with the space; Fade, Dissolve, Gradient, Pixelate, and Burn fade it out to nothing with no ghost box left. Settings > Appearance: "Show shadow" greys "Shadow size" and "Shadow opacity"; Size (2–48 px) and Opacity (0–100 %) preview live and Cancel restores. `--debug` → Windows: "Outline every shadow window" draws a 1 px magenta box around each one, "Hide every shadow" hides them for the session, the "Shadow settings" box edits and saves the three settings (reflected in an open Settings window, kept on Cancel), and the Windows table lists each `PlinthShadow` below its space. The structure and the pixels (one per space, z-order, rect, ex-styles, click-through, Clear/desktop/layer, show_shadow off, a per-space size, half the setting beside and three quarters below, both falloffs to 0, the drop band, the corner, opacity 0, and the Solid cut-out) passed O2 and O3 on 2026-10-27 at 125 % on the composition path (`archive/ROADMAP-progress-log.md`). |
 | Animation refactor | The 2026-10-19 animation and painter refactors change no pixels, so check that everything looks as before, at 100 % and 150 %, on Acrylic and Solid: every effect on hide, show, Delete, and Fold, and Gradient, Roll, and Fly from each edge (Automatic: Roll and Gradient from the top, Fly to the nearest edge); Pixelate, Dissolve, and Burn at detail 1 and 10; the debug window's preview on one space and on all, pressed twice mid-way, its Kind box named Startup, Delete, Fold, and slow motion; exit plays every space out in reverse reading order. Items, labels, check boxes, the focus rectangle, the rename box, the lock glyph, and the settings highlight sit where they did; the drag image, the debug badge on the window icon, and the zoom pop-up look as before. |
 | G1-G3 (part script) (D26) | With `--on-top` at 100 % and 150 %: open Settings on a space, then click other spaces in the scopes pane. Each outline fades in quickly, holds about a second, and fades out, with no flash and no outline left behind. Click a second space mid-fade: the first fades out while the second fades in. Fold and unfold a space while it is highlighted, and hide all spaces mid-fade; nothing sticks. With Windows' "Animation effects" off, it switches as before. With no highlight showing, idle CPU is as before. |
 | G4, G5 (D26) | In light and dark at 100 % and 150 %, on every page of every scope: each heading's fields sit on one rounded card with hairlines between rows. Labels, check boxes, sliders and their marks, swatches, text boxes, and drop-downs show the card's color behind them, with no body-colored boxes. Notes under a field are grey and sit close under it. Disabled rows still grey out. Switching dark mode while the window is open repaints the cards. Tab order is as before. |
 | Lens size (D29) | At 100 % and 150 %, on an icon-view lens on a throwaway folder: add and delete files in Explorer, past a full view and down to none, browse into a subfolder and back, press F5, and restart: the lens never changes size, its items flow to its width, and it scrolls. A new lens opens at the New spaces page's size. Fit to contents sizes it once; a file added afterwards leaves it. Turn on "Resize to fit when contents change" on its Folder page: nothing moves until a file is added, then it grows, and it shrinks when one is deleted. Cancel puts the choice back. With it on for New lenses, a new lens sizes to its folder. A lens in Details and a normal space behave as before. |
-| Settings regroup (D26) | In light and dark, at 100 % and 150 %: DeskSpace lists General, Desktop, Animations, Hotkeys, and Updates & About with no group title; All spaces lists Look (Theme & colors, Background, Border & shadow, Icons & labels, Fonts) and New items; a space lists This space then Look without Fonts. Every setting still previews, applies, and cancels as before. The header reads "scope › page" and follows every page and scope change, by mouse and keyboard, with no flash; the line under it fits. On a space's look pages that line says "This space follows All spaces." with Customize; pressing it enables the page, changes the line and the button, and puts a round accent dot on the space's row, and Cancel undoes it. Delete space shows on View, Items, and Folder only, and its tooltip says it takes effect right away. Tab reaches both buttons. "Restore default look" resets icon spacing and edge padding too and leaves DeskSpace's color mode; "Copy from All spaces" copies without following. |
+| Settings regroup (D26) | In light and dark, at 100 % and 150 %: Plinth lists General, Desktop, Animations, Hotkeys, and Updates & About with no group title; All spaces lists Look (Theme & colors, Background, Border & shadow, Icons & labels, Fonts) and New items; a space lists This space then Look without Fonts. Every setting still previews, applies, and cancels as before. The header reads "scope › page" and follows every page and scope change, by mouse and keyboard, with no flash; the line under it fits. On a space's look pages that line says "This space follows All spaces." with Customize; pressing it enables the page, changes the line and the button, and puts a round accent dot on the space's row, and Cancel undoes it. Delete space shows on View, Items, and Folder only, and its tooltip says it takes effect right away. Tab reaches both buttons. "Restore default look" resets icon spacing and edge padding too and leaves Plinth's color mode; "Copy from All spaces" copies without following. |
 | Text size (space paint) | At 100 %, 125 %, and 150 %, in light and dark: item labels in a space under Match Explorer's display are as large as Explorer's desktop labels beside them, and so are Small icons, Details, Tiles, and Content beside the same folder in Explorer; titles, the status bar, and the Back and lock glyphs fit their bars. One- and two-line labels are not cut off, the highlight hugs them, and renaming an item and a title lines up with the text. At 100 % nothing changed. Drag a space between monitors of different scale: its text resizes with its icons, and the drag image matches. With takeover on, the layer's labels match Explorer's. Icon size and Label size still change only their own. |
 | Check box size and position (F-41) | With Explorer's item check boxes on, at 100 %, 125 %, and 150 %: select an item in a space, and point at an unselected one, beside the same folder in Explorer: the check box is as large as Explorer's, ticked or not, in every view and at any icon size (Settings' icon size, Ctrl+wheel). An unticked box's border is a crisp 1 px line and the box is as large as a ticked one. It sits where an Explorer window's does: in the icon views, in the highlight's top-left corner at any icon size; in the other views, as far from the highlight's left edge, centered in the row, and in Details as close to the icon. Clicking the box still toggles it, in every view and with Details scrolled sideways. With takeover on, the layer's check boxes are as large as the desktop's own (takeover off) and on the icon's corner as they are, at every desktop icon size. Dragged to a monitor of another scale, a space's check boxes resize with its text. |
 | Settings tidying (D26) | In light and dark, at 100 % and 150 %: cards have the same room above their first row as below their last; greyed check boxes and buttons have grey text and do not jump when they are enabled; the corner slider's marks (None, Windows 11, Round, Max) and the badge slider's are whole; a hotkey already in use shows its error under its own field. |
@@ -1987,7 +1987,7 @@ that has it.
 | S11 (D16, D26) | In light and dark, at 100 % and 150 %: a space with an icon shows it in the scopes pane in place of its kind's symbol (decided 2026-11-05: the icon replaces the symbol), and on its page's top line left of its name, aligned with the text. A space without an icon keeps its kind's symbol in the scopes pane, laid out as before, and shows an outlined + on the top line. The top-line icon takes no click yet (S12). All spaces' top line has no icon. Change a space's icon from the desktop while Settings is open: both places follow; an icon set that finishes downloading while Settings is open fills in. Switch dark mode: the icons redraw in the new text color. |
 | C22 (D16) | With the icon set downloaded, at 100 % and 150 %, light and dark: spaces titled "Email & Communication", "Artcraft", "Web Browsing", and "Stuff", each with no icon. Settings > General's "Suggest icons" asks once, naming three spaces; the first three get a mail, paint brush, and globe icon, and "Stuff" stays bare. Ctrl+Z takes all three away in one step ("Undo Suggest icons"), and redo puts them back. A space with its own icon keeps it, and a lens without one keeps its folder's icon. A space titled "Playing Cards" keeps its playing-cards icon, not a play icon. With "Icon downloads" set to "Never" the button is greyed; with "Ask first" and no cached set, clicking it asks before downloading, then suggests. |
 | C17 (D3) | Delete a space holding two dropped shortcuts and one Shift-dropped file, from the space menu and from the settings header. The prompt names both choices, with "Move to the desktop" the default; Enter moves them to the desktop as before; "Delete them" puts the two shortcuts in the Recycle Bin and leaves the Shift-dropped file where it is; Ctrl+Z brings the space back with both shortcuts, and Ctrl+Y deletes it again; Cancel and Esc change nothing; a lens and an empty space ask as before. With a shortcut held open so it cannot be recycled, "Delete them" keeps the space. `--debug`'s "Delete all spaces" still asks once and leaves nothing to undo. |
-| Rail groups | At 100 % and 150 %, in light and dark: All spaces' pane shows Look and New items, each title with a caret pointing down, DeskSpace's has no titles, and a space shows This space (View, Items) then Look, a lens This space (Folder, View, Items) then Look. Switching from DeskSpace's General to a space opens its first page. Click a title: its pages hide and the caret points right; click again: they return. The click never selects the title or changes the page. Collapse the group of the page shown: the page stays, and no row is selected until you pick one. Switch scopes: Look stays collapsed if it was. With the arrow keys, Up and Down step over titles in both directions (Up from New spaces reaches Fonts), and moving into a collapsed group opens it at its first entry going down and its last going up. Reopen Settings: every group is open again. |
+| Rail groups | At 100 % and 150 %, in light and dark: All spaces' pane shows Look and New items, each title with a caret pointing down, Plinth's has no titles, and a space shows This space (View, Items) then Look, a lens This space (Folder, View, Items) then Look. Switching from Plinth's General to a space opens its first page. Click a title: its pages hide and the caret points right; click again: they return. The click never selects the title or changes the page. Collapse the group of the page shown: the page stays, and no row is selected until you pick one. Switch scopes: Look stays collapsed if it was. With the arrow keys, Up and Down step over titles in both directions (Up from New spaces reaches Fonts), and moving into a collapsed group opens it at its first entry going down and its last going up. Reopen Settings: every group is open again. |
 | Dark scroll bars | In dark mode, at 100 % and 150 %: every scroll bar is dark, with no white track. Settings: a page taller than the window (G10), the scopes pane with enough spaces to scroll, and the open list of a font family drop-down. Debug window: the section pane, the section list, a long readout (Model or Diagnostics), the console, and an open family list. The installed-apps picker's list and the icon picker's set drop-down. Switch to light mode with each window open: every bar turns light again. The debug readouts' borders still look right in both modes. |
 | Debug table headers | With `--debug`, at 100 % and 150 %, in dark mode: the column headers of the console and the Spaces table are dark with light titles, the strip right of the last column too, and a title still highlights under the pointer and resizes by its divider. Switch to light mode while the window is open: every header turns light with dark titles, with no stale dark background or text; switch back and they turn dark again. Open the window in light mode, then switch to dark: same result. |
 | G10 (part script) (D26) | At 100 % and 150 %, in light and dark, on Theme & colors, Icons & labels, and Animations (at 150 % on a 1080p screen they are taller than the window): a scrollbar shows while the page does not fit; dragging it, its arrows, the wheel, and PageUp/PageDown/Home/End (with a check box or button focused) reach every group; the cards and hairlines scroll with the controls, with no card or seam left behind; switching pages starts the next page at the top; a short page has no scrollbar; the OK/Cancel/Apply bar is always on screen. Scroll with the pointer passing over drop-downs and sliders: none of them changes, and an open drop-down's list still scrolls itself. With a drop-down, a text box, or a slider focused, PageUp/PageDown/Home/End still work that control as before. |
@@ -2002,12 +2002,12 @@ that has it.
 | Frame clock | On a 60 Hz and a 144 Hz display, and on a space moved to a second monitor with another refresh: Roll, Fade, Fly, Bounce, CRT, and Burn on hide and show at 1000 ms are smooth, with no hitch or jump; `--debug` at ⅒× speed is smooth too; hiding during the startup stagger, and the hotkey twice mid-animation, behave as before. With no animation running, Task Manager shows no "frame clock" thread busy and idle CPU is as before. Lock the session mid-animation: it finishes, and the app stays responsive after unlocking. |
 | No DWM shadow (part script) | Windows 11 with "Transparency effects" on, Acrylic, Blur, and Solid at 4 px and 8 px corners, at 100 % and 150 %: a space at rest has smooth rounded corners with no shadow; Fade, Dissolve, Gradient, Pixelate, and Burn on hide, show, and Delete leave no ghost box or outline at any point, and nothing pops off at the end; Roll rolls to a 1 px line with nothing left around it; CRT and Fly look as before. With "Transparency effects" off, spaces keep DWM's corners as before. |
 | Flames under apps (part script) | Without `--on-top`, with a space partly covered by an app window (an editor, a browser): Burn on hide, show, and Delete draws its flames over the space but under that app, never over it, including where the flames rise past the space's top edge; an uncovered space's flames still show in full. Switching to another app mid-burn keeps the flames under it. |
-| Window icons (part script) | At 100 % and 150 %, with the taskbar shown and auto-hidden: the settings window's taskbar button and Alt+Tab entry show the DeskSpace icon, sharp, and its title bar the small one; `--debug`'s window shows the same icon with a white bug on an amber disc in the bottom-right corner, in all three places, also on the first start of `./scripts/dev.ps1 -Settings --debug`, when both open during startup. Move the debug window to a monitor with another DPI: the icon still shows. The tray icon looks as before. |
+| Window icons (part script) | At 100 % and 150 %, with the taskbar shown and auto-hidden: the settings window's taskbar button and Alt+Tab entry show the Plinth icon, sharp, and its title bar the small one; `--debug`'s window shows the same icon with a white bug on an amber disc in the bottom-right corner, in all three places, also on the first start of `./scripts/dev.ps1 -Settings --debug`, when both open during startup. Move the debug window to a monitor with another DPI: the icon still shows. The tray icon looks as before. |
 | Border settings (part script) | Settings > All spaces > Border & shadow: "Border thickness" from 1 to 8 px thickens the border evenly on every side, at 100 % and 150 %, on Acrylic with Windows corners and on Clear at 16 px; the slider greys out with "Show window border" off. The border is white in dark mode and black in light mode, also with custom text colors. "Border color" set to Windows accent colors it with the accent; set to Custom, it starts from the border on screen and "Custom border color" changes it live. "Border opacity" works with all three, and Cancel undoes every change. "Use Windows accent color for the selection" leaves the border alone. A customized space keeps its own border while All spaces changes. Old configs load with a 1 px border, as before. |
 | Painted border (part script) | With "Show window border" on, at 100 % and 150 %, on Acrylic, Blur, Solid, and Clear, with Square, Small, and Windows corners: the border sits on the window's edge and follows its rounded corners with no gap or cut-off corner, as close to DWM's old border as you can tell. Fade, Dissolve, Burn, and Pixelate on Startup and Delete: the border fades, dissolves, burns, and pixelates with the space and no outline is left. With the border off, none shows. Windows 10: a square border. The zoom pop-up looks as before. |
-| Blank space at startup | With Startup set to Roll, "One after another", and `--debug`, start DeskSpace ten times: the debug window opens first, then the spaces roll in one after another, as they do without `--debug`, and every space shows its title, tint, and items, with none left blank (blur only) until hovered. The same with Startup set to None. Restart right after signing in and after a display or GPU driver change too: with `--debug` at Debug level, a "direct2d target lost" line is followed by a full repaint of that window. |
+| Blank space at startup | With Startup set to Roll, "One after another", and `--debug`, start Plinth ten times: the debug window opens first, then the spaces roll in one after another, as they do without `--debug`, and every space shows its title, tint, and items, with none left blank (blur only) until hovered. The same with Startup set to None. Restart right after signing in and after a display or GPU driver change too: with `--debug` at Debug level, a "direct2d target lost" line is followed by a full repaint of that window. |
 | F-61 extras (part script) | With `--debug`: the Spaces table follows moves, folds, locks, and renames within a second; "Clear the icon cache" redraws every icon without gaps; "Save now" writes the file at once; Input → "Log events" logs one line per click, key, wheel, and drop and none for pointer moves; Input → State follows a selection and a hover; each "Mark the log" adds the next numbered line; Simulate → "Windows Animation effects changed" re-reads the switch. |
-| X20 (part script) (F-61) | Debug → Simulate: "Windows theme changed" repaints the spaces and the settings window; "Explorer restarted" re-adds the tray icon and, with takeover on, re-hides Explorer's icons; with the config read-only, moving a space shows B29's one "could not save" box, and after Exit the file is writable again; "Crash now" with takeover on ends DeskSpace and the watchdog brings Explorer's icons back within a few seconds, and a debug build's console shows the panic line. |
+| X20 (part script) (F-61) | Debug → Simulate: "Windows theme changed" repaints the spaces and the settings window; "Explorer restarted" re-adds the tray icon and, with takeover on, re-hides Explorer's icons; with the config read-only, moving a space shows B29's one "could not save" box, and after Exit the file is writable again; "Crash now" with takeover on ends Plinth and the watchdog brings Explorer's icons back within a few seconds, and a debug build's console shows the panic line. |
 | X19 (part script) (F-61) | Debug → Takeover, with takeover on: the toggle off brings Explorer's icons back at once and they stay back past the 5-second health timer; on hides them and draws the layer; Re-sync picks up a file added to the Desktop folder; State shows the watchdog running while takeover is on; the saved config's `take_over_desktop` is unchanged afterwards. |
 | X18 (F-61) | Debug → Animations: every effect, played on a space at ¼×, leaves and comes back in place; pressing Play again mid-way turns it around; hiding the spaces from the tray mid-preview keeps them hidden; the other spaces and the model do not change. |
 | Play on all spaces (F-61) | Debug → Animations → "Play on all spaces" plays the chosen kind on every space at once at the chosen speed, each leaving and coming back in place; pressing it again mid-way turns them all around; with the spaces hidden from the tray, nothing shows. |
@@ -2023,33 +2023,33 @@ that has it.
 | X4 (F-61) | With `--debug`, the window opens with the console already holding the startup lines; moving a space adds lines live; Level Trace shows trace lines and Info stops new debug ones; Filter, Pause and resume, Auto-scroll, Clear, Copy (paste into Notepad), and "Save log…" work; a `-Release` build shows the log with no console window; without `--debug` nothing opens and stderr logs as before. |
 | C2 (F-29) | With "Use Windows accent" on, the selection takes the accent (and the border, with "Border color" set to Windows accent), and they follow it live when it changes in Windows Settings, also with "Automatically pick an accent color from my background" and a wallpaper slideshow; switching wallpapers with an unchanged accent causes no flicker. |
 | C3 (F-30) | Switching "Settings and menus" between Dark and Light repaints the open settings window and the next popup menu. The selection bar and marked dots, and the color picker's selection ring, take the Windows accent (a lighter shade in dark mode, a darker one in light mode, readable in both) and follow an accent change in Windows Settings while the window is open. |
-| C4 (part script) (F-34) | "Start DeskSpace when you sign in" adds and removes the `Run` value, and DeskSpace starts at sign-in. |
+| C4 (part script) (F-34) | "Start Plinth when you sign in" adds and removes the `Run` value, and Plinth starts at sign-in. |
 | C5 (F-48) | The "Item preset" dropdown shows both entries; "Custom" enables the icon size and spacing fields under it and the icon size takes effect; "Match Explorer's display" greys them. |
 | C7, P59a (part script) (F-18) | Each hotkey fires once bound; a conflicting binding is reported beside its field and the window stays open; clearing a binding stops it. With two bindings set, change the first to free keys and the second to keys another app holds, then Apply: only the second field reports, and both old shortcuts still work (Cancel keeps them; correcting the second and Apply again takes both). Swap two bindings' keys and Apply: each shortcut now runs the other action. Give a binding the keys another binding keeps: the field you changed names the other action, and nothing changes. |
 | C8 (script) (F-17) | A space created from the space menu, the tray, and the hotkey uses the configured title, size, lock state, icon, and view (set the New spaces page's Show as to List with the status bar on); a locked new space keeps its size and scrolls. |
-| E1, E2 (part script) | `deskspace.exe` shows the icon in Explorer's small, medium, and extra-large views and the version under Properties > Details; the tray, settings title bar, and Shift+right-click desktop verb show the icon at 100 % and 150 %. Run with `./scripts/dev.ps1 -RealConfig` so the desktop verb is the installed build's. |
+| E1, E2 (part script) | `plinth.exe` shows the icon in Explorer's small, medium, and extra-large views and the version under Properties > Details; the tray, settings title bar, and Shift+right-click desktop verb show the icon at 100 % and 150 %. Run with `./scripts/dev.ps1 -RealConfig` so the desktop verb is the installed build's. |
 | E5-E7, E10-E12 (v0.3) (part script) | Covered by the R12 dry run (installer, uninstall, the watchdog in the zip, update from one release to the next). |
-| F-45 automatic install (v0.3) (part script) | Installed build with a feed: turn on both update toggles; after a check finds a newer release, the tray shows "Restart to update to X"; 10 minutes without input (no full-screen app) installs silently and DeskSpace comes back with the same spaces, with takeover on the desktop icons are never left blank; the tray entry installs at once with a progress window; a portable copy greys the install toggle. |
-| Update install failure (v0.3) (part script) | Installed build with a feed and a newer release: in PowerShell set `$env:TEMP` and `$env:TMP` to a missing drive (`Z:\none`), start `%LocalAppData%\DeskSpace.App\deskspace.exe --hidden`, then "Check for updates…" → "Update and restart": DeskSpace quits, comes back hidden on the old version with the same spaces, and a "DeskSpace was not updated" box in front of other windows names the error. With takeover on, the desktop icons are never left blank. |
+| F-45 automatic install (v0.3) (part script) | Installed build with a feed: turn on both update toggles; after a check finds a newer release, the tray shows "Restart to update to X"; 10 minutes without input (no full-screen app) installs silently and Plinth comes back with the same spaces, with takeover on the desktop icons are never left blank; the tray entry installs at once with a progress window; a portable copy greys the install toggle. |
+| Update install failure (v0.3) (part script) | Installed build with a feed and a newer release: in PowerShell set `$env:TEMP` and `$env:TMP` to a missing drive (`Z:\none`), start `%LocalAppData%\Plinth.App\plinth.exe --hidden`, then "Check for updates…" → "Update and restart": Plinth quits, comes back hidden on the old version with the same spaces, and a "Plinth was not updated" box in front of other windows names the error. With takeover on, the desktop icons are never left blank. |
 | F1-F5 (v0.3) (part script) | F2 with no item selected renames the space title, with one selected the file; Alt+Enter opens Properties, or Settings with nothing selected; Enter opens the item; Esc clears the selection and still closes an open menu; Shift+Delete bypasses the Recycle Bin. With takeover on, Delete and Shift+Delete on one and on several selected loose desktop icons do the same, and the icons leave the layer at once. |
 | F9 (script) | With "Snap resized spaces to whole columns and rows" off, a resize keeps the dragged size (still snapped to `snap`). |
 | F14 (part script) (F-51) | The color picker opens from a Colors-page swatch and a space's color menu; on Windows 11 22H2+ it is acrylic, else opaque, rounded and bordered in both modes; the square, hue, and opacity sliders drag smoothly; a swatch click selects and a double-click applies; typing `#3B82F6`, `rgb(59, 130, 246)`, or `217°, 91%, 60%` switches the radio button and the color, invalid text shows a red message and is dropped on leaving the box; Ctrl+V pastes, the copy button and Ctrl+C copy; the eyedropper samples any screen pixel live, a click keeps it and Esc or a right click cancels; Current goes back; the title strip drags it; it is sharp at 100 % and 150 % and after moving to another monitor; recent colors survive a restart and a settings Cancel; Apply, Cancel, the X, Enter, and Esc behave and the settings window does not hang. |
 | G1, G3 (part script) | On the desktop shell: typing selects by prefix and the buffer expires; Home/End/PageUp/PageDown scroll; arrows move the selection, Shift extends, Ctrl moves only the dotted focus rectangle and scrolls it into view. |
 | G5a (v0.3) (part script) | Right-drag an item out of a space onto the desktop and into an Explorer folder: the drag shows the same translucent icon image a left drag does (not the shell's large opaque one), also for a multi-item selection and from the taken-over desktop; the shell's Move / Copy / Create shortcut menu appears and each choice works; a right click without moving still opens the item menu. |
-| G5b (v0.3) (part script) | Right-drag a file and a `.lnk` from Explorer onto a normal space: DeskSpace's Move here / Create shortcuts here / Cancel menu appears; "Move here" moves the `.lnk` in and makes a shortcut to the file, which stays; Cancel leaves both alone. Onto a lens: Move here / Copy here / Create shortcuts here / Show here without moving (greyed) / Cancel, and each enabled entry does what it says in the lens's folder. |
+| G5b (v0.3) (part script) | Right-drag a file and a `.lnk` from Explorer onto a normal space: Plinth's Move here / Create shortcuts here / Cancel menu appears; "Move here" moves the `.lnk` in and makes a shortcut to the file, which stays; Cancel leaves both alone. Onto a lens: Move here / Copy here / Create shortcuts here / Show here without moving (greyed) / Cancel, and each enabled entry does what it says in the lens's folder. |
 | G5c (v0.3) (part script) | Right-drag a file and a `.lnk` from Explorer onto a space and choose "Create shortcuts here": the space gets a working shortcut to the file and a copy of the `.lnk`, and both originals stay; the same on the taken-over desktop opens a new space holding them. |
 | Right-drop greying (v0.3) | Right-drag a file onto a normal space from a source that offers only copy (a file on a read-only share): "Move here" is greyed and "Create shortcuts here" works; onto a lens, "Copy here" and "Create shortcuts here" work. From Explorer every entry is enabled but a lens's "Show here without moving". |
 | C21a (part script) (D3) | Drag a plain file, a folder, a `.lnk`, and a mixed set of them from Explorer onto a normal space. The cursor shows a link over the space for a plain file and a move for `.lnk` files only. Each plain file and folder gets a working shortcut, named as Explorer names it, and stays where it was; each `.lnk` moves in; one Ctrl+Z takes the lot back. Shift and Alt keep every original. A file from a lens dropped on a normal space gets a shortcut and stays in the lens. An item dragged between two normal spaces moves, with and without Shift. A `.lnk` dragged from a USB stick is copied in and stays on the stick. From any source at hand besides Explorer (7-Zip, Total Commander, a browser's downloads), no source file is ever deleted. |
 | H5, H4 (part script) (F-46) | Panes, hairlines, dimmed rows, and keyboard movement in both modes; a space is greyed until customized, then edits apply to it alone and Cancel restores; the switch off and on restores custom values; a menu edit with the window open survives Cancel; an old config with per-space `icon_size`/`tint` opens customized; the highlight outline is visible on Clear and Solid, and on Acrylic with Windows corners (border on and off, 100 % and 150 %) its corners are round, following the window's |
 | I8 (v0.3) (script) | With takeover on, creating, renaming, and deleting a desktop file updates the layer within about 150 ms; so does editing one in place whose icon is its content (save a new picture over a desktop `.png`, or re-point a desktop shortcut to another app), with no restart. |
 | New space placement (script) (D10) | With a few spaces in a row at the top of a monitor, New space from the space menu, the tray, the desktop menu, and the hotkey each opens to the right of the row, its top in line, with the same gutter as the others; with the row full to the screen edge it goes to the next row or under all of them; it never covers another space; on a second monitor it opens on the monitor of the click or the pointer; on an empty monitor it opens near the top-left corner; on a 150 % monitor the gutter looks the same. |
-| Desktop menu (v0.3) (part script) (F-14) | With takeover on, right-click an empty spot of the desktop: New space, DeskSpace settings…, and Hide/Show spaces sit above Explorer's desktop menu; each DeskSpace entry works; View, Sort by, Refresh, New › Text Document, Paste, Display settings, and Personalize work, and the layer shows the result; the Menu key and Shift+F10 with nothing selected open the same menu; a right-click on a loose icon still shows its item menu, and on a space the space menu. Run elevated once too: the menu still shows New, Display settings, and Personalize below the DeskSpace entries, with masked icons and no separator dangling under Hide spaces; with `-Verbosity 1` any fallback logs a warning naming the step that failed. |
-| C9 (part script) (F-52) | With the app running (not elevated; `./scripts/dev.ps1 -RealConfig` so the entries are real), right-click an empty spot of the desktop: "New space" and "DeskSpace Settings" sit above Explorer's entries. "New space" opens a space on the pointer's monitor; "DeskSpace Settings" opens the running instance's window instead of starting a second copy. With the spaces hidden, "Show DeskSpace spaces" appears, and hiding/showing updates the menu. After a clean exit all three are gone. |
-| Takeover default (D8, F-01) | **[needs human]** On a clean Windows profile, launch with no config. Check that desktop items appear once, the taskbar takes clicks and exiting restores Explorer. Clear Take over the desktop on Settings > DeskSpace > Desktop and Apply. Verify Explorer takes over immediately and stays in control after relaunch. Check an upgrade with the setting already off. |
-| P31 (part script) | With the installed DeskSpace running, run `./scripts/dev.ps1` and exit it. The desktop menu still shows the installed build's entries, and they still work. |
-| P36 (v0.3) (part script) (one instance) | Start DeskSpace, hide its spaces, and start it again from the Start menu: the spaces show and no second tray icon appears; Task Manager lists one DeskSpace process. With the installed build running, `./scripts/dev.ps1` still starts beside it, and each one's Show spaces reaches only its own spaces. Installing an update over a running instance still relaunches it (with R12). |
+| Desktop menu (v0.3) (part script) (F-14) | With takeover on, right-click an empty spot of the desktop: New space, Plinth settings…, and Hide/Show spaces sit above Explorer's desktop menu; each Plinth entry works; View, Sort by, Refresh, New › Text Document, Paste, Display settings, and Personalize work, and the layer shows the result; the Menu key and Shift+F10 with nothing selected open the same menu; a right-click on a loose icon still shows its item menu, and on a space the space menu. Run elevated once too: the menu still shows New, Display settings, and Personalize below the Plinth entries, with masked icons and no separator dangling under Hide spaces; with `-Verbosity 1` any fallback logs a warning naming the step that failed. |
+| C9 (part script) (F-52) | With the app running (not elevated; `./scripts/dev.ps1 -RealConfig` so the entries are real), right-click an empty spot of the desktop: "New space" and "Plinth Settings" sit above Explorer's entries. "New space" opens a space on the pointer's monitor; "Plinth Settings" opens the running instance's window instead of starting a second copy. With the spaces hidden, "Show Plinth spaces" appears, and hiding/showing updates the menu. After a clean exit all three are gone. |
+| Takeover default (D8, F-01) | **[needs human]** On a clean Windows profile, launch with no config. Check that desktop items appear once, the taskbar takes clicks and exiting restores Explorer. Clear Take over the desktop on Settings > Plinth > Desktop and Apply. Verify Explorer takes over immediately and stays in control after relaunch. Check an upgrade with the setting already off. |
+| P31 (part script) | With the installed Plinth running, run `./scripts/dev.ps1` and exit it. The desktop menu still shows the installed build's entries, and they still work. |
+| P36 (v0.3) (part script) (one instance) | Start Plinth, hide its spaces, and start it again from the Start menu: the spaces show and no second tray icon appears; Task Manager lists one Plinth process. With the installed build running, `./scripts/dev.ps1` still starts beside it, and each one's Show spaces reaches only its own spaces. Installing an update over a running instance still relaunches it (with R12). |
 | Menu at the click (v0.3) (part script) | With takeover on and "Auto arrange" off, right-click an empty spot far from other icons: Paste (after copying a file) and New › Text Document each put the new icon at the click, not in the next free slot; a space's item menu commands (Open, Properties, Delete) work as before. If Explorer ignores the point, record it here. |
-| New on the desktop (v0.3) (part script) | With takeover on, right-click an empty spot of the desktop: New › Folder, and New › Text Document with extensions shown and hidden, each make the item and open DeskSpace's rename box on it, with "New folder" (or the base name) selected; typing a name and Enter names it; Esc keeps "New folder"; a second New › Folder gives "New folder (2)" its own box. Paste and View › Refresh open no box. With takeover off (`--layer` only), Explorer's own box shows, as before. |
+| New on the desktop (v0.3) (part script) | With takeover on, right-click an empty spot of the desktop: New › Folder, and New › Text Document with extensions shown and hidden, each make the item and open Plinth's rename box on it, with "New folder" (or the base name) selected; typing a name and Enter names it; Esc keeps "New folder"; a second New › Folder gives "New folder (2)" its own box. Paste and View › Refresh open no box. With takeover off (`--layer` only), Explorer's own box shows, as before. |
 | Layer rename (v0.3) (part script) | With takeover on, a loose desktop icon renames like a space item: F2, a slow second click, and "Rename" on its right-click menu each open the rename box on the icon (the base name selected when extensions show); Enter renames the file, which stays selected and in place; Esc and a click elsewhere behave as in a space; Ctrl+Z in Explorer undoes it. |
 | Layer presses (part script) | With takeover on, top-level and with `--placement desktop-*`: Ctrl+click and Shift+click on loose desktop icons add to the selection; a plain click on empty layer space clears it; a click on another app keeps it; a click on the layer during a rename commits the rename. |
 | Taskbar repair | With takeover on, use the PC normally with `--debug` open for a while (full-screen video, games, Win+D, switching monitors). If the log ever says "a taskbar was under the desktop layer; sank the layer below it", the taskbar takes clicks again within 5 seconds and the spaces still take clicks and drops; record the logged foreground window in `CONTEXT.md` section 10. "sinking the layer did not help" means the repair failed: replace this row with a task for one layer per monitor. |
@@ -2068,7 +2068,7 @@ that has it.
 | F-57 zoom pop-up | Still to check: the look in light mode and on the Blur, Solid, and Clear backdrops (Clear shows as Acrylic); the scale at 150 %, where the percentage should read 100 % at "Medium icons". |
 | F15 (script) | Still to check: the icon-size slider and the Match Explorer preset leave every space's size alone; "Fit to contents" then fits the space to its items; Cancel after a slider preview leaves a never-resized space growing with new items again; moving a space to a monitor with another DPI still scales it (title bar included). |
 | B28c (script) | Lock, fold, sort, and "Fit to contents" (space menu and the settings button) each repaint the space at once and survive a restart. |
-| B29 (script) | Make the scratch config read-only (`attrib +r`) and move a space: one "DeskSpace could not save" box appears; a second move shows none. Clear the attribute and move again: the file is saved. Closing DeskSpace while it is read-only shows no box. |
+| B29 (script) | Make the scratch config read-only (`attrib +r`) and move a space: one "Plinth could not save" box appears; a second move shows none. Clear the attribute and move again: the file is saved. Closing Plinth while it is read-only shows no box. |
 | B30 (part script) | Overlap two spaces with different icon sizes, then sort or arrange the lower one: its icons land on its own grid. |
 | Desktop drop (v0.3) (part script) (D7) | With takeover on, drag onto an empty spot of the desktop: a Start "Pinned" app, a Store app, an Explorer file and a `.lnk` (plain, Shift, Alt, and a right drag), a loose desktop file, and an item out of a space. Each shows a move/copy/link cursor, not "no", and opens a new space at the drop point holding it: a shortcut to the file, which stays where it was (a loose desktop file stays on the layer), the `.lnk` itself on a plain drop, and the item itself. Drop next to a space and near the taskbar: the new space keeps a gutter from both and never overlaps. Right drag, then Cancel: no space is left behind. |
 | Spaces above the layer (v0.3) (part script) | With takeover on, press Win+D twice, switch tasks a few times, and hide and show the spaces: each space still takes clicks, the wheel, and a drag from Explorer or Start (no "no" cursor). |
@@ -2087,7 +2087,7 @@ that has it.
 | T10 (D12) | Each Startup effect on a new space from the space menu, the tray, the hotkey, and a drop on the taken-over desktop: the space appears with it and no empty frame or early blur shows first; at startup with several spaces, "One after another" brings them in reading order at the set delay and "All at once" together; "Start with spaces hidden" shows nothing until shown; Fly from each edge and on a second monitor; hiding during the startup stagger hides every space, waiting ones included. |
 | T11 (D12) | Each Delete effect, and "Same as startup", deleting from the space menu and from the settings header: the space plays it, then is gone, and clicks or drops on it while it plays do nothing; deleting a space that is still flying in (a drop on the taken-over desktop that adds nothing does this) turns it around; quitting mid-animation leaves no window behind; with the spaces hidden, a delete is instant. |
 | T15 (part script) (D12) | Settings > Animations lists Startup, Delete, and Fold; a config last saved with the Hide and show page keeps that page's effect as Startup's; Startup's effect plays on hiding, showing, a new space, and startup (staggered only at startup). |
-| T16 (D13) | Exit from the tray and from a space menu with several spaces: they leave one after another in reverse reading order (all together with "All at once"), then DeskSpace closes, within about 2 s; with takeover on, Explorer's icons come back only after the spaces have left; a second Exit mid-way closes at once; with the spaces hidden, Exit closes at once; signing out of Windows is not held up. |
+| T16 (D13) | Exit from the tray and from a space menu with several spaces: they leave one after another in reverse reading order (all together with "All at once"), then Plinth closes, within about 2 s; with takeover on, Explorer's icons come back only after the spaces have left; a second Exit mid-way closes at once; with the spaces hidden, Exit closes at once; signing out of Windows is not held up. |
 | Debug animation settings (part script) (D14) | With `--debug`, Animations shows one "Animation settings" box below the preview controls, in light and dark mode, at 100 % and 150 %; choosing Startup, Delete, or Fold in Kind shows that kind's values at once, with the rows it or its effect does not use greyed (as on its settings page), and the window stays on Animations; scrolling the section leaves no stale pixels; every choice takes effect on the next play (Play on the space; Fold plays its effect out and back) and is in the config file at once; with the settings window open, its Animations pages show the change, and Cancel there keeps it. |
 | Flat material (part script) | Fade, Pixelate, Gradient, Dissolve, and Burn on hide, show, and delete (and in the debug preview) on Acrylic, Blur, and Solid spaces with a border, with Windows' "Transparency effects" off and on: no outline stays around the fading space, and it comes back once a show ends; with the switch off, no dark box either, the dark fill coming back only once a show ends; with it on, see the T13 row; Roll, Fly, and CRT look as before. |
 | T12 (part script) (D12) | Windows 11 with "Transparency effects" on: the log says "spaces use composition"; the R3 list passes unchanged with each backdrop (Acrylic and Blur blurred, Clear and Solid not), at 100 % and 150 %, corners and border as before, and the T8 row still passes, the blur stepping on and off as today. With the switch off at startup, the log names it and spaces look as before T12. Windows 10, `--placement desktop-*`, and `--click-through` change nothing. Idle CPU and GPU no higher than before. |
@@ -2099,7 +2099,7 @@ that has it.
 | U6 (v0.3) (script) (D11) | Recycle a file in Explorer, restore it through a test harness or `--verbose` log, and confirm it is back under its old name. |
 | U7 (v0.3) (part script) (D11) | Delete two items and undo (both return to the space); paste a copy, undo (it goes to the Recycle Bin), then redo; empty the Recycle Bin between a delete and its undo: the undo says it can't and changes nothing. Shift+Delete leaves Undo as it was. |
 | W44 (v0.3) (part script) (D11) | Change a space's view (View menu, Ctrl+Shift+1..8, the status bar's buttons), sort a lens, toggle its hidden files, change its folder, and create a lens: each is one Undo entry named for it ("Undo Change view", "Undo Sort lens", "Undo Change lens view", "Undo Change folder", "Undo New lens"), Ctrl+Z and Ctrl+Y restore and reapply it from the menus too, and a lens brought back lists its folder again. A file added to or deleted from a lens's folder leaves "Undo Sort lens" working, unless the lens grew or shrank to fit it (its rect changed, so the entry is stale as for any space). |
-| W8 (v0.3) (D17) | In light and dark mode, at 100 % and 150 %, on Windows 11 and 10: every scopes row shows its kind's glyph (DeskSpace, All spaces, a space, a lens), the labels line up, and the selection covers the glyph. |
+| W8 (v0.3) (D17) | In light and dark mode, at 100 % and 150 %, on Windows 11 and 10: every scopes row shows its kind's glyph (Plinth, All spaces, a space, a lens), the labels line up, and the selection covers the glyph. |
 | W9 (v0.3) (D17) | Lenses on Downloads, Documents, and a plain folder show each folder's own icon left of the title; rename the folder away and the generic folder icon shows; F2's rename box starts after the icon; the same folded, at 100 % and 150 %, on every backdrop; a normal space's title bar is unchanged. |
 | W11 (v0.3) (part script) (D17) | On a lens in the user's profile: each "Title shows" entry retitles it at once, and Cancel puts the title back; Change folder… retitles it under Folder name and keeps a custom title; F2 on the title, then the Folder page shows Custom. |
 | W12 (v0.3) (part script) (D17) | Each View ▸ entry resizes only that space, on a normal space and a lens. "Custom icon size" gives back the look's size. Ctrl+wheel does not move a space with a fixed size. The view survives a restart. Beside Explorer on the same folder, at 100 % and 150 %: Medium, Large, and Extra large columns are as wide as Explorer's, so three Extra large columns fit where Explorer's do, and an Extra large icon is no bigger at 150 % than at 100 %. With one label line, with two, and with Label size at its largest, no label is cut off and no row overlaps the next. |
@@ -2125,11 +2125,11 @@ that has it.
 | W48 (v0.3) (script) (D17) | Fill a space, then in Small icons, Tiles, Details, Content, and List, at 100 % and 150 %, choose Fit to contents from the menu and from the View page: the space hugs its items with no scroll bar and no clipped last row (List keeps its height and takes the width; the rest keep their width), with the status bar on and off. With more items than fit, it stops at the work area and scrolls. Ctrl+Z restores the size. Add items and Fit again: it is still offered. |
 | W31 (v0.3) (part script) (F-63) | On a space and a lens in Details, at 100 % and 150 %: over a header divider the pointer is the resize cursor. Drag a column's right divider: it follows the pointer, the rows follow, the columns may pass the edge, and on release Name takes the rest and the columns shift flush: judge that shift. The divider right of Name resizes the next column with no shift. Esc during a drag puts the width back and leaves the selection. A divider press does not sort; a click elsewhere on a header still does. Smooth on a 50,000-file lens, and a listing arriving mid-drag (copy files into the folder) does not end it. One Ctrl+Z restores the width, and it survives a restart. Compare the grab distance with Explorer's (provisional 4 px each way). Widen a column until the columns pass the edge: on release Name drops to its smallest width and the rest scroll sideways (kept on purpose, P15f, 2026-11-18). |
 | W32 (v0.3) (part script) (F-63) | On a space and a lens in Details, at 100 % and 150 %: drag a header past the other columns: an insertion mark shows between headers, readable on Acrylic, Blur, Solid, and Clear, and the columns do not move until release. Esc removes the mark and changes nothing. Name shows no mark and stays first, and nothing lands before it. A click without a drag sorts, now on release rather than on press: note whether that feels slower. One Ctrl+Z restores the order, and it survives a restart. Cell text follows its column. |
-| W33 (v0.3) (part script) (D18) | Measure against Explorer's Compact view (Folder Options > View > Decrease space between items) at 100 % and 150 %, with DeskSpace's row sizes in `COMPACT_CELLS` provisional (`view_layout.rs`) and `NORMAL_CELLS` never measured either: Small icons, List, Details and its header, Tiles, Content. Correct the constants and record the measurement. Text and icons must not clip in a compact row. View ▸ "Compact view" and the View page's toggle agree, Cancel restores, it survives a restart, and the icon views do not change. |
+| W33 (v0.3) (part script) (D18) | Measure against Explorer's Compact view (Folder Options > View > Decrease space between items) at 100 % and 150 %, with Plinth's row sizes in `COMPACT_CELLS` provisional (`view_layout.rs`) and `NORMAL_CELLS` never measured either: Small icons, List, Details and its header, Tiles, Content. Correct the constants and record the measurement. Text and icons must not clip in a compact row. View ▸ "Compact view" and the View page's toggle agree, Cancel restores, it survives a restart, and the icon views do not change. |
 | W37, W38 (v0.3) (part script) (F-65) | Group by ▸ beside Sort by ▸ and the View page agree, Cancel restores, and the Lenses page's choice reaches the next new lens. Compare the group names, order, and header with Explorer on the same folder, at 100 % and 150 %, in every view; a grouped List stacks downward. Week start is Sunday: check another locale. The rule runs along the row's bottom rather than from the text as Explorer's does: judge it. A click on a header folds and opens it. Ctrl+A after folding, then Delete: the question counts only visible items; the marquee and arrows skip folded items. Dragging to rearrange is refused and an icon view's hand arrangement returns on ungrouping. A 50,000-file lens grouped by Type scrolls and hovers with no hitch. |
-| Space icons (part script) (D16, S7) | Make the cache by hand first (S3's `trim fluent <upstream icons.json> %TEMP%\deskspace-dev\icons`). With a scratch config, set `icon = "fluent:games"` on one space and `icon = "automatic"` on spaces titled "Games", "Photos", and "Stuff": the first three show their icon left of the title in the title's color, and follow a dark/light switch; "Stuff" and spaces without the key show none and look as before. Renaming a space keeps its icon and the box starts after it; hovering or clicking the icon does what the title bar does. Check at 100 % and 150 %, on Acrylic, Blur, Solid, and Clear, and with a lock. With the cache deleted, nothing shows and nothing fails. |
+| Space icons (part script) (D16, S7) | Make the cache by hand first (S3's `trim fluent <upstream icons.json> %TEMP%\plinth-dev\icons`). With a scratch config, set `icon = "fluent:games"` on one space and `icon = "automatic"` on spaces titled "Games", "Photos", and "Stuff": the first three show their icon left of the title in the title's color, and follow a dark/light switch; "Stuff" and spaces without the key show none and look as before. Renaming a space keeps its icon and the box starts after it; hovering or clicking the icon does what the title bar does. Check at 100 % and 150 %, on Acrylic, Blur, Solid, and Clear, and with a lock. With the cache deleted, nothing shows and nothing fails. |
 | Space icons: consent and download (part script) (D16, S8) | With a scratch config and a build without the signing key: set Settings > New spaces > Icon to Automatic, make the default title "Games", and use New space. The prompt "Show icons on spaces?" appears once and names the set, its author, and its license; "Download icons" logs a NotConfigured failure in the log and shows no icon, and nothing else breaks. "No thanks" saves Never and never asks again; set General > Icon downloads back to "Ask first" and the next new space asks again. With the published set and a key in the build: the same steps download it once, every automatic space shows its icon, and the next start reads the cache with no network (`-Verbosity 1`). A `-Fresh` first launch shows no prompt, because the seeded space has no icon. General's note says where the download comes from and that nothing is sent. |
-| S5 (part script) (F-62) | Once `DESKSPACE_MINISIGN_KEY` and `UPDATE_PUBKEY` are set, run "Publish icon set" for `fluent`: the release is a pre-release named `icons-fluent-r1`, with the `.json` and `.sig`, and the repository's "Latest" badge still points at the app. A second run fails at the check for an existing release. Then a keyed build's new space asks once, downloads, and shows its title icon. |
+| S5 (part script) (F-62) | Once `PLINTH_MINISIGN_KEY` and `UPDATE_PUBKEY` are set, run "Publish icon set" for `fluent`: the release is a pre-release named `icons-fluent-r1`, with the `.json` and `.sig`, and the repository's "Latest" badge still points at the app. A second run fails at the check for an existing release. Then a keyed build's new space asks once, downloads, and shows its title icon. |
 | B37 (part script) | With a `dev.ps1` scratch config, a lens on a folder of 50,000 files, ungrouped and grouped by Type: copy files into the folder, change Sort by, toggle Show hidden files, and type in Show only. Other spaces keep responding and the lens never hitches; its list follows a moment later. The selection survives a refresh, and an item renamed with F2 stays selected once the listing arrives. Sort by, then Cancel in Settings, returns the old order. A locked lens places its items instead of stacking them. Change folder…, a browse, and Exit during a big refresh leave no stray list and do not hang. |
 | B33 (part script) | A lens on a folder of a few thousand images scrolls without stalls, and its icons fill in. Generic icons show first and each becomes its own, on a lens, a normal space, and the takeover layer, with shortcut arrows and sync badges still drawn. A file rewritten in place keeps its old icon until the new one loads, with no generic flash. A lens on a slow or unplugged network folder leaves every other space responsive, and its title shows the generic folder before the folder's own icon. Note whether the generic flash at startup looks wrong beside a Startup animation. Two lenses on one folder both fill in. |
 | B41 (part script) | With a 50,000-file lens in a scratch config, open Settings and select the lens's Items page: the page appears without a stall, its first page of icons fills in a moment later, and scrolling past that page shows the generic folder and file icons. The X and + tiles still work. |
@@ -2140,11 +2140,11 @@ that has it.
 | P6 (script) (grouped fit) | Group a space by Type in Details and in List, choose Fit to contents: no scroll and no clipped row. Fold a group and fit again: it shrinks. |
 | P7 (part script) (resize minimum) | Shrink a Details, a Content, and a Tiles space from the bottom and the top, at 100 % and 150 %, with the status bar on and off: each stops at one whole row, and the header is not clipped. |
 | P8 (label size) | Set the label size to 160 % and look at Small icons, List, Details, Tiles, and Content, normal and compact: no clipped text, at 100 % and 150 %. |
-| N5c (D46) | With the real config (the desktop entries are written only without `--config`): the desktop's "New space" and, while hidden, "Show DeskSpace spaces" reach the running instance; a shortcut to `deskspace.exe --show` does too; and a PowerShell `Start-Process deskspace.exe '--verb','new-space' -Wait -PassThru` adds a space and returns exit code 0. With none running, `--show` starts with the spaces shown even when "Start hidden" is on, and `--new-space` starts with one more space. The hand-off itself passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
-| N5d hide (D46) | With the real config and the spaces shown: `deskspace --verb hide` hides them with the hide animation, the tray menu then offers Show spaces, and the desktop's right-click menu offers Show DeskSpace spaces. Quit DeskSpace, then `deskspace --verb hide` starts it with the spaces hidden even when Start hidden is off. Hiding and showing through a running instance, and starting hidden, passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
-| N5d settings (D46) | With the real config and DeskSpace running: the desktop's right-click "DeskSpace Settings" opens Settings in front, and with Settings already open behind another window, `deskspace --verb settings` brings it forward. Quit DeskSpace, then `deskspace --settings` starts it with Settings open. `--settings` through a running instance passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
-| N5d apply-theme (D46) | With a scratch `--config` that every command passes too, and DeskSpace running: `deskspace --verb apply-theme <file>` with one of the `themes` folder's files restyles every space that follows All spaces at once, leaves a space with its own look as it was, keeps Settings' Light/Dark, and the look stays after a restart. With Settings open on a space's page, the same command shows the theme on All spaces in the window, and Cancel puts the old look back. With none running, it starts DeskSpace with the theme applied. Applying and saving through a running instance passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-12). |
-| P23 (script) (new space on start) | With DeskSpace not running, `deskspace --config <scratch> --new-space` starts with one more space than the config holds. With it running, the same command adds one space and starts no second process. |
+| N5c (D46) | With the real config (the desktop entries are written only without `--config`): the desktop's "New space" and, while hidden, "Show Plinth spaces" reach the running instance; a shortcut to `plinth.exe --show` does too; and a PowerShell `Start-Process plinth.exe '--verb','new-space' -Wait -PassThru` adds a space and returns exit code 0. With none running, `--show` starts with the spaces shown even when "Start hidden" is on, and `--new-space` starts with one more space. The hand-off itself passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
+| N5d hide (D46) | With the real config and the spaces shown: `plinth --verb hide` hides them with the hide animation, the tray menu then offers Show spaces, and the desktop's right-click menu offers Show Plinth spaces. Quit Plinth, then `plinth --verb hide` starts it with the spaces hidden even when Start hidden is off. Hiding and showing through a running instance, and starting hidden, passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
+| N5d settings (D46) | With the real config and Plinth running: the desktop's right-click "Plinth Settings" opens Settings in front, and with Settings already open behind another window, `plinth --verb settings` brings it forward. Quit Plinth, then `plinth --settings` starts it with Settings open. `--settings` through a running instance passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
+| N5d apply-theme (D46) | With a scratch `--config` that every command passes too, and Plinth running: `plinth --verb apply-theme <file>` with one of the `themes` folder's files restyles every space that follows All spaces at once, leaves a space with its own look as it was, keeps Settings' Light/Dark, and the look stays after a restart. With Settings open on a space's page, the same command shows the theme on All spaces in the window, and Cancel puts the old look back. With none running, it starts Plinth with the theme applied. Applying and saving through a running instance passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-12). |
+| P23 (script) (new space on start) | With Plinth not running, `plinth --config <scratch> --new-space` starts with one more space than the config holds. With it running, the same command adds one space and starts no second process. |
 | P25 (v0.3) (script) (space cap) | Drop items on a space until it reaches the bottom of the monitor: it stops and scrolls. Ctrl+Z puts it back. |
 | P15d (part script) (Details indicator) | Over a Details space with every column on, at 100 % and 150 %: a thin bar shows along the bottom, and slides right as you scroll sideways. Widen the space until the columns fit: it goes. With enough items to scroll vertically, both bars show without touching, and with few items only the bottom one does. Other views show no bottom bar unless they scroll that way. |
 | P15c (part script) (Details sideways) | Shift+wheel over a Details space with every column on, at 100 % and 150 %: the columns scroll sideways and the header stays with them. |
@@ -2155,47 +2155,47 @@ that has it.
 | P21 | In a debug build with `--debug` open, preview Bounce repeatedly on a space: the animation stays smooth (no hitch once a second), and the debug panel updates again once it stops. |
 | P10 (v0.3) (part script) | U5's and U7's rows still pass: undo and redo of deletes, pastes, moves, and renames behave as before. The rollback itself is test-carried, because the gap between the check and the failing step is too short to hit by hand. |
 | C10c (part script) (F-58) | With a scratch config, customize a space's look, then Theme & colors > "Save theme…" and name the file (with or without the suffix). Load it on All spaces and on another space, once through "Load theme…" and once from the Theme list after closing and reopening Settings: the look, icon spacing, and padding change, and the Dark/Light setting does not. A load on a space that follows All spaces customizes it. Cancel puts the old look back; Apply keeps it over a restart. With no theme files the Themes list is disabled and says so; a broken or oversized file is reported and changes nothing; saving over an existing theme asks before replacing it. |
-| P35 (v0.3) (part script) (unreadable config) | Run `./scripts/dev.ps1` once, make a space, and exit. Hold the scratch config open from PowerShell (`$h = [IO.File]::Open($path, 'Open', 'Read', 'None')`) and run it again: after about a second a "DeskSpace did not start" box opens in front of other windows, names the file, says it was left unchanged, and reads well; OK ends the process with no tray icon or space shown. Close the handle (`$h.Close()`) and run again: every space is there, and no `.bak` was made. |
+| P35 (v0.3) (part script) (unreadable config) | Run `./scripts/dev.ps1` once, make a space, and exit. Hold the scratch config open from PowerShell (`$h = [IO.File]::Open($path, 'Open', 'Read', 'None')`) and run it again: after about a second a "Plinth did not start" box opens in front of other windows, names the file, says it was left unchanged, and reads well; OK ends the process with no tray icon or space shown. Close the handle (`$h.Close()`) and run again: every space is there, and no `.bak` was made. |
 | P37 (v0.3) (part script) (no replace on a move) | Every move into and out of storage now goes through `MoveFileExW`, so check the plain paths still work. Drop a `.lnk` from the desktop onto a space: it leaves the desktop and opens from the space. Drop a second `.lnk` with the same name from another folder: the space lists both, and both open their own targets. Delete the space while the desktop already has a file of that name: the stored shortcut comes back as "name (2)" and the desktop's own file is untouched. Ctrl+Z, then Ctrl+Y: each shortcut goes back to where it was, then returns. Drop a `.lnk` from a USB stick or a network share: a copy lands in the space and the original stays. With `-Verbosity 1`, no "could not move" line appears for any of these. |
 | P49 (v0.3) (part script) (space paint) | Windows 11 with Transparency effects on, three spaces with different items, `--on-top`: click an item in each space in turn, then fold and unfold one. Each click shows the selection and check box on the item clicked, in that space only; no space ever shows another's title or items, an older picture of itself, or only its blur. Repeat after changing a font in Settings > Fonts and pressing Apply. |
 | P50 (v0.3) (part script) (cross-space selection) | Ctrl+click two items in one space, then Ctrl+click one in another: only that one shows selected. Press Delete on a throwaway scratch config: only that file goes to the Recycle Bin, and the first space's two stay. Repeat with Shift+click, and with Explorer's check boxes on in independent mode (tick two in one space, click in another, Delete): the first space's ticks are gone and its files stay. |
 | P46 (v0.3) (shell windows in front) | With a lens on a throwaway folder and Explorer maximized over the spaces, drop a clashing file onto the lens: "Replace or Skip Files" shows in front of Explorer within a moment, and Replace and Skip both work. The same for a long copy's progress window (a few GB, or onto a slow drive), a move's error window (a file another program holds open), and a rename to a name already taken. With `--on-top` and the spaces above everything, the window still shows in front of them. A quick delete, rename, or small copy shows no window at all, as before. A copy started from Explorer itself meanwhile keeps its own window where it was. Repeat the clashing drop on Windows 10: the window's class name was read on Windows 11 only. |
 | Item highlight (D28) | Beside Explorer's desktop and an Explorer window on the same folder, at 100 % and 150 %, under Match Explorer, Custom, and the fixed icon views (Medium, Large, Extra large): hovering or selecting an item in an icon view draws a highlight the size of Explorer's around its icon and the lines its own label takes, shorter around a one-line name than around one that wraps, with the icon centered in it and the focus rectangle following it. Rows sit close together with a 1 px gap between two-line highlights (or the Custom spacing under Custom), and no label is clipped at 1 or 2 lines or at 160 % label size. Clicking the strip under a one-line name in a two-line row still selects that item; the check box takes clicks; the drag image hugs the item the same way. With takeover on, loose desktop icons stay where Explorer put them and their highlights hug each item. Small icons, List, Details, Tiles, and Content highlights look as before. |
 | C19 (platform; render) | Beside Explorer's desktop and an Explorer window on the same folder, at 100 % and 150 %, light and dark, with takeover on as well: F2 on a short name ("Firefox"), a two-line name, and a name wider than its label, in Medium, Large, and Extra large icons under both Match Explorer and Custom. In each, the box spans the label's width with the name centered in it, a wrapped name grows it downward over the items below, and its left, right, top, and bottom edges and border match Explorer's; the commit that closes this row records Explorer's measured edges (against the icon and the text, the border, and the colors) and whether ours is 1 px taller. The caret, the selection, mouse selection in the box, and Esc and Enter behave as before, and the title bar's rename box hugs its text with an even margin on each side. Then compare Explorer's box in Small icons, List, Details, Tiles, and Content at both scales: ours still hugs the name in those views, so note any where Explorer's spans the label instead, as a fix task. |
-| P13d (item facts) | With `./scripts/dev.ps1 -Release -Verbosity 1` on a scratch config with a few hundred items in normal spaces, some on a slow disk or a network share: the spaces appear, take clicks, and scroll with no stall while the facts are read, and the log shows one "read a space's items again" line per space, after "startup: icon worker idle". Edit a file a space lists while DeskSpace is closed: after the start, Details shows its new size and date, and a space sorted by Size with Keep sorted on has moved it to its new place. An item saved before Date created was recorded sorts by its real date under Sort by ▸ Date created. Right after the start, move a space and press Ctrl+Z: the move is undone, with no "can't undo" message. A lens behaves as before. Checked without a screen on 2026-11-16: a start rewrote a scratch config's two wrong sizes and dates with the files' own, and the next start wrote nothing. |
-| New shortcuts (no replace) | A shortcut is now written under a temporary name and renamed, so check each way of making one still works, on a normal space and on a lens over a throwaway folder: New shortcut ▸ From installed apps… (a desktop app and a Store app), Custom shortcut… to a program and to a web address, Paste shortcut, a Start-menu app dragged onto the space, and a `.lnk` dragged with Alt held. Each shortcut appears once under its own name, shows its app's icon, and opens its target; a second one of the same name is "name (2)"; Ctrl+Z removes it. In the lens's folder in Explorer, no file starting `~deskspace-` is left, and the lens never lists one, even for a moment. |
+| P13d (item facts) | With `./scripts/dev.ps1 -Release -Verbosity 1` on a scratch config with a few hundred items in normal spaces, some on a slow disk or a network share: the spaces appear, take clicks, and scroll with no stall while the facts are read, and the log shows one "read a space's items again" line per space, after "startup: icon worker idle". Edit a file a space lists while Plinth is closed: after the start, Details shows its new size and date, and a space sorted by Size with Keep sorted on has moved it to its new place. An item saved before Date created was recorded sorts by its real date under Sort by ▸ Date created. Right after the start, move a space and press Ctrl+Z: the move is undone, with no "can't undo" message. A lens behaves as before. Checked without a screen on 2026-11-16: a start rewrote a scratch config's two wrong sizes and dates with the files' own, and the next start wrote nothing. |
+| New shortcuts (no replace) | A shortcut is now written under a temporary name and renamed, so check each way of making one still works, on a normal space and on a lens over a throwaway folder: New shortcut ▸ From installed apps… (a desktop app and a Store app), Custom shortcut… to a program and to a web address, Paste shortcut, a Start-menu app dragged onto the space, and a `.lnk` dragged with Alt held. Each shortcut appears once under its own name, shows its app's icon, and opens its target; a second one of the same name is "name (2)"; Ctrl+Z removes it. In the lens's folder in Explorer, no file starting `~plinth-` is left, and the lens never lists one, even for a moment. |
 | Offline items (D3) | On a scratch config: Shift-drop a file from a USB stick, and one from a network share, onto a normal space, and drop a file from the desktop onto it. Exit, unplug the stick, disconnect the share, delete the stored file from the store folder in Explorer, and start again. The spaces appear at once, with no stall; the two offline items stay, with a generic icon, and the deleted file's item disappears a moment after the space shows, with the space re-fitting as it does after a delete. Plug the stick back in and restart: its item has its icon again. With the stick out, delete another item of that space from its menu: the offline items still stay. Double-click an offline item: Windows reports that it cannot find it, and nothing else happens. Checked without a screen on 2026-11-16: a start on a scratch config kept an item on an unmounted drive letter, removed one whose file was deleted, and refreshed the third. |
 | P51 (composition flush) | Windows 11 with Transparency effects on: spaces still draw as before, and a `-v` log shows no new "space paint failed" or Direct2D errors over a session of clicks, folds, animations, and settings changes. |
 | P18b (script) | Run `./scripts/onscreen/smoke.ps1` and `./scripts/onscreen/shadows.ps1 -Pixels` from an unsandboxed `pwsh` session: each prints the `Capture state:` line (session id, console/non-console, lock state, input desktop, and each window's cloak) and passes the uncloaked check; with the space moved to another virtual desktop, the check fails and names `shell (0x2)`. |
-| O7 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start DeskSpace with `Start-DeskSpace`: `Invoke-DeskSpaceClick -At ... -Button Right` opens the space's `#32768` popup menu, `Invoke-DeskSpaceClick -At ... -DragTo ...` moves the space's window rect and saved `deskspace.toml` position, and `Get-DeskSpaceTrayRect` returns the tray icon's screen rect when visible. |
-| O6 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start DeskSpace with `Start-DeskSpace`, click the space with `Invoke-DeskSpaceClick`, run `Send-DeskSpaceKey -Chord 'Ctrl+Shift+1'` (W12) and `Send-DeskSpaceKey -Chord 'Ctrl+Z'` (U4): both the space's window rect and saved `deskspace.toml` show the view/size change and its undo. |
+| O7 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start Plinth with `Start-Plinth`: `Invoke-PlinthClick -At ... -Button Right` opens the space's `#32768` popup menu, `Invoke-PlinthClick -At ... -DragTo ...` moves the space's window rect and saved `plinth.toml` position, and `Get-PlinthTrayRect` returns the tray icon's screen rect when visible. |
+| O6 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start Plinth with `Start-Plinth`, click the space with `Invoke-PlinthClick`, run `Send-PlinthKey -Chord 'Ctrl+Shift+1'` (W12) and `Send-PlinthKey -Chord 'Ctrl+Z'` (U4): both the space's window rect and saved `plinth.toml` show the view/size change and its undo. |
 | P45 (color picker) | Open the color picker from Settings > Theme & colors, drag in the field, type a hex value, use the arrows and Esc, and sample from the screen with a right-click: all behave as before. |
 | P16c (D25) | In Details on a normal space and a 50,000-file lens, at 100 % and 150 %: right-click the header and choose "Size all columns to fit": every shown column sizes to fit its header and values with no clipping and no stall, and one Ctrl+Z ("Undo Size all columns to fit") puts the widths back. |
 | G9 (D26) | In Settings' scopes pane with one long-named and one short-named space, at 100 % and 150 %, light and dark: hovering the long-named row shows its full name in a tooltip, hovering the short-named row shows nothing, and moving between rows updates the tip. |
 | T20 (D12) | Scroll on Fold (menu and title double-click), Startup, and Delete, from each edge, on every backdrop at 100 % and 150 %: the body curls into a round, shaded roll that grows as it winds; the items stay legible on the roll; reversing mid-way unrolls from where it is; folded, only the title bar is left. |
 | Lens path box | On a lens's Folder page at 100 % and 150 %, in light and dark: a long path shows in a read-only box that scrolls horizontally and can be copied, and moving or deleting the folder shows "Folder not available" on its own note line underneath without cutting the path. |
 | Win+D and Peek protection (D8) | With Takeover on and with Takeover off, while normal app windows (side-by-side and maximized) are open: press Win+D (first and second press) and click the taskbar's Show Desktop corner, hover the corner / press Win+, (Aero Peek), click/drag/open an item inside a space while Show Desktop is active, press Win+M, and restart Explorer (`taskkill /f /im explorer.exe` then `explorer.exe`). Verify spaces show zero flicker across both Win+D presses, spaces, shadows, and the Takeover layer stay visible and interactive on the desktop throughout, do not turn into glass outlines during Peek, keep taskbars clickable, let restored or newly opened app windows cover them normally after the second Win+D, and leave Remote Desktop / fullscreen apps unaffected. |
-| Centered update and prompt dialogs | With Settings closed and with Settings minimized, trigger "Check for updates…" from the tray icon on both primary and secondary/scaled-DPI monitors: the result dialog (`"DeskSpace is up to date"`, error, or update prompt) spawns centered on the active monitor (not at the top-left corner). Then open Settings > About and trigger "Check for updates…": the dialog opens centered over Settings. |
+| Centered update and prompt dialogs | With Settings closed and with Settings minimized, trigger "Check for updates…" from the tray icon on both primary and secondary/scaled-DPI monitors: the result dialog (`"Plinth is up to date"`, error, or update prompt) spawns centered on the active monitor (not at the top-left corner). Then open Settings > About and trigger "Check for updates…": the dialog opens centered over Settings. |
 | I9 (D8) | With Takeover off and on, and normal and maximized app windows open, put the machine to sleep and wake it (and also press Debug → Simulate → "System resumed from sleep"): top-level spaces, shadows, and the takeover layer stay visible and interactive above the desktop immediately on wake, Explorer's icons stay hidden with takeover on, and taskbars remain clickable. |
 | C20 | At 100 % and 150 %, light and dark: a lens on a folder deleted in Explorer, one on a share whose server is off, and one on a disconnected mapped drive each show their stock icon in the title bar, the scopes pane, and the page header, and their wording (`"Folder not found"` / `"Network location not available"`) in the body, the tooltip, and the Folder page; bringing the folder or share back restores the folder's own icon. |
 | P54 | Shift-drag a file from Explorer onto a lens: "no" shows, whether Shift is pressed before the drag starts or during it, and nothing moves; releasing Shift over the lens shows the move cursor again; a Shift-drag onto a normal space still keeps the file in place. |
-| O8 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start DeskSpace with `Start-DeskSpace`, create a fixture file with `New-DeskSpaceFixture`, and run `Invoke-DeskSpaceDrop -Path <file> -At <space>`: the file moves into the space and `deskspace.toml` lists it; with `-Shift`, the original stays where it was. |
+| O8 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start Plinth with `Start-Plinth`, create a fixture file with `New-PlinthFixture`, and run `Invoke-PlinthDrop -Path <file> -At <space>`: the file moves into the space and `plinth.toml` lists it; with `-Shift`, the original stays where it was. |
 | T21 (D12) | Magic lamp on Fold (full-width and compact pill anchored Left/Center/Right), Startup (show, hide, and exit), and Delete, on every backdrop at 100 % and 150 %, with the tray icon visible, in the overflow, and on another monitor: per-scanline resampling, supersampled narrowed borders, and subpixel edge AA keep curves crisp without staircases; compact fold smoothly shrinks the title bar to its anchored pill without squishing title text or right-side chevron/lock glyphs, rounding its bottom corners smoothly as the body streams into it; full-width fold pinches the body into a centered Genie S-curve waist (~24%) and tapers the bottom tail smoothly into the waist without flattening; unfolding shows the unfolded space contents immediately without a stale folded frame; Delete and Startup/Hide stream continuously along a curved Genie funnel straight into the tray icon (and back out on Show); reversing mid-way turns it around; no rectangle of blur or tint and no overlay window is left after it ends, after a delete, or after quitting mid-way. |
 | T14 (D12) | Black hole on Startup and Delete, on every backdrop at 100 % and 150 %: on Windows 11 with Transparency effects on, a dark disk opens at the space center and the space rotates and shrinks into it cleanly; with shadows enabled on Acrylic, Blur, and Solid, no ghost shadow or border lingers at the original rect while the space spirals in or out, and the shadow returns cleanly once settled; reversing mid-way unwinds smoothly and leaves zero leftover rotation, scale, or overlay window; on Windows 10 and with Transparency effects off (accent path), it plays Fade instead. |
 | GUI drop-downs | In the Debug window (`--debug`), open panel drop-downs on Animations, Typography, Windows, and Spaces, wait > 3 s across periodic refreshes, and arrow through options: each list stays open until an option is clicked, Enter is pressed, or Esc cancels. In Settings (light and dark, 100 % and 150 %), click a drop-down near the top or bottom edge of a scrollable page (Animations, Fonts) and press arrow keys or letters, and scroll the wheel slightly outside the open list: the page does not jump out from under the list; Settings > Fonts > Family and the icon picker's set drop-down show a vertical scrollbar when the list overflows. |
-| Smart lenses (D30) | On a throwaway lens over a folder with files and subfolders of mixed ages (set ages with `(Get-Item f).LastWriteTime = (Get-Date).AddDays(-n)`), in light and dark at 100 % and 150 %: Settings > the lens > Folder shows "Modified" and "Show at most" under Filter, with the note. "In the last 7 days" lists only the files and folders changed this week, and the lens says "No items match the filter" when none is; sort by Date modified, newest first, and "Show at most" 10 lists the ten newest. Cancel puts the lens back; OK keeps it after a restart. Touch an old file from Explorer: it appears at once. Set a file's time to 7 days ago minus 10 minutes, leave DeskSpace running: it leaves the lens within the hour after it ages out. Hand-edit `limit = 37` into the scratch config and restart: the dropdown shows "37 items". |
+| Smart lenses (D30) | On a throwaway lens over a folder with files and subfolders of mixed ages (set ages with `(Get-Item f).LastWriteTime = (Get-Date).AddDays(-n)`), in light and dark at 100 % and 150 %: Settings > the lens > Folder shows "Modified" and "Show at most" under Filter, with the note. "In the last 7 days" lists only the files and folders changed this week, and the lens says "No items match the filter" when none is; sort by Date modified, newest first, and "Show at most" 10 lists the ten newest. Cancel puts the lens back; OK keeps it after a restart. Touch an old file from Explorer: it appears at once. Set a file's time to 7 days ago minus 10 minutes, leave Plinth running: it leaves the lens within the hour after it ages out. Hand-edit `limit = 37` into the scratch config and restart: the dropdown shows "37 items". |
 | C18 (OneDrive Status) | On a machine signed in to OneDrive, create a new lens on a OneDrive folder in Details, beside Explorer on the same folder, at 100 % and 150 %, light and dark: verify **Status** appears automatically right after **Name**, while an existing OneDrive lens only offers it in the Details header menu, Sort by ▸, Group by ▸, and Settings > View (and a lens outside OneDrive, a normal space, New spaces, and New lenses omit it). Make one file online-only ("Free up space"), one always available ("Always keep on this device"), and leave one available: each row's icon and tooltip match Explorer's ("Available when online", "Available on this device", "Always available on this device") and update after a change in Explorer once the lens refreshes; a Status header click sorts by availability; showing the column downloads no placeholders. Visually compare the provisional **72 px** default Status column width and Fluent glyph colors (`#0078D4` / `#4CC2FF` blue cloud, `#107C10` / `#6CCB5F` green badge, white checkmarks) side-by-side against Explorer. |
-| P56 | In a OneDrive lens beside Explorer at 100 % and 150 %, run "Free up space", open a file inside, and run "Always keep on this device" on a subfolder: DeskSpace's Status icon matches Explorer's for every state (including an already-opened "Free up space" folder) without downloading placeholders. |
+| P56 | In a OneDrive lens beside Explorer at 100 % and 150 %, run "Free up space", open a file inside, and run "Always keep on this device" on a subfolder: Plinth's Status icon matches Explorer's for every state (including an already-opened "Free up space" folder) without downloading placeholders. |
 | C31 (D31) | Place a OneDrive lens beside Explorer on the same folder across Extra large, Large, Medium, and Small icons, List, Tiles, and Content at 100 % and 150 %, light and dark: verify status icons appear inline before line 1 of item labels with matching size, colors, left-aligned Grid wrapping, selection highlight, and full-width inline rename, while local lenses and normal spaces stay unchanged. |
 | C24 (D32) | Bind a non-reserved Peek hotkey (e.g. `Ctrl+Alt+P`) in Settings > Hotkeys, maximize an app window, and test both the hotkey and the tray's "Peek spaces" entry: all visible non-hosted spaces and shadows rise cleanly above the maximized app (taskbars remain clickable), items can be clicked/launched/dragged out onto the app, and pressing the hotkey again, pressing `Esc` (before or after clicking a space), clicking outside spaces (other apps or the takeover layer), opening a non-folder item, or completing a drag out returns spaces behind normal windows with no stuck topmost state. Also test with spaces hidden (temporarily shows with Startup In and re-hides with Startup Out on dismiss) and with `--on-top` (dismissing leaves `--on-top` intact). |
 | C30 (D33) | Press `Ctrl+F` (and space menu "Filter items…") on a normal space and a 50,000-file lens across icon, List, Details, Tiles, and Content views at 100 % and 150 %, light and dark: typing filters live without hitch, status bar shows `M of N items`, zero matches show `No items match "..."`, `Down`/`Up` move focus into matches, `Enter` opens the selected/first match, `Ctrl+F` in Notepad/Explorer still reaches them, `Esc` clears then closes, `×` closes, and closing restores exact item positions and scroll. |
 | C34a (F-75) | In a lens, browse three levels down into nested subfolders, right-click the lens, and confirm **Go to lens folder** appears above **Open folder**; choose it and verify the lens returns directly to its own folder with its own title, clears the Back button, and no longer lists **Go to lens folder** in its space menu. |
-| Settings pane refresh | In Settings (light and dark, 100 % and 150 %), click between DeskSpace, All spaces, normal spaces, and lenses in the left scopes pane: verify the second categories pane, header title/icon/banner, and page content all update immediately with no leftover rows below shorter lists, no click needed in the second pane, and smooth page switches; also switch categories with the mouse and keyboard (including opening a collapsed group with arrow keys). |
+| Settings pane refresh | In Settings (light and dark, 100 % and 150 %), click between Plinth, All spaces, normal spaces, and lenses in the left scopes pane: verify the second categories pane, header title/icon/banner, and page content all update immediately with no leftover rows below shorter lists, no click needed in the second pane, and smooth page switches; also switch categories with the mouse and keyboard (including opening a collapsed group with arrow keys). |
 | C35 (F-76) | On a OneDrive lens in Large icons, List, and Tiles (and Details), open Settings > Folder: toggle "Show sync status" off and on; in Large icons, List, and Tiles the glyphs go and come back live and labels shift/unshift with them, Cancel puts it back, OK keeps it across a restart, Details' Status column stays unchanged, and on a local lens the check box is greyed out. |
 | C38 (D37) | Place an **Acrylic (frosted)** space beside a **Blur** space and a **Mica** space over a colorful high-contrast window and over the desktop at 100 % and 150 %, light and dark: Acrylic shows subtle frosted grain and luminosity over live behind-window blur, Blur stays smooth and grain-free, and Mica shows only the blurred desktop wallpaper (never the window behind it), shifting smoothly while dragged/resized, updating on wallpaper change (`Fill`, `Fit`, `Stretch`, `Tile`, `Span`, and solid-color background) and across multi-monitor boundaries, supporting 16/24 px rounded corners and drawn shadows, falling back to solid tint when Windows' Transparency effects are off, and animating cleanly on Startup, Delete, and Fold. |
 | C37 (D36) | On folded spaces at 100 % and 150 %, test **Manual**, **Hover** (delay slider), and **Single click** open modes plus **Auto-fold after idle**: Hover/Click unfold without recording an undo entry, moving out re-folds smoothly after the 400 ms grace delay, dragging files over any folded space unfolds it after ~400 ms, and an open space menu, inline title rename, open filter bar, or active drag pauses auto-refold while **Unfold (keep open)** pins it permanently open. Toggle **Compact when folded** with **Left**, **Center**, and **Right** anchors (drag keeps anchor delta, inline rename expands to full bar and shrinks back), check Look > **Fold button** (`On hover` / `Always` / `Hidden`) before lock glyph, and verify clicking the chevron (`^` / `v`) or double-clicking while temporarily open folds immediately. |
 | C58 (D51) | In a lens, a normal space, and on the taken-over desktop (100 % and 150 %, light and dark), open a folder with landscape/portrait JPGs, transparent PNGs, videos, PDFs, `.lnk` shortcuts to images, and subfolders with images; verify thumbnails show in Extra large / Large / Medium / Custom (>= 32 px) / Tiles and fall back to icons in Small / List / Details / Content and < 32 px; verify aspect ratio, bottom-alignment, shortcut arrows, live invalidation on file edit, toggling `"File thumbnails"` in View menu and Settings (with Undo and Cancel), toggling Windows' `"Always show icons, never thumbnails"` under `Automatic`, smooth scrolling over hundreds of photos without UI stalls, and OneDrive `OnlineOnly` placeholders never hydrating. |
-| C59 (D52) | With two normal spaces and a lens at 100 % and 150 % DPI (light and dark), test `Ctrl`+wheel and `Ctrl++` / `Ctrl+-` / `Ctrl+0`: focused space wins over hovered space or empty desktop and clicking empty desktop returns zoom there; verify zooming one space smoothly from 16–256 px (including `D51` thumbnails), crossing past 16 px through Small icons, List, Details, Tiles, and Content and back, toggling **Switch Explorer views when zooming past minimum icon size** off/on in **Settings > DeskSpace > Desktop**, resetting with `Ctrl+0` or bar Reset without detaching `SpaceLook`, and verifying the space-anchored zoom bar placement (above/below/inside fallback, monitor work area clamping, elided title, view name vs. percentage) versus the compact top-center desktop zoom bar. |
+| C59 (D52) | With two normal spaces and a lens at 100 % and 150 % DPI (light and dark), test `Ctrl`+wheel and `Ctrl++` / `Ctrl+-` / `Ctrl+0`: focused space wins over hovered space or empty desktop and clicking empty desktop returns zoom there; verify zooming one space smoothly from 16–256 px (including `D51` thumbnails), crossing past 16 px through Small icons, List, Details, Tiles, and Content and back, toggling **Switch Explorer views when zooming past minimum icon size** off/on in **Settings > Plinth > Desktop**, resetting with `Ctrl+0` or bar Reset without detaching `SpaceLook`, and verifying the space-anchored zoom bar placement (above/below/inside fallback, monitor work area clamping, elided title, view name vs. percentage) versus the compact top-center desktop zoom bar. |
 | J11 (D45 Phase 2) | With `./scripts/dev.ps1 -OnTop`, group two spaces with the space menu's **Add to group**: one window shows, at the group's rect, and `scripts/zorder.ps1` lists the other hidden. Switch tabs: the new one appears where the old was, with nothing behind it showing for a frame. Hide and show all spaces from the tray, Peek, and Win+D: the hidden tab never appears. Restart: still one window. With Settings open, select the hidden member in the scopes pane and edit its title: nothing flashes on screen. |
 | J12 (D45 Phase 2) | Group two, five, and twelve spaces with the space menu's **Add to group**, at 100 % and 150 %, light and dark, over a high-contrast window: each member's icon and title is a tab; the shown one is a lighter pill in dark mode and a crisp white/bordered pill in light mode (including over solid white), a hovered one shows the hover fill. Two and five share the bar equally; twelve are cut with an ellipsis at a minimum width and scroll so the shown one stays in view, with the active tab's icon, label, and rename box clipped cleanly to the tab bar. A press on another tab switches at once, with no flash; a press-drag on the shown tab moves the group; the wheel over the bar steps through the tabs and stops at the ends, and Ctrl+Z does not undo a switch. A locked group keeps its lock glyph at the right; a lens browsed into a subfolder keeps its Back button at the left. Fold and unfold the group: the tabs stay on the folded bar. F2 renames the shown tab in its own tab, its icon button opens the picker, and the other tabs' labels update after Enter. |
 | J13 (D45 Phase 2) | Right-click a lone space: **Add to group** lists every other space (a title with `&` shows it), greys a locked one, and choosing one moves this space into that space's frame as the shown tab; Ctrl+Z puts both back where they were. On a group's menu, **Add to group** lists only spaces outside it and brings the whole group along; **Detach tab** takes the shown tab out one title bar down and right, the tab after it (else before) shows in the group, and Ctrl+Z restores the group. On a locked space both are grey. Delete an active tab (and delete a hidden tab from Settings): surviving members update immediately with no stale tab or delete animation over the group, and creating a new space ignores hidden tabs' rects. |
@@ -2203,17 +2203,17 @@ that has it.
 | J15 (D45, F-102) | On a lens over a scratch folder of mixed files (pictures, documents, videos, music, archives, installers, and a few others): each **New filter tab** preset adds a tab after the lens, shown at once with no animation or flash, listing only its kind of file (folders stay), titled after the preset, with a magnifier; Ctrl+Z removes it and the lens shows again. A second preset goes right after the lens. **Custom…** adds a "Filter" tab listing everything and opens Settings on its Folder page with "Show only" focused and selected, so typing `*.txt` and Apply filters it; with Settings already open on another page, it moves there. On a locked lens the submenu is grey. |
 | J16 (D45) | At 100 % and 150 %, light and dark: give a lens on a scratch folder a "Show only" pattern on its Folder page: its title icon becomes a magnifier the size of a folder icon, in the title's color; clear the pattern and the folder icon returns. Pick an icon for it (title rename, icon button): the icon wins. Point it at a missing folder: the missing-folder picture shows. In a tab group, the lens's tab shows the magnifier too. With Segoe Fluent Icons absent (Windows 10), Segoe MDL2 Assets draws it. |
 | J1-J6 (D45 Phase 1) | Enable tabs on both a normal space and a grouped lens at 100 % and 150 % DPI (light and dark): test **Top**, **Bottom**, **Left**, and **Right** strip positions and `20–120 px` sizing via **Settings > This space > Tabs** (with Cancel restore) and space menu **Tabs** (`Show tabs`, `Previous page`, `Next page`, page entries); verify palette styling, elided horizontal labels, click & wheel page switching across views (including Details column drag/resize/scroll with `Left`/`Right` tabs and `Ctrl+F` inline filter bar), **Fit to space** vs **By group** tab names and scrolling of overflowing groups, and active page clamping when resizing or changing grouping. |
-| F-35, F-66 (D21) | On single and mixed-DPI monitors (100 % and 150 %), light and dark, with spaces using mixed views and icon sizes: (1) drag a third space near two existing spaces with an established gutter (e.g. 20–24 px) and confirm magnetic edge/center alignment plus inferred auto-gap snapping, clean equal-gap (`= N px`) and pixel (`N px`) measuring guide badges, and balanced outer screen-margin snapping; (2) resize edges with **Snap resized spaces to whole columns and rows** both on and off to verify sibling edge/dimension matching and gap guides; (3) hold `Alt` mid-drag/resize to bypass all snapping cleanly and hide guides; (4) drag a space over another's title bar to confirm guides disappear while the tab-merge drop indicator shows, and confirm guides dismiss immediately on mouse release, `Esc`, and capture loss; (5) toggle **Snap spaces to align and match gaps** and **Show alignment and gap guides while moving or resizing** in **Settings > DeskSpace > Desktop**. |
+| F-35, F-66 (D21) | On single and mixed-DPI monitors (100 % and 150 %), light and dark, with spaces using mixed views and icon sizes: (1) drag a third space near two existing spaces with an established gutter (e.g. 20–24 px) and confirm magnetic edge/center alignment plus inferred auto-gap snapping, clean equal-gap (`= N px`) and pixel (`N px`) measuring guide badges, and balanced outer screen-margin snapping; (2) resize edges with **Snap resized spaces to whole columns and rows** both on and off to verify sibling edge/dimension matching and gap guides; (3) hold `Alt` mid-drag/resize to bypass all snapping cleanly and hide guides; (4) drag a space over another's title bar to confirm guides disappear while the tab-merge drop indicator shows, and confirm guides dismiss immediately on mouse release, `Esc`, and capture loss; (5) toggle **Snap spaces to align and match gaps** and **Show alignment and gap guides while moving or resizing** in **Settings > Plinth > Desktop**. |
 | Selection menu and Properties (D53) | With `./scripts/dev.ps1 -OnTop`, in a normal space and in a lens on a throwaway folder (its Delete recycles real files): Ctrl+click three items of two types (shortcuts and a text file) and right-click one of them. The menu is Explorer's for all three, its verbs following the item right-clicked; Properties opens one dialog for all three, in front of other windows, where ticking Hidden or Read-only, then OK, changes all three files (check with `attrib` or Explorer showing hidden items), and a value that differs shows mixed. Alt+Enter, the Menu key, and Shift+F10 on that selection open the same dialog and menu. Right-clicking an item outside the selection selects it alone and shows its own menu; Alt+Enter on one item and with nothing selected shows its own Properties and Settings, as before. The menu's Copy, then Paste in Explorer, copies all three; its Delete recycles all three, and they leave the space. With Explorer's check boxes set to independent ticks, right-clicking a ticked item covers the ticked items. Record whether a set from two folders (takeover on: a user Desktop item with a Public Desktop shortcut; or a stored file with one left on another drive) gets one menu for both or the right-clicked item's alone; Alt+Enter shows merged Properties for both either way. |
-| C57b (D50) | With a scratch `--config`, at 100 % and 150 %, light and dark: on Settings > DeskSpace > General, the Backup and reset card shows Export settings…, Import settings…, and Reset to defaults, then a note. Export with a theme, a font, a hotkey typed but not applied, and an animation changed: the save dialog offers `settings.deskspace-settings.toml`, a name typed without the extension gets it, and the file holds what the window showed (the typed hotkey too) and no `last_update_check` or `skipped_version`. Change those settings again, then Import the file: every space restyles and re-flows to it at once, the Hotkeys page shows the file's hotkey while the old one still works, and the color picker's recent colors are the file's. Drop a file into a space while the import or reset is previewing before Apply or Cancel: `deskspace.toml` on disk keeps the dropped file without the staged settings. Cancel puts everything back, the recent colors too, while keeping the dropped file. Import again and Apply: the new hotkey works, the old one no longer does, and `deskspace.toml.import-<millis>.bak` beside the config holds the previous pre-import settings plus the dropped file. Import a file that turns on Start with Windows and Take over the desktop: Apply lists both with "on"; No keeps both off and applies the rest, Yes turns them on (the sign-in `Run` key is written and Explorer's icons hide). Tick Take over the desktop by hand: Apply asks nothing. Reset to defaults asks first, previews the defaults, keeps every space and item, Cancel undoes it, and Apply writes `deskspace.toml.reset-<millis>.bak`. Import a file that is not a settings file: an alert names it and nothing changes; a hand-edited one with out-of-range values loads clamped. |
-| C57c (D50) | With a scratch `--config` that every command below passes too, and DeskSpace running: `deskspace --verb export-settings backup` writes `backup.deskspace-settings.toml` in the working folder, and running it again replaces the file without asking. Change the theme in the file and run `deskspace --verb import-settings backup.deskspace-settings.toml`: every space restyles at once, nothing asks, Start with Windows and Take over the desktop stay as they were even when the file turns them on, and `deskspace.toml.import-<millis>.bak` holds the previous file. With Settings open, the same import shows in the window instead, and Cancel puts it back. A file whose hotkey another program holds shows an alert and changes nothing. A missing file exits 1 with its path in the message. With none running, each verb starts DeskSpace and does it. The import and export themselves passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
+| C57b (D50) | With a scratch `--config`, at 100 % and 150 %, light and dark: on Settings > Plinth > General, the Backup and reset card shows Export settings…, Import settings…, and Reset to defaults, then a note. Export with a theme, a font, a hotkey typed but not applied, and an animation changed: the save dialog offers `settings.plinth-settings.toml`, a name typed without the extension gets it, and the file holds what the window showed (the typed hotkey too) and no `last_update_check` or `skipped_version`. Change those settings again, then Import the file: every space restyles and re-flows to it at once, the Hotkeys page shows the file's hotkey while the old one still works, and the color picker's recent colors are the file's. Drop a file into a space while the import or reset is previewing before Apply or Cancel: `plinth.toml` on disk keeps the dropped file without the staged settings. Cancel puts everything back, the recent colors too, while keeping the dropped file. Import again and Apply: the new hotkey works, the old one no longer does, and `plinth.toml.import-<millis>.bak` beside the config holds the previous pre-import settings plus the dropped file. Import a file that turns on Start with Windows and Take over the desktop: Apply lists both with "on"; No keeps both off and applies the rest, Yes turns them on (the sign-in `Run` key is written and Explorer's icons hide). Tick Take over the desktop by hand: Apply asks nothing. Reset to defaults asks first, previews the defaults, keeps every space and item, Cancel undoes it, and Apply writes `plinth.toml.reset-<millis>.bak`. Import a file that is not a settings file: an alert names it and nothing changes; a hand-edited one with out-of-range values loads clamped. |
+| C57c (D50) | With a scratch `--config` that every command below passes too, and Plinth running: `plinth --verb export-settings backup` writes `backup.plinth-settings.toml` in the working folder, and running it again replaces the file without asking. Change the theme in the file and run `plinth --verb import-settings backup.plinth-settings.toml`: every space restyles at once, nothing asks, Start with Windows and Take over the desktop stay as they were even when the file turns them on, and `plinth.toml.import-<millis>.bak` holds the previous file. With Settings open, the same import shows in the window instead, and Cancel puts it back. A file whose hotkey another program holds shows an alert and changes nothing. A missing file exits 1 with its path in the message. With none running, each verb starts Plinth and does it. The import and export themselves passed on a scratch config (`archive/ROADMAP-progress-log.md`, 2026-12-11). |
 | C55 (D6) | After the first tag cut with this change (maintainer, on GitHub): the release run's "Refresh the pre-release update feed" step created the `update-prerelease` pre-release, its `latest.json` names that tag, and the Releases page's Latest badge stays on the newest stable release. On an installed build older than a published pre-release: with Settings > Updates & About > "Get pre-release updates" off, "Check for updates now" offers nothing newer than the latest stable release; Apply it on and the same check offers the pre-release, which installs and relaunches. A later stable tag of an older line (a 0.x.y fix after a newer pre-release) leaves the feed on the pre-release, and the run's log says so. |
 | C25d (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, on Acrylic, Blur, Mica, Solid, and Clear, on a normal space and a lens over a throwaway folder in Large icons, List, Details (Date, Type, and Size shown, grouped by Type), Tiles, and Content: turn on the space menu's **Privacy** › **Privacy mode**. At rest each icon is a soft patch of its colors with no readable shape, and each name, Details cell, tile or Content line, and group header is a row of rounded bars, one per word, where the text would sit and never wider than its column; no letter shows. Point at the space: everything shows at once, with no flicker; leave: it masks again after about 400 ms. Right-click an item and move into the menu, rename an item and the title with `F2`, and move the selection with the arrow keys after the pointer leaves: it stays revealed through each. No info tip shows over a masked item. The tray's "Privacy mode for every space", Settings > General's "Privacy mode for all spaces", and a bound hotkey mask every space and lens but not the taken-over desktop's icons, act at once, survive Cancel, and are off after a restart; the View page's Privacy card previews the space's own switches and Cancel puts them back. Delete, fold, and hide a masked space with Magic lamp: the lamp shows the blurred icons and bars, never the names. Repeat the masking once with `--placement desktop-background` (spaces drawn without composition). Turn on **Hide from screen capture**: the space stays on screen, while `Win+Shift+S`, PrintScreen, and a Teams or OBS screen share show what is behind it, its shadow, and its animations; turned off, they show it again. |
-| Privacy choices (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, with "Privacy mode for all spaces" on, a lens browsed into a subfolder, a tab group of two spaces, and a space with per-space tabs: Settings > DeskSpace > General's Privacy card lists "Blur icons", "Hide item names and details", "Hide titles and tabs" (off), and "Show a space when you point at it", with a note under them. Turn each off and on: every masked space follows at once, icons sharp or blurred, names as letters or bars. With "Hide titles and tabs" on, the title, the lens's `… › Sub` title, every tab-group tab, and every per-space tab are bars, the title icon stays, a folded or compact space shows only bars, and no tooltip names the lens's folder; renaming the title shows the real title. With "Hide item names and details" off, item tooltips come back. With "Show a space when you point at it" off, pointing leaves a space masked, while `F2` and the arrow keys still reveal it, and with titles hidden too, `Ctrl`+wheel over it shows bars for the zoom pop-up's title. Cancel puts every choice back and repaints; Apply keeps them after a restart, and Export settings… carries them. |
-| C36c (D35) | With a scratch `--config`, both with Takeover off and with Takeover on, and at least one normal space, one lens, and one tab group: bind a Quick-hide hotkey in **Settings > Hotkeys**, mark one space **Never hide** (via its space menu and via **Settings > This space > View > Quick-hide**, checking `Ctrl+Z` and Settings `Cancel`), and toggle **Quick-hide** from the tray (beside **Hide spaces**) and via the hotkey. Verify spaces without **Never hide** and loose desktop icons (Explorer's icons when takeover is off, the desktop layer when takeover is on) hide and return cleanly with Startup Out/In animations, **Never hide** spaces stay visible and interactive (and toggling **Never hide** while Quick-hidden updates the space live), and **Hide spaces** still hides only spaces. Toggle **Settings > DeskSpace > Desktop > Keep loose icons visible** (testing Apply and Cancel) and confirm loose icons stay visible during Quick-hide. While Quick-hidden, trigger **Peek spaces** / `Esc` and verify hidden spaces temporarily appear without flashing desktop icons and return to Quick-hidden on dismiss. Finally, verify both clean Exit (`Exit DeskSpace`) and a forced kill / `--debug` Crash while Quick-hidden restore Explorer's desktop icons. |
+| Privacy choices (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, with "Privacy mode for all spaces" on, a lens browsed into a subfolder, a tab group of two spaces, and a space with per-space tabs: Settings > Plinth > General's Privacy card lists "Blur icons", "Hide item names and details", "Hide titles and tabs" (off), and "Show a space when you point at it", with a note under them. Turn each off and on: every masked space follows at once, icons sharp or blurred, names as letters or bars. With "Hide titles and tabs" on, the title, the lens's `… › Sub` title, every tab-group tab, and every per-space tab are bars, the title icon stays, a folded or compact space shows only bars, and no tooltip names the lens's folder; renaming the title shows the real title. With "Hide item names and details" off, item tooltips come back. With "Show a space when you point at it" off, pointing leaves a space masked, while `F2` and the arrow keys still reveal it, and with titles hidden too, `Ctrl`+wheel over it shows bars for the zoom pop-up's title. Cancel puts every choice back and repaints; Apply keeps them after a restart, and Export settings… carries them. |
+| C36c (D35) | With a scratch `--config`, both with Takeover off and with Takeover on, and at least one normal space, one lens, and one tab group: bind a Quick-hide hotkey in **Settings > Hotkeys**, mark one space **Never hide** (via its space menu and via **Settings > This space > View > Quick-hide**, checking `Ctrl+Z` and Settings `Cancel`), and toggle **Quick-hide** from the tray (beside **Hide spaces**) and via the hotkey. Verify spaces without **Never hide** and loose desktop icons (Explorer's icons when takeover is off, the desktop layer when takeover is on) hide and return cleanly with Startup Out/In animations, **Never hide** spaces stay visible and interactive (and toggling **Never hide** while Quick-hidden updates the space live), and **Hide spaces** still hides only spaces. Toggle **Settings > Plinth > Desktop > Keep loose icons visible** (testing Apply and Cancel) and confirm loose icons stay visible during Quick-hide. While Quick-hidden, trigger **Peek spaces** / `Esc` and verify hidden spaces temporarily appear without flashing desktop icons and return to Quick-hidden on dismiss. Finally, verify both clean Exit (`Exit Plinth`) and a forced kill / `--debug` Crash while Quick-hidden restore Explorer's desktop icons. |
 | P63 (C36c with D33) | With a scratch config and a focused Ctrl+F query, schedule `--verb hide` without clicking or pressing Alt or Win. Verify typing and Enter pass through and the caret stops. Show spaces and check the query remains. Repeat with Quick-hide and dismissing Peek while hidden. Verify a Never hide space keeps accepting filter input during Quick-hide. |
-| P62 | In a disposable install, launch with a scratch config, `--new-space` and a verb. Make the installer fail to start. Confirm DeskSpace restarts that config once with no extra space or repeated command. |
-| P61 | Filter a scratch lens, select a match, then rename it outside DeskSpace. Verify the count, rows, clicks and Enter agree after the rename, including when no matches remain. |
+| P62 | In a disposable install, launch with a scratch config, `--new-space` and a verb. Make the installer fail to start. Confirm Plinth restarts that config once with no extra space or repeated command. |
+| P61 | Filter a scratch lens, select a match, then rename it outside Plinth. Verify the count, rows, clicks and Enter agree after the rename, including when no matches remain. |
 | P58b | With two disposable stored shortcuts, hold the second open and try deleting the space to the desktop and then to the Recycle Bin. Check the space remains usable, recovered shortcuts work, and the alert names any path still out of place. |
 | P57 | Start with a scratch `--config` whose name has a 240-character stem and `.toml`, containing `version = 99` and `future_field = true` on separate lines. Check the startup alert identifies the file and backup failure and no replacement layout opens. |
 | P59b | With a scratch config held against replacement (for example read-only or opened exclusively), change a setting and a hotkey in Settings and press OK: Settings reports the save failure, stays open with the draft editable, keeps the previous hotkey working, and makes no external startup or takeover change; Cancel puts the old settings back, and releasing the file then pressing OK commits once and closes Settings. |
@@ -2231,44 +2231,44 @@ refreshed.
 - After Burn's masks and marks were trimmed (2026-11-15), the flames' CPU shading is what is left: about 0.6 ms a frame for a 1200 x 900 space, one `fire()` call per pixel, which multiplies with every space burning at once. Suggested task: shade the flames on the GPU, or a frame ahead on a worker thread as B50 plans for icons.
 - `prune_missing` (`app/files.rs`) still reads every item of a space on the UI thread after an item action (a shell menu command, a drag out, a cut that was pasted elsewhere, a drop onto a lens), and `drag_item_out` calls `Path::exists` on the dragged items. A space that lists files on a share that has stopped answering stalls for seconds per such item then (P52's family); startup no longer does. Suggested task: send these through the icon worker as startup's check goes (`App::request_item_facts`), once it is decided that an item may stay listed for a moment after its file went.
 - An item whose drive or share cannot be reached draws like any other, with a generic icon (2026-11-16, ROADMAP D3). Suggested task: decide whether it should look offline (dimmed, or a badge), and say so in its info tip.
-- Idle wake-ups (`scripts/onscreen/idle.ps1`, O5 first run 2026-11-23): idle CPU passed at 0.0478 % (31.3 ms over 65.34 s, limit 0.1 %), while wake-ups failed at 28.17/s (limit 5/s); busiest thread was `unnamed (deskspace/12)` at 16.14/s (followed by `unnamed (deskspace/33)` at 5.81/s, `unnamed (deskspace/13)` at 2.95/s, `deskspace-icons` at 1.61/s, `deskspace-folder-watch` at 1.31/s; `main` was 0.00/s). Suggested task: inspect what wakes those threads (threadpool/DWM/COM vs. our own waits) and either cut the idle wake-ups or tune O5's threshold.
+- Idle wake-ups (`scripts/onscreen/idle.ps1`, O5 first run 2026-11-23): idle CPU passed at 0.0478 % (31.3 ms over 65.34 s, limit 0.1 %), while wake-ups failed at 28.17/s (limit 5/s); busiest thread was `unnamed (plinth/12)` at 16.14/s (followed by `unnamed (plinth/33)` at 5.81/s, `unnamed (plinth/13)` at 2.95/s, `plinth-icons` at 1.61/s, `plinth-folder-watch` at 1.31/s; `main` was 0.00/s). Suggested task: inspect what wakes those threads (threadpool/DWM/COM vs. our own waits) and either cut the idle wake-ups or tune O5's threshold.
 - `icon_scale` and `space_scale` (`app/view/look.rs`, found 2026-12-01) take the desktop's icon size from `GetViewModeAndIconSize` as physical pixels. In an Explorer window at 125 % the view's icon size is a 96-DPI one: 96 draws an icon of about 120 px. If the desktop's view counts the same way, Match Explorer draws 48 px icons beside Explorer's 60 px at 125 %; not seen on the desktop itself. Suggested task: compare the two at 125 %, and scale the size if they differ.
-- `win32_shield_keeps_spaces_above_rising_desktop_and_releases_cleanly` (`win32/space_window/zorder.rs`, found 2026-12-02) fails every run on the maintainer's machine at `pos1(shadow) < pos1(app)`, at `2e16223` too, while a debug DeskSpace was running. It makes real top-level windows, so the desktop's own z-order may be what it sees. Suggested task: rerun it with no DeskSpace running; if it still fails, scope its z-order reading to its own windows as `647f727` did for the mock shield test. On 2026-12-11 it failed once in a full workspace run on an agent's machine, then passed three runs alone and the next full run, so it is intermittent rather than constant.
+- `win32_shield_keeps_spaces_above_rising_desktop_and_releases_cleanly` (`win32/space_window/zorder.rs`, found 2026-12-02) fails every run on the maintainer's machine at `pos1(shadow) < pos1(app)`, at `2e16223` too, while a debug Plinth was running. It makes real top-level windows, so the desktop's own z-order may be what it sees. Suggested task: rerun it with no Plinth running; if it still fails, scope its z-order reading to its own windows as `647f727` did for the mock shield test. On 2026-12-11 it failed once in a full workspace run on an agent's machine, then passed three runs alone and the next full run, so it is intermittent rather than constant.
 - The icon-download question (`App::ask_icon_consent`, found 2026-12-11 while checking N5c): it takes the foreground with "Download icons" as its default button, about five seconds after a new space asks for an icon. A space a script creates (`--verb new-space`) raises it while the user works in another app, where a keystroke answered it on the agent's run about 0.4 s after it opened. Suggested task: make "No thanks" the default, or hold the question until the user next touches a space.
 - Hide from screen capture's reach (`win32/screen_capture.rs`, found 2026-12-12 in C25d): only a space, its shadow, and its animation overlays leave captures (D34), so a capture still shows the windows it opens that are not its own: the drag ghost and the shell's drag image of a drag from it, an item's info tip, the zoom pop-up with its title, the alignment guides while it moves, and its menus. Suggested task: decide which follow the space they come from; the ghost, the tip, the zoom pop-up, and the guides are runtime-wide, so each needs the space that opened it.
-- A debug readout's dark style (`win32/debug_window/build.rs`, found 2026-12-12): `dark_mode::theme_children` picks a control's class from whether it has a scroll bar when the window is built or restyled, but each update of a readout shows or hides its bar. One that grows past `READOUT_MAX_LINES` while the window is open scrolls on a white bar in dark mode, and one that shrinks keeps `DarkMode_Explorer`'s light border, which the System section's Explorer readout shows. Suggested task: theme a readout again when its bar appears or disappears; a dark border on one that scrolls needs DeskSpace to draw the edit's border, as Notepad++ does.
+- A debug readout's dark style (`win32/debug_window/build.rs`, found 2026-12-12): `dark_mode::theme_children` picks a control's class from whether it has a scroll bar when the window is built or restyled, but each update of a readout shows or hides its bar. One that grows past `READOUT_MAX_LINES` while the window is open scrolls on a white bar in dark mode, and one that shrinks keeps `DarkMode_Explorer`'s light border, which the System section's Explorer readout shows. Suggested task: theme a readout again when its bar appears or disappears; a dark border on one that scrolls needs Plinth to draw the edit's border, as Notepad++ does.
 - `drop_delete_space_with_stored_files_and_rename_item_round_trip` (`app/undo/mod.rs`, found 2026-12-13 in K20): failed once in a full workspace run at its `rename_space_item` assertion, then passed three runs alone and the next two full runs. Its scratch folder is unique to the test and the process, so the likely cause is the `std::fs::rename` of a just-moved `.lnk` losing to a scanner holding the file. Suggested task: if it fails again, log the rename's error in the test's closure before deciding whether to retry.
-- `crates/deskspace-app/src/app/pointer/space_events.rs` (B57, 2026-12-06): 0.0% line coverage (0/77 lines); `Ui`-coupled event routing. Suggested task: extract pure routing decisions or test after R20 introduces a `Ui` seam.
-- `crates/deskspace-app/src/app/debug/simulate.rs` (B57, 2026-12-06): 0.0% line coverage (0/74 lines); debug simulator handlers take `&mut Ui`. Suggested task: cover debug simulator actions after R20 separates `Ui`.
-- `crates/deskspace-app/src/app/debug/system.rs` (B57, 2026-12-06): 0.0% line coverage (0/47 lines); debug system readout formatting. Suggested task: unit-test formatting helpers and cover `Ui` calls after R20.
-- `crates/deskspace-app/src/main.rs` (B57, 2026-12-06): 0.0% line coverage (0/46 lines); binary entry point. Suggested task: keep thin; cover startup logic in `bootstrap.rs` and `cli.rs`.
-- `crates/deskspace-app/src/app/info_tip.rs` (B57, 2026-12-06): 0.0% line coverage (0/44 lines); hover info-tip target resolution calls `Ui`. Suggested task: extract pure target-and-point selection helper with unit tests, or cover after R20.
-- `crates/deskspace-app/src/app/effect.rs` (B57, 2026-12-06): 0.0% line coverage (0/34 lines); `App::run` dispatches `Effect`s to `&mut Ui`. Suggested task: cover `App::run` against a mock `Ui` once R20 introduces the platform trait.
-- `crates/deskspace-app/src/app/debug/config.rs` (B57, 2026-12-06): 0.0% line coverage (0/31 lines); debug config panel actions take `&mut Ui`. Suggested task: cover after R20 separates `Ui`.
-- `crates/deskspace-app/src/app/debug/takeover.rs` (B57, 2026-12-06): 0.0% line coverage (0/14 lines); debug takeover controls take `&mut Ui`. Suggested task: cover after R20 separates `Ui`.
-- `crates/deskspace-app/src/watchdog_main.rs` (B57, 2026-12-06): 0.0% line coverage (0/12 lines); `deskspace-watchdog` binary entry point. Suggested task: keep thin; platform watchdog tests already cover its behavior.
-- `crates/deskspace-app/src/cli.rs` (B57, 2026-12-06): 0.0% line coverage (0/9 lines); `Cli::placement()` and `clap` flag parsing are untested. Suggested task: add unit tests for `Cli::try_parse_from` and `Cli::placement()`.
-- `crates/deskspace-core/src/id.rs` (B57, 2026-12-06): 0.0% line coverage (0/6 lines); `Display` impls for `SpaceId` and `ItemId` are never hit in unit tests. Suggested task: add a unit test asserting `space#<n>` and `item#<n>` formatting.
-- `crates/deskspace-app/src/app/debug/mod.rs` (B57, 2026-12-06): 4.7% line coverage (15/321 lines); debug window control dispatch and panel state. Suggested task: unit-test pure debug control state and cover `Ui` dispatch after R20.
-- `crates/deskspace-app/src/app/view/layer.rs` (B57, 2026-12-06): 13.7% line coverage (29/212 lines); desktop layer and takeover sync. Suggested task: extract pure reconciliation decisions and add unit tests, covering `Ui` paths after R20.
-- `crates/deskspace-app/src/app/pointer/hover.rs` (B57, 2026-12-06): 20.4% line coverage (41/201 lines); hover and cursor state updates. Suggested task: move pure hover/cursor transitions into tested helpers (and return `Effect`s per R17).
-- `crates/deskspace-app/src/app/menus/mod.rs` (B57, 2026-12-06): 22.7% line coverage (130/572 lines); menu display and command dispatch. Suggested task: test menu action handling as pure `Effect`-returning decisions per R17.
-- `crates/deskspace-app/src/app/settings_session.rs` (B57, 2026-12-06): 26.6% line coverage (182/685 lines); settings window open, preview, Apply, and Cancel orchestration. Suggested task: add unit tests for pure session/preview helpers and cover `Ui` paths after R20.
-- `crates/deskspace-app/src/app/drag.rs` (B57, 2026-12-06): 27.2% line coverage (80/294 lines); drag-to-rearrange and drag-out handlers. Suggested task: add unit tests for pure drag state transitions and cover OLE drag-out after R20.
-- `crates/deskspace-app/src/app/clipboard.rs` (B57, 2026-12-06): 27.2% line coverage (70/257 lines); cut/copy/paste handlers. Suggested task: test pure clipboard target and validation logic; cover `Ui` clipboard calls after R20.
-- `crates/deskspace-app/src/app/update.rs` (B57, 2026-12-06): 27.6% line coverage (78/283 lines); update-check/download/install state handling. Suggested task: add unit tests for `UpdateState` transitions and quiet-moment gating.
-- `crates/deskspace-app/src/app/hotkeys.rs` (B57, 2026-12-06): 28.3% line coverage (13/46 lines); global hotkey registration wrapper. Suggested task: cover `Hotkeys` slot registration logic against a `Ui` seam after R20.
-- `crates/deskspace-app/src/app/debug/input.rs` (B57, 2026-12-06): 30.0% line coverage (21/70 lines); debug input state formatting and controls. Suggested task: unit-test formatting helpers and cover `Ui` actions after R20.
-- `crates/deskspace-app/src/app/wheel.rs` (B57, 2026-12-06): 31.3% line coverage (26/83 lines); mouse wheel dispatch (`on_wheel` / scrolling). Suggested task: add unit tests for scroll clamping and cover `Ui` refresh after R20.
-- `crates/deskspace-app/src/app/debug/typography.rs` (B57, 2026-12-06): 34.8% line coverage (64/184 lines); debug typography controls. Suggested task: unit-test pure font-draft state helpers and cover `Ui` updates after R20.
-- `crates/deskspace-app/src/app/debug/diagnostics.rs` (B57, 2026-12-06): 35.2% line coverage (38/108 lines); diagnostics text builders and copy action. Suggested task: unit-test diagnostics formatting helpers.
-- `crates/deskspace-app/src/app/debug/animations.rs` (B57, 2026-12-06): 36.1% line coverage (48/133 lines); debug animation preview controls. Suggested task: unit-test control choices and cover `Ui` preview dispatch after R20.
-- `crates/deskspace-app/src/app/pointer/mod.rs` (B57, 2026-12-06): 37.8% line coverage (163/431 lines); pointer gesture state machine and `Ui` dispatch. Suggested task: extract pure gesture transitions per R17 and add unit tests.
-- `crates/deskspace-app/src/app/debug/windows.rs` (B57, 2026-12-06): 39.1% line coverage (36/92 lines); debug Windows section controls. Suggested task: unit-test table formatting and cover `Ui` toggles after R20.
-- `crates/deskspace-app/src/app/debug/table.rs` (B57, 2026-12-06): 40.9% line coverage (9/22 lines); `DebugSectionId::title()` is uncovered in tests. Suggested task: add a unit test checking `DebugSectionId::ALL` titles are non-empty and unique.
-- `crates/deskspace-app/src/app.rs` (B57, 2026-12-06): 42.2% line coverage (242/574 lines); `EventHandler::on_event` and lifecycle handlers. Suggested task: move pure event decisions to `Effect`-returning helpers and cover `on_event` after R20.
-- `crates/deskspace-app/src/app/files/mod.rs` (B57, 2026-12-06): 42.4% line coverage (153/361 lines); drop, prune, and file-transfer handlers. Suggested task: add unit tests for pure drop/prune planning and cover `Ui` file ops after R20.
-- `crates/deskspace-app/src/app/fonts.rs` (B57, 2026-12-06): 43.8% line coverage (21/48 lines); typography sync and font list loading. Suggested task: cover `Ui::set_typography` / font-load paths after R20.
-- `crates/deskspace-app/src/bootstrap.rs` (B57, 2026-12-06): 44.2% line coverage (92/208 lines); startup initialization, single-instance handoff, and seeding. Suggested task: unit-test pure startup/handoff helpers and cover `Ui` startup after R20.
-- `crates/deskspace-app/src/app/rename.rs` (B57, 2026-12-06): 45.3% line coverage (190/419 lines); inline rename lifecycle and caret timer. Suggested task: cover `Ui::capture_text_input` / rename commit edge cases after R20.
-- `crates/deskspace-app/src/app/visibility.rs` (B57, 2026-12-06): 47.1% line coverage (40/85 lines); show/hide, desktop verbs, and autostart sync. Suggested task: extract pure visibility transitions per R17 and cover registry/UI calls after R20.
+- `crates/plinth-app/src/app/pointer/space_events.rs` (B57, 2026-12-06): 0.0% line coverage (0/77 lines); `Ui`-coupled event routing. Suggested task: extract pure routing decisions or test after R20 introduces a `Ui` seam.
+- `crates/plinth-app/src/app/debug/simulate.rs` (B57, 2026-12-06): 0.0% line coverage (0/74 lines); debug simulator handlers take `&mut Ui`. Suggested task: cover debug simulator actions after R20 separates `Ui`.
+- `crates/plinth-app/src/app/debug/system.rs` (B57, 2026-12-06): 0.0% line coverage (0/47 lines); debug system readout formatting. Suggested task: unit-test formatting helpers and cover `Ui` calls after R20.
+- `crates/plinth-app/src/main.rs` (B57, 2026-12-06): 0.0% line coverage (0/46 lines); binary entry point. Suggested task: keep thin; cover startup logic in `bootstrap.rs` and `cli.rs`.
+- `crates/plinth-app/src/app/info_tip.rs` (B57, 2026-12-06): 0.0% line coverage (0/44 lines); hover info-tip target resolution calls `Ui`. Suggested task: extract pure target-and-point selection helper with unit tests, or cover after R20.
+- `crates/plinth-app/src/app/effect.rs` (B57, 2026-12-06): 0.0% line coverage (0/34 lines); `App::run` dispatches `Effect`s to `&mut Ui`. Suggested task: cover `App::run` against a mock `Ui` once R20 introduces the platform trait.
+- `crates/plinth-app/src/app/debug/config.rs` (B57, 2026-12-06): 0.0% line coverage (0/31 lines); debug config panel actions take `&mut Ui`. Suggested task: cover after R20 separates `Ui`.
+- `crates/plinth-app/src/app/debug/takeover.rs` (B57, 2026-12-06): 0.0% line coverage (0/14 lines); debug takeover controls take `&mut Ui`. Suggested task: cover after R20 separates `Ui`.
+- `crates/plinth-app/src/watchdog_main.rs` (B57, 2026-12-06): 0.0% line coverage (0/12 lines); `plinth-watchdog` binary entry point. Suggested task: keep thin; platform watchdog tests already cover its behavior.
+- `crates/plinth-app/src/cli.rs` (B57, 2026-12-06): 0.0% line coverage (0/9 lines); `Cli::placement()` and `clap` flag parsing are untested. Suggested task: add unit tests for `Cli::try_parse_from` and `Cli::placement()`.
+- `crates/plinth-core/src/id.rs` (B57, 2026-12-06): 0.0% line coverage (0/6 lines); `Display` impls for `SpaceId` and `ItemId` are never hit in unit tests. Suggested task: add a unit test asserting `space#<n>` and `item#<n>` formatting.
+- `crates/plinth-app/src/app/debug/mod.rs` (B57, 2026-12-06): 4.7% line coverage (15/321 lines); debug window control dispatch and panel state. Suggested task: unit-test pure debug control state and cover `Ui` dispatch after R20.
+- `crates/plinth-app/src/app/view/layer.rs` (B57, 2026-12-06): 13.7% line coverage (29/212 lines); desktop layer and takeover sync. Suggested task: extract pure reconciliation decisions and add unit tests, covering `Ui` paths after R20.
+- `crates/plinth-app/src/app/pointer/hover.rs` (B57, 2026-12-06): 20.4% line coverage (41/201 lines); hover and cursor state updates. Suggested task: move pure hover/cursor transitions into tested helpers (and return `Effect`s per R17).
+- `crates/plinth-app/src/app/menus/mod.rs` (B57, 2026-12-06): 22.7% line coverage (130/572 lines); menu display and command dispatch. Suggested task: test menu action handling as pure `Effect`-returning decisions per R17.
+- `crates/plinth-app/src/app/settings_session.rs` (B57, 2026-12-06): 26.6% line coverage (182/685 lines); settings window open, preview, Apply, and Cancel orchestration. Suggested task: add unit tests for pure session/preview helpers and cover `Ui` paths after R20.
+- `crates/plinth-app/src/app/drag.rs` (B57, 2026-12-06): 27.2% line coverage (80/294 lines); drag-to-rearrange and drag-out handlers. Suggested task: add unit tests for pure drag state transitions and cover OLE drag-out after R20.
+- `crates/plinth-app/src/app/clipboard.rs` (B57, 2026-12-06): 27.2% line coverage (70/257 lines); cut/copy/paste handlers. Suggested task: test pure clipboard target and validation logic; cover `Ui` clipboard calls after R20.
+- `crates/plinth-app/src/app/update.rs` (B57, 2026-12-06): 27.6% line coverage (78/283 lines); update-check/download/install state handling. Suggested task: add unit tests for `UpdateState` transitions and quiet-moment gating.
+- `crates/plinth-app/src/app/hotkeys.rs` (B57, 2026-12-06): 28.3% line coverage (13/46 lines); global hotkey registration wrapper. Suggested task: cover `Hotkeys` slot registration logic against a `Ui` seam after R20.
+- `crates/plinth-app/src/app/debug/input.rs` (B57, 2026-12-06): 30.0% line coverage (21/70 lines); debug input state formatting and controls. Suggested task: unit-test formatting helpers and cover `Ui` actions after R20.
+- `crates/plinth-app/src/app/wheel.rs` (B57, 2026-12-06): 31.3% line coverage (26/83 lines); mouse wheel dispatch (`on_wheel` / scrolling). Suggested task: add unit tests for scroll clamping and cover `Ui` refresh after R20.
+- `crates/plinth-app/src/app/debug/typography.rs` (B57, 2026-12-06): 34.8% line coverage (64/184 lines); debug typography controls. Suggested task: unit-test pure font-draft state helpers and cover `Ui` updates after R20.
+- `crates/plinth-app/src/app/debug/diagnostics.rs` (B57, 2026-12-06): 35.2% line coverage (38/108 lines); diagnostics text builders and copy action. Suggested task: unit-test diagnostics formatting helpers.
+- `crates/plinth-app/src/app/debug/animations.rs` (B57, 2026-12-06): 36.1% line coverage (48/133 lines); debug animation preview controls. Suggested task: unit-test control choices and cover `Ui` preview dispatch after R20.
+- `crates/plinth-app/src/app/pointer/mod.rs` (B57, 2026-12-06): 37.8% line coverage (163/431 lines); pointer gesture state machine and `Ui` dispatch. Suggested task: extract pure gesture transitions per R17 and add unit tests.
+- `crates/plinth-app/src/app/debug/windows.rs` (B57, 2026-12-06): 39.1% line coverage (36/92 lines); debug Windows section controls. Suggested task: unit-test table formatting and cover `Ui` toggles after R20.
+- `crates/plinth-app/src/app/debug/table.rs` (B57, 2026-12-06): 40.9% line coverage (9/22 lines); `DebugSectionId::title()` is uncovered in tests. Suggested task: add a unit test checking `DebugSectionId::ALL` titles are non-empty and unique.
+- `crates/plinth-app/src/app.rs` (B57, 2026-12-06): 42.2% line coverage (242/574 lines); `EventHandler::on_event` and lifecycle handlers. Suggested task: move pure event decisions to `Effect`-returning helpers and cover `on_event` after R20.
+- `crates/plinth-app/src/app/files/mod.rs` (B57, 2026-12-06): 42.4% line coverage (153/361 lines); drop, prune, and file-transfer handlers. Suggested task: add unit tests for pure drop/prune planning and cover `Ui` file ops after R20.
+- `crates/plinth-app/src/app/fonts.rs` (B57, 2026-12-06): 43.8% line coverage (21/48 lines); typography sync and font list loading. Suggested task: cover `Ui::set_typography` / font-load paths after R20.
+- `crates/plinth-app/src/bootstrap.rs` (B57, 2026-12-06): 44.2% line coverage (92/208 lines); startup initialization, single-instance handoff, and seeding. Suggested task: unit-test pure startup/handoff helpers and cover `Ui` startup after R20.
+- `crates/plinth-app/src/app/rename.rs` (B57, 2026-12-06): 45.3% line coverage (190/419 lines); inline rename lifecycle and caret timer. Suggested task: cover `Ui::capture_text_input` / rename commit edge cases after R20.
+- `crates/plinth-app/src/app/visibility.rs` (B57, 2026-12-06): 47.1% line coverage (40/85 lines); show/hide, desktop verbs, and autostart sync. Suggested task: extract pure visibility transitions per R17 and cover registry/UI calls after R20.

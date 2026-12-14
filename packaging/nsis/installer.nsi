@@ -1,13 +1,13 @@
-; DeskSpace NSIS installer template.
+; Plinth NSIS installer template.
 ;
 ; Vendored from cargo-packager 0.11.8's default
 ; `crates/packager/src/package/nsis/installer.nsi` (MIT OR Apache-2.0) and
 ; rendered by cargo-packager through Handlebars. Keep it in step with the
 ; pinned cargo-packager version when that dependency is bumped.
 ;
-; Two DeskSpace edits are marked `; DeskSpace:` below:
-;   1. install into `%LocalAppData%\DeskSpace.App`, a sibling of the user's
-;      data at `%LocalAppData%\DeskSpace` (see ROADMAP D6), and
+; Two Plinth edits are marked `; Plinth:` below:
+;   1. install into `%LocalAppData%\Plinth.App`, a sibling of the user's
+;      data at `%LocalAppData%\Plinth` (see ROADMAP D6), and
 ;   2. on uninstall, remove the per-user Run value and the desktop
 ;      "Show spaces" verb the app writes (F-34; `win32/autostart.rs` and
 ;      `win32/desktop_entry.rs`).
@@ -416,9 +416,9 @@ Function .onInit
         StrCpy $INSTDIR "$PROGRAMFILES\${PRODUCTNAME}"
       ${EndIf}
     !else if "${INSTALLMODE}" == "currentUser"
-      ; DeskSpace: `%LocalAppData%\DeskSpace.App`, not the NSIS default
-      ; `%LocalAppData%\DeskSpace`, which is the parent of the user's stored
-      ; files (`...\DeskSpace\data`). Uninstalling must never delete them
+      ; Plinth: `%LocalAppData%\Plinth.App`, not the NSIS default
+      ; `%LocalAppData%\Plinth`, which is the parent of the user's stored
+      ; files (`...\Plinth\data`). Uninstalling must never delete them
       ; (ROADMAP D6).
       StrCpy $INSTDIR "$LOCALAPPDATA\${PRODUCTNAME}.App"
     !endif
@@ -652,10 +652,16 @@ Section Uninstall
 
   DeleteRegValue HKCU "${MANUPRODUCTKEY}" "Installer Language"
 
-  ; DeskSpace: remove the per-user integration the app writes, so no stale
-  ; entry survives the uninstall (F-34, ROADMAP D6). The stored files and the
-  ; config are left untouched.
+  ; Plinth: remove the per-user integration the app writes (plus any legacy
+  ; DeskSpace entries), so no stale entry survives the uninstall (F-34,
+  ; ROADMAP D6). The stored files and the config are left untouched.
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Plinth"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "DeskSpace"
+  DeleteRegKey HKCU "Software\Classes\DesktopBackground\Shell\PlinthNewSpace"
+  DeleteRegKey HKCU "Software\Classes\DesktopBackground\Shell\PlinthSettings"
+  DeleteRegKey HKCU "Software\Classes\DesktopBackground\Shell\PlinthShowSpaces"
+  DeleteRegKey HKCU "Software\Classes\DesktopBackground\Shell\DeskSpaceNewSpace"
+  DeleteRegKey HKCU "Software\Classes\DesktopBackground\Shell\DeskSpaceSettings"
   DeleteRegKey HKCU "Software\Classes\DesktopBackground\Shell\DeskSpaceShowSpaces"
 
   ; Delete app data
