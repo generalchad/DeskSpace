@@ -48,10 +48,12 @@ pub(crate) enum Timer {
     FoldTick = 17,
     /// Masking a space again after the pointer left it (`app/privacy.rs`).
     PrivacyMask = 18,
+    /// Checking whether a seasonal app icon started or ended (`app/seasonal.rs`).
+    SeasonalIcon = 19,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 18] = [
+    pub(crate) const ALL: [Self; 19] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -70,6 +72,7 @@ impl Timer {
         Self::LensWindow,
         Self::FoldTick,
         Self::PrivacyMask,
+        Self::SeasonalIcon,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {

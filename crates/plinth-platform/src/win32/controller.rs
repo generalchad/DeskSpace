@@ -18,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     PostQuitMessage, RegisterWindowMessageW, SPI_SETCLIENTAREAANIMATION, SPI_SETDESKWALLPAPER,
     WM_CLIPBOARDUPDATE, WM_CLOSE, WM_CONTEXTMENU, WM_COPYDATA, WM_DESTROY, WM_DISPLAYCHANGE,
     WM_DWMCOLORIZATIONCOLORCHANGED, WM_ENDSESSION, WM_HOTKEY, WM_INPUT, WM_POWERBROADCAST,
-    WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
+    WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_TIMECHANGE, WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{PCWSTR, w};
 
@@ -125,6 +125,7 @@ fn event_for(message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<Event> {
         // SetTimer with no callback posts WM_TIMER; wParam is the timer id.
         // https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-timer
         WM_TIMER => Event::Timer { id: wparam.0 },
+        WM_TIMECHANGE => Event::TimeChanged,
         WM_CLIPBOARDUPDATE => Event::ClipboardChanged,
         messages::TRAY_CALLBACK => tray_event(wparam, lparam)?,
         messages::SHOW_SPACES => Event::Verb(Verb::Show),
@@ -277,7 +278,7 @@ unsafe extern "system" fn wndproc(
                 LRESULT(0)
             }
             _ if message != 0 && message == TASKBAR_CREATED.load(Ordering::SeqCst) => {
-                tray::add(window, &runtime::tray_tooltip());
+                tray::add(window, &runtime::tray_tooltip(), runtime::app_icon());
                 // Explorer restarted and recreated its desktop listview; hide
                 // it again if takeover is on, and re-anchor over the new host.
                 desktop_icons::rehide_if_active();
@@ -302,6 +303,7 @@ mod tests {
     fn posted_messages_carry_their_payload() {
         assert_eq!(event(messages::WAKE, 7, 0), Some(Event::Wake { id: 7 }));
         assert_eq!(event(WM_TIMER, 3, 0), Some(Event::Timer { id: 3 }));
+        assert_eq!(event(WM_TIMECHANGE, 0, 0), Some(Event::TimeChanged));
         assert_eq!(event(WM_HOTKEY, 2, 0), Some(Event::Hotkey { id: 2 }));
         assert_eq!(
             event(messages::TYPE_KEY, 'k' as usize, 0),

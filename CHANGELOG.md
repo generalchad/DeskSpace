@@ -9,11 +9,13 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- **Seasonal holiday icon switching**: added a calendar-driven icon schedule (`SEASONAL_ICONS`) that automatically swaps the tray, Settings, and Debug window icons to a diagonal ROYGBIV rainbow column plinth during Pride Month (June 1–30), updating live at midnight and on system clock changes.
+
 - **Type to filter items**: added an optional **Type to filter items** toggle under Settings > Plinth > Desktop (off by default to preserve Windows type-to-select). When enabled, typing in a space or lens opens and types directly into the inline filter bar.
 
 ### Changed
 
-- Replaced the application icon (`assets/plinth.ico`) and README logo (`docs/media/logo.png`) with a freestanding flat Roman Doric column plinth matching the Plinth name.
+- Replaced the application icon (`assets/plinth.ico`) and README logo (`docs/media/logo.png`) with a larger, bolder freestanding flat Roman Pompeian blue Doric column plinth.
 
 - Moved the inline search/filter bar into the space's title bar (beside the title or tabs on wide spaces, spanning the title slot on narrow spaces) so filtering no longer shifts items down.
 

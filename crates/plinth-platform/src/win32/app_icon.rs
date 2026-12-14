@@ -1,6 +1,7 @@
 //! The application icon the build script embeds, loaded at the sizes the
 //! tray and each top-level window need.
 
+use plinth_core::AppIcon;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -21,26 +22,41 @@ use crate::win32::drag_image;
 /// of a name, encoded as the raw value `1`. It is deliberately the value 1 and
 /// not an aligned dangling pointer.
 /// https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-makeintresourcew
-const ICON_RESOURCE: PCWSTR = PCWSTR(std::ptr::without_provenance::<u16>(1));
+fn resource(icon: AppIcon) -> PCWSTR {
+    PCWSTR(std::ptr::without_provenance::<u16>(usize::from(
+        icon.resource_id(),
+    )))
+}
 
-/// Loads icon resource 1 (embedded by the build script) at `size` pixels
-/// square, picking the closest image in the `.ico`. It is not `LR_SHARED`, so
-/// the returned handle is the caller's to destroy.
-/// https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-loadimagew
-pub(crate) fn load(size: i32) -> Result<HICON> {
-    // SAFETY: the module handle is this process, and resource 1 is the icon the
-    // build script embedded; the returned handle is a fresh, unshared icon.
+fn load_resource(icon: AppIcon, size: i32) -> Result<HICON> {
+    // SAFETY: the module handle is this process, and the resource id matches
+    // an icon the build script embedded; the returned handle is unshared.
     unsafe {
         let instance = GetModuleHandleW(None)?;
         let handle = LoadImageW(
             Some(instance.into()),
-            ICON_RESOURCE,
+            resource(icon),
             IMAGE_ICON,
             size,
             size,
             LR_DEFAULTCOLOR,
         )?;
         Ok(HICON(handle.0))
+    }
+}
+
+/// Loads `icon`'s embedded resource at `size` pixels square, falling back to
+/// `AppIcon::Default` if a seasonal resource is missing. It is not `LR_SHARED`,
+/// so the returned handle is the caller's to destroy.
+/// https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-loadimagew
+pub(crate) fn load(icon: AppIcon, size: i32) -> Result<HICON> {
+    match load_resource(icon, size) {
+        Ok(handle) => Ok(handle),
+        Err(error) if icon != AppIcon::Default => {
+            tracing::debug!(?icon, %error, "seasonal icon missing; falling back to default");
+            load_resource(AppIcon::Default, size)
+        }
+        Err(error) => Err(error),
     }
 }
 
@@ -78,9 +94,24 @@ pub(crate) struct WindowIcons {
 }
 
 impl WindowIcons {
-    /// Loads both sizes for `window`'s DPI with `badge` and sets them on it
-    /// and its class.
-    pub(crate) fn set(window: HWND, badge: Badge) -> Self {
+    /// Loads both sizes for `window`'s DPI with `icon` and `badge` and sets
+    /// them on it and its class.
+    pub(crate) fn set(window: HWND, icon: AppIcon, badge: Badge) -> Self {
+        let mut icons = Self {
+            window: Some(window),
+            big: None,
+            small: None,
+        };
+        icons.update(icon, badge);
+        icons
+    }
+
+    /// Replaces the window's big and small icons in place, destroying the old
+    /// handles only after Windows receives the new ones.
+    pub(crate) fn update(&mut self, app_icon: AppIcon, badge: Badge) {
+        let Some(window) = self.window else {
+            return;
+        };
         let dpi = window_dpi(window);
         // SAFETY: plain metric queries for a known DPI.
         let (big_size, small_size) = unsafe {
@@ -89,20 +120,16 @@ impl WindowIcons {
                 GetSystemMetricsForDpi(SM_CXSMICON, dpi),
             )
         };
-        let icons = Self {
-            window: Some(window),
-            big: load_badged(big_size, badge),
-            small: load_badged(small_size, badge),
-        };
+        let next_big = load_badged(app_icon, big_size, badge);
+        let next_small = load_badged(app_icon, small_size, badge);
         let slots = [
-            (ICON_BIG, GCLP_HICON, icons.big),
-            (ICON_SMALL, GCLP_HICONSM, icons.small),
+            (ICON_BIG, GCLP_HICON, &mut self.big, next_big),
+            (ICON_SMALL, GCLP_HICONSM, &mut self.small, next_small),
         ];
-        for (kind, class_slot, icon) in slots {
-            let Some(icon) = icon else { continue };
-            // SAFETY: `window` is live and `icon` stays alive until this value
-            // is dropped with the window's state, which first clears the
-            // class slot.
+        for (kind, class_slot, current, next) in slots {
+            let Some(icon) = next else { continue };
+            // SAFETY: `window` is live and `icon` stays alive until replaced
+            // here or dropped with the window's state.
             unsafe {
                 SendMessageW(
                     window,
@@ -112,8 +139,14 @@ impl WindowIcons {
                 );
                 SetClassLongPtrW(window, class_slot, icon.0 as isize);
             }
+            if let Some(old) = current.replace(icon) {
+                // SAFETY: `old` was replaced in both `WM_SETICON` and the class
+                // slot above, and is unshared.
+                unsafe {
+                    let _ = DestroyIcon(old);
+                }
+            }
         }
-        icons
     }
 }
 
@@ -141,11 +174,11 @@ impl Drop for WindowIcons {
 
 /// The application icon at `size` with `badge`, or the plain icon when the
 /// badge cannot be drawn.
-fn load_badged(size: i32, badge: Badge) -> Option<HICON> {
-    let plain = match load(size) {
+fn load_badged(app_icon: AppIcon, size: i32, badge: Badge) -> Option<HICON> {
+    let plain = match load(app_icon, size) {
         Ok(icon) => icon,
         Err(error) => {
-            tracing::warn!(%error, size, "could not load the application icon");
+            tracing::warn!(?app_icon, %error, size, "could not load the application icon");
             return None;
         }
     };

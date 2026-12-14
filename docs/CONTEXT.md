@@ -887,7 +887,10 @@ one arm in `App::on_event`, whose match is exhaustive.
   `Event::Verb`.
 - The tray, settings, and debug windows take their icons from the embedded
   resource (`app_icon`); each window owns its big and small sizes, and the
-  debug window's copy carries its badge.
+  debug window's copy carries its badge. `SEASONAL_ICONS`
+  (`plinth-core/src/app_icon.rs`) selects the active `AppIcon` from the local
+  calendar date at startup and swaps live via `Ui::set_app_icon` across
+  midnight and on `WM_TIMECHANGE`.
 
 ### Space windows (`win32/space_window/`, `win32/dwm.rs`)
 

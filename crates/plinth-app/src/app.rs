@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use plinth_config::{Config, ConfigStore};
 use plinth_core::geometry::Point;
-use plinth_core::{Command, ItemId, SpaceId, UnavailableReason};
+use plinth_core::{AppIcon, Command, ItemId, SpaceId, UnavailableReason};
 use plinth_platform::{
     ClipboardAction, Event, EventHandler, FactBatch, IconCache, IconUser, Play, SelectionKey,
     TrayEvent, Ui, Verb, WatchKey, Way, ZoomAction, cursor_pos, desktop_display_since,
@@ -39,6 +39,7 @@ mod persist;
 mod pointer;
 mod privacy;
 mod rename;
+mod seasonal;
 mod selection;
 mod settings_backup;
 mod settings_session;
@@ -303,6 +304,8 @@ pub struct App {
     undo: UndoStack,
     /// The type scale last handed to the platform (`app/fonts.rs`).
     fonts: fonts::Fonts,
+    /// Active seasonal application icon (`app/seasonal.rs`).
+    pub(crate) app_icon: AppIcon,
 }
 
 impl App {
@@ -357,6 +360,7 @@ impl App {
             animation_tweak: AnimationTweak::default(),
             undo: UndoStack::default(),
             fonts: fonts::Fonts::default(),
+            app_icon: AppIcon::Default,
         }
     }
 
@@ -488,6 +492,7 @@ impl App {
             Timer::LensWindow => self.sync_watches(ui),
             Timer::FoldTick => self.on_fold_tick(ui, std::time::Instant::now()),
             Timer::PrivacyMask => self.on_privacy_tick(ui, std::time::Instant::now()),
+            Timer::SeasonalIcon => self.sync_seasonal_icon(ui),
         }
     }
 
@@ -563,6 +568,7 @@ impl App {
             self.on_verb(ui, verb);
         }
         self.sync_update_schedule(ui);
+        self.sync_seasonal_icon(ui);
         // Read the title icons' sets off this thread; a missing set
         // asks or downloads, and the wake repaints the spaces.
         for spec in SpaceIcons::sets_in_use(self.config.desktop.spaces()) {
@@ -701,6 +707,7 @@ impl EventHandler for App {
                 self.refresh_settings(ui);
             }
             Event::WallpaperChanged => self.on_wallpaper_changed(ui),
+            Event::TimeChanged => self.sync_seasonal_icon(ui),
             Event::CloseRequested => self.on_close_requested(ui),
         }
         // Item facts the worker read are applied here, after whichever event

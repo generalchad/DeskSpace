@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod animation;
+pub mod app_icon;
 pub mod command;
 pub mod desktop;
 pub mod desktop_layer;
@@ -33,6 +34,7 @@ pub mod wildcard;
 mod sort;
 mod tab_group;
 
+pub use app_icon::{AppIcon, CalendarWindow, SEASONAL_ICONS, SeasonalIcon, app_icon_for_date};
 pub use command::{Command, CommandOutcome, Touched};
 pub use desktop::Desktop;
 pub use desktop_layer::DesktopLayer;

@@ -159,7 +159,7 @@ pub(crate) fn create(panel: &DebugPanel, dark: bool) -> Result<HWND, PlatformErr
             state.console_controls = console_controls;
         });
         build_panel(hwnd, panel);
-        let icons = WindowIcons::set(hwnd, Badge::Debug);
+        let icons = WindowIcons::set(hwnd, runtime::app_icon(), Badge::Debug);
         with_state(hwnd, |state| state.icons = icons);
         dark_mode::set_caption_dark(hwnd, dark);
         dark_mode::theme_children(hwnd, dark);
@@ -167,6 +167,21 @@ pub(crate) fn create(panel: &DebugPanel, dark: bool) -> Result<HWND, PlatformErr
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);
         Ok(hwnd)
+    }
+}
+
+/// Updates the debug window's title-bar and taskbar icons in place.
+pub(crate) fn set_app_icon(hwnd: HWND, icon: plinth_core::AppIcon) {
+    // SAFETY: `hwnd` is the live debug window; each state borrow ends before
+    // `icons.update` sends `WM_SETICON`.
+    let Some(mut icons) = (unsafe { with_state(hwnd, |state| std::mem::take(&mut state.icons)) })
+    else {
+        return;
+    };
+    icons.update(icon, Badge::Debug);
+    // SAFETY: `hwnd` is still live on the UI thread and no borrow is held.
+    unsafe {
+        with_state(hwnd, |state| state.icons = icons);
     }
 }
 

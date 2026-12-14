@@ -576,6 +576,28 @@ impl Ui {
         }
     }
 
+    /// Updates the tray, Settings, and Debug window icons to `icon`.
+    pub fn set_app_icon(&mut self, icon: plinth_core::AppIcon) {
+        let Some((controller, tooltip, settings, debug)) = with_runtime(|runtime| {
+            runtime.app_icon = icon;
+            (
+                runtime.controller,
+                runtime.tray_tooltip.clone(),
+                runtime.settings,
+                runtime.debug,
+            )
+        }) else {
+            return;
+        };
+        tray::set_icon(controller, &tooltip, icon);
+        if let Some(hwnd) = settings {
+            settings_window::set_app_icon(hwnd, icon);
+        }
+        if let Some(hwnd) = debug {
+            debug_window::set_app_icon(hwnd, icon);
+        }
+    }
+
     /// Ends the message loop after the current event. `CloseRequested` is
     /// delivered first.
     pub fn quit(&mut self) {

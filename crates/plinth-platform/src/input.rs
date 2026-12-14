@@ -398,6 +398,8 @@ pub enum Event {
     SystemAnimationsChanged,
     /// Desktop wallpaper or display configuration changed; Mica spaces repaint.
     WallpaperChanged,
+    /// Windows reported a system clock change (`WM_TIMECHANGE`).
+    TimeChanged,
     /// A zoom pop-up button was clicked (see `Ui::show_zoom_bar`).
     Zoom(ZoomAction),
     /// The color picker's recent colors changed after a pick, most recent

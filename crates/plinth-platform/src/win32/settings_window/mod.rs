@@ -390,7 +390,7 @@ pub(crate) fn create(form: &SettingsForm, dark: bool) -> Result<HWND, PlatformEr
             return Err(error);
         }
 
-        let icons = WindowIcons::set(hwnd, Badge::None);
+        let icons = WindowIcons::set(hwnd, runtime::app_icon(), Badge::None);
         with_state(hwnd, |state| state.icons = icons);
         // Mica in the caption, like other Windows 11 settings windows. The
         // client area stays opaque because classic controls do not support
@@ -411,6 +411,21 @@ pub(crate) fn create(form: &SettingsForm, dark: bool) -> Result<HWND, PlatformEr
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);
         Ok(hwnd)
+    }
+}
+
+/// Updates the settings window's title-bar and taskbar icons in place.
+pub(crate) fn set_app_icon(hwnd: HWND, icon: plinth_core::AppIcon) {
+    // SAFETY: `hwnd` is the live settings window; each state borrow ends before
+    // `icons.update` sends `WM_SETICON`.
+    let Some(mut icons) = (unsafe { with_state(hwnd, |state| std::mem::take(&mut state.icons)) })
+    else {
+        return;
+    };
+    icons.update(icon, Badge::None);
+    // SAFETY: `hwnd` is still live on the UI thread and no borrow is held.
+    unsafe {
+        with_state(hwnd, |state| state.icons = icons);
     }
 }
 

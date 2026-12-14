@@ -69,6 +69,8 @@ pub struct RunOptions {
     /// inspected without uncovering the desktop.
     pub on_top: bool,
     pub tray_tooltip: String,
+    /// Initial application icon variant, resolved from today's local date.
+    pub app_icon: plinth_core::AppIcon,
     /// The settings file's instance key, which titles the controller window
     /// so a second launch of the same settings file can find it.
     pub instance_key: String,
@@ -111,6 +113,7 @@ struct Runtime {
     /// The menu theme last flushed, so an unchanged mode skips the flush.
     menus_dark: Option<bool>,
     tray_tooltip: String,
+    app_icon: plinth_core::AppIcon,
     close_dispatched: bool,
     /// Set by `Ui::quit_after` while the spaces play their way out before
     /// the teardown (ROADMAP D13).
@@ -173,6 +176,11 @@ fn with_runtime<R>(f: impl FnOnce(&mut Runtime) -> R) -> Option<R> {
 /// The controller window, once the runtime is up.
 pub(crate) fn controller_window() -> Option<HWND> {
     with_runtime(|runtime| runtime.controller)
+}
+
+/// Active application icon variant for newly created windows and tray rebuilds.
+pub(crate) fn app_icon() -> plinth_core::AppIcon {
+    with_runtime(|runtime| runtime.app_icon).unwrap_or_default()
 }
 
 /// Delivers `event` to the handler, or queues it if the handler is already
@@ -516,6 +524,7 @@ pub fn run(options: RunOptions, handler: Box<dyn EventHandler>) -> Result<(), Pl
             ui_dark: false,
             menus_dark: None,
             tray_tooltip: options.tray_tooltip.clone(),
+            app_icon: options.app_icon,
             close_dispatched: false,
             leaving: false,
             drag_ghost: None,
@@ -531,7 +540,7 @@ pub fn run(options: RunOptions, handler: Box<dyn EventHandler>) -> Result<(), Pl
         elapsed_ms = crate::startup_millis(),
         "startup: runtime made"
     );
-    tray::add(controller, &options.tray_tooltip);
+    tray::add(controller, &options.tray_tooltip, options.app_icon);
     console::install(controller);
     if host.is_none() {
         desktop_watch::start(controller);

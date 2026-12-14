@@ -3,10 +3,10 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use plinth_config::{Config, ConfigError, ConfigStore, SettingsBackup, ThemeFile};
-use plinth_core::{Command, Desktop, ItemFacts, Rect};
+use plinth_core::{Command, Desktop, ItemFacts, Rect, app_icon_for_date};
 use plinth_platform::{
     Placement, RunOptions, Verb, VerbDelivery, claim_instance, enumerate_desktop_items,
-    instance_key, system_uses_dark_mode, work_area_at,
+    instance_key, local_today, system_uses_dark_mode, work_area_at,
 };
 
 use crate::app::{App, DebugTools, LayerState, tray_tooltip};
@@ -293,15 +293,19 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
     let (shown, verbs) = start_visibility(verbs);
     let hidden = shown.map_or(cli.hidden || config.window.start_hidden, |shown| !shown);
     let placement = cli.placement().unwrap_or(Placement::TopLevel);
+    let today = local_today();
+    let app_icon = app_icon_for_date(today.month, today.day);
     let options = RunOptions {
         placement,
         click_through: cli.click_through,
         on_top: cli.on_top,
         tray_tooltip: tray_tooltip(&config.desktop),
+        app_icon,
         instance_key: key,
     };
 
     let mut app = App::new(config, store, hidden);
+    app.app_icon = app_icon;
     app.layer = LayerState::new(cli.takeover_layer, cli.takeover);
     app.shell_entries = cli.config.is_none();
     app.verbs_on_start = verbs;
