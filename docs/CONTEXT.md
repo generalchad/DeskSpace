@@ -1712,9 +1712,10 @@ section numbers stable.
     Explorer's icons, signal the watchdog); `bootstrap::run` runs the
     installer (`InstallOnExit`) after `deskspace_platform::run` returns, and
     the NSIS installer (`/P` or `/S`, plus `/R`) relaunches DeskSpace. If the
-    installer cannot start, DeskSpace starts itself again with the same
-    arguments (less `--reset` and `--settings`) and then explains in a box
-    that has no owner window (`deskspace_platform::alert`).
+    installer cannot start, DeskSpace restarts with the persistent options
+    from `Cli::relaunch_args`. This preserves the config path without
+    repeating a reset or verb. It explains the failure in a box with no
+    owner window (`deskspace_platform::alert`).
   - A build without `UPDATE_PUBKEY` (or a release built without the
     `DESKSPACE_MINISIGN_KEY` secret) ships without a feed, and the app greys
     out the tray's "Check for updates…" and the Settings update controls

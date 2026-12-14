@@ -311,7 +311,7 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
     drop(guard);
     // An update queued by the app runs only now, after the teardown has
     // restored the desktop; the installer then relaunches DeskSpace.
-    install_on_exit.install();
+    install_on_exit.install(&cli.relaunch_args());
     result?;
     Ok(())
 }

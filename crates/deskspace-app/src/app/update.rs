@@ -72,7 +72,7 @@ impl InstallOnExit {
     /// installer would have, and then tells the user why. The relaunch comes
     /// first so an automatic update does not leave the desktop empty until
     /// the user comes back to dismiss the message.
-    pub fn install(&self) {
+    pub fn install(&self, relaunch_args: &[OsString]) {
         let Some((package, mode)) = self.0.borrow_mut().take() else {
             return;
         };
@@ -83,7 +83,7 @@ impl InstallOnExit {
         };
         tracing::error!(%error, "update not installed");
         let mut text = format!("DeskSpace {version} was not installed: {error}");
-        match relaunch() {
+        match relaunch(relaunch_args) {
             Ok(()) => text.push_str("\n\nDeskSpace has started again on the current version."),
             Err(relaunch_error) => {
                 tracing::error!(%relaunch_error, "could not start DeskSpace again");
@@ -370,26 +370,9 @@ impl App {
     }
 }
 
-/// Flags that act once at start and must not repeat when DeskSpace starts
-/// itself again: `--reset` would reset the configuration a second time, and
-/// `--settings` would reopen the settings window.
-const ONE_SHOT_FLAGS: [&str; 2] = ["--reset", "--settings"];
-
-/// Starts a new DeskSpace the way this one was started, less the one-shot
-/// flags. This process has already quit its message loop, so the new one
-/// finds no running copy to hand `--show` to.
-fn relaunch() -> std::io::Result<()> {
-    let exe = std::env::current_exe()?;
-    Command::new(exe)
-        .args(relaunch_args(std::env::args_os().skip(1)))
-        .spawn()?;
+fn relaunch(args: &[OsString]) -> std::io::Result<()> {
+    Command::new(std::env::current_exe()?).args(args).spawn()?;
     Ok(())
-}
-
-fn relaunch_args(args: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
-    args.into_iter()
-        .filter(|arg| !ONE_SHOT_FLAGS.iter().any(|flag| arg == *flag))
-        .collect()
 }
 
 /// Whether an automatic check is due, given the last one's Unix time and now.
@@ -449,33 +432,7 @@ mod tests {
 
     #[test]
     fn nothing_queued_installs_nothing() {
-        InstallOnExit::default().install();
-    }
-
-    #[test]
-    fn a_relaunch_keeps_the_arguments_but_not_the_one_shot_flags() {
-        let args = [
-            "--config",
-            "x.toml",
-            "--reset",
-            "--hidden",
-            "--settings",
-            "-v",
-        ];
-        let kept = relaunch_args(args.map(OsString::from));
-        assert_eq!(
-            kept,
-            ["--config", "x.toml", "--hidden", "-v"].map(OsString::from)
-        );
-    }
-
-    #[test]
-    fn the_one_shot_flags_are_real_flags() {
-        use clap::Parser;
-        for flag in ONE_SHOT_FLAGS {
-            let cli = crate::cli::Cli::try_parse_from(["deskspace", flag]);
-            assert!(cli.is_ok(), "{flag} is not a DeskSpace flag");
-        }
+        InstallOnExit::default().install(&[]);
     }
 
     #[test]

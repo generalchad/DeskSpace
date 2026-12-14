@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 use clap::{Parser, ValueEnum};
@@ -115,6 +116,62 @@ impl Cli {
         self.placement.map(Placement::from)
     }
 
+    /// Rebuild the launch context after a failed install. Destructure every
+    /// field so a new option has to choose whether it survives a restart.
+    pub fn relaunch_args(&self) -> Vec<OsString> {
+        let Self {
+            config,
+            placement,
+            hidden,
+            no_icons,
+            click_through,
+            on_top,
+            debug,
+            takeover_layer,
+            takeover,
+            verbose,
+            reset: _,
+            show: _,
+            new_space: _,
+            settings: _,
+            verb: _,
+        } = self;
+        let mut args = Vec::new();
+        if let Some(path) = config {
+            let mut option = OsString::from("--config=");
+            option.push(path);
+            args.push(option);
+        }
+        if let Some(placement) = placement {
+            args.push("--placement".into());
+            args.push(
+                placement
+                    .to_possible_value()
+                    .expect("placement CLI value")
+                    .get_name()
+                    .into(),
+            );
+        }
+        for (enabled, flag) in [
+            (hidden, "--hidden"),
+            (no_icons, "--no-icons"),
+            (click_through, "--click-through"),
+            (on_top, "--on-top"),
+            (debug, "--debug"),
+            (takeover_layer, "--takeover-layer"),
+            (takeover, "--takeover"),
+        ] {
+            if *enabled {
+                args.push(flag.into());
+            }
+        }
+        args.extend(std::iter::repeat_n(
+            OsString::from("-v"),
+            usize::from(*verbose),
+        ));
+        args
+    }
+
     /// The verbs this launch asks for, in the order they are sent: `--show`,
     /// `--new-space`, `--settings`, then `--verb`'s.
     pub fn verbs(&self) -> Result<Vec<Verb>, VerbError> {
@@ -159,6 +216,76 @@ mod tests {
     fn parse(args: &[&str]) -> Cli {
         Cli::try_parse_from(std::iter::once("deskspace").chain(args.iter().copied()))
             .unwrap_or_else(|error| panic!("{args:?}: {error}"))
+    }
+
+    #[test]
+    fn relaunch_round_trips_options_without_repeating_actions() {
+        for verb in ["import-settings", "export-settings", "apply-theme"] {
+            let cli = parse(&[
+                "--reset",
+                "--new-space",
+                "--show",
+                "--settings",
+                "--verb",
+                verb,
+                "a folder/a pack.toml",
+                "--config",
+                "another folder/my layout.toml",
+                "--placement",
+                "desktop-background",
+                "-vv",
+                "--verbose",
+                "--hidden",
+                "--no-icons",
+                "--click-through",
+                "--on-top",
+                "--debug",
+                "--takeover-layer",
+                "--takeover",
+            ]);
+            assert_eq!(cli.verbs().unwrap().len(), 4);
+            let restarted = restart(&cli);
+            assert_eq!(restarted.config, cli.config);
+            assert_eq!(restarted.placement, cli.placement);
+            assert_eq!(restarted.verbose, 3);
+            assert!(restarted.hidden && restarted.no_icons && restarted.click_through);
+            assert!(
+                restarted.on_top
+                    && restarted.debug
+                    && restarted.takeover_layer
+                    && restarted.takeover
+            );
+        }
+        for args in [
+            &["--verb", "new-space"][..],
+            &["--verb", "hide"],
+            &["--reset"],
+            &[],
+        ] {
+            let cli = parse(args);
+            assert!(cli.relaunch_args().is_empty());
+            restart(&cli);
+        }
+    }
+
+    fn restart(cli: &Cli) -> Cli {
+        let restarted = Cli::try_parse_from(
+            std::iter::once(OsString::from("deskspace")).chain(cli.relaunch_args()),
+        )
+        .unwrap();
+        assert!(!restarted.reset);
+        assert_eq!(restarted.verbs(), Ok(Vec::new()));
+        restarted
+    }
+
+    #[test]
+    fn relaunch_preserves_native_config_paths_even_when_they_look_like_flags() {
+        use std::os::windows::ffi::OsStringExt;
+        let mut arg = OsString::from("--config=--");
+        arg.push(OsString::from_wide(&[0xd800]));
+        arg.push(".toml");
+        let cli = Cli::try_parse_from([OsString::from("deskspace"), arg]).unwrap();
+        assert_eq!(restart(&cli).config, cli.config);
     }
 
     #[test]
