@@ -758,10 +758,10 @@ default in `Default`.
   not synced it) is tried for about a second, then is an error, and the file
   is never touched. An unparsable file is copied to
   `deskspace.toml.unreadable-<millis>.bak` before falling back to defaults,
-  and is an error if that copy fails; a file from a newer version is loaded but
-  first copied to `*.newer-<millis>.bak`, because saving would drop unknown
-  fields. `--reset` copies the file to `*.reset-<millis>.bak` and refuses to
-  start if that copy fails.
+  because saving defaults would replace the layout. A file from a newer
+  version needs a `*.newer-<millis>.bak` copy before loading because saving
+  would drop unknown fields. `--reset` copies the file to `*.reset-<millis>.bak`.
+  If any of these backups fails, startup stops.
 - `window.start_with_windows` is applied through
   `deskspace_platform::set_start_with_windows` (`win32/autostart.rs`), which
   writes or deletes the value `DeskSpace` under

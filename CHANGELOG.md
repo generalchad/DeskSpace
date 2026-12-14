@@ -29,6 +29,7 @@ Notable changes to DeskSpace, newest first. The format follows
 ### Fixed
 
 - The Debug window's table column headers now follow dark mode.
+- DeskSpace stops before opening a newer configuration if it cannot back it up, preserving settings an older version would lose on exit.
 
 ## [0.4.0] - 2026-12-09
 

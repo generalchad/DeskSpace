@@ -31,8 +31,7 @@ are collected in section V instead of blocking:
 [engineering priorities](ROADMAP.md#reliability-and-extensibility-across-milestones)
 explain the order. Skip a blocked task and take the next independent one.
 
-1. **Wave 1 (urgent config safety and quick standalone fixes).** Start with
-   P57 (downgrade backup), then knock out the zero-dependency bug fixes P61
+1. **Wave 1 (quick standalone fixes).** Take the zero-dependency bug fixes P61
    (stale filter on equal-length list), P62 (relaunch stripping one-shot
    verbs), and P63 (hidden filter keeping keyboard focus).
 2. **Wave 2 (urgent space-deletion recovery).** Land P58a–P58b (account for
@@ -1538,20 +1537,6 @@ Logs, tooling, readability, docs, and checks that may close a task.
 Each part lands alone. Paths starting with `app/` or `settings/` are
 relative to `crates/deskspace-app/src/`.
 
-- [ ] **P57. Refuse a writable downgrade if backup fails (config).**
-  **[urgent]** Reproduced. A newer file loads even when `backup_logged`
-  fails. The exit save then drops fields this version cannot read.
-  In `deskspace-config/src/store.rs`, propagate the failed `backup("newer")`
-  from `ConfigStore::load_or_default` to the existing startup error path
-  in `bootstrap.rs`. Remove the logging-only helper if unused.
-  - Combine the newer-file and failed-backup tests. Use a 240-character
-    stem plus `.toml`, version 99 and an unknown key. The file fits, the
-    backup name does not. Assert an error and byte-for-byte preservation.
-    A successful backup must still permit loading and preserve the original
-    bytes. Keep missing, unreadable and reset behavior covered.
-  - **[needs human]** With that scratch config, the startup alert names
-    the problem and the file, and no replacement layout opens.
-
 - [ ] **P58. Recover a failed space deletion (app, D3, D11).** **[urgent]**
   Reproduced by simulating a recycle of just the first of two shortcuts.
   `delete_space_with` kept the space with one missing path and cancelled
@@ -2338,6 +2323,7 @@ that has it.
 | Privacy choices (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, with "Privacy mode for all spaces" on, a lens browsed into a subfolder, a tab group of two spaces, and a space with per-space tabs: Settings > DeskSpace > General's Privacy card lists "Blur icons", "Hide item names and details", "Hide titles and tabs" (off), and "Show a space when you point at it", with a note under them. Turn each off and on: every masked space follows at once, icons sharp or blurred, names as letters or bars. With "Hide titles and tabs" on, the title, the lens's `… › Sub` title, every tab-group tab, and every per-space tab are bars, the title icon stays, a folded or compact space shows only bars, and no tooltip names the lens's folder; renaming the title shows the real title. With "Hide item names and details" off, item tooltips come back. With "Show a space when you point at it" off, pointing leaves a space masked, while `F2` and the arrow keys still reveal it, and with titles hidden too, `Ctrl`+wheel over it shows bars for the zoom pop-up's title. Cancel puts every choice back and repaints; Apply keeps them after a restart, and Export settings… carries them. |
 | C36c (D35) | With a scratch `--config`, both with Takeover off and with Takeover on, and at least one normal space, one lens, and one tab group: bind a Quick-hide hotkey in **Settings > Hotkeys**, mark one space **Never hide** (via its space menu and via **Settings > This space > View > Quick-hide**, checking `Ctrl+Z` and Settings `Cancel`), and toggle **Quick-hide** from the tray (beside **Hide spaces**) and via the hotkey. Verify spaces without **Never hide** and loose desktop icons (Explorer's icons when takeover is off, the desktop layer when takeover is on) hide and return cleanly with Startup Out/In animations, **Never hide** spaces stay visible and interactive (and toggling **Never hide** while Quick-hidden updates the space live), and **Hide spaces** still hides only spaces. Toggle **Settings > DeskSpace > Desktop > Keep loose icons visible** (testing Apply and Cancel) and confirm loose icons stay visible during Quick-hide. While Quick-hidden, trigger **Peek spaces** / `Esc` and verify hidden spaces temporarily appear without flashing desktop icons and return to Quick-hidden on dismiss. Finally, verify both clean Exit (`Exit DeskSpace`) and a forced kill / `--debug` Crash while Quick-hidden restore Explorer's desktop icons. |
 | C36c with D33 (P63 investigation) | With two scratch spaces, mark one Never hide. Focus Ctrl+F on the other and type a query. Schedule a second launch with the same scratch config and `--verb hide` so no intervening click or Alt/Win key blurs the bar. Verify typing and Enter no longer reach it. Show spaces and check the query remains. Repeat with Quick-hide and with Peek dismissed while hidden. During Quick-hide a focused Never hide space should keep working. Record any failure against P63. |
+| P57 | Start with a scratch `--config` whose name has a 240-character stem and `.toml`, containing `version = 99` and `future_field = true` on separate lines. Check the startup alert identifies the file and backup failure and no replacement layout opens. |
 
 ## Found while working
 

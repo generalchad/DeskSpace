@@ -102,9 +102,7 @@ impl ConfigStore {
     /// A file that cannot be parsed, or that was written by a newer version, is
     /// copied aside first: the app saves on exit, and without the copy that save
     /// would silently replace the user's layout with defaults or drop unknown
-    /// fields. A file that exists but cannot be read, or an unparsable one whose
-    /// copy fails, is an error: starting on defaults would let the next save
-    /// replace the only copy of the user's layout.
+    /// fields. A failed read or required backup stops startup.
     pub fn load_or_default(&self) -> Result<Config, ConfigError> {
         if !self.exists() {
             return Ok(Config::new());
@@ -114,12 +112,13 @@ impl ConfigStore {
         match self.parse(bytes) {
             Ok(config) => {
                 if config.is_from_newer_version() {
+                    let backup = self.backup("newer")?;
                     tracing::warn!(
                         version = config.version,
                         path = %self.path.display(),
-                        "configuration was written by a newer DeskSpace"
+                        backup = %backup.display(),
+                        "backed up configuration written by a newer DeskSpace"
                     );
-                    self.backup_logged("newer");
                 }
                 Ok(config)
             }
@@ -158,15 +157,6 @@ impl ConfigStore {
         std::fs::copy(&self.path, &target)
             .map_err(|source| ConfigError::io(target.clone(), source))?;
         Ok(target)
-    }
-
-    fn backup_logged(&self, reason: &str) {
-        match self.backup(reason) {
-            Ok(target) => {
-                tracing::warn!(backup = %target.display(), "previous configuration backed up")
-            }
-            Err(error) => tracing::error!(%error, "could not back up previous configuration"),
-        }
     }
 
     /// `config` as the TOML text `save` writes.
@@ -387,14 +377,34 @@ mod tests {
         );
     }
 
+    const NEWER: &[u8] = b"version = 99\nfuture_field = true\n";
+
     #[test]
-    fn newer_file_is_backed_up_but_loaded() {
+    fn newer_file_loads_only_after_an_exact_backup() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("deskspace.toml");
-        std::fs::write(&path, "version = 99\nfuture_field = true\n").unwrap();
+        std::fs::write(&path, NEWER).unwrap();
         let store = ConfigStore::with_path(&path);
 
         assert_eq!(store.load_or_default().unwrap().version, 99);
-        assert_eq!(backups_in(dir.path()).len(), 1);
+        let backups = backups_in(dir.path());
+        assert_eq!(backups.len(), 1);
+        assert_eq!(std::fs::read(&backups[0]).unwrap(), NEWER);
+        assert_eq!(std::fs::read(&path).unwrap(), NEWER);
+    }
+
+    #[test]
+    fn newer_file_whose_backup_name_is_too_long_stays_untouched() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(format!("{}.toml", "d".repeat(240)));
+        std::fs::write(&path, NEWER).unwrap();
+        let store = ConfigStore::with_path(&path);
+
+        let error = store.load_or_default().unwrap_err();
+        assert!(
+            matches!(error, ConfigError::Io { ref path, .. } if path.to_string_lossy().contains(".newer-"))
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), NEWER);
+        assert!(backups_in(dir.path()).is_empty());
     }
 }
