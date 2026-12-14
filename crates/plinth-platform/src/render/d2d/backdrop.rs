@@ -8,9 +8,9 @@ use plinth_core::theme::{Backdrop, Color};
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D_SIZE_U};
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BITMAP_BRUSH_PROPERTIES,
-    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-    D2D1_EXTEND_MODE_WRAP, D2D1_LAYER_OPTIONS_NONE, D2D1_LAYER_PARAMETERS, D2D1_ROUNDED_RECT,
-    ID2D1Bitmap, ID2D1BitmapBrush, ID2D1Layer, ID2D1RenderTarget,
+    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_BRUSH_PROPERTIES, D2D1_EXTEND_MODE_WRAP,
+    D2D1_LAYER_OPTIONS_NONE, D2D1_LAYER_PARAMETERS, D2D1_ROUNDED_RECT, ID2D1Bitmap,
+    ID2D1BitmapBrush, ID2D1Layer, ID2D1RenderTarget,
 };
 use windows_numerics::Matrix3x2;
 
@@ -21,8 +21,9 @@ use super::geometry::{bitmap_properties, color_f, fill_rounded, rect_f};
 use super::{DrawContext, PaintFrame, Painter};
 
 const NOISE_SIDE: u32 = 256;
-/// Subtle frosted grain alpha (out of 255) layered onto Acrylic on Composition.
-const ACRYLIC_NOISE_ALPHA: u8 = 7;
+/// Floating-point brush opacity for the Acrylic frosted micro-texture,
+/// keeping grain subtle enough to smooth banding without visible static.
+const ACRYLIC_NOISE_OPACITY: f32 = 0.015;
 /// Light/dark luminosity stabilization veils for Acrylic and Mica.
 const ACRYLIC_DARK_VEIL: Color = Color::rgba(0x20, 0x20, 0x20, 38);
 const ACRYLIC_LIGHT_VEIL: Color = Color::rgba(0xF3, 0xF3, 0xF3, 46);
@@ -51,8 +52,9 @@ impl BackdropCache {
             return Some(brush.clone());
         }
         let pixels = make_noise_pixels();
-        // SAFETY: `pixels` contains `NOISE_SIDE * NOISE_SIDE * 4` premultiplied
-        // BGRA bytes; `target` is live and copies the bytes on CreateBitmap.
+        // SAFETY: `pixels` contains `NOISE_SIDE * NOISE_SIDE * 4` opaque
+        // premultiplied BGRA bytes; `target` is live and copies the bytes on
+        // CreateBitmap.
         let brush = unsafe {
             let bitmap = target
                 .CreateBitmap(
@@ -71,9 +73,12 @@ impl BackdropCache {
                     Some(&D2D1_BITMAP_BRUSH_PROPERTIES {
                         extendModeX: D2D1_EXTEND_MODE_WRAP,
                         extendModeY: D2D1_EXTEND_MODE_WRAP,
-                        interpolationMode: D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+                        interpolationMode: D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
                     }),
-                    None,
+                    Some(&D2D1_BRUSH_PROPERTIES {
+                        opacity: ACRYLIC_NOISE_OPACITY,
+                        transform: Matrix3x2::identity(),
+                    }),
                 )
                 .ok()?
         };
@@ -263,19 +268,128 @@ impl Painter {
     }
 }
 
+fn next_byte(state: &mut u32) -> u8 {
+    *state ^= *state << 13;
+    *state ^= *state >> 17;
+    *state ^= *state << 5;
+    (*state >> 24) as u8
+}
+
 fn make_noise_pixels() -> Vec<u8> {
-    let mut pixels = vec![0u8; (NOISE_SIDE * NOISE_SIDE * 4) as usize];
+    let side = NOISE_SIDE as usize;
+    let mask = side - 1;
+    let mut raw = vec![0.0f32; side * side];
     let mut state: u32 = 0x9E37_79B9;
-    for chunk in pixels.as_chunks_mut::<4>().0 {
-        state ^= state << 13;
-        state ^= state >> 17;
-        state ^= state << 5;
-        let v = if (state & 1) == 0 {
-            ACRYLIC_NOISE_ALPHA
-        } else {
-            0
-        };
-        chunk.copy_from_slice(&[v, v, v, ACRYLIC_NOISE_ALPHA]);
+    for sample in &mut raw {
+        // Sum 4 uniform bytes (Irwin-Hall) for a bell-shaped distribution
+        // centered at 0 without external RNG dependencies.
+        let sum = u32::from(next_byte(&mut state))
+            + u32::from(next_byte(&mut state))
+            + u32::from(next_byte(&mut state))
+            + u32::from(next_byte(&mut state));
+        *sample = sum as f32 / (4.0 * 255.0) - 0.5;
+    }
+
+    let mut pixels = vec![0u8; side * side * 4];
+    for y in 0..side {
+        for x in 0..side {
+            let mut neighbor_sum = 0.0f32;
+            for dy in -1isize..=1 {
+                for dx in -1isize..=1 {
+                    if dx == 0 && dy == 0 {
+                        continue;
+                    }
+                    let nx = (x as isize + dx) as usize & mask;
+                    let ny = (y as isize + dy) as usize & mask;
+                    neighbor_sum += raw[ny * side + nx];
+                }
+            }
+            let hp = raw[y * side + x] - neighbor_sum / 8.0;
+            let v = (128.0 + hp * 255.0).round().clamp(0.0, 255.0) as u8;
+            let offset = (y * side + x) * 4;
+            pixels[offset..offset + 4].copy_from_slice(&[v, v, v, 255]);
+        }
     }
     pixels
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn acrylic_noise_is_opaque_grayscale_and_deterministic() {
+        let first = make_noise_pixels();
+        let second = make_noise_pixels();
+        assert_eq!(first.len(), (NOISE_SIDE * NOISE_SIDE * 4) as usize);
+        assert_eq!(first, second);
+        for chunk in first.as_chunks::<4>().0 {
+            assert_eq!(chunk[0], chunk[1]);
+            assert_eq!(chunk[1], chunk[2]);
+            assert_eq!(chunk[3], 255);
+        }
+    }
+
+    #[test]
+    fn acrylic_noise_is_centered_continuous_and_subtle() {
+        let pixels = make_noise_pixels();
+        let side = NOISE_SIDE as usize;
+        let grays: Vec<u8> = pixels.as_chunks::<4>().0.iter().map(|c| c[0]).collect();
+
+        let n = grays.len() as f64;
+        let mean = grays.iter().map(|&v| f64::from(v)).sum::<f64>() / n;
+        assert!(
+            (126.0..=130.0).contains(&mean),
+            "expected mean near 128, got {mean}"
+        );
+
+        let mut seen = [false; 256];
+        for &v in &grays {
+            seen[usize::from(v)] = true;
+        }
+        let distinct = seen.iter().filter(|&&b| b).count();
+        assert!(
+            distinct >= 100,
+            "expected continuous grayscale (>= 100 levels), got {distinct}"
+        );
+
+        let var = grays
+            .iter()
+            .map(|&v| {
+                let d = f64::from(v) - mean;
+                d * d
+            })
+            .sum::<f64>()
+            / n;
+        let std_dev = var.sqrt();
+        let blended_std_dev = std_dev * f64::from(ACRYLIC_NOISE_OPACITY);
+        assert!(
+            (0.2..=0.8).contains(&blended_std_dev),
+            "expected blended std-dev in 0.2..=0.8, got {blended_std_dev}"
+        );
+
+        let mut block_means = Vec::with_capacity((side / 4) * (side / 4));
+        for by in (0..side).step_by(4) {
+            for bx in (0..side).step_by(4) {
+                let mut sum = 0.0f64;
+                for dy in 0..4 {
+                    for dx in 0..4 {
+                        sum += f64::from(grays[(by + dy) * side + (bx + dx)]);
+                    }
+                }
+                block_means.push(sum / 16.0);
+            }
+        }
+        let bm_mean = block_means.iter().sum::<f64>() / block_means.len() as f64;
+        let bm_std = (block_means
+            .iter()
+            .map(|&m| (m - bm_mean) * (m - bm_mean))
+            .sum::<f64>()
+            / block_means.len() as f64)
+            .sqrt();
+        assert!(
+            bm_std < std_dev * 0.25,
+            "expected 4x4 block std-dev ({bm_std}) < 0.25 * pixel std-dev ({std_dev})"
+        );
+    }
 }
