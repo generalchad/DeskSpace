@@ -192,6 +192,7 @@ impl App {
                 .space(id)
                 .filter(|space| space.is_lens() && self.effective_title_bar(space).contains(point))
                 .filter(|_| self.edit.surface() != Some(surface))
+                .filter(|_| self.filter_bar_hit_at(id, point).is_none())
                 // Another tab of a group is not this lens's title.
                 .filter(|_| {
                     self.title_tab_at_point(id, point)

@@ -201,10 +201,7 @@ impl App {
                 Surface::Desktop => None,
             },
             filter_bar: match surface {
-                Surface::Space(id) => self.config.desktop.space(id).and_then(|space| {
-                    self.filter
-                        .visual_for(space, self.is_effectively_folded(id), space_dpi(id.0))
-                }),
+                Surface::Space(id) => self.filter_bar_visual_for(id),
                 Surface::Desktop => None,
             },
             temp_unfolded: matches!(surface, Surface::Space(id) if self.fold.is_temp_unfolded(id)),

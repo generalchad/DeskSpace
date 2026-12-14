@@ -52,17 +52,27 @@ pub(crate) struct TabSlot {
     pub(crate) text: Rect,
 }
 
+/// The part of a title bar up to `right_limit` the tabs share: after the Back
+/// button `back`, if a browsed lens shows one, and before `right_limit`.
+pub(crate) fn tab_bar_within(right_limit: i32, title_height: i32, back: Option<Rect>) -> Rect {
+    let left = back.map_or(scaled(BAR_INSET, title_height), |back| {
+        back.right() + scaled(BACK_BUTTON_GAP, title_height)
+    });
+    let right = right_limit.max(left);
+    Rect::new(left, 0, right - left, title_height)
+}
+
 /// The part of a title bar `width` by `title_height` the tabs share: after
 /// the Back button `back`, if a browsed lens shows one, and before the grip
 /// and the lock square, if the space is `locked`.
 pub(crate) fn tab_bar(width: i32, title_height: i32, locked: bool, back: Option<Rect>) -> Rect {
-    let left = back.map_or(scaled(BAR_INSET, title_height), |back| {
-        back.right() + scaled(BACK_BUTTON_GAP, title_height)
-    });
     let lock = if locked { title_height } else { 0 };
     let grip = scaled(GRIP_WIDTH, title_height);
-    let right = (width - scaled(BAR_INSET, title_height) - grip - lock).max(left);
-    Rect::new(left, 0, right - left, title_height)
+    tab_bar_within(
+        width - scaled(BAR_INSET, title_height) - grip - lock,
+        title_height,
+        back,
+    )
 }
 
 /// Lays `has_icon.len()` tabs out in `bar`: equal shares, up to the maximum

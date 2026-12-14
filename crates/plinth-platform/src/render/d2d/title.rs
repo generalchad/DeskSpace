@@ -202,23 +202,30 @@ struct TitleLayout {
 
 impl TitleLayout {
     /// The layout of a title bar `width` by `height`, with a fold chevron
-    /// starting at `fold_left` (`None` when hidden), and a title icon or Back
-    /// button ending at `icon_right` (`None` when the space has neither).
+    /// starting at `fold_left` (`None` when hidden), a title icon or Back
+    /// button ending at `icon_right` (`None` when the space has neither), and
+    /// an inline filter box starting at `filter_left` (`None` when absent or
+    /// replacing the title).
     fn new(
         width: f32,
         height: f32,
         locked: bool,
         fold_left: Option<f32>,
         icon_right: Option<f32>,
+        filter_left: Option<f32>,
     ) -> Self {
+        let scale = height / DEFAULT_TITLE_HEIGHT as f32;
         let lock_width = if locked { height } else { 0.0 };
         let left = match icon_right {
-            Some(right) => right + TITLE_ICON_GAP * (height / DEFAULT_TITLE_HEIGHT as f32),
+            Some(right) => right + TITLE_ICON_GAP * scale,
             None => TITLE_INSET,
         };
-        let right_limit = fold_left.map_or(width - TITLE_INSET - lock_width, |fl| {
+        let mut right_limit = fold_left.map_or(width - TITLE_INSET - lock_width, |fl| {
             fl - TITLE_INSET * 0.5
         });
+        if let Some(filter_x) = filter_left {
+            right_limit = right_limit.min(filter_x - TITLE_ICON_GAP * scale);
+        }
         let text_right = right_limit.max(left);
         let lock_right = width - LOCK_MARGIN;
         Self {
@@ -251,6 +258,9 @@ pub(super) unsafe fn draw_title(
     let scene = &prepared.scene;
     let title_icon = scene.title_icon.as_ref();
     let has_picture = title_icon.is_some_and(|title| title.picture.is_some());
+    let active_filter = (!scene.folded && scene.editing.is_none())
+        .then_some(scene.filter_bar.as_ref())
+        .flatten();
     let layout = TitleLayout::new(
         width,
         title_height,
@@ -262,6 +272,9 @@ pub(super) unsafe fn draw_title(
             .map(|title| title.rect.right())
             .or(scene.back_button.map(Rect::right))
             .map(|right| right as f32),
+        active_filter
+            .filter(|bar| !bar.replaces_title)
+            .map(|bar| bar.rect.x as f32),
     );
     let tabs = scene.title_tabs.as_ref();
     let text = tabs
@@ -314,7 +327,7 @@ pub(super) unsafe fn draw_title(
                     TITLE_EDIT_MARGIN,
                 ),
             );
-        } else {
+        } else if !active_filter.is_some_and(|bar| bar.replaces_title) {
             let title = if scene.title_keeps_end {
                 painter.title_keeping_end(
                     &formats.dwrite,
@@ -338,6 +351,9 @@ pub(super) unsafe fn draw_title(
         }
         if tabs.is_some() {
             target.PopAxisAlignedClip();
+        }
+        if let Some(bar) = active_filter {
+            painter.draw_filter_bar(ctx, prepared, bar);
         }
         if let (Some(button), Some(format)) = (scene.fold_button, &formats.glyph_format) {
             let rect = rect_f(
@@ -649,7 +665,7 @@ mod tests {
 
     #[test]
     fn an_unlocked_title_spans_the_bar_inside_its_insets() {
-        let layout = TitleLayout::new(240.0, 28.0, false, None, None);
+        let layout = TitleLayout::new(240.0, 28.0, false, None, None, None);
         assert_eq!(
             layout.text,
             rect_f(TITLE_INSET, 0.0, 240.0 - TITLE_INSET, 28.0)
@@ -660,16 +676,16 @@ mod tests {
     #[test]
     fn an_icon_pushes_the_title_past_its_gap() {
         // A 10 px inset and a 16 px icon: the text starts at 10 + 16 + 6.
-        let layout = TitleLayout::new(240.0, 28.0, false, None, Some(26.0));
+        let layout = TitleLayout::new(240.0, 28.0, false, None, Some(26.0), None);
         assert_eq!(layout.text.left, 32.0);
         // A 42 px bar scales the gap like the icon.
-        let scaled = TitleLayout::new(240.0, 42.0, false, None, Some(39.0));
+        let scaled = TitleLayout::new(240.0, 42.0, false, None, Some(39.0), None);
         assert_eq!(scaled.text.left, 48.0);
     }
 
     #[test]
     fn a_locked_title_leaves_a_square_for_the_lock_at_the_right() {
-        let layout = TitleLayout::new(240.0, 28.0, true, None, None);
+        let layout = TitleLayout::new(240.0, 28.0, true, None, None, None);
         let lock = layout.lock.expect("a lock");
         assert_eq!(lock.right, 240.0 - LOCK_MARGIN);
         assert_eq!(lock.right - lock.left, 28.0, "square");
@@ -678,15 +694,25 @@ mod tests {
 
     #[test]
     fn a_fold_button_reserves_space_and_never_inverts_narrow_bars() {
-        let layout = TitleLayout::new(240.0, 28.0, false, Some(212.0), None);
+        let layout = TitleLayout::new(240.0, 28.0, false, Some(212.0), None, None);
         assert_eq!(layout.text.right, 212.0 - TITLE_INSET * 0.5);
-        let narrow = TitleLayout::new(24.0, 28.0, true, Some(4.0), Some(18.0));
+        let narrow = TitleLayout::new(24.0, 28.0, true, Some(4.0), Some(18.0), None);
         assert!(narrow.text.right >= narrow.text.left);
     }
 
     #[test]
     fn a_narrow_title_never_turns_inside_out() {
-        let layout = TitleLayout::new(20.0, 28.0, true, None, None);
+        let layout = TitleLayout::new(20.0, 28.0, true, None, None, None);
         assert!(layout.text.right >= layout.text.left);
+    }
+
+    #[test]
+    fn an_inline_filter_box_bounds_title_text_without_inverting() {
+        let layout = TitleLayout::new(360.0, 28.0, false, Some(334.0), Some(26.0), Some(190.0));
+        assert_eq!(layout.text.left, 32.0);
+        assert_eq!(layout.text.right, 190.0 - TITLE_ICON_GAP);
+
+        let tight = TitleLayout::new(100.0, 28.0, true, Some(40.0), Some(32.0), Some(20.0));
+        assert!(tight.text.right >= tight.text.left);
     }
 }

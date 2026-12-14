@@ -93,6 +93,9 @@ pub(super) fn desktop_page(config: &Config, env: &Env) -> SettingsPage {
                 "Scrolling out past 16 px crosses into Small icons, List, Details, Tiles, \
                  and Content. Off, icon zoom stops at 16\u{2013}256 px.",
             ),
+            Field::heading(field::FILTER_HEADING, "Filtering"),
+            TYPE_TO_FILTER.field(config, env),
+            Field::note(field::TYPE_TO_FILTER_NOTE, TYPE_TO_FILTER_NOTE),
         ],
     }
 }
@@ -408,6 +411,7 @@ pub(super) const CONFIG_SETTINGS: &[Setting<Config>] = &[
     SNAP_TO_SPACES,
     SHOW_MEASURING_GUIDES,
     ZOOM_SWITCHES_VIEWS,
+    TYPE_TO_FILTER,
     NEW_SPACE_TITLE,
     NEW_SPACE_WIDTH,
     NEW_SPACE_HEIGHT,
@@ -597,6 +601,20 @@ const ZOOM_SWITCHES_VIEWS: Setting<Config> = Setting {
     control: Control::Toggle {
         get: |config, _| config.window.zoom_switches_views,
         set: |config, on, _| config.window.zoom_switches_views = on,
+    },
+};
+
+const TYPE_TO_FILTER_NOTE: &str = "Applies to spaces and lenses. Off, typing jumps to the \
+     matching item as in Explorer. Ctrl+F always opens the filter bar.";
+
+const TYPE_TO_FILTER: Setting<Config> = Setting {
+    id: field::TYPE_TO_FILTER,
+    label: "Type to filter items",
+    effect: FieldEffect::Pending,
+    enabled: |_, _| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.type_to_filter,
+        set: |config, on, _| config.window.type_to_filter = on,
     },
 };
 

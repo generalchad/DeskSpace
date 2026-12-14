@@ -120,6 +120,9 @@ pub struct WindowSettings {
     /// What Privacy mode hides and what reveals it, for every space it masks
     /// (ROADMAP D34).
     pub privacy: PrivacyChoices,
+    /// Typing in a space or lens opens the inline filter bar instead of jumping
+    /// to a matching item (D33). Off by default.
+    pub type_to_filter: bool,
 }
 
 /// What Privacy mode hides in a space it masks, and whether pointing at the
@@ -248,6 +251,7 @@ impl Default for WindowSettings {
             snap_to_spaces: true,
             show_measuring_guides: true,
             privacy: PrivacyChoices::default(),
+            type_to_filter: false,
         }
     }
 }
@@ -1272,6 +1276,18 @@ show_border = true
         let text = toml::to_string_pretty(&config).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
         assert!(!back.window.snap_to_spaces);
+    }
+
+    #[test]
+    fn type_to_filter_defaults_false_and_round_trips() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert!(!parsed.window.type_to_filter);
+
+        let mut config = Config::new();
+        config.window.type_to_filter = true;
+        let text = toml::to_string_pretty(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert!(back.window.type_to_filter);
     }
 
     #[test]

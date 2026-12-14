@@ -266,12 +266,15 @@ with the names from `crate::grouping`), cached behind `GroupingKey`
 (`Space::items_revision`, grouping rule, local day, folded groups, and active
 filter projection) so unchanged repaints are O(1), and `ViewLayout::with_grouping`
 maps stored indices to display positions, so its readers need not know. When a space's
-inline filter bar is open (D33), `FilterQuery` matches displayed item labels
-case-insensitively and `FilterProjection` / `ViewLayout::with_filter` /
-`Grouping::new_filtered` project only matching items into the shifted content
-area below the bar (`App::space_content_rect`), without mutating `Space.items`
-or `Item.position`. The projection follows the item revision, query and
-extension display setting. Each rebuild drops selections that vanished
+inline filter bar is open (D33), it sits inside the title bar (right-aligned
+beside the title or tab strip when wide, spanning the title slot when narrow,
+and suppressed during an inline title rename), `FilterQuery` matches displayed
+item labels case-insensitively, and `FilterProjection` / `ViewLayout::with_filter` /
+`Grouping::new_filtered` project only matching items into `Space::content_rect`
+without shifting the viewport or mutating `Space.items` or `Item.position`.
+`WindowSettings.type_to_filter` (off by default) lets typing a non-whitespace
+character in a space open and type into the filter bar instead of type-to-select.
+The projection follows the item revision, query and extension display setting. Each rebuild drops selections that vanished
 or stopped matching. Folded groups are
 session state in `ViewCache`; their items have no position, so nothing can hit,
 select, or scroll to them, and a rebuild drops them from the selection. `SpaceView.status_bar` adds Explorer's

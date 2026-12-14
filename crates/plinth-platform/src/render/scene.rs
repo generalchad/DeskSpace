@@ -203,7 +203,7 @@ pub struct SpaceScene {
     /// x (in the space's coordinates) where a release would put its tab: the
     /// bar is washed and a mark drawn there (D45).
     pub title_drop: Option<i32>,
-    /// Inline search/filter bar below the title bar, while open (D33).
+    /// Inline search/filter bar in the title bar, while open (D33).
     pub filter_bar: Option<FilterBarVisual>,
     /// While set, the painter draws this text in the title bar instead of
     /// `title`, with the selection highlight and a caret.
@@ -370,15 +370,15 @@ pub struct FoldButton {
     pub hovered: bool,
 }
 
-/// Visual state for the inline search/filter bar inside a space (D33).
+/// Visual state for the inline search/filter bar inside a space's title bar (D33).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FilterBarVisual {
     /// Bar input box in window-local coordinates.
     pub rect: Rect,
     /// Clear (`×`) button box inside `rect`, in window-local coordinates.
     pub clear_rect: Rect,
-    /// Window-local Y offset where the shifted content area begins below the bar.
-    pub content_top: i32,
+    /// Whether the filter box spans the title slot instead of sitting beside it.
+    pub replaces_title: bool,
     pub text: TextEdit,
     pub focused: bool,
     pub clear_hovered: bool,

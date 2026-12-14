@@ -108,6 +108,9 @@ pub(super) struct PointerState {
     /// The space whose fold button took the last left press, so a rapid second
     /// click on the chevron does not double-toggle via the title bar.
     pub(super) fold_press: Option<SpaceId>,
+    /// The space whose inline filter clear (`×`) button took the last left
+    /// press, so a rapid second click does not double-click-to-fold the bar.
+    pub(super) filter_clear_press: Option<SpaceId>,
     /// Folded title bar pressed in Click open mode; unfolds on mouse-up if not
     /// dragged past the drag threshold.
     pub(super) pending_fold_click: Option<(SpaceId, Point)>,
@@ -506,7 +509,12 @@ impl App {
     /// the Back button it goes up again, as two clicks would, rather than fold
     /// the space.
     fn on_double_click(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
-        if matches!(surface, Surface::Space(id) if self.filter_bar_hit_at(id, point).is_some()) {
+        if matches!(
+            surface,
+            Surface::Space(id)
+                if self.pointer.filter_clear_press == Some(id)
+                    || self.filter_bar_hit_at(id, point).is_some()
+        ) {
             return;
         }
         if matches!(surface, Surface::Space(id) if self.pointer.fold_press == Some(id) || self.fold_button_hit(id, point))

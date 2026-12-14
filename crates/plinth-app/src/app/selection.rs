@@ -265,13 +265,23 @@ impl App {
         self.refresh_space(ui, id);
     }
 
-    /// Type-to-select: appends `ch` to the prefix buffer and selects the next
-    /// item whose label starts with it, wrapping around. The buffer clears
-    /// after a pause (`Timer::Type`), so a new search starts fresh.
+    /// Type-to-select (or type-to-filter when `WindowSettings.type_to_filter`
+    /// is enabled on a space): appends `ch` to the prefix buffer and selects the
+    /// next item whose label starts with it, wrapping around, or opens the
+    /// space's inline filter bar.
     pub(super) fn on_typed(&mut self, ui: &mut Ui, ch: char) {
+        if self.edit.is_active() {
+            return;
+        }
         let Some(surface) = self.selection.surface else {
             return;
         };
+        if let Surface::Space(id) = surface
+            && self.committed_window().type_to_filter
+        {
+            self.type_into_filter_bar(ui, id, ch);
+            return;
+        }
         self.selection.typed.push(ch);
         Self::set_timer(ui, Timer::Type, TYPE_DELAY_MS);
         let show_extensions = self.shows_extensions(surface);

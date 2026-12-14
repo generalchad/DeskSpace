@@ -4,18 +4,28 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use plinth_core::geometry::{Point, Rect};
-use plinth_core::{FilterProjection, FilterQuery, ItemId, ResizeEdges, Space, SpaceId};
-use plinth_platform::{EditKey, EditOutcome, FilterBarVisual, TextEdit, Ui, space_dpi};
+use plinth_core::space::DEFAULT_TITLE_HEIGHT;
+use plinth_core::{
+    FilterProjection, FilterQuery, FoldButtonVisibility, ItemId, ResizeEdges, Space, SpaceId,
+};
+use plinth_platform::{EditKey, EditOutcome, FilterBarVisual, TextEdit, Ui};
 
 use crate::app::Timer;
 use crate::app::rename::CARET_BLINK_MS;
-use crate::scene::item_label_str;
+use crate::scene::{back_button_rect, item_label_str, title_icon_rect_after, title_right_limit};
 
 use super::{App, RESIZE_BORDER, Surface};
 
-const FILTER_BAR_HEIGHT: i32 = 26;
-const FILTER_BAR_GAP: i32 = 4;
-const FILTER_BAR_MARGIN_X: i32 = 8;
+const FILTER_PAD_Y: f32 = 3.0;
+const FILTER_GAP: f32 = 6.0;
+const FILTER_TITLE_INSET: f32 = 12.0;
+const FILTER_TAB_INSET: f32 = 4.0;
+const FILTER_TAB_BACK_GAP: f32 = 2.0;
+const FILTER_MIN_INLINE_WIDTH: f32 = 120.0;
+const FILTER_MAX_INLINE_WIDTH: f32 = 220.0;
+const FILTER_MIN_TITLE_WIDTH: f32 = 72.0;
+const FILTER_MIN_TABS_WIDTH: f32 = 96.0;
+const FILTER_INLINE_SHARE: f32 = 0.45;
 
 /// Which part of the inline filter bar a pointer coordinate lands on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,29 +34,23 @@ pub(crate) enum FilterBarHit {
     Clear,
 }
 
-/// Window-local vertical inset added below the title bar while the filter bar
-/// is open.
-pub(crate) fn filter_top_inset(scale: f32) -> i32 {
-    let height = (FILTER_BAR_HEIGHT as f32 * scale).round().max(1.0) as i32;
-    let gap = (FILTER_BAR_GAP as f32 * scale).round().max(1.0) as i32;
-    gap + height + gap
+/// Title-bar chrome elements that share the bar with an open inline filter box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TitleBarChrome {
+    pub(crate) has_back: bool,
+    pub(crate) has_icon: bool,
+    pub(crate) has_tabs: bool,
+    pub(crate) fold_button: FoldButtonVisibility,
+    pub(crate) locked: bool,
 }
 
-/// Filter bar box in window-local coordinates directly inside the top of
-/// `space`'s body (below any title bar / Top tab strip, beside any Left/Right
-/// tab strip).
-pub(crate) fn filter_bar_rect(space: &Space, scale: f32) -> Rect {
-    let height = (FILTER_BAR_HEIGHT as f32 * scale).round().max(1.0) as i32;
-    let gap = (FILTER_BAR_GAP as f32 * scale).round().max(1.0) as i32;
-    let margin = (FILTER_BAR_MARGIN_X as f32 * scale).round().max(1.0) as i32;
-    let content = space.content_rect_when(false);
-    let origin = space.rect().origin();
-    Rect::new(
-        (content.x - origin.x) + margin,
-        (content.y - origin.y) + gap,
-        (content.width - margin * 2).max(1),
-        height,
-    )
+/// Geometry of the inline filter bar inside a space's title bar, in
+/// window-local coordinates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FilterBarLayout {
+    pub(crate) rect: Rect,
+    pub(crate) clear_rect: Rect,
+    pub(crate) replaces_title: bool,
 }
 
 /// Clear (`×`) button box inside `bar`, in window-local coordinates.
@@ -55,38 +59,67 @@ pub(crate) fn filter_clear_rect(bar: Rect) -> Rect {
     Rect::new(bar.right() - side, bar.y, side, bar.height)
 }
 
-/// `space`'s item content rect in desktop coordinates, shifted below the inline
-/// filter bar when open and visually unfolded.
-pub(crate) fn filter_content_rect(
-    space: &Space,
-    filter_open: bool,
-    folded: bool,
-    scale: f32,
-) -> Rect {
-    let raw = space.content_rect_when(folded);
-    if !filter_open || folded {
-        return raw;
+/// Computes the inline filter bar's box inside a title bar `width` by
+/// `title_height`, placing it beside the title or tabs when room allows and
+/// spanning the title slot when the space is narrow.
+pub(crate) fn filter_bar_layout(
+    width: i32,
+    title_height: i32,
+    chrome: TitleBarChrome,
+) -> FilterBarLayout {
+    let scale = title_height as f32 / DEFAULT_TITLE_HEIGHT as f32;
+    let pad_y = (FILTER_PAD_Y * scale).round().max(2.0) as i32;
+    let height = (title_height - pad_y * 2).max(1);
+    let gap = (FILTER_GAP * scale).round().max(2.0) as i32;
+    let back = chrome.has_back.then(|| back_button_rect(title_height));
+    let left_bound = if chrome.has_icon {
+        title_icon_rect_after(title_height, back).right() + gap
+    } else if let Some(back_rect) = back {
+        back_rect.right() + gap
+    } else {
+        (FILTER_TITLE_INSET * scale).round().max(6.0) as i32
+    };
+    let right_bound = title_right_limit(width, title_height, chrome.fold_button, chrome.locked);
+    let min_inline = (FILTER_MIN_INLINE_WIDTH * scale).round() as i32;
+    let max_inline = (FILTER_MAX_INLINE_WIDTH * scale).round() as i32;
+    let (avail_left, min_left_content) = if chrome.has_tabs {
+        let tabs_left = match back {
+            Some(back_rect) => back_rect.right() + (FILTER_TAB_BACK_GAP * scale).round() as i32,
+            None => (FILTER_TAB_INSET * scale).round() as i32,
+        };
+        (tabs_left, (FILTER_MIN_TABS_WIDTH * scale).round() as i32)
+    } else {
+        (left_bound, (FILTER_MIN_TITLE_WIDTH * scale).round() as i32)
+    };
+    let avail = (right_bound - avail_left).max(0);
+    let (replaces_title, bar_x, bar_w) = if avail >= min_left_content + gap + min_inline {
+        let max_fit = (avail - min_left_content - gap).max(min_inline);
+        let width = ((avail as f32 * FILTER_INLINE_SHARE).round() as i32)
+            .clamp(min_inline, max_inline)
+            .min(max_fit);
+        (false, right_bound - width, width)
+    } else {
+        (true, left_bound, (right_bound - left_bound).max(1))
+    };
+    let rect = Rect::new(bar_x, pad_y, bar_w.max(1), height);
+    FilterBarLayout {
+        rect,
+        clear_rect: filter_clear_rect(rect),
+        replaces_title,
     }
-    let inset = filter_top_inset(scale);
-    Rect::new(raw.x, raw.y + inset, raw.width, (raw.height - inset).max(0))
 }
 
-/// Hit-tests `point` (desktop coordinates) against `space`'s filter bar.
+/// Hit-tests `point` (desktop coordinates) against `bar` inside `space`.
 pub(crate) fn filter_bar_hit(
     space: &Space,
-    folded: bool,
-    scale: f32,
+    layout: FilterBarLayout,
     point: Point,
 ) -> Option<FilterBarHit> {
-    if folded {
-        return None;
-    }
     let local = Point::new(point.x - space.rect().x, point.y - space.rect().y);
-    let bar = filter_bar_rect(space, scale);
-    if !bar.contains(local) {
+    if !layout.rect.contains(local) {
         return None;
     }
-    if filter_clear_rect(bar).contains(local) {
+    if layout.clear_rect.contains(local) {
         Some(FilterBarHit::Clear)
     } else {
         Some(FilterBarHit::Input)
@@ -192,23 +225,17 @@ impl FilterBarState {
 
     pub(crate) fn visual_for(
         &self,
-        space: &Space,
-        folded: bool,
-        scale: f32,
+        id: SpaceId,
+        layout: FilterBarLayout,
     ) -> Option<FilterBarVisual> {
-        if folded {
-            return None;
-        }
-        let bar = self.bars.get(&space.id)?;
-        let rect = filter_bar_rect(space, scale);
+        let bar = self.bars.get(&id)?;
         Some(FilterBarVisual {
-            rect,
-            clear_rect: filter_clear_rect(rect),
-            content_top: (space.content_rect_when(folded).y - space.rect().y)
-                + filter_top_inset(scale),
+            rect: layout.rect,
+            clear_rect: layout.clear_rect,
+            replaces_title: layout.replaces_title,
             text: bar.edit.clone(),
-            focused: self.focused == Some(space.id),
-            clear_hovered: self.clear_hovered == Some(space.id),
+            focused: self.focused == Some(id),
+            clear_hovered: self.clear_hovered == Some(id),
         })
     }
 }
@@ -222,28 +249,52 @@ enum FilterKeyAction {
 }
 
 impl App {
-    /// Content rect for `space` in desktop coordinates, shifted below its inline
-    /// filter bar when open.
+    /// Content rect for `space` in desktop coordinates.
     pub(super) fn space_content_rect(&self, space: &Space) -> Rect {
-        filter_content_rect(
-            space,
-            self.filter.is_open(space.id),
-            self.is_effectively_folded(space.id),
-            space_dpi(space.id.0),
-        )
+        space.content_rect_when(self.is_effectively_folded(space.id))
+    }
+
+    pub(super) fn title_bar_chrome(&self, id: SpaceId) -> Option<TitleBarChrome> {
+        let space = self.config.desktop.space(id)?;
+        Some(TitleBarChrome {
+            has_back: self.is_browsed(id),
+            has_icon: space.is_lens() || !space.icon().is_none(),
+            has_tabs: space.tab().is_some(),
+            fold_button: space.theme(&self.config.theme).fold_button,
+            locked: space.locked(),
+        })
+    }
+
+    /// Geometry of space `id`'s open inline filter bar inside its title bar, or
+    /// `None` when closed, folded, or suppressed by an inline title rename.
+    pub(super) fn filter_bar_layout_for(&self, id: SpaceId) -> Option<FilterBarLayout> {
+        if !self.filter.is_open(id) || self.is_effectively_folded(id) || self.is_renaming_title(id)
+        {
+            return None;
+        }
+        let space = self.config.desktop.space(id)?;
+        let chrome = self.title_bar_chrome(id)?;
+        Some(filter_bar_layout(
+            space.rect().width,
+            space.title_height,
+            chrome,
+        ))
+    }
+
+    pub(super) fn filter_bar_visual_for(&self, id: SpaceId) -> Option<FilterBarVisual> {
+        let layout = self.filter_bar_layout_for(id)?;
+        self.filter.visual_for(id, layout)
     }
 
     /// Hit-tests `point` (desktop coordinates) against space `id`'s open
     /// filter bar, yielding to any resize border underneath.
     pub(super) fn filter_bar_hit_at(&self, id: SpaceId, point: Point) -> Option<FilterBarHit> {
-        if !self.filter.is_open(id) || self.is_effectively_folded(id) {
-            return None;
-        }
+        let layout = self.filter_bar_layout_for(id)?;
         let space = self.config.desktop.space(id)?;
         if space.resize_edges_at(point, RESIZE_BORDER) != ResizeEdges::NONE {
             return None;
         }
-        filter_bar_hit(space, false, space_dpi(id.0), point)
+        filter_bar_hit(space, layout, point)
     }
 
     /// Rebuilds the cached filter projection for `id` if its query, items, or
@@ -340,6 +391,34 @@ impl App {
         true
     }
 
+    /// Opens space `id`'s filter bar (unless already focused) and types `ch` into
+    /// it. Used when `WindowSettings.type_to_filter` is on.
+    pub(super) fn type_into_filter_bar(&mut self, ui: &mut Ui, id: SpaceId, ch: char) {
+        let Some((previous, action)) = self.type_into_filter_state(id, ch) else {
+            return;
+        };
+        if let Some(prev) = previous {
+            self.refresh_surface(ui, prev);
+        }
+        match action {
+            FilterKeyAction::Noop => {}
+            FilterKeyAction::Repaint(target) => {
+                Self::set_timer(ui, Timer::Caret, CARET_BLINK_MS);
+                self.refresh_space(ui, target);
+            }
+            FilterKeyAction::Unfocus(target) => {
+                if !self.captures_text_input() {
+                    Self::clear_timer(ui, Timer::Caret);
+                }
+                self.refresh_space(ui, target);
+            }
+            FilterKeyAction::Activate(Some(item)) => {
+                self.open_item(ui, item);
+            }
+            FilterKeyAction::Activate(None) => {}
+        }
+    }
+
     /// Claims a left press on space `id`'s inline filter bar or its `×` button.
     pub(super) fn filter_bar_clicked(&mut self, ui: &mut Ui, id: SpaceId, point: Point) -> bool {
         let Some(hit) = self.filter_bar_hit_at(id, point) else {
@@ -347,6 +426,7 @@ impl App {
         };
         match hit {
             FilterBarHit::Clear => {
+                self.pointer.filter_clear_press = Some(id);
                 self.close_filter_state(id);
                 if !self.captures_text_input() {
                     Self::clear_timer(ui, Timer::Caret);
@@ -388,7 +468,7 @@ impl App {
 
     /// Updates app state to open or focus space `id`'s filter bar, returning
     /// the previously current surface (wrapped in `Some`) or `None` if skipped.
-    fn open_filter_state(&mut self, id: SpaceId) -> Option<Option<Surface>> {
+    pub(super) fn open_filter_state(&mut self, id: SpaceId) -> Option<Option<Surface>> {
         if self.is_effectively_folded(id) {
             return None;
         }
@@ -414,6 +494,23 @@ impl App {
             Some(old) if old != id && previous.is_none() => Some(Surface::Space(old)),
             _ => previous,
         })
+    }
+
+    fn type_into_filter_state(
+        &mut self,
+        id: SpaceId,
+        ch: char,
+    ) -> Option<(Option<Surface>, FilterKeyAction)> {
+        if self.edit.is_active() || self.is_effectively_folded(id) || ch.is_whitespace() {
+            return None;
+        }
+        let previous = if self.filter.focused == Some(id) {
+            None
+        } else {
+            self.open_filter_state(id)?
+        };
+        let action = self.apply_filter_key_state(EditKey::Char(ch))?;
+        Some((previous, action))
     }
 
     fn apply_filter_key_state(&mut self, key: EditKey) -> Option<FilterKeyAction> {
@@ -614,8 +711,10 @@ mod tests {
 
         let view = app.view_for(Surface::Space(id));
         let bar = view.filter_bar.expect("open filter bar populates scene");
+        let space = app.config.desktop.space(id).unwrap();
         assert!(bar.focused);
-        assert!(bar.content_top > app.config.desktop.space(id).unwrap().title_height);
+        assert!(bar.rect.y >= 0 && bar.rect.bottom() <= space.title_height);
+        assert_eq!(app.space_content_rect(space), space.content_rect());
     }
 
     #[test]
@@ -743,20 +842,22 @@ mod tests {
     fn filter_bar_hit_distinguishes_input_clear_and_content() {
         let (mut app, id) = test_app_with_items(&["alpha.txt"]);
         app.open_filter_state(id);
+        let layout = app.filter_bar_layout_for(id).unwrap();
         let space = app.config.desktop.space(id).unwrap();
-        let bar = filter_bar_rect(space, 1.0);
-        let clear = filter_clear_rect(bar);
 
         assert_eq!(
-            app.filter_bar_hit_at(id, bar.center()),
+            app.filter_bar_hit_at(id, layout.rect.center()),
             Some(FilterBarHit::Input)
         );
         assert_eq!(
-            app.filter_bar_hit_at(id, clear.center()),
+            app.filter_bar_hit_at(id, layout.clear_rect.center()),
             Some(FilterBarHit::Clear)
         );
         assert_eq!(
-            app.filter_bar_hit_at(id, Point::new(bar.center().x, space.title_height / 2)),
+            app.filter_bar_hit_at(
+                id,
+                Point::new(layout.rect.center().x, space.title_height + 12)
+            ),
             None
         );
     }
@@ -834,15 +935,7 @@ mod tests {
         assert!(!app.reorder_item_step(id, beta, Point::new(10, 60)));
 
         apply(&mut app.config.desktop, Command::ToggleFold { id });
-        assert!(
-            app.filter
-                .visual_for(
-                    app.config.desktop.space(id).unwrap(),
-                    app.is_effectively_folded(id),
-                    1.0,
-                )
-                .is_none()
-        );
+        assert!(app.filter_bar_visual_for(id).is_none());
         app.filter.remove(id);
         assert!(!app.filter.is_open(id));
     }
@@ -989,5 +1082,152 @@ mod tests {
         assert!(app.selection.items.is_empty());
         assert_eq!(app.filter.projection(id).unwrap().matched_count(), 0);
         assert_eq!(app.filter.active_query(id), Some("zzz"));
+    }
+
+    #[test]
+    fn inline_layout_places_beside_title_when_wide_and_replaces_when_narrow() {
+        let wide = filter_bar_layout(
+            480,
+            28,
+            TitleBarChrome {
+                has_back: true,
+                has_icon: true,
+                has_tabs: false,
+                fold_button: FoldButtonVisibility::Always,
+                locked: true,
+            },
+        );
+        assert!(!wide.replaces_title);
+        let back = back_button_rect(28);
+        let icon = title_icon_rect_after(28, Some(back));
+        let right_limit = title_right_limit(480, 28, FoldButtonVisibility::Always, true);
+        assert!(wide.rect.x > icon.right());
+        assert_eq!(wide.rect.right(), right_limit);
+        assert!(wide.rect.y >= 0 && wide.rect.bottom() <= 28);
+        assert!(wide.rect.contains(wide.clear_rect.center()));
+
+        let narrow = filter_bar_layout(
+            220,
+            28,
+            TitleBarChrome {
+                has_back: false,
+                has_icon: true,
+                has_tabs: false,
+                fold_button: FoldButtonVisibility::OnHover,
+                locked: false,
+            },
+        );
+        assert!(narrow.replaces_title);
+        let narrow_icon = title_icon_rect_after(28, None);
+        let narrow_right = title_right_limit(220, 28, FoldButtonVisibility::OnHover, false);
+        assert!(narrow.rect.x > narrow_icon.right());
+        assert_eq!(narrow.rect.right(), narrow_right);
+    }
+
+    #[test]
+    fn merged_tab_group_shrinks_tabs_beside_filter_and_hides_when_narrow() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let first = create_space(&mut app.config.desktop, "One", Rect::new(0, 0, 480, 200));
+        let second = create_space(&mut app.config.desktop, "Two", Rect::new(40, 40, 480, 200));
+        apply(
+            &mut app.config.desktop,
+            Command::MergeSpaces {
+                source: second,
+                target: first,
+                index: usize::MAX,
+            },
+        );
+        let active = app.config.desktop.space(first).unwrap().id;
+        app.open_filter_state(active);
+        let filter = app.filter_bar_layout_for(active).unwrap();
+        assert!(!filter.replaces_title);
+        let tabs = app.title_tab_layout(active).unwrap();
+        assert!(tabs.bar.right() < filter.rect.x);
+
+        let metrics = plinth_core::view_layout::ViewMetrics::for_grid(app.config.desktop.layout);
+        apply(
+            &mut app.config.desktop,
+            Command::ResizeSpace {
+                id: active,
+                edges: ResizeEdges {
+                    right: true,
+                    ..ResizeEdges::NONE
+                },
+                to: Point::new(210, 200),
+                metrics,
+            },
+        );
+        let narrow_filter = app.filter_bar_layout_for(active).unwrap();
+        assert!(narrow_filter.replaces_title);
+        assert!(app.title_tab_layout(active).is_none());
+    }
+
+    #[test]
+    fn inline_title_rename_suppresses_filter_bar_without_losing_query() {
+        let (mut app, id) = test_app_with_items(&["alpha.txt", "beta.txt"]);
+        app.open_filter_state(id);
+        app.apply_filter_key_state(EditKey::Char('b'));
+        let layout = app.filter_bar_layout_for(id).unwrap();
+
+        app.edit.begin(crate::app::rename::EditSession {
+            surface: Surface::Space(id),
+            target: crate::app::rename::EditTarget::Title,
+            text: TextEdit::new("Notes"),
+        });
+        assert!(app.filter_bar_layout_for(id).is_none());
+        assert_eq!(app.filter_bar_hit_at(id, layout.rect.center()), None);
+        assert!(app.view_for(Surface::Space(id)).filter_bar.is_none());
+        assert_eq!(app.type_into_filter_state(id, 'a'), None);
+
+        let _ = app.edit.take();
+        assert!(app.filter_bar_layout_for(id).is_some());
+        assert_eq!(app.filter.active_query(id), Some("b"));
+    }
+
+    #[test]
+    fn type_to_filter_opens_appends_and_ignores_whitespace_and_desktop() {
+        let (mut app, id) = test_app_with_items(&["alpha.txt", "word.lnk", "workbench.lnk"]);
+        app.config.window.type_to_filter = true;
+        app.selection.enter(Surface::Space(id));
+
+        // Leading whitespace is ignored so Spacebar does not open the filter.
+        assert!(app.type_into_filter_state(id, ' ').is_none());
+        assert!(!app.filter.is_open(id));
+
+        // Consecutive typed characters before the hook updates append cleanly.
+        assert!(app.type_into_filter_state(id, 'w').is_some());
+        assert!(app.type_into_filter_state(id, 'o').is_some());
+        assert!(app.type_into_filter_state(id, 'r').is_some());
+        assert!(app.type_into_filter_state(id, 'd').is_some());
+        assert_eq!(app.filter.active_query(id), Some("word"));
+        assert_eq!(app.filter.projection(id).unwrap().matched_count(), 1);
+
+        // Unfocusing and typing again replaces the old query (via SelectAll).
+        app.apply_filter_key_state(EditKey::Blur);
+        assert!(!app.filter.is_focused());
+        assert!(app.type_into_filter_state(id, 'a').is_some());
+        assert_eq!(app.filter.active_query(id), Some("a"));
+        assert_eq!(app.filter.projection(id).unwrap().matched_count(), 1);
+
+        // Folded spaces ignore type-to-filter.
+        apply(&mut app.config.desktop, Command::ToggleFold { id });
+        assert!(app.type_into_filter_state(id, 'b').is_none());
+    }
+
+    #[test]
+    fn type_to_filter_respects_setting_and_settings_preview_isolation() {
+        let (mut app, id) = test_app_with_items(&["alpha.txt", "word.lnk"]);
+        app.selection.enter(Surface::Space(id));
+        assert!(!app.committed_window().type_to_filter);
+
+        // Unapplied Settings edits do not alter live typing behavior until Apply.
+        app.settings_ui
+            .set_windowless(Some(crate::settings::Session::new(&app.config)));
+        app.config.window.type_to_filter = true;
+        assert!(!app.committed_window().type_to_filter);
+
+        app.settings_ui.set_windowless(None);
+        assert!(app.committed_window().type_to_filter);
     }
 }

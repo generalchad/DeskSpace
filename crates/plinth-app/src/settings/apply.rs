@@ -562,6 +562,20 @@ mod tests {
     }
 
     #[test]
+    fn type_to_filter_is_pending() {
+        let (mut config, mut session) = setup();
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::TYPE_TO_FILTER,
+            FieldValue::Toggle(true),
+            true,
+        );
+        assert_eq!(effect, FieldEffect::Pending);
+        assert!(config.window.type_to_filter);
+    }
+
+    #[test]
     fn animation_edits_are_pending_and_land_on_their_kind() {
         use plinth_core::animation::{
             DURATION_MS_RANGE, Effect as AnimationEffect, EffectChoice, Kind, StartupOrder,

@@ -390,14 +390,25 @@ mod tests {
 
     #[test]
     fn left_tab_strip_shifts_content_and_filter_bar_without_overlap() {
-        let (app, id) = tabbed_app(4, TabOrientation::Left);
-        let space = app.config.desktop.space(id).unwrap();
-        let strip = space.tab_strip_rect().unwrap();
-        let content = space.content_rect();
-        assert_eq!(content.x, strip.right());
+        let (mut app, id) = tabbed_app(4, TabOrientation::Left);
+        let (strip, content) = {
+            let space = app.config.desktop.space(id).unwrap();
+            let strip = space.tab_strip_rect().unwrap();
+            let content = space.content_rect();
+            assert_eq!(content.x, strip.right());
+            (strip, space.rect().origin())
+        };
 
-        let filter_rect = crate::app::filter::filter_bar_rect(space, 1.0);
-        assert!(filter_rect.x >= content.x - space.rect().x);
+        app.open_filter_state(id);
+        let space = app.config.desktop.space(id).unwrap();
+        let filter_rect = app.filter_bar_layout_for(id).unwrap().rect;
+        assert!(filter_rect.bottom() <= space.title_height);
+        assert!(!filter_rect.intersects(Rect::new(
+            strip.x - content.x,
+            strip.y - content.y,
+            strip.width,
+            strip.height,
+        )));
     }
 
     #[test]

@@ -7,7 +7,13 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Type to filter items**: added an optional **Type to filter items** toggle under Settings > Plinth > Desktop (off by default to preserve Windows type-to-select). When enabled, typing in a space or lens opens and types directly into the inline filter bar.
+
 ### Changed
+
+- Moved the inline search/filter bar into the space's title bar (beside the title or tabs on wide spaces, spanning the title slot on narrow spaces) so filtering no longer shifts items down.
 
 - Renamed the project, executables (`plinth.exe`, `plinth-watchdog.exe`), config paths, and pack extensions (`.plinth-theme.toml`, `.plinth-settings.toml`) from DeskSpace to Plinth. Existing DeskSpace configurations, stored shortcuts, cached icons, and packs are copied non-destructively on first launch, and legacy `.deskspace-theme.toml` / `.deskspace-settings.toml` files remain readable.
 - Plinth now draws desktop icons by default. An existing choice to leave

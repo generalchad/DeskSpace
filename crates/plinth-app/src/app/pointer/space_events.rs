@@ -140,9 +140,11 @@ impl App {
             if surface == Surface::Desktop {
                 self.dismiss_peek(ui, crate::app::visibility::PeekDismiss::OutsideClick);
             }
-            // A new press starts over; one on the Back or Fold button sets it again.
+            // A new press starts over; one on the Back, Fold, or filter Clear
+            // button sets it again.
             self.pointer.back_press = None;
             self.pointer.fold_press = None;
+            self.pointer.filter_clear_press = None;
             self.dismiss_info_tip(ui);
             self.end_keyboard_reveal(ui);
             self.refresh_shell_display(ui);

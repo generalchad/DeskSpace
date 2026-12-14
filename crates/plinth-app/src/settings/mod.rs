@@ -773,7 +773,12 @@ mod tests {
             ),
             (
                 "Desktop",
-                vec!["Desktop icons", "Moving and resizing spaces", "Zoom"],
+                vec![
+                    "Desktop icons",
+                    "Moving and resizing spaces",
+                    "Zoom",
+                    "Filtering",
+                ],
             ),
             (
                 "New spaces",
@@ -834,6 +839,7 @@ mod tests {
                 field::ZOOM_SWITCHES_VIEWS,
                 field::ZOOM_SWITCHES_VIEWS_NOTE,
             ),
+            ("Desktop", field::TYPE_TO_FILTER, field::TYPE_TO_FILTER_NOTE),
         ] {
             assert_eq!(after(page_named(&built, page), row), note, "{page}");
         }

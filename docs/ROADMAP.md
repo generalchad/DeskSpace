@@ -1195,11 +1195,22 @@ A native, lightweight, offline Windows desktop organizer that:
     windows") is already on, leave z-order alone so dismissing never clears
     `--on-top`. Folded spaces stay folded.
 
-- **D33. Inline search/filter bar (2026-12-06, maintainer)** (F-71):
+- **D33. Inline search/filter bar (2026-12-06, maintainer; amended
+  2026-12-13)** (F-71):
   - *Trigger & placement:* `Ctrl+F` while a non-folded space is current (plus
     a space-menu `"Filter items…"` item, disabled when folded) opens an
-    inline search/filter bar directly below the space's title bar, shifting
-    its content viewport down without changing the outer space rectangle.
+    inline search/filter bar inside the space's title bar so the content
+    viewport never shifts. On wide spaces and merged tab groups it sits on the
+    right beside the title or shortened tab strip (left of any fold button or
+    lock glyph); on narrow spaces it spans the title slot (leaving any Back
+    button and title icon visible and hiding title tabs while active). An
+    active inline title rename suppresses the filter box without discarding
+    its query.
+  - *Type to filter:* `WindowSettings.type_to_filter` (global, off by default,
+    under `Settings > Plinth > Desktop`) lets typing any non-whitespace
+    character in a space or lens open and type into the filter bar instead of
+    Windows type-to-select (while the taken-over desktop layer keeps
+    type-to-select).
   - *Per-space session lifecycle:* Each space keeps its own session-only
     filter query and open state; nothing is persisted to config and nothing
     enters the undo stack. Clicking outside the filter bar (on items, on

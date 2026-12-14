@@ -23,8 +23,8 @@ use plinth_platform::{
     format_kb, type_name,
 };
 
-pub(crate) use chrome::title_picture;
 use chrome::{fold_button_for, group_headers, scroll_thumb, title_icon_request};
+pub(crate) use chrome::{title_icon_rect_after, title_picture, title_right_limit};
 use details::details_scroll_thumb;
 pub use layer::{desktop_layer_drag_scene, desktop_layer_scene, drag_scene};
 use status::status_bar;
@@ -47,7 +47,8 @@ pub(crate) use tabs::{tab_at, tab_strip_visual};
 #[cfg(test)]
 pub(crate) use thumbnails::thumbnail_mode;
 pub(crate) use title_tabs::{
-    TabMember, TabSlot, tab_bar, tab_slots, title_tab_at, title_tabs, with_title_tabs,
+    TabMember, TabSlot, tab_bar, tab_bar_within, tab_slots, title_tab_at, title_tabs,
+    with_title_tabs,
 };
 /// Below this tint alpha the backdrop shows through so much that labels need
 /// a shadow to stay readable on busy wallpapers.
@@ -245,19 +246,7 @@ pub fn space_scene_with_details(
     let raw = space.content_rect_when(folded);
     let origin = space.rect().origin();
     let raw_local = Rect::new(raw.x - origin.x, raw.y - origin.y, raw.width, raw.height);
-    let (content_top, content_area) = match &view.filter_bar {
-        Some(bar) if !folded => {
-            let bottom = raw_local.bottom().max(bar.content_top);
-            let area = Rect::new(
-                raw_local.x,
-                bar.content_top,
-                raw_local.width,
-                (bottom - bar.content_top).max(0),
-            );
-            (bar.content_top, area)
-        }
-        _ => (raw_local.y, raw_local),
-    };
+    let (content_top, content_area) = (raw_local.y, raw_local);
     let content = content_area;
     let view_layout = ViewLayout::new(
         space.view().mode,
@@ -2417,7 +2406,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn filter_bar_shifts_content_shows_zero_match_placeholder_and_status_count() {
+    fn filter_bar_keeps_content_aligned_shows_zero_match_placeholder_and_status_count() {
         let mut desktop = Desktop::new();
         let id = crate::fixtures::create_space(&mut desktop, "Work", Rect::new(0, 0, 300, 220));
         crate::fixtures::apply(
@@ -2437,10 +2426,13 @@ pub(crate) mod tests {
         let palette = theme.palette(true);
         let look = surface_look(&theme, &palette);
 
+        let restored = space_scene(space, look, ViewState::default(), &mut IconCache::new());
+        let unfiltered_y = restored.items[0].rect.y;
+
         let bar = FilterBarVisual {
-            rect: Rect::new(8, space.title_height + 4, 284, 26),
-            clear_rect: Rect::new(266, space.title_height + 4, 26, 26),
-            content_top: space.title_height + 34,
+            rect: Rect::new(148, 3, 120, 22),
+            clear_rect: Rect::new(246, 3, 22, 22),
+            replaces_title: false,
             text: plinth_platform::TextEdit::new("bet"),
             focused: true,
             clear_hovered: false,
@@ -2459,7 +2451,7 @@ pub(crate) mod tests {
         );
         assert_eq!(filtered.items.len(), 1);
         assert_eq!(filtered.items[0].label, "beta");
-        assert!(filtered.items[0].rect.y >= bar.content_top);
+        assert_eq!(filtered.items[0].rect.y, unfiltered_y);
         assert_eq!(filtered.placeholder, None);
         assert_eq!(filtered.status.unwrap().segments[0], "1 of 2 items");
 
@@ -2478,10 +2470,6 @@ pub(crate) mod tests {
         assert!(empty.items.is_empty());
         assert_eq!(empty.placeholder.as_deref(), Some("No items match \"zzz\""));
         assert_eq!(empty.status.unwrap().segments[0], "0 of 2 items");
-
-        let restored = space_scene(space, look, ViewState::default(), &mut IconCache::new());
-        assert_eq!(restored.items.len(), 2);
-        assert!(restored.items[0].rect.y < space.title_height + 34);
     }
 
     #[test]

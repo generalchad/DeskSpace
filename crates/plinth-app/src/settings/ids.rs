@@ -276,4 +276,9 @@ pub mod field {
     pub const SPACE_QUICK_HIDE_HEADING: u32 = 298;
     pub const SPACE_NEVER_HIDE: u32 = 299;
     pub const SPACE_NEVER_HIDE_NOTE: u32 = 300;
+
+    // Filtering (D33): Type to filter items on Desktop.
+    pub const FILTER_HEADING: u32 = 301;
+    pub const TYPE_TO_FILTER: u32 = 302;
+    pub const TYPE_TO_FILTER_NOTE: u32 = 303;
 }

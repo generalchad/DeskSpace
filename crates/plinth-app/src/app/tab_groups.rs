@@ -5,13 +5,14 @@
 use std::collections::HashSet;
 
 use plinth_core::geometry::{Point, Rect};
+use plinth_core::space::DEFAULT_TITLE_HEIGHT;
 use plinth_core::theme::Palette;
 use plinth_core::{Command, Desktop, ResizeEdges, Space, SpaceId};
 use plinth_platform::{TitleTabs, Ui};
 
 use crate::scene::{
-    TabMember, TabSlot, back_button_rect, tab_bar, tab_slots, title_icon_rect, title_icon_rect_of,
-    title_picture, title_tab_at, title_tabs,
+    TabMember, TabSlot, back_button_rect, tab_bar, tab_bar_within, tab_slots, title_icon_rect,
+    title_icon_rect_of, title_picture, title_tab_at, title_tabs,
 };
 
 use super::drag::Drag;
@@ -253,12 +254,24 @@ impl App {
     /// The layout of `id`'s title tabs, when it is a tab of a group.
     pub(super) fn title_tab_layout(&self, id: SpaceId) -> Option<TitleTabLayout> {
         let space = self.config.desktop.space(id)?;
+        let filter = self.filter_bar_layout_for(id);
+        if filter.is_some_and(|layout| layout.replaces_title) {
+            return None;
+        }
         let members = self.config.desktop.tab_members(space.tab()?.group);
         let own = members.iter().position(|&member| member == id)?;
         let back = self
             .is_browsed(id)
             .then(|| back_button_rect(space.title_height));
-        let bar = tab_bar(space.rect().width, space.title_height, space.locked(), back);
+        let bar = match filter {
+            Some(filter) => {
+                let gap = (6.0 * (space.title_height as f32 / DEFAULT_TITLE_HEIGHT as f32))
+                    .round()
+                    .max(2.0) as i32;
+                tab_bar_within(filter.rect.x - gap, space.title_height, back)
+            }
+            None => tab_bar(space.rect().width, space.title_height, space.locked(), back),
+        };
         let in_view = match self.pointer.drag {
             Drag::Tab {
                 id: dragged, start, ..

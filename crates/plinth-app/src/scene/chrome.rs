@@ -93,7 +93,7 @@ pub(crate) fn title_picture(
 
 /// `title_icon_rect`, moved past a Back button at `back` when there is one,
 /// by the same inset it keeps from the edge otherwise.
-pub(super) fn title_icon_rect_after(title_height: i32, back: Option<Rect>) -> Rect {
+pub(crate) fn title_icon_rect_after(title_height: i32, back: Option<Rect>) -> Rect {
     let scale = title_height as f32 / DEFAULT_TITLE_HEIGHT as f32;
     let size = ((TITLE_ICON_SIZE as f32) * scale).round().max(1.0) as i32;
     let gap = match back {
@@ -141,6 +141,26 @@ pub fn fold_button_rect(width: i32, title_height: i32, locked: bool) -> Rect {
     let x = (width - right_reserve - size).max(0);
     let y = ((title_height - size) / 2).max(0);
     Rect::new(x, y, size, size)
+}
+
+/// Rightmost x in window-local coordinates available to title-bar content
+/// before the fold button (when enabled), lock glyph, or resize border.
+pub(crate) fn title_right_limit(
+    width: i32,
+    title_height: i32,
+    fold_button: FoldButtonVisibility,
+    locked: bool,
+) -> i32 {
+    let scale = title_height as f32 / DEFAULT_TITLE_HEIGHT as f32;
+    let gap = ((TITLE_ICON_GAP_PX as f32) * scale).round().max(2.0) as i32;
+    if fold_button != FoldButtonVisibility::Hidden {
+        (fold_button_rect(width, title_height, locked).x - gap).max(0)
+    } else if locked {
+        (width - LOCK_MARGIN_PX - title_height - gap).max(0)
+    } else {
+        let edge_reserve = (6.0 * scale).round().max(6.0) as i32;
+        (width - edge_reserve).max(0)
+    }
 }
 
 /// Whether `point`, in desktop coordinates, hits a visible fold button within

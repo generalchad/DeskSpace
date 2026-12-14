@@ -27,7 +27,7 @@ const SORT_DOWN_GLYPH: &[u16] = &[0xE70D];
 const SEARCH_GLYPH: &[u16] = &[0xE721];
 const CLEAR_GLYPH: &[u16] = &[0xE711];
 const CLEAR_FALLBACK: &[u16] = &[0x00D7];
-/// UTF-16 "Filter items…" pre-encoded at compile time for zero per-paint allocs.
+/// UTF-16 "Filter…" pre-encoded at compile time for zero per-paint allocs.
 const FILTER_PLACEHOLDER: &[u16] = &[
     b'F' as u16,
     b'i' as u16,
@@ -35,12 +35,6 @@ const FILTER_PLACEHOLDER: &[u16] = &[
     b't' as u16,
     b'e' as u16,
     b'r' as u16,
-    b' ' as u16,
-    b'i' as u16,
-    b't' as u16,
-    b'e' as u16,
-    b'm' as u16,
-    b's' as u16,
     0x2026,
 ];
 /// The dragged header's insertion mark, as a share of the header's height, so
@@ -374,7 +368,7 @@ impl Painter {
         }
     }
 
-    /// Draws the inline search/filter bar below the title bar with zero
+    /// Draws the inline search/filter bar inside the title bar with zero
     /// per-paint heap allocations (D33).
     pub(super) unsafe fn draw_filter_bar(
         &self,
