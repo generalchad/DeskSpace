@@ -5,7 +5,7 @@ use windows::Win32::Foundation::HWND;
 
 use crate::render::d2d::Snapshot;
 use crate::render::flames::Rows;
-use crate::render::lamp::{self, LampEnd};
+use crate::render::lamp::{self, LampCanvas, LampEnd, LampSource, LampStyle};
 use crate::win32::layered_overlay::LayeredOverlay;
 use crate::win32::{runtime, space_window, system, tray};
 
@@ -44,10 +44,17 @@ impl LampOverlay {
         }
     }
 
-    /// Updates `space_rect` if its size is unchanged; returns `false` so a
-    /// resized space rebuilds the overlay snapshot.
+    /// Updates `space_rect` if its size is unchanged and it remains inside
+    /// `overlay_rect`; returns `false` so a resized or moved-out space rebuilds
+    /// the overlay.
     pub(crate) fn follow(&mut self, space_rect: Rect) -> bool {
-        if space_rect.width != self.snapshot.width || space_rect.height != self.snapshot.height {
+        if space_rect.width != self.snapshot.width
+            || space_rect.height != self.snapshot.height
+            || space_rect.x < self.overlay_rect.x
+            || space_rect.y < self.overlay_rect.y
+            || space_rect.right() > self.overlay_rect.right()
+            || space_rect.bottom() > self.overlay_rect.bottom()
+        {
             return false;
         }
         self.space_rect = space_rect;
@@ -58,16 +65,22 @@ impl LampOverlay {
     pub(crate) fn draw(&mut self, gone: f32) {
         let (width, height) = self.surface.pixel_size();
         self.drawn.clear(self.surface.pixels(), width, height);
-        let layout = lamp::lamp_slices(gone, self.space_rect, self.snapshot.title_height, self.end);
+        let style = LampStyle {
+            title_height: self.snapshot.title_height,
+            title_right_keep: self.snapshot.title_right_keep,
+            corner_radius: self.snapshot.corner_radius,
+        };
         let dst_origin = Point::new(self.overlay_rect.x, self.overlay_rect.y);
-        let touched = lamp::paint_slices(
-            self.surface.pixels(),
-            dst_origin,
-            (width as i32, height as i32),
-            &self.snapshot.pixels,
-            (self.snapshot.width, self.snapshot.height),
-            &layout,
-        );
+        let mut canvas = LampCanvas {
+            pixels: self.surface.pixels(),
+            origin: dst_origin,
+            size: (width as i32, height as i32),
+        };
+        let src = LampSource {
+            pixels: &self.snapshot.pixels,
+            size: (self.snapshot.width, self.snapshot.height),
+        };
+        let touched = lamp::paint_lamp(&mut canvas, src, gone, self.space_rect, style, self.end);
         let dirty = self.drawn.union(touched);
         self.drawn = touched;
         self.surface.present(dirty);
@@ -75,25 +88,19 @@ impl LampOverlay {
 }
 
 fn resolve_end(space_rect: Rect, folded: Option<Rect>) -> (LampEnd, Rect) {
+    if let Some(folded_rect) = folded {
+        let end = LampEnd::Fold(folded_rect);
+        return (end, lamp::lamp_overlay_rect(space_rect, end));
+    }
     let center = Point::new(
         space_rect.x + space_rect.width / 2,
         space_rect.y + space_rect.height / 2,
     );
     let space_monitor = system::monitor_rect_at(center);
     let space_work_area = system::work_area_at(center);
-    if let Some(folded_rect) = folded {
-        let end = LampEnd::Fold(folded_rect);
-        return (
-            end,
-            lamp::lamp_overlay_rect(space_work_area, space_work_area, end),
-        );
-    }
     let tray_icon = runtime::controller_window().and_then(tray::icon_rect);
     let primary_notify = tray::primary_notification_rect();
     let target = lamp::lamp_target(tray_icon, space_monitor, space_work_area, primary_notify);
-    let target_center = Point::new(target.x + target.width / 2, target.y + target.height / 2);
-    let target_work_area = system::work_area_at(target_center);
     let end = LampEnd::Fly(target);
-    let overlay_rect = lamp::lamp_overlay_rect(space_work_area, target_work_area, end);
-    (end, overlay_rect)
+    (end, lamp::lamp_overlay_rect(space_rect, end))
 }

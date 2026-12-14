@@ -454,18 +454,21 @@ A native, lightweight, offline Windows desktop organizer that:
       winds, so it reads as 3D; in, it unrolls. The rect shrinks as Roll's
       does, so the blur follows it.
     - **Magic lamp:** a genie returning to its lamp (amended 2026-12-09,
-      maintainer). Drawn with bilinear resampling and subpixel edge
-      anti-aliasing on a click-through overlay while the space's own window is
-      hidden (`T21`, `T50`). On Fold: when compact-when-folded is enabled, the
-      title bar smoothly shrinks to its compact pill (honoring its Left,
-      Center, or Right anchor) while the body's edges follow classic Genie
-      S-curves into the pill; when full-width, the title bar stays put while
-      the body pinches into a narrow central genie waist entering the bar's
-      center. On Delete and Startup's Out (exit and hide), the entire space
-      streams along one continuous curved Genie funnel straight into DeskSpace's
-      tray icon (falling back to the primary monitor's notification area, then
-      the middle of the bottom edge of the space's work area). Startup's In
-      plays it backwards, out of the tray.
+      maintainer). Drawn per scanline with cosine Genie S-curves in fixed screen
+      coordinates, bilinear resampling (3-tap horizontal supersampling when
+      narrowed), and subpixel edge/corner anti-aliasing on a tight click-through
+      overlay while the space's own window is hidden (`T21`, `T50`), playing at
+      150 % linear pace so its multi-stage motion stays crisp. On Fold: when
+      compact-when-folded is enabled, the title bar smoothly shrinks to its
+      compact pill (honoring its Left, Center, or Right anchor) without
+      squishing the title text or right-side buttons, rounding its bottom
+      corners as the body streams into the pill; when full-width, the title bar
+      stays put while the body pinches into a narrow central genie waist (~24 %)
+      and tapers smoothly into it without flattening. On Delete and Startup's
+      Out (exit and hide), the entire space streams along one continuous curved
+      Genie funnel straight into DeskSpace's tray icon (falling back to the
+      primary monitor's notification area, then the middle of the bottom edge of
+      the space's work area). Startup's In plays it backwards, out of the tray.
 
     A kind can limit the list: Fold offers only None, Roll, Scroll, and
     Magic lamp.

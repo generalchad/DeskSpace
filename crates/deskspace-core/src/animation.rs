@@ -108,6 +108,8 @@ fn bounce_ease(t: f32) -> f32 {
 /// How an effect's shown progress moves from 0 (gone) to 1 (whole).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Curve {
+    /// Linear progress for effects that shape their own multi-stage timing.
+    Linear,
     /// Slow at both ends (`smoothstep`).
     Smooth,
     /// Starts slowly when going out (`1 - (1 - u)²`) and races to the end,
@@ -121,6 +123,7 @@ impl Curve {
     /// Maps linear shown progress `u` (0 to 1) to eased shown progress.
     pub fn apply(self, u: f32) -> f32 {
         match self {
+            Self::Linear => u,
             Self::Smooth => smoothstep(u),
             Self::Kindle => 1.0 - (1.0 - u) * (1.0 - u),
             Self::Bounce => bounce_ease(u),
@@ -197,7 +200,15 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     ),
     effect(Effect::Scroll, "scroll", &[Direction], PACE_NORMAL),
-    effect(Effect::MagicLamp, "magic_lamp", &[], PACE_NORMAL),
+    effect(
+        Effect::MagicLamp,
+        "magic_lamp",
+        &[],
+        Pace {
+            stretch_percent: 150,
+            curve: Curve::Linear,
+        },
+    ),
     effect(Effect::BlackHole, "black_hole", &[], PACE_NORMAL),
 ];
 
@@ -816,11 +827,11 @@ mod tests {
                 spec.pace.stretch_percent
             );
         }
-        for curve in [Curve::Smooth, Curve::Kindle, Curve::Bounce] {
+        for curve in [Curve::Linear, Curve::Smooth, Curve::Kindle, Curve::Bounce] {
             assert_eq!(curve.apply(0.0), 0.0, "{curve:?} at 0");
             assert!((curve.apply(1.0) - 1.0).abs() < 1e-6, "{curve:?} at 1");
         }
-        for curve in [Curve::Smooth, Curve::Kindle] {
+        for curve in [Curve::Linear, Curve::Smooth, Curve::Kindle] {
             let mut prev = 0.0_f32;
             for step in 0..=100 {
                 let u = step as f32 / 100.0;
@@ -828,6 +839,13 @@ mod tests {
                 assert!(value >= prev, "{curve:?} went backward at {u}");
                 prev = value;
             }
+        }
+        for step in 0..=100 {
+            let u = step as f32 / 100.0;
+            assert!(
+                (Curve::Linear.apply(u) + Curve::Linear.apply(1.0 - u) - 1.0).abs() < 1e-6,
+                "Linear is symmetric at {u}"
+            );
         }
         assert!(
             Curve::Kindle.apply(0.9) > 0.98,

@@ -79,10 +79,17 @@ impl Overlay {
     }
 
     /// Re-captures any start snapshot held by this overlay after a live scene
-    /// change.
-    pub(crate) fn refresh_snapshot(&mut self, owner: HWND) {
+    /// change and redraws it when `redraw` carries the active frame and clock.
+    pub(crate) fn refresh_snapshot(
+        &mut self,
+        owner: HWND,
+        redraw: Option<(&TransitionFrame, f32)>,
+    ) {
         if let Self::Lamp(lamp) = self {
             lamp.refresh_snapshot(owner);
+            if let Some((frame, time)) = redraw {
+                self.draw(frame, time);
+            }
         }
     }
 

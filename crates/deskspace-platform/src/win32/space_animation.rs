@@ -574,15 +574,12 @@ unsafe fn draw_overlay(window: HWND, frame: TransitionFrame, now: Duration) {
 unsafe fn follow_overlay(window: HWND, rect: Rect) {
     // SAFETY: the caller's contract; the borrow does not re-enter.
     let taken = unsafe {
-        with_animation(window, |animation| {
-            let play = animation.playing.transition.play();
-            let dpi = animation.playing.transition.geometry().dpi;
-            let folded = matches!(animation.playing.purpose, Purpose::Fold { .. })
-                .then_some(animation.playing.transition.geometry().rolled);
-            animation
-                .overlay
-                .take()
-                .map(|overlay| (overlay, play, dpi, folded))
+        with_animation(window, |a| {
+            let play = a.playing.transition.play();
+            let dpi = a.playing.transition.geometry().dpi;
+            let folded = matches!(a.playing.purpose, Purpose::Fold { .. })
+                .then_some(a.playing.transition.geometry().rolled);
+            a.overlay.take().map(|overlay| (overlay, play, dpi, folded))
         })
     }
     .flatten();
@@ -599,20 +596,23 @@ unsafe fn follow_overlay(window: HWND, rect: Rect) {
     unsafe { with_animation(window, |animation| animation.overlay = overlay) };
 }
 
-/// Re-captures any snapshot held by `window`'s active overlay.
+/// Re-captures any snapshot held by `window`'s active overlay and redraws it.
 pub(crate) fn refresh_overlay(window: HWND) {
+    let now = now();
     // SAFETY: taken out before `refresh_snapshot` borrows window state.
-    let Some(mut overlay) = unsafe { with_animation(window, |a| a.overlay.take()) }.flatten()
-    else {
+    let taken = unsafe {
+        with_animation(window, |a| {
+            a.overlay.take().map(|o| (o, a.playing.step(now)))
+        })
+    }
+    .flatten();
+    let Some((mut overlay, step)) = taken else {
         return;
     };
-    overlay.refresh_snapshot(window);
+    let redraw = (!step.waiting && !step.done).then_some((&step.frame, now.as_secs_f32()));
+    overlay.refresh_snapshot(window, redraw);
     // SAFETY: put back unless a new transition replaced it while refreshing.
-    unsafe {
-        with_animation(window, |a| {
-            let _ = a.overlay.get_or_insert(overlay);
-        })
-    };
+    unsafe { with_animation(window, |a| _ = a.overlay.get_or_insert(overlay)) };
 }
 
 /// Advances `window`'s animation to now, and ends it once done.

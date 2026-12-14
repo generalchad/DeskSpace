@@ -1,15 +1,26 @@
-//! Pure Genie S-curve geometry and premultiplied-alpha bilinear pixel
-//! resampling for the Magic lamp animation (ROADMAP D12).
+//! Pure per-scanline Genie S-curve geometry and premultiplied-alpha bilinear
+//! pixel resampling for the Magic lamp animation (ROADMAP D12).
+
+use std::f32::consts::PI;
 
 use deskspace_core::geometry::{Point, Rect};
 
 use crate::render::flames::Rows;
 
-/// Number of horizontal strips dividing the space body during the pour.
-pub(crate) const LAMP_SLICES: usize = 64;
-
 /// Fraction of `rect.width` at the centered Genie waist on full-width fold.
-const FULL_WIDTH_WAIST_FRAC: f32 = 0.22;
+const FULL_WIDTH_WAIST_FRAC: f32 = 0.24;
+/// Minimum waist width in pixels so very narrow spaces still keep a visible spout.
+const MIN_WAIST_PX: f32 = 24.0;
+/// End of Stage 1 (bend/pinch) as a fraction of linear progress.
+const FOLD_BEND_END: f32 = 0.45;
+/// Start of body upward slide into the title bar.
+const FOLD_SLIDE_START: f32 = 0.15;
+/// End of compact title-bar horizontal collapse.
+const FOLD_PILL_END: f32 = 0.60;
+/// Gentle inward pull of the bottom edge during full-width or compact fold.
+const BASE_PULL_MAX: f32 = 0.04;
+/// Margin in pixels added around `Fly` overlay bounds for subpixel edge AA.
+const FLY_OVERLAY_PAD: i32 = 2;
 
 /// Where the poured space ends up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,38 +32,71 @@ pub(crate) enum LampEnd {
     Fly(Rect),
 }
 
-/// One horizontal strip of the start snapshot mapped onto its overlay buffer.
+/// Visual metrics needed to paint the Magic lamp without squishing buttons or
+/// losing rounded corners.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Slice {
-    /// Source vertical span in snapshot pixel coordinates `(top, bottom)`.
-    pub(crate) src_y: (f32, f32),
-    /// Destination top row in screen coordinates.
-    pub(crate) dst_y: i32,
-    /// Destination height in integer scanlines.
-    pub(crate) dst_h: i32,
-    /// Fractional left X in screen coordinates (for subpixel edge AA).
-    pub(crate) dst_left: f32,
-    /// Fractional right X in screen coordinates (for subpixel edge AA).
-    pub(crate) dst_right: f32,
+pub(crate) struct LampStyle {
+    pub(crate) title_height: i32,
+    pub(crate) title_right_keep: i32,
+    pub(crate) corner_radius: f32,
 }
 
-impl Slice {
-    fn is_empty(self) -> bool {
-        self.dst_h <= 0 || self.dst_right <= self.dst_left
-    }
-
-    #[cfg(test)]
-    fn width(self) -> f32 {
-        (self.dst_right - self.dst_left).max(0.0)
-    }
+/// Destination pixel buffer for a Magic lamp frame.
+pub(crate) struct LampCanvas<'a> {
+    pub(crate) pixels: &'a mut [u32],
+    pub(crate) origin: Point,
+    pub(crate) size: (i32, i32),
 }
 
-/// Complete slice layout for one Magic lamp frame: the title bar plus the
-/// `LAMP_SLICES` body strips.
+/// Source snapshot pixels for a Magic lamp frame.
+#[derive(Clone, Copy)]
+pub(crate) struct LampSource<'a> {
+    pub(crate) pixels: &'a [u32],
+    pub(crate) size: (i32, i32),
+}
+
+/// One horizontal scanline span mapped from source Y onto destination X.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LampLayout {
-    pub(crate) title: Slice,
-    pub(crate) body: [Slice; LAMP_SLICES],
+struct RowSpan {
+    dst_left: f32,
+    dst_right: f32,
+    src_y: f32,
+    v_cov: f32,
+}
+
+/// Title bar destination box and bottom-corner radius during `Fold`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct TitleSpan {
+    dst_y: i32,
+    dst_h: i32,
+    dst_left: f32,
+    dst_right: f32,
+    bottom_radius: f32,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct FoldParams {
+    title: TitleSpan,
+    body_top: f32,
+    body_h: f32,
+    cur_bottom: f32,
+    slide: f32,
+    neck_left: f32,
+    neck_right: f32,
+    base_left: f32,
+    base_right: f32,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct FlyParams {
+    total_h: f32,
+    top_y: f32,
+    bottom_y: f32,
+    downward: bool,
+    trail_left: f32,
+    trail_right: f32,
+    tip_left: f32,
+    tip_right: f32,
 }
 
 /// Picks the target rectangle for `LampEnd::Fly`:
@@ -78,216 +122,124 @@ pub(crate) fn lamp_target(
     Rect::new(x, y, w, h)
 }
 
-/// Bounding overlay rectangle in screen coordinates that covers the whole
-/// Magic lamp motion across the space's monitor work area and, for `Fly`, the
-/// target monitor work area plus tray target.
-pub(crate) fn lamp_overlay_rect(
-    space_work_area: Rect,
-    target_work_area: Rect,
-    end: LampEnd,
-) -> Rect {
+/// Tight bounding overlay rectangle in screen coordinates covering the Magic
+/// lamp motion for `space_rect` and `end`.
+pub(crate) fn lamp_overlay_rect(space_rect: Rect, end: LampEnd) -> Rect {
     match end {
-        LampEnd::Fold(_) => space_work_area,
-        LampEnd::Fly(target) => rect_union(rect_union(space_work_area, target_work_area), target),
+        LampEnd::Fold(folded) => rect_union(space_rect, folded),
+        LampEnd::Fly(target) => {
+            let bounds = rect_union(space_rect, target);
+            Rect::new(
+                bounds.x - FLY_OVERLAY_PAD,
+                bounds.y - FLY_OVERLAY_PAD,
+                bounds.width + FLY_OVERLAY_PAD * 2,
+                bounds.height + FLY_OVERLAY_PAD * 2,
+            )
+        }
     }
 }
 
-/// Computes the slice destinations at `progress` (`0.0` = full space at rest,
-/// `1.0` = collapsed into `end`).
-pub(crate) fn lamp_slices(
-    progress: f32,
-    rect: Rect,
-    title_height: i32,
-    end: LampEnd,
-) -> LampLayout {
-    let p = progress.clamp(0.0, 1.0);
-    let title_h = title_height.clamp(0, rect.height.max(0));
-    match end {
-        LampEnd::Fold(folded) => fold_slices(p, rect, title_h, folded),
-        LampEnd::Fly(target) => fly_slices(p, rect, title_h, target),
-    }
-}
-
-fn fold_slices(p: f32, rect: Rect, title_h: i32, folded: Rect) -> LampLayout {
-    let body_top = rect.y + title_h;
-    let body_h = (rect.height - title_h).max(0);
-    let title_src = (0.0, title_h as f32);
-
+fn fold_params(p: f32, rect: Rect, style: LampStyle, folded: Rect) -> FoldParams {
+    let p = p.clamp(0.0, 1.0);
+    let title_h = style.title_height.clamp(0, rect.height.max(0));
     let full_left = rect.x as f32;
     let full_right = rect.right() as f32;
-    let pill_t = smoothstep(p);
+
+    let bend = smoothstep((p / FOLD_BEND_END).clamp(0.0, 1.0));
+    let slide = smootherstep(((p - FOLD_SLIDE_START) / (1.0 - FOLD_SLIDE_START)).clamp(0.0, 1.0));
+    let pill_t = smootherstep((p / FOLD_PILL_END).clamp(0.0, 1.0));
+
     let title_left = lerp(full_left, folded.x as f32, pill_t);
-    let title_right = lerp(full_right, folded.right() as f32, pill_t);
-    let title = Slice {
-        src_y: title_src,
-        dst_y: rect.y,
-        dst_h: title_h,
-        dst_left: title_left,
-        dst_right: title_right.max(title_left),
+    let title_right = lerp(full_right, folded.right() as f32, pill_t).max(title_left);
+    let is_compact = folded.width < rect.width;
+    let bottom_radius = if p <= 0.0 {
+        0.0
+    } else if is_compact {
+        style.corner_radius * smoothstep(((p - 0.70) / 0.30).clamp(0.0, 1.0))
+    } else {
+        style.corner_radius * bend
     };
 
-    let collapse_cx = (folded.x as f32 + folded.width as f32 * 0.5).round() as i32;
-    let mut body = [Slice {
-        src_y: (0.0, 0.0),
-        dst_y: body_top,
-        dst_h: 0,
-        dst_left: collapse_cx as f32,
-        dst_right: collapse_cx as f32,
-    }; LAMP_SLICES];
+    let body_top = (rect.y + title_h) as f32;
+    let body_h = (rect.height - title_h).max(0) as f32;
+    let cur_bottom = body_top + body_h * (1.0 - slide);
 
-    if p >= 1.0 || body_h <= 0 || rect.width <= 0 {
-        return LampLayout { title, body };
-    }
-
-    let is_compact = folded.width < rect.width;
-    let bend_t = smoothstep((p / 0.35).clamp(0.0, 1.0));
-    let pull_t = smoothstep(p);
     let (neck_left, neck_right) = if is_compact {
         (title_left, title_right)
     } else {
-        let waist_w = rect.width as f32 * lerp(1.0, FULL_WIDTH_WAIST_FRAC, bend_t);
+        let min_waist = MIN_WAIST_PX.min(rect.width.max(0) as f32);
+        let target_waist = (rect.width as f32 * FULL_WIDTH_WAIST_FRAC).max(min_waist);
+        let waist_w = lerp(rect.width as f32, target_waist, bend);
         let cx = full_left + rect.width as f32 * 0.5;
         (cx - waist_w * 0.5, cx + waist_w * 0.5)
     };
-    let base_narrow = bend_t * 0.12;
-    let base_left = lerp(full_left, neck_left, base_narrow);
-    let base_right = lerp(full_right, neck_right, base_narrow);
+    let base_pull = bend * BASE_PULL_MAX;
+    let base_left = lerp(full_left, neck_left, base_pull);
+    let base_right = lerp(full_right, neck_right, base_pull);
 
-    let n = LAMP_SLICES as f32;
-    let mut edges = [0i32; LAMP_SLICES + 1];
-    for (i, edge) in edges.iter_mut().enumerate() {
-        let s = i as f32 / n;
-        let rem = (s - pull_t).max(0.0);
-        *edge = (body_top as f32 + body_h as f32 * rem).round() as i32;
+    FoldParams {
+        title: TitleSpan {
+            dst_y: rect.y,
+            dst_h: title_h,
+            dst_left: title_left,
+            dst_right: title_right,
+            bottom_radius,
+        },
+        body_top,
+        body_h,
+        cur_bottom,
+        slide,
+        neck_left,
+        neck_right,
+        base_left,
+        base_right,
     }
-    edges[0] = body_top;
-    if pull_t <= 0.0 {
-        edges[LAMP_SLICES] = body_top + body_h;
-    }
-
-    let rem_span = (1.0 - pull_t).max(0.001);
-    for i in 0..LAMP_SLICES {
-        let s0 = i as f32 / n;
-        let s1 = (i + 1) as f32 / n;
-        let src_y = (
-            title_h as f32 + s0 * body_h as f32,
-            title_h as f32 + s1 * body_h as f32,
-        );
-        let y = edges[i];
-        let h = (edges[i + 1] - y).max(0);
-        if h == 0 {
-            continue;
-        }
-        let mid_rem = ((s0 + s1) * 0.5 - pull_t).max(0.0);
-        // Normalize position along the remaining vertical funnel [0..1]
-        // and shape widths with a cubic S-curve so top slices pinch cleanly
-        // into the pill or genie waist while the bottom flares organically.
-        let eta = (mid_rem / rem_span).clamp(0.0, 1.0);
-        let s_curve = smoothstep(eta);
-        let left = lerp(neck_left, base_left, s_curve);
-        let right = lerp(neck_right, base_right, s_curve).max(left);
-        body[i] = Slice {
-            src_y,
-            dst_y: y,
-            dst_h: h,
-            dst_left: left,
-            dst_right: right,
-        };
-    }
-
-    LampLayout { title, body }
 }
 
-fn fly_slices(p: f32, rect: Rect, title_h: i32, target: Rect) -> LampLayout {
-    let target_cx = target.x as f32 + target.width as f32 * 0.5;
-    let target_cy = target.y as f32 + target.height as f32 * 0.5;
+fn fold_body_row(params: &FoldParams, screen_y: i32) -> Option<RowSpan> {
+    if params.body_h <= 0.0 || params.slide >= 1.0 {
+        return None;
+    }
+    let y0 = screen_y as f32;
+    let y1 = y0 + 1.0;
+    let v_cov = (y1.min(params.cur_bottom) - y0.max(params.body_top)).clamp(0.0, 1.0);
+    if v_cov <= 0.0 {
+        return None;
+    }
+    let y_norm = (((y0 + 0.5) - params.body_top) / params.body_h).clamp(0.0, 1.0);
+    let s = 0.5 - 0.5 * (PI * y_norm).cos();
+    let dst_left = lerp(params.neck_left, params.base_left, s);
+    let dst_right = lerp(params.neck_right, params.base_right, s).max(dst_left);
+    let src_y = params.title.dst_h as f32 + (params.slide + y_norm).clamp(0.0, 1.0) * params.body_h;
+    Some(RowSpan {
+        dst_left,
+        dst_right,
+        src_y,
+        v_cov,
+    })
+}
+
+fn fly_params(p: f32, rect: Rect, target: Rect) -> Option<FlyParams> {
+    let p = p.clamp(0.0, 1.0);
     let total_h = rect.height.max(0) as f32;
-    let title_src = (0.0, title_h as f32);
-
-    if p <= 0.0 || total_h <= 0.0 || rect.width <= 0 {
-        let title = Slice {
-            src_y: title_src,
-            dst_y: rect.y,
-            dst_h: if p >= 1.0 { 0 } else { title_h },
-            dst_left: if p >= 1.0 { target_cx } else { rect.x as f32 },
-            dst_right: if p >= 1.0 {
-                target_cx
-            } else {
-                rect.right() as f32
-            },
-        };
-        let mut body = [Slice {
-            src_y: (0.0, 0.0),
-            dst_y: if p >= 1.0 {
-                target_cy.round() as i32
-            } else {
-                rect.y + title_h
-            },
-            dst_h: 0,
-            dst_left: target_cx,
-            dst_right: target_cx,
-        }; LAMP_SLICES];
-        if p <= 0.0 && rect.height > title_h {
-            let body_top = rect.y + title_h;
-            let body_h = rect.height - title_h;
-            let n = LAMP_SLICES as f32;
-            let mut edges = [0i32; LAMP_SLICES + 1];
-            for (i, edge) in edges.iter_mut().enumerate() {
-                *edge = (body_top as f32 + body_h as f32 * (i as f32 / n)).round() as i32;
-            }
-            edges[0] = body_top;
-            edges[LAMP_SLICES] = rect.bottom();
-            for i in 0..LAMP_SLICES {
-                let s0 = i as f32 / n;
-                let s1 = (i + 1) as f32 / n;
-                body[i] = Slice {
-                    src_y: (
-                        title_h as f32 + s0 * body_h as f32,
-                        title_h as f32 + s1 * body_h as f32,
-                    ),
-                    dst_y: edges[i],
-                    dst_h: (edges[i + 1] - edges[i]).max(0),
-                    dst_left: rect.x as f32,
-                    dst_right: rect.right() as f32,
-                };
-            }
-        }
-        return LampLayout { title, body };
+    if total_h <= 0.0 || rect.width <= 0 || p >= 1.0 {
+        return None;
     }
-
-    if p >= 1.0 {
-        let cy = target_cy.round() as i32;
-        return LampLayout {
-            title: Slice {
-                src_y: title_src,
-                dst_y: cy,
-                dst_h: 0,
-                dst_left: target_cx,
-                dst_right: target_cx,
-            },
-            body: [Slice {
-                src_y: (0.0, 0.0),
-                dst_y: cy,
-                dst_h: 0,
-                dst_left: target_cx,
-                dst_right: target_cx,
-            }; LAMP_SLICES],
-        };
-    }
-
     let center_y = rect.y as f32 + total_h * 0.5;
+    let target_cy = target.y as f32 + target.height as f32 * 0.5;
     let downward = target_cy >= center_y;
-    let reach_t = smoothstep((p * 2.8).clamp(0.0, 1.0));
-    let trail_t = smoothstep(p * p);
-    let bend_t = smoothstep((p * 2.2).clamp(0.0, 1.0));
+
+    let reach_t = smootherstep((p * 2.4).clamp(0.0, 1.0));
+    let trail_t = smoothstep((p * p).clamp(0.0, 1.0));
+    let bend_t = smoothstep((p * 2.0).clamp(0.0, 1.0));
     let pull_t = smoothstep(p);
 
     let full_left = rect.x as f32;
     let full_right = rect.right() as f32;
     let tip_left = lerp(full_left, target.x as f32, bend_t);
     let tip_right = lerp(full_right, target.right() as f32, bend_t);
-    let trail_left = lerp(full_left, target.x as f32, pull_t * 0.9);
-    let trail_right = lerp(full_right, target.right() as f32, pull_t * 0.9);
+    let trail_left = lerp(full_left, target.x as f32, pull_t * 0.92);
+    let trail_right = lerp(full_right, target.right() as f32, pull_t * 0.92);
 
     let (top_y, bottom_y) = if downward {
         let trail_y = lerp(rect.y as f32, target_cy, trail_t);
@@ -298,146 +250,234 @@ fn fly_slices(p: f32, rect: Rect, title_h: i32, target: Rect) -> LampLayout {
         let tip_y = lerp(rect.y as f32, target_cy, reach_t).min(trail_y);
         (tip_y, trail_y)
     };
-
-    let y_at = |s: f32| lerp(top_y, bottom_y, s);
-    let bounds_at = |s: f32| {
-        let funnel_u = if downward { s } else { 1.0 - s };
-        let k = smoothstep(funnel_u);
-        let left = lerp(trail_left, tip_left, k);
-        let right = lerp(trail_right, tip_right, k).max(left);
-        (left, right)
-    };
-
-    let title_frac = (title_h as f32 / total_h).clamp(0.0, 1.0);
-    let title_top_i = y_at(0.0).round() as i32;
-    let title_bot_i = y_at(title_frac).round() as i32;
-    let (tl, tr) = bounds_at(title_frac * 0.5);
-    let title = Slice {
-        src_y: title_src,
-        dst_y: title_top_i,
-        dst_h: (title_bot_i - title_top_i).max(0),
-        dst_left: tl,
-        dst_right: tr,
-    };
-
-    let mut body = [Slice {
-        src_y: (0.0, 0.0),
-        dst_y: title_bot_i,
-        dst_h: 0,
-        dst_left: target_cx,
-        dst_right: target_cx,
-    }; LAMP_SLICES];
-
-    let body_h = (rect.height - title_h).max(0) as f32;
-    if body_h > 0.0 {
-        let n = LAMP_SLICES as f32;
-        let mut edges = [0i32; LAMP_SLICES + 1];
-        for (i, edge) in edges.iter_mut().enumerate() {
-            let s = lerp(title_frac, 1.0, i as f32 / n);
-            *edge = y_at(s).round() as i32;
-        }
-        edges[0] = title_bot_i;
-        for i in 0..LAMP_SLICES {
-            let b0 = i as f32 / n;
-            let b1 = (i + 1) as f32 / n;
-            let src_y = (title_h as f32 + b0 * body_h, title_h as f32 + b1 * body_h);
-            let h = (edges[i + 1] - edges[i]).max(0);
-            if h == 0 {
-                continue;
-            }
-            let s_mid = lerp(title_frac, 1.0, (b0 + b1) * 0.5);
-            let (left, right) = bounds_at(s_mid);
-            body[i] = Slice {
-                src_y,
-                dst_y: edges[i],
-                dst_h: h,
-                dst_left: left,
-                dst_right: right,
-            };
-        }
+    if bottom_y - top_y <= 0.001 {
+        return None;
     }
 
-    LampLayout { title, body }
+    Some(FlyParams {
+        total_h,
+        top_y,
+        bottom_y,
+        downward,
+        trail_left,
+        trail_right,
+        tip_left,
+        tip_right,
+    })
 }
 
-/// Paints `layout` by resampling `src_pixels` into `dst_pixels` (overlay
-/// buffer anchored at `dst_origin`) using premultiplied-alpha bilinear
-/// interpolation and subpixel left/right edge AA.
-pub(crate) fn paint_slices(
-    dst_pixels: &mut [u32],
-    dst_origin: Point,
-    dst_size: (i32, i32),
-    src_pixels: &[u32],
-    src_size: (i32, i32),
-    layout: &LampLayout,
+fn fly_row(params: &FlyParams, screen_y: i32) -> Option<RowSpan> {
+    let y0 = screen_y as f32;
+    let y1 = y0 + 1.0;
+    let v_cov = (y1.min(params.bottom_y) - y0.max(params.top_y)).clamp(0.0, 1.0);
+    if v_cov <= 0.0 {
+        return None;
+    }
+    let span_y = params.bottom_y - params.top_y;
+    let s = (((y0 + 0.5) - params.top_y) / span_y).clamp(0.0, 1.0);
+    let funnel_u = if params.downward { s } else { 1.0 - s };
+    let k = 0.5 - 0.5 * (PI * funnel_u).cos();
+    let dst_left = lerp(params.trail_left, params.tip_left, k);
+    let dst_right = lerp(params.trail_right, params.tip_right, k).max(dst_left);
+    let src_y = s * params.total_h;
+    Some(RowSpan {
+        dst_left,
+        dst_right,
+        src_y,
+        v_cov,
+    })
+}
+
+/// Paints one frame of Magic lamp at `progress` (`0.0` = open at `space_rect`,
+/// `1.0` = collapsed into `end`) onto `canvas`.
+pub(crate) fn paint_lamp(
+    canvas: &mut LampCanvas<'_>,
+    src: LampSource<'_>,
+    progress: f32,
+    space_rect: Rect,
+    style: LampStyle,
+    end: LampEnd,
 ) -> Rows {
-    let (dst_w, dst_h) = dst_size;
-    let (src_w, src_h) = src_size;
+    let (dst_w, dst_h) = canvas.size;
+    let (src_w, src_h) = src.size;
     if dst_w <= 0 || dst_h <= 0 || src_w <= 0 || src_h <= 0 {
         return Rows::NONE;
     }
-
-    let mut dirty = Rows::NONE;
-    for slice in std::iter::once(&layout.title).chain(layout.body.iter()) {
-        let rows = paint_one_slice(
-            dst_pixels,
-            dst_origin,
-            (dst_w, dst_h),
-            src_pixels,
-            (src_w, src_h),
-            *slice,
-        );
-        dirty = dirty.union(rows);
+    match end {
+        LampEnd::Fold(folded) => {
+            let params = fold_params(progress, space_rect, style, folded);
+            let title_rows = paint_fold_title(canvas, src, params.title, style.title_right_keep);
+            let body_rows = paint_fold_body(canvas, src, &params);
+            title_rows.union(body_rows)
+        }
+        LampEnd::Fly(target) => {
+            let Some(params) = fly_params(progress, space_rect, target) else {
+                return Rows::NONE;
+            };
+            paint_fly_body(canvas, src, &params)
+        }
     }
-    dirty
 }
 
-fn paint_one_slice(
-    dst_pixels: &mut [u32],
-    dst_origin: Point,
-    dst_size: (i32, i32),
-    src_pixels: &[u32],
-    src_size: (i32, i32),
-    slice: Slice,
+fn paint_fold_title(
+    canvas: &mut LampCanvas<'_>,
+    src: LampSource<'_>,
+    title: TitleSpan,
+    title_right_keep: i32,
 ) -> Rows {
-    if slice.is_empty() {
+    if title.dst_h <= 0 || title.dst_right <= title.dst_left {
         return Rows::NONE;
     }
-    let (dst_w, dst_h) = dst_size;
-    let (src_w, src_h) = src_size;
-    let left_px = slice.dst_left - dst_origin.x as f32;
-    let right_px = slice.dst_right - dst_origin.x as f32;
+    let (dst_w, dst_h) = canvas.size;
+    let (src_w, src_h) = src.size;
+    let left_px = title.dst_left - canvas.origin.x as f32;
+    let right_px = title.dst_right - canvas.origin.x as f32;
     let dx0 = (left_px.floor() as i32).clamp(0, dst_w);
     let dx1 = (right_px.ceil() as i32).clamp(0, dst_w);
-    let dy0 = (slice.dst_y - dst_origin.y).clamp(0, dst_h);
-    let dy1 = (slice.dst_y + slice.dst_h - dst_origin.y).clamp(0, dst_h);
+    let dy0 = (title.dst_y - canvas.origin.y).clamp(0, dst_h);
+    let dy1 = (title.dst_y + title.dst_h - canvas.origin.y).clamp(0, dst_h);
     if dx0 >= dx1 || dy0 >= dy1 {
         return Rows::NONE;
     }
 
-    let span_w = (right_px - left_px).max(0.001);
-    let slice_h = slice.dst_h.max(1) as f32;
-    let src_span_y = slice.src_y.1 - slice.src_y.0;
+    let cur_w = (right_px - left_px).max(0.001);
+    let title_h_f = title.dst_h as f32;
+    let r = title
+        .bottom_radius
+        .max(0.0)
+        .min(title_h_f * 0.5)
+        .min(cur_w * 0.5);
+    let un_squished_split = cur_w < src_w as f32 - 0.5;
+    let right_keep = (title_right_keep as f32).clamp(0.0, cur_w * 0.5);
+    let left_w = (cur_w - right_keep).max(0.0);
 
     for dy in dy0..dy1 {
-        let v = ((dy - (slice.dst_y - dst_origin.y)) as f32 + 0.5) / slice_h;
-        let sy = slice.src_y.0 + v * src_span_y;
+        let local_y = (dy - (title.dst_y - canvas.origin.y)) as f32 + 0.5;
+        let sy = local_y.clamp(0.0, src_h as f32);
         let dst_row = dy as usize * dst_w as usize;
+        let in_bottom_corners = r > 0.0 && local_y > title_h_f - r;
+
         for dx in dx0..dx1 {
-            let cov = ((dx as f32 + 1.0).min(right_px) - (dx as f32).max(left_px)).clamp(0.0, 1.0);
+            let h_cov =
+                ((dx as f32 + 1.0).min(right_px) - (dx as f32).max(left_px)).clamp(0.0, 1.0);
+            if h_cov <= 0.0 {
+                continue;
+            }
+            let local_x = (dx as f32 + 0.5) - left_px;
+            let mut cov = h_cov;
+            if in_bottom_corners {
+                if local_x < r {
+                    let dist = (r - local_x).hypot(local_y - (title_h_f - r));
+                    cov = cov.min((r + 0.5 - dist).clamp(0.0, 1.0));
+                } else if local_x > cur_w - r {
+                    let dist = (local_x - (cur_w - r)).hypot(local_y - (title_h_f - r));
+                    cov = cov.min((r + 0.5 - dist).clamp(0.0, 1.0));
+                }
+            }
             if cov <= 0.0 {
                 continue;
             }
-            let u = (((dx as f32 + 0.5) - left_px) / span_w).clamp(0.0, 1.0);
-            let sx = u * src_w as f32;
-            let bgra = sample_bilinear(src_pixels, src_w, src_h, sx, sy);
+
+            let sx = if un_squished_split && local_x >= left_w {
+                (src_w as f32 - (cur_w - local_x)).clamp(0.0, src_w as f32)
+            } else {
+                local_x.clamp(0.0, src_w as f32)
+            };
+            let bgra = sample_bilinear(src.pixels, src_w, src_h, sx, sy);
             let packed = pack_pbgra(bgra, cov);
             if packed != 0 {
-                dst_pixels[dst_row + dx as usize] = packed;
+                canvas.pixels[dst_row + dx as usize] = packed;
             }
         }
     }
     Rows::new(dy0 as u32, dy1 as u32)
+}
+
+fn paint_fold_body(canvas: &mut LampCanvas<'_>, src: LampSource<'_>, params: &FoldParams) -> Rows {
+    let (_, dst_h) = canvas.size;
+    let dy0 = ((params.body_top.floor() as i32) - canvas.origin.y).clamp(0, dst_h);
+    let dy1 = ((params.cur_bottom.ceil() as i32) - canvas.origin.y).clamp(0, dst_h);
+    paint_body_rows(canvas, src, dy0..dy1, |screen_y| {
+        fold_body_row(params, screen_y)
+    })
+}
+
+fn paint_fly_body(canvas: &mut LampCanvas<'_>, src: LampSource<'_>, params: &FlyParams) -> Rows {
+    let (_, dst_h) = canvas.size;
+    let dy0 = ((params.top_y.floor() as i32) - canvas.origin.y).clamp(0, dst_h);
+    let dy1 = ((params.bottom_y.ceil() as i32) - canvas.origin.y).clamp(0, dst_h);
+    paint_body_rows(canvas, src, dy0..dy1, |screen_y| fly_row(params, screen_y))
+}
+
+fn paint_body_rows(
+    canvas: &mut LampCanvas<'_>,
+    src: LampSource<'_>,
+    dy_range: std::ops::Range<i32>,
+    row_fn: impl Fn(i32) -> Option<RowSpan>,
+) -> Rows {
+    let (dst_w, _) = canvas.size;
+    let (src_w, src_h) = src.size;
+    let mut dirty = Rows::NONE;
+
+    for dy in dy_range {
+        let screen_y = canvas.origin.y + dy;
+        let Some(row) = row_fn(screen_y) else {
+            continue;
+        };
+        let left_px = row.dst_left - canvas.origin.x as f32;
+        let right_px = row.dst_right - canvas.origin.x as f32;
+        let dx0 = (left_px.floor() as i32).clamp(0, dst_w);
+        let dx1 = (right_px.ceil() as i32).clamp(0, dst_w);
+        if dx0 >= dx1 {
+            continue;
+        }
+        let span_w = (right_px - left_px).max(0.001);
+        let supersample = span_w < src_w as f32 * 0.55;
+        let step_u = 0.35 / span_w;
+        let dst_row = dy as usize * dst_w as usize;
+
+        for dx in dx0..dx1 {
+            let h_cov =
+                ((dx as f32 + 1.0).min(right_px) - (dx as f32).max(left_px)).clamp(0.0, 1.0);
+            let cov = h_cov * row.v_cov;
+            if cov <= 0.0 {
+                continue;
+            }
+            let u = (((dx as f32 + 0.5) - left_px) / span_w).clamp(0.0, 1.0);
+            let bgra =
+                sample_row_pixel(src.pixels, src_w, src_h, u, row.src_y, supersample, step_u);
+            let packed = pack_pbgra(bgra, cov);
+            if packed != 0 {
+                canvas.pixels[dst_row + dx as usize] = packed;
+            }
+        }
+        dirty = dirty.union(Rows::new(dy as u32, dy as u32 + 1));
+    }
+    dirty
+}
+
+fn sample_row_pixel(
+    src: &[u32],
+    src_w: i32,
+    src_h: i32,
+    u: f32,
+    sy: f32,
+    supersample: bool,
+    step_u: f32,
+) -> [f32; 4] {
+    let w_f = src_w as f32;
+    if !supersample {
+        return sample_bilinear(src, src_w, src_h, u * w_f, sy);
+    }
+    let s0 = sample_bilinear(src, src_w, src_h, (u - step_u).clamp(0.0, 1.0) * w_f, sy);
+    let s1 = sample_bilinear(src, src_w, src_h, u * w_f, sy);
+    let s2 = sample_bilinear(src, src_w, src_h, (u + step_u).clamp(0.0, 1.0) * w_f, sy);
+    [
+        (s0[0] + s1[0] + s2[0]) / 3.0,
+        (s0[1] + s1[1] + s2[1]) / 3.0,
+        (s0[2] + s1[2] + s2[2]) / 3.0,
+        (s0[3] + s1[3] + s2[3]) / 3.0,
+    ]
 }
 
 fn sample_bilinear(src: &[u32], src_w: i32, src_h: i32, sx: f32, sy: f32) -> [f32; 4] {
@@ -507,147 +547,220 @@ fn smoothstep(x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+fn smootherstep(x: f32) -> f32 {
+    let t = x.clamp(0.0, 1.0);
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const SPACE: Rect = Rect::new(200, 120, 320, 400);
     const TITLE_H: i32 = 36;
+    const STYLE: LampStyle = LampStyle {
+        title_height: TITLE_H,
+        title_right_keep: 40,
+        corner_radius: 8.0,
+    };
     const FULL_FOLDED: Rect = Rect::new(200, 120, 320, TITLE_H);
     const TARGET: Rect = Rect::new(1500, 1040, 24, 24);
 
     #[test]
-    fn progress_zero_tiles_space_rect_exactly() {
-        let layout = lamp_slices(0.0, SPACE, TITLE_H, LampEnd::Fold(FULL_FOLDED));
-        assert_eq!(layout.title.dst_y, 120);
-        assert_eq!(layout.title.dst_h, TITLE_H);
-        assert_eq!(layout.title.dst_left, 200.0);
-        assert_eq!(layout.title.dst_right, 520.0);
-        assert_eq!(layout.body[0].dst_y, SPACE.y + TITLE_H);
-        assert_eq!(
-            layout.body[LAMP_SLICES - 1].dst_y + layout.body[LAMP_SLICES - 1].dst_h,
-            SPACE.bottom()
-        );
-        for i in 0..LAMP_SLICES {
-            assert_eq!(layout.body[i].dst_left, SPACE.x as f32);
-            assert_eq!(layout.body[i].dst_right, SPACE.right() as f32);
-            assert!(layout.body[i].dst_h > 0);
-            if i + 1 < LAMP_SLICES {
-                assert_eq!(
-                    layout.body[i].dst_y + layout.body[i].dst_h,
-                    layout.body[i + 1].dst_y
-                );
+    fn progress_zero_tiles_space_rect_pixel_exactly() {
+        let mut src = vec![0u32; (SPACE.width * SPACE.height) as usize];
+        for y in 0..SPACE.height {
+            for x in 0..SPACE.width {
+                let r = (x & 0xff) as u32;
+                let g = (y & 0xff) as u32;
+                src[(y * SPACE.width + x) as usize] = 0xFF00_0000 | (r << 16) | (g << 8) | 0x42;
             }
         }
+        let mut dst = vec![0u32; (SPACE.width * SPACE.height) as usize];
+        let mut canvas = LampCanvas {
+            pixels: &mut dst,
+            origin: SPACE.origin(),
+            size: (SPACE.width, SPACE.height),
+        };
+        let dirty = paint_lamp(
+            &mut canvas,
+            LampSource {
+                pixels: &src,
+                size: (SPACE.width, SPACE.height),
+            },
+            0.0,
+            SPACE,
+            STYLE,
+            LampEnd::Fold(FULL_FOLDED),
+        );
+        assert_eq!(dirty, Rows::new(0, SPACE.height as u32));
+        assert_eq!(dst, src, "p=0.0 must reproduce source pixels exactly");
     }
 
     #[test]
-    fn full_width_fold_pinches_neck_toward_genie_waist_and_collapses() {
-        let mid = lamp_slices(0.35, SPACE, TITLE_H, LampEnd::Fold(FULL_FOLDED));
-        let top_active = mid.body.iter().find(|s| !s.is_empty()).unwrap();
-        let bottom_active = mid.body.iter().rfind(|s| !s.is_empty()).unwrap();
+    fn full_width_fold_pinches_waist_and_tapers_tail_without_pancake() {
+        let early = fold_params(0.25, SPACE, STYLE, FULL_FOLDED);
+        let early_bottom = fold_body_row(&early, early.cur_bottom.floor() as i32 - 1).unwrap();
         assert!(
-            top_active.width() < SPACE.width as f32 * 0.35,
-            "neck pinches near 22% waist: {}",
-            top_active.width()
-        );
-        assert!(
-            bottom_active.width() > top_active.width() * 2.0,
-            "S-curve funnel flares toward bottom: {} vs {}",
-            bottom_active.width(),
-            top_active.width()
+            early_bottom.dst_right - early_bottom.dst_left >= SPACE.width as f32 * 0.94,
+            "Stage 1 bottom stays wide: {}",
+            early_bottom.dst_right - early_bottom.dst_left
         );
 
-        let done = lamp_slices(1.0, SPACE, TITLE_H, LampEnd::Fold(FULL_FOLDED));
+        let stage1 = fold_params(0.45, SPACE, STYLE, FULL_FOLDED);
+        let top_row = fold_body_row(&stage1, SPACE.y + TITLE_H).unwrap();
+        let top_w = top_row.dst_right - top_row.dst_left;
+        assert!(
+            (top_w - SPACE.width as f32 * FULL_WIDTH_WAIST_FRAC).abs() < 2.0,
+            "Stage 1 neck pinches to ~24% waist: {top_w}"
+        );
+
+        let late = fold_params(0.85, SPACE, STYLE, FULL_FOLDED);
+        let tail_row = fold_body_row(&late, late.cur_bottom.floor() as i32 - 1).unwrap();
+        let tail_w = tail_row.dst_right - tail_row.dst_left;
+        assert!(
+            tail_w < SPACE.width as f32 * 0.35,
+            "late fold tail tapers smoothly into waist (no wide pancake): {tail_w}"
+        );
+
+        let done = fold_params(1.0, SPACE, STYLE, FULL_FOLDED);
         assert_eq!(done.title.dst_left, FULL_FOLDED.x as f32);
         assert_eq!(done.title.dst_right, FULL_FOLDED.right() as f32);
-        assert_eq!(done.title.dst_h, TITLE_H);
-        for slice in done.body {
-            assert!(slice.is_empty());
-        }
+        assert_eq!(done.title.bottom_radius, STYLE.corner_radius);
+        assert!(fold_body_row(&done, SPACE.y + TITLE_H).is_none());
     }
 
     #[test]
-    fn compact_fold_shrinks_title_bar_to_pill_for_each_anchor() {
+    fn compact_fold_shrinks_title_without_squishing_and_meets_body_neck() {
         for pill in [
-            Rect::new(200, 120, 110, TITLE_H), // Left
-            Rect::new(305, 120, 110, TITLE_H), // Center
-            Rect::new(410, 120, 110, TITLE_H), // Right
+            Rect::new(200, 120, 120, TITLE_H), // Left
+            Rect::new(300, 120, 120, TITLE_H), // Center
+            Rect::new(400, 120, 120, TITLE_H), // Right
         ] {
-            let mid = lamp_slices(0.5, SPACE, TITLE_H, LampEnd::Fold(pill));
-            assert!(mid.title.width() > 110.0 && mid.title.width() < SPACE.width as f32);
-            let top_active = mid.body.iter().find(|s| !s.is_empty()).unwrap();
+            let mid = fold_params(0.35, SPACE, STYLE, pill);
+            let title_w = mid.title.dst_right - mid.title.dst_left;
+            assert!(title_w > 120.0 && title_w < SPACE.width as f32);
+            let top_body = fold_body_row(&mid, SPACE.y + TITLE_H).unwrap();
             assert!(
-                (top_active.dst_left - mid.title.dst_left).abs() < 8.0
-                    && (top_active.dst_right - mid.title.dst_right).abs() < 8.0,
-                "body neck meets shrinking pill: {:?} vs {:?}",
-                (top_active.dst_left, top_active.dst_right),
+                (top_body.dst_left - mid.title.dst_left).abs() < 1.0
+                    && (top_body.dst_right - mid.title.dst_right).abs() < 1.0,
+                "body neck meets shrinking pill cleanly: {:?} vs {:?}",
+                (top_body.dst_left, top_body.dst_right),
                 (mid.title.dst_left, mid.title.dst_right)
             );
-            let done = lamp_slices(1.0, SPACE, TITLE_H, LampEnd::Fold(pill));
+
+            let done = fold_params(1.0, SPACE, STYLE, pill);
             assert_eq!(done.title.dst_left, pill.x as f32);
             assert_eq!(done.title.dst_right, pill.right() as f32);
-            for slice in done.body {
-                assert!(slice.is_empty());
-            }
+            assert_eq!(done.title.bottom_radius, STYLE.corner_radius);
+            assert!(fold_body_row(&done, SPACE.y + TITLE_H).is_none());
         }
+
+        // Verify left-side icon/text and right-side chevron/lock markers stay at
+        // 1:1 un-squished offsets from the left and right edges of the shrinking pill.
+        let mut src = vec![0xFF20_2020u32; (SPACE.width * SPACE.height) as usize];
+        let left_mark_x = 18;
+        let right_mark_from_right = 18;
+        let right_mark_x = SPACE.width - right_mark_from_right;
+        let mark_y = TITLE_H / 2;
+        src[(mark_y * SPACE.width + left_mark_x) as usize] = 0xFF00_FF00;
+        src[(mark_y * SPACE.width + right_mark_x) as usize] = 0xFFFF_0000;
+
+        let pill = Rect::new(300, 120, 120, TITLE_H);
+        let p = 0.5;
+        let params = fold_params(p, SPACE, STYLE, pill);
+        let mut dst = vec![0u32; (SPACE.width * SPACE.height) as usize];
+        let mut canvas = LampCanvas {
+            pixels: &mut dst,
+            origin: SPACE.origin(),
+            size: (SPACE.width, SPACE.height),
+        };
+        paint_lamp(
+            &mut canvas,
+            LampSource {
+                pixels: &src,
+                size: (SPACE.width, SPACE.height),
+            },
+            p,
+            SPACE,
+            STYLE,
+            LampEnd::Fold(pill),
+        );
+        let dst_left_x =
+            (params.title.dst_left - SPACE.x as f32 + left_mark_x as f32).round() as i32;
+        let dst_right_x =
+            (params.title.dst_right - SPACE.x as f32 - right_mark_from_right as f32).round() as i32;
+        let max_green = (-1..=1)
+            .map(|dx| (dst[(mark_y * SPACE.width + dst_left_x + dx) as usize] >> 8) & 0xff)
+            .max()
+            .unwrap();
+        let max_red = (-1..=1)
+            .map(|dx| (dst[(mark_y * SPACE.width + dst_right_x + dx) as usize] >> 16) & 0xff)
+            .max()
+            .unwrap();
+        assert!(
+            max_green > 150,
+            "left title marker stays un-squished at offset {left_mark_x}: g={max_green}"
+        );
+        assert!(
+            max_red > 150,
+            "right title marker stays un-squished at -{right_mark_from_right}: r={max_red}"
+        );
     }
 
     #[test]
-    fn fly_end_streams_continuously_and_collapses_at_target() {
-        for p in [0.0, 0.25, 0.5, 0.75, 1.0] {
-            let layout = lamp_slices(p, SPACE, TITLE_H, LampEnd::Fly(TARGET));
-            let mut last_bottom = i32::MIN;
-            for slice in std::iter::once(&layout.title).chain(layout.body.iter()) {
-                assert!(slice.dst_right >= slice.dst_left);
-                assert!(slice.dst_h >= 0);
-                if !slice.is_empty() {
-                    assert!(slice.dst_y >= last_bottom);
-                    last_bottom = slice.dst_y + slice.dst_h;
+    fn fly_end_streams_smoothly_per_scanline_and_collapses_at_target() {
+        for p in [0.0, 0.25, 0.5, 0.75] {
+            let params = fly_params(p, SPACE, TARGET).unwrap();
+            let y0 = params.top_y.floor() as i32;
+            let y1 = params.bottom_y.ceil() as i32;
+            let mut prev_src_y = -1.0f32;
+            for y in y0..y1 {
+                if let Some(row) = fly_row(&params, y) {
+                    assert!(row.dst_right >= row.dst_left);
+                    assert!(row.src_y >= prev_src_y);
+                    prev_src_y = row.src_y;
                 }
             }
         }
-        let done = lamp_slices(1.0, SPACE, TITLE_H, LampEnd::Fly(TARGET));
-        let cx = TARGET.x as f32 + TARGET.width as f32 * 0.5;
-        let cy = (TARGET.y as f32 + TARGET.height as f32 * 0.5).round() as i32;
-        assert!(done.title.is_empty());
-        assert_eq!(done.title.dst_y, cy);
-        assert_eq!(done.title.dst_left, cx);
-        for slice in done.body {
-            assert!(slice.is_empty());
-            assert_eq!(slice.dst_y, cy);
-        }
+        assert!(fly_params(1.0, SPACE, TARGET).is_none());
     }
 
     #[test]
-    fn bilinear_and_subpixel_edge_aa_produce_smooth_edges() {
-        let src = vec![0xFFFF_FFFF; 4 * 2];
-        let mut dst = vec![0u32; 10 * 2];
-        let layout = LampLayout {
-            title: Slice {
-                src_y: (0.0, 2.0),
-                dst_y: 0,
-                dst_h: 2,
-                dst_left: 2.5,
-                dst_right: 6.25,
-            },
-            body: [Slice {
-                src_y: (0.0, 0.0),
-                dst_y: 0,
-                dst_h: 0,
-                dst_left: 0.0,
-                dst_right: 0.0,
-            }; LAMP_SLICES],
+    fn bilinear_subpixel_edge_and_bottom_corner_aa_are_smooth() {
+        let src = vec![0xFFFF_FFFF; 20 * 20];
+        let mut dst = vec![0u32; 30 * 20];
+        let title = TitleSpan {
+            dst_y: 0,
+            dst_h: 20,
+            dst_left: 2.5,
+            dst_right: 20.25,
+            bottom_radius: 8.0,
         };
-        let dirty = paint_slices(&mut dst, Point::ZERO, (10, 2), &src, (4, 2), &layout);
-        assert_eq!(dirty, Rows::new(0, 2));
-        // Left half-covered pixel x=2 gets ~50% premultiplied white; interior x=3 gets 100%.
+        let mut canvas = LampCanvas {
+            pixels: &mut dst,
+            origin: Point::ZERO,
+            size: (30, 20),
+        };
+        let dirty = paint_fold_title(
+            &mut canvas,
+            LampSource {
+                pixels: &src,
+                size: (20, 20),
+            },
+            title,
+            8,
+        );
+        assert_eq!(dirty, Rows::new(0, 20));
+        // Top scanline: left half-covered pixel x=2 gets ~50% alpha, interior x=3 gets 100%, right x=20 ~25%.
         let a_left = (dst[2] >> 24) & 0xff;
         let a_mid = (dst[3] >> 24) & 0xff;
-        let a_right = (dst[6] >> 24) & 0xff;
+        let a_right = (dst[20] >> 24) & 0xff;
         assert!((120..=136).contains(&a_left), "left AA alpha={a_left}");
         assert_eq!(a_mid, 255);
         assert!((56..=72).contains(&a_right), "right AA alpha={a_right}");
+        // Bottom corner (x=3, y=19) is outside the 8 px rounded corner and stays transparent.
+        assert_eq!(dst[19 * 30 + 3], 0, "rounded bottom-left corner clipped");
     }
 
     #[test]
@@ -672,15 +785,193 @@ mod tests {
     }
 
     #[test]
-    fn overlay_rect_covers_space_and_target_across_monitors() {
-        let work = Rect::new(0, 0, 1920, 1040);
-        let other_work = Rect::new(1920, 0, 1920, 1040);
-        let far_target = Rect::new(2200, 900, 48, 48);
-        assert_eq!(
-            lamp_overlay_rect(work, work, LampEnd::Fold(FULL_FOLDED)),
-            work
-        );
-        let multi = lamp_overlay_rect(work, other_work, LampEnd::Fly(far_target));
-        assert_eq!(multi, Rect::new(0, 0, 3840, 1040));
+    fn overlay_rect_is_tight_for_fold_and_fly() {
+        let folded = Rect::new(200, 120, 110, TITLE_H);
+        assert_eq!(lamp_overlay_rect(SPACE, LampEnd::Fold(folded)), SPACE);
+
+        let fly = lamp_overlay_rect(SPACE, LampEnd::Fly(TARGET));
+        let expected_union = rect_union(SPACE, TARGET);
+        assert_eq!(fly.x, expected_union.x - FLY_OVERLAY_PAD);
+        assert_eq!(fly.y, expected_union.y - FLY_OVERLAY_PAD);
+        assert_eq!(fly.width, expected_union.width + FLY_OVERLAY_PAD * 2);
+        assert_eq!(fly.height, expected_union.height + FLY_OVERLAY_PAD * 2);
+    }
+
+    fn blend_over(fg: u32, bg: u32) -> u32 {
+        let fa = (fg >> 24) & 0xff;
+        if fa == 255 {
+            return fg;
+        }
+        if fa == 0 {
+            return bg;
+        }
+        let inv = 255 - fa;
+        let ch = |shift: u32| {
+            let f = (fg >> shift) & 0xff;
+            let b = (bg >> shift) & 0xff;
+            (f + (b * inv + 127) / 255).min(255)
+        };
+        0xFF00_0000 | (ch(16) << 16) | (ch(8) << 8) | ch(0)
+    }
+
+    fn sample_space_pixels(w: i32, h: i32, title_h: i32, radius: i32) -> Vec<u32> {
+        let mut pixels = vec![0u32; (w * h) as usize];
+        let r = radius as f32;
+        for y in 0..h {
+            for x in 0..w {
+                let lx = x as f32 + 0.5;
+                let ly = y as f32 + 0.5;
+                let mut inside = true;
+                if r > 0.0 {
+                    let cx = if lx < r {
+                        Some(r)
+                    } else if lx > w as f32 - r {
+                        Some(w as f32 - r)
+                    } else {
+                        None
+                    };
+                    let cy = if ly < r {
+                        Some(r)
+                    } else if ly > h as f32 - r {
+                        Some(h as f32 - r)
+                    } else {
+                        None
+                    };
+                    if let (Some(cx), Some(cy)) = (cx, cy)
+                        && (lx - cx).hypot(ly - cy) > r
+                    {
+                        inside = false;
+                    }
+                }
+                if !inside {
+                    continue;
+                }
+                let is_border = x == 0 || y == 0 || x == w - 1 || y == h - 1;
+                let mut c = if is_border {
+                    0xFF60_6060
+                } else if y < title_h {
+                    0xFF34_3842
+                } else {
+                    0xFF22_252D
+                };
+                // Left title icon + title bar text block.
+                if (12..26).contains(&x) && (9..23).contains(&y) {
+                    c = 0xFF4C_C2FF;
+                } else if (32..116).contains(&x) && (12..20).contains(&y) {
+                    c = 0xFFE6_E9EF;
+                } else if (w - 42..w - 28).contains(&x) && (11..21).contains(&y) {
+                    c = 0xFFD0_D5E0;
+                } else if (w - 22..w - 10).contains(&x) && (11..21).contains(&y) {
+                    c = 0xFFE8_B054;
+                }
+                // Item grid tiles in body.
+                if y >= title_h + 16 && y < h - 16 && x >= 16 && x < w - 16 {
+                    let gx = (x - 16) % 72;
+                    let gy = (y - title_h - 16) % 72;
+                    if gx < 48 && gy < 48 {
+                        c = 0xFF56_7AA8;
+                    } else if gx < 48 && (52..60).contains(&gy) {
+                        c = 0xFFD2_D8E2;
+                    }
+                }
+                pixels[(y * w + x) as usize] = c;
+            }
+        }
+        pixels
+    }
+
+    /// Writes Magic lamp contact sheets to `%TEMP%\deskspace-lamp-*.png` for
+    /// visual review without a screen. Run with:
+    /// `cargo test -p deskspace-platform lamp_sheet -- --ignored --nocapture`
+    #[test]
+    #[ignore = "writes contact sheets; run by hand"]
+    fn lamp_sheet() {
+        use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+        // SAFETY: COM on this test thread, matching the other offscreen tests.
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        }
+        const BACKDROP: u32 = 0xFF80_8080;
+        let w = 260;
+        let h = 220;
+        let title_h = 32;
+        let space = Rect::new(20, 20, w, h);
+        let style = LampStyle {
+            title_height: title_h,
+            title_right_keep: 46,
+            corner_radius: 8.0,
+        };
+        let src = sample_space_pixels(w, h, title_h, 8);
+        let steps = [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0];
+
+        let cases = [
+            (
+                "full-fold",
+                Rect::new(0, 0, 300, 260),
+                LampEnd::Fold(Rect::new(20, 20, w, title_h)),
+            ),
+            (
+                "compact-left",
+                Rect::new(0, 0, 300, 260),
+                LampEnd::Fold(Rect::new(20, 20, 165, title_h)),
+            ),
+            (
+                "compact-center",
+                Rect::new(0, 0, 300, 260),
+                LampEnd::Fold(Rect::new(20 + (w - 165) / 2, 20, 165, title_h)),
+            ),
+            (
+                "compact-right",
+                Rect::new(0, 0, 300, 260),
+                LampEnd::Fold(Rect::new(20 + w - 165, 20, 165, title_h)),
+            ),
+            (
+                "fly",
+                Rect::new(0, 0, 340, 320),
+                LampEnd::Fly(Rect::new(290, 285, 24, 24)),
+            ),
+        ];
+
+        for (name, cell, end) in cases {
+            let cols = 3;
+            let rows = 3;
+            let sheet_w = cell.width * cols;
+            let sheet_h = cell.height * rows;
+            let mut sheet = vec![BACKDROP; (sheet_w * sheet_h) as usize];
+            let mut frame_buf = vec![0u32; (cell.width * cell.height) as usize];
+
+            for (idx, p) in steps.iter().enumerate() {
+                frame_buf.fill(0);
+                let mut canvas = LampCanvas {
+                    pixels: &mut frame_buf,
+                    origin: cell.origin(),
+                    size: (cell.width, cell.height),
+                };
+                paint_lamp(
+                    &mut canvas,
+                    LampSource {
+                        pixels: &src,
+                        size: (w, h),
+                    },
+                    *p,
+                    space,
+                    style,
+                    end,
+                );
+                let ox = (idx as i32 % cols) * cell.width;
+                let oy = (idx as i32 / cols) * cell.height;
+                for y in 0..cell.height {
+                    for x in 0..cell.width {
+                        let fg = frame_buf[(y * cell.width + x) as usize];
+                        let dst_idx = ((oy + y) * sheet_w + ox + x) as usize;
+                        sheet[dst_idx] = blend_over(fg, BACKDROP);
+                    }
+                }
+            }
+            let path = std::env::temp_dir().join(format!("deskspace-lamp-{name}.png"));
+            crate::render::d2d::png::write_pixels(&sheet, sheet_w as u32, sheet_h as u32, &path)
+                .unwrap_or_else(|error| panic!("could not write {}: {error}", path.display()));
+            println!("{}", path.display());
+        }
     }
 }

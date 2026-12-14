@@ -7,6 +7,8 @@ pub(crate) struct Snapshot {
     pub(crate) width: i32,
     pub(crate) height: i32,
     pub(crate) title_height: i32,
+    pub(crate) title_right_keep: i32,
+    pub(crate) corner_radius: f32,
     pub(crate) pixels: Vec<u32>,
 }
 
@@ -82,10 +84,21 @@ pub(crate) fn render_snapshot(
         } else {
             0
         };
+        let title_right_keep = if !prepared.scene.chrome || prepared.scene.title_tabs.is_some() {
+            0
+        } else if let Some(button) = prepared.scene.fold_button {
+            (width - button.rect.x + 4).clamp(0, width)
+        } else if prepared.scene.locked {
+            (title_height + 4).clamp(0, width)
+        } else {
+            frame.radius.max(12).clamp(0, width)
+        };
         Some(Snapshot {
             width,
             height,
             title_height,
+            title_right_keep,
+            corner_radius: frame.radius as f32,
             pixels,
         })
     }
