@@ -13,6 +13,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Changed
 
+- Replaced the application icon (`assets/plinth.ico`) and README logo (`docs/media/logo.png`) with a freestanding flat Roman Doric column plinth matching the Plinth name.
+
 - Moved the inline search/filter bar into the space's title bar (beside the title or tabs on wide spaces, spanning the title slot on narrow spaces) so filtering no longer shifts items down.
 
 - Renamed the project, executables (`plinth.exe`, `plinth-watchdog.exe`), config paths, and pack extensions (`.plinth-theme.toml`, `.plinth-settings.toml`) from DeskSpace to Plinth. Existing DeskSpace configurations, stored shortcuts, cached icons, and packs are copied non-destructively on first launch, and legacy `.deskspace-theme.toml` / `.deskspace-settings.toml` files remain readable.
