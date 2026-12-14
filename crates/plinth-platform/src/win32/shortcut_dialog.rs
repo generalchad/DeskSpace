@@ -10,26 +10,31 @@
 
 use std::path::PathBuf;
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{FillRect, HDC};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::InvalidateRect;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
+use windows::Win32::UI::Controls::{NM_CUSTOMDRAW, NMHDR};
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus};
 use windows::Win32::UI::Shell::{
     FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    BS_DEFPUSHBUTTON, BS_PUSHBUTTON, DefWindowProcW, EN_CHANGE, ES_AUTOHSCROLL, GetClientRect,
+    BS_DEFPUSHBUTTON, BS_PUSHBUTTON, DefWindowProcW, EN_CHANGE, EN_KILLFOCUS, EN_SETFOCUS,
     SetWindowTextW, WINDOW_EX_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT,
-    WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_ERASEBKGND, WM_NCCREATE, WM_NCDESTROY,
-    WS_EX_CLIENTEDGE, WS_TABSTOP,
+    WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_ERASEBKGND, WM_LBUTTONDOWN, WM_NCCREATE,
+    WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WS_TABSTOP,
 };
 use windows::core::{PCWSTR, w};
 
 use crate::error::PlatformError;
 use crate::ui::{CustomShortcut, ShortcutTarget};
 use crate::win32::dialog::{self, ControlSpec, DialogChrome, ID_CANCEL, ID_OK, window_text};
+use crate::win32::dialog_controls::{
+    self, BUTTON_GAP, BUTTON_HEIGHT, BUTTON_WIDTH, COMMAND_BAR_PAD_Y, DIALOG_MARGIN,
+    EDIT_FRAME_HEIGHT,
+};
 use crate::win32::shortcuts::{display_name, resolve_path};
-use crate::win32::system::wide;
+use crate::win32::system::{hiword, loword, wide};
 use crate::win32::window_class::{self, WindowClass};
 use crate::win32::window_state;
 
@@ -40,7 +45,7 @@ const ID_ARGUMENTS: usize = 12;
 const ID_NAME: usize = 13;
 /// The client size, at 96 DPI.
 const CLIENT_WIDTH: i32 = 480;
-const CLIENT_HEIGHT: i32 = 262;
+const CLIENT_HEIGHT: i32 = 296;
 /// SS_NOPREFIX | SS_CENTERIMAGE for labels (WinUser.h).
 /// https://learn.microsoft.com/en-us/windows/win32/controls/static-control-styles
 const LABEL_STYLE: u32 = 0x0080 | 0x0200;
@@ -49,10 +54,16 @@ struct DialogState {
     owner: HWND,
     chrome: DialogChrome,
     target: Option<HWND>,
+    target_frame: RECT,
     arguments: Option<HWND>,
+    arguments_frame: RECT,
     name: Option<HWND>,
+    name_frame: RECT,
     /// The line that explains why Create did nothing.
     message: Option<HWND>,
+    create: Option<HWND>,
+    cancel: Option<HWND>,
+    command_bar_top: i32,
     /// The user typed a name, so it no longer follows the target.
     name_edited: bool,
     /// Set while the dialog itself writes the name, so the resulting
@@ -79,9 +90,15 @@ pub(crate) unsafe fn custom_shortcut(
             owner,
             chrome,
             target: None,
+            target_frame: RECT::default(),
             arguments: None,
+            arguments_frame: RECT::default(),
             name: None,
+            name_frame: RECT::default(),
             message: None,
+            create: None,
+            cancel: None,
+            command_bar_top: 0,
             name_edited: false,
             setting_name: false,
             result: None,
@@ -106,28 +123,14 @@ pub(crate) unsafe fn custom_shortcut(
 unsafe fn build(window: HWND, state: &mut DialogState, client: (i32, i32)) {
     let chrome = &state.chrome;
     let s = |value| chrome.s(value);
-    let margin = s(16);
+    let margin = s(DIALOG_MARGIN);
     let width = client.0 - 2 * margin;
-    let field_height = s(24);
-    let browse_width = s(96);
+    let field_height = s(EDIT_FRAME_HEIGHT);
+    let browse_width = s(BUTTON_WIDTH);
+    let gap = s(BUTTON_GAP);
+    let bar_top = dialog_controls::command_bar_top(client.1, chrome);
+    state.command_bar_top = bar_top;
     let tab = WS_TABSTOP.0;
-    let edit = |text: &str, bounds, id| {
-        // SAFETY: a child edit of our live window.
-        unsafe {
-            dialog::control(
-                chrome.font,
-                window,
-                ControlSpec {
-                    class: w!("Edit"),
-                    text,
-                    style: ES_AUTOHSCROLL as u32 | tab,
-                    ex_style: WS_EX_CLIENTEDGE,
-                    bounds,
-                    id,
-                },
-            )
-        }
-    };
     let label = |text: &str, y| {
         // SAFETY: a child static of our live window.
         unsafe {
@@ -150,11 +153,15 @@ unsafe fn build(window: HWND, state: &mut DialogState, client: (i32, i32)) {
         let mut y = margin;
         label("Type the location of the item, or a web address:", y);
         y += s(22);
-        state.target = edit(
-            "",
-            (margin, y, width - browse_width - s(8), field_height),
+        if let Some((target, frame)) = dialog_controls::create_framed_edit(
+            window,
+            chrome,
+            (margin, y, width - browse_width - gap),
             ID_TARGET,
-        );
+        ) {
+            state.target = Some(target);
+            state.target_frame = frame;
+        }
         dialog::control(
             chrome.font,
             window,
@@ -163,20 +170,29 @@ unsafe fn build(window: HWND, state: &mut DialogState, client: (i32, i32)) {
                 text: "Browse\u{2026}",
                 style: BS_PUSHBUTTON as u32 | tab,
                 ex_style: WINDOW_EX_STYLE(0),
-                bounds: (margin + width - browse_width, y - s(3), browse_width, s(30)),
+                bounds: (margin + width - browse_width, y, browse_width, field_height),
                 id: ID_BROWSE,
             },
         );
         y += field_height + s(12);
         label("Arguments (optional):", y);
         y += s(22);
-        state.arguments = edit("", (margin, y, width, field_height), ID_ARGUMENTS);
+        if let Some((arguments, frame)) =
+            dialog_controls::create_framed_edit(window, chrome, (margin, y, width), ID_ARGUMENTS)
+        {
+            state.arguments = Some(arguments);
+            state.arguments_frame = frame;
+        }
         y += field_height + s(12);
         label("Name:", y);
         y += s(22);
-        state.name = edit("", (margin, y, width, field_height), ID_NAME);
-        let button = (s(96), s(30));
-        let buttons_y = client.1 - margin - button.1;
+        if let Some((name, frame)) =
+            dialog_controls::create_framed_edit(window, chrome, (margin, y, width), ID_NAME)
+        {
+            state.name = Some(name);
+            state.name_frame = frame;
+        }
+        y += field_height + s(10);
         state.message = dialog::control(
             chrome.font,
             window,
@@ -185,11 +201,13 @@ unsafe fn build(window: HWND, state: &mut DialogState, client: (i32, i32)) {
                 text: "",
                 style: LABEL_STYLE,
                 ex_style: WINDOW_EX_STYLE(0),
-                bounds: (margin, buttons_y, width - 2 * button.0 - s(16), button.1),
+                bounds: (margin, y, width, s(20)),
                 id: 0,
             },
         );
-        dialog::control(
+        let button = (s(BUTTON_WIDTH), s(BUTTON_HEIGHT));
+        let buttons_y = bar_top + s(COMMAND_BAR_PAD_Y);
+        state.create = dialog::control(
             chrome.font,
             window,
             ControlSpec {
@@ -198,7 +216,7 @@ unsafe fn build(window: HWND, state: &mut DialogState, client: (i32, i32)) {
                 style: BS_DEFPUSHBUTTON as u32 | tab,
                 ex_style: WINDOW_EX_STYLE(0),
                 bounds: (
-                    client.0 - margin - 2 * button.0 - s(8),
+                    client.0 - margin - 2 * button.0 - gap,
                     buttons_y,
                     button.0,
                     button.1,
@@ -206,7 +224,7 @@ unsafe fn build(window: HWND, state: &mut DialogState, client: (i32, i32)) {
                 id: ID_OK,
             },
         );
-        dialog::control(
+        state.cancel = dialog::control(
             chrome.font,
             window,
             ControlSpec {
@@ -227,14 +245,23 @@ unsafe fn on_target_changed(window: HWND) {
     // SAFETY: the handles are copied out under a short borrow; the controls
     // are written after it.
     unsafe {
-        let Some((Some(target), arguments, name, edited)) = with_state(window, |state| {
-            (state.target, state.arguments, state.name, state.name_edited)
-        }) else {
+        let Some((Some(target), arguments, arguments_frame, name, edited)) =
+            with_state(window, |state| {
+                (
+                    state.target,
+                    state.arguments,
+                    state.arguments_frame,
+                    state.name,
+                    state.name_edited,
+                )
+            })
+        else {
             return;
         };
         let parsed = ShortcutTarget::parse(&window_text(target));
         if let Some(arguments) = arguments {
             let _ = EnableWindow(arguments, !matches!(parsed, Some(ShortcutTarget::Url(_))));
+            let _ = InvalidateRect(Some(window), Some(&arguments_frame), false);
         }
         if edited {
             return;
@@ -393,23 +420,88 @@ unsafe extern "system" fn wndproc(
                     ID_BROWSE => on_browse(window),
                     ID_TARGET if code == EN_CHANGE => on_target_changed(window),
                     ID_NAME if code == EN_CHANGE => on_name_changed(window),
+                    ID_TARGET | ID_ARGUMENTS | ID_NAME
+                        if code == EN_SETFOCUS || code == EN_KILLFOCUS =>
+                    {
+                        let frame = with_state(window, |state| match id {
+                            ID_TARGET => state.target_frame,
+                            ID_ARGUMENTS => state.arguments_frame,
+                            _ => state.name_frame,
+                        });
+                        if let Some(frame) = frame {
+                            let _ = InvalidateRect(Some(window), Some(&frame), false);
+                        }
+                    }
                     _ => {}
                 }
                 LRESULT(0)
             }
-            WM_CTLCOLORSTATIC | WM_CTLCOLORBTN | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
-                with_state(window, |state| state.chrome.control_color(message, wparam))
+            WM_NOTIFY => {
+                let header = lparam.0 as *const NMHDR;
+                if header.as_ref().is_some_and(|h| h.code == NM_CUSTOMDRAW)
+                    && let Some(result) = with_state(window, |state| {
+                        dialog_controls::draw_disabled_push_button(
+                            lparam,
+                            state.chrome.colors,
+                            state.chrome.command_bar_brush,
+                            state.chrome.font,
+                        )
+                    })
                     .flatten()
-                    .unwrap_or_else(|| DefWindowProcW(window, message, wparam, lparam))
+                {
+                    return result;
+                }
+                DefWindowProcW(window, message, wparam, lparam)
+            }
+            WM_LBUTTONDOWN => {
+                let pt = POINT {
+                    x: loword(lparam.0),
+                    y: hiword(lparam.0),
+                };
+                if let Some(frames) = with_state(window, |state| {
+                    [
+                        (state.target, state.target_frame),
+                        (state.arguments, state.arguments_frame),
+                        (state.name, state.name_frame),
+                    ]
+                }) {
+                    dialog_controls::focus_edit_at(pt, &frames);
+                }
+                LRESULT(0)
+            }
+            WM_CTLCOLORSTATIC | WM_CTLCOLORBTN | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
+                let control = HWND(lparam.0 as *mut core::ffi::c_void);
+                with_state(window, |state| {
+                    let secondary = state.message == Some(control);
+                    let on_bar = [state.create, state.cancel].contains(&Some(control));
+                    state
+                        .chrome
+                        .control_color_for(message, wparam, lparam, secondary, on_bar)
+                })
+                .flatten()
+                .unwrap_or_else(|| DefWindowProcW(window, message, wparam, lparam))
             }
             WM_ERASEBKGND => {
                 let Some(brush) = with_state(window, |state| state.chrome.body_brush) else {
                     return DefWindowProcW(window, message, wparam, lparam);
                 };
-                let mut client = RECT::default();
-                let _ = GetClientRect(window, &mut client);
-                FillRect(HDC(wparam.0 as *mut core::ffi::c_void), &client, brush);
-                LRESULT(1)
+                dialog_controls::erase_dialog_body(window, wparam, brush)
+            }
+            WM_PAINT => {
+                if let Some((top, paint, edits)) = with_state(window, |state| {
+                    (
+                        state.command_bar_top,
+                        state.chrome.paint(),
+                        [
+                            (state.target, state.target_frame),
+                            (state.arguments, state.arguments_frame),
+                            (state.name, state.name_frame),
+                        ],
+                    )
+                }) {
+                    dialog_controls::paint_dialog_chrome(window, top, paint, &edits, &[]);
+                }
+                LRESULT(0)
             }
             WM_CLOSE => {
                 on_cancel(window);

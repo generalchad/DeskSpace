@@ -11,13 +11,16 @@ use std::path::PathBuf;
 
 use plinth_core::geometry::Point;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{
+    DWMSBT_MAINWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DwmSetWindowAttribute,
+};
 use windows::Win32::Graphics::Gdi::{
     CreateSolidBrush, DeleteObject, HBRUSH, HDC, HFONT, HGDIOBJ, SetBkColor, SetTextColor,
 };
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
-use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
+use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, IsWindowEnabled};
 use windows::Win32::UI::Shell::{
     Common::COMDLG_FILTERSPEC, FILEOPENDIALOGOPTIONS, FOLDERID_Desktop, FOS_ALLOWMULTISELECT,
     FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PICKFOLDERS, FileOpenDialog,
@@ -25,11 +28,12 @@ use windows::Win32::UI::Shell::{
     SHGetKnownFolderItem, SIGDN_FILESYSPATH,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW,
+    CreateWindowExW, DestroyWindow, DispatchMessageW, GetClassNameW, GetCursorPos, GetMessageW,
     GetWindowTextLengthW, GetWindowTextW, HMENU, IsDialogMessageW, IsWindow, MSG, PostQuitMessage,
     SW_SHOW, SendMessageW, SetForegroundWindow, ShowWindow, TranslateMessage, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_SETFONT, WS_CAPTION, WS_CHILD,
-    WS_CLIPCHILDREN, WS_EX_CONTROLPARENT, WS_EX_DLGMODALFRAME, WS_POPUP, WS_SYSMENU, WS_VISIBLE,
+    WINDOW_STYLE, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_SETFONT, WS_CAPTION,
+    WS_CHILD, WS_CLIPCHILDREN, WS_EX_CONTROLPARENT, WS_EX_DLGMODALFRAME, WS_POPUP, WS_SYSMENU,
+    WS_VISIBLE,
 };
 use windows::core::PCWSTR;
 
@@ -44,6 +48,21 @@ use crate::win32::system::{font_for, wide, work_area_at};
 pub(crate) const ID_OK: usize = 1;
 pub(crate) const ID_CANCEL: usize = 2;
 
+/// Copy-safe slice of `DialogChrome` for painting without holding a state borrow
+/// across `BeginPaint`.
+#[derive(Clone, Copy)]
+pub(crate) struct ChromePaint {
+    pub dpi: u32,
+    pub colors: UiColors,
+    pub command_bar_brush: HBRUSH,
+}
+
+impl ChromePaint {
+    pub(crate) fn s(self, value: i32) -> i32 {
+        (value as i64 * self.dpi as i64 / 96) as i32
+    }
+}
+
 /// The font, colors, and brushes one dialog paints with, at its DPI.
 pub(crate) struct DialogChrome {
     pub dpi: u32,
@@ -51,6 +70,10 @@ pub(crate) struct DialogChrome {
     pub colors: UiColors,
     /// The dialog body.
     pub body_brush: HBRUSH,
+    /// Card surface and disabled edit fill.
+    pub card_brush: HBRUSH,
+    /// Bottom command bar behind primary/cancel buttons.
+    pub command_bar_brush: HBRUSH,
     /// Editable fields in dark mode (the settings window's field color).
     pub field_brush: HBRUSH,
 }
@@ -66,6 +89,8 @@ impl DialogChrome {
                 font: font_for(plinth_core::typography::Role::Body, dpi),
                 colors,
                 body_brush: CreateSolidBrush(colorref(colors.body)),
+                card_brush: CreateSolidBrush(colorref(colors.card)),
+                command_bar_brush: CreateSolidBrush(colorref(colors.command_bar)),
                 field_brush: CreateSolidBrush(colorref(colors.command_bar)),
             }
         }
@@ -74,6 +99,14 @@ impl DialogChrome {
     /// Converts 96-DPI layout units to pixels at the dialog's DPI.
     pub(crate) fn s(&self, value: i32) -> i32 {
         (value as i64 * self.dpi as i64 / 96) as i32
+    }
+
+    pub(crate) fn paint(&self) -> ChromePaint {
+        ChromePaint {
+            dpi: self.dpi,
+            colors: self.colors,
+            command_bar_brush: self.command_bar_brush,
+        }
     }
 
     /// Answers a `WM_CTLCOLOR*` message: labels and buttons sit on the body,
@@ -98,6 +131,71 @@ impl DialogChrome {
         }
         Some(LRESULT(brush.0 as isize))
     }
+
+    /// Colors a control inside a framed modal dialog: handles disabled edits
+    /// (`WM_CTLCOLORSTATIC` with `!IsWindowEnabled`), secondary note labels,
+    /// command-bar buttons, and light/dark framed edits matching the painted box.
+    pub(crate) fn control_color_for(
+        &self,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        secondary: bool,
+        on_command_bar: bool,
+    ) -> Option<LRESULT> {
+        let control = HWND(lparam.0 as *mut core::ffi::c_void);
+        let dc = HDC(wparam.0 as *mut core::ffi::c_void);
+        // SAFETY: `control` and `dc` are live for this message.
+        let enabled = unsafe { IsWindowEnabled(control).as_bool() };
+        let (text, background, brush) = match message {
+            WM_CTLCOLORLISTBOX => {
+                if !self.colors.dark {
+                    return None;
+                }
+                (
+                    self.colors.text,
+                    self.colors.command_bar,
+                    self.command_bar_brush,
+                )
+            }
+            WM_CTLCOLOREDIT => {
+                if self.colors.dark {
+                    (
+                        self.colors.text,
+                        self.colors.command_bar,
+                        self.command_bar_brush,
+                    )
+                } else {
+                    (self.colors.text, self.colors.body, self.body_brush)
+                }
+            }
+            WM_CTLCOLORSTATIC if !enabled => {
+                let is_edit = is_class(control, "Edit");
+                if is_edit {
+                    (self.colors.disabled_text, self.colors.card, self.card_brush)
+                } else {
+                    (self.colors.disabled_text, self.colors.body, self.body_brush)
+                }
+            }
+            WM_CTLCOLORSTATIC if secondary => (
+                self.colors.secondary_text,
+                self.colors.body,
+                self.body_brush,
+            ),
+            _ if on_command_bar => (
+                self.colors.text,
+                self.colors.command_bar,
+                self.command_bar_brush,
+            ),
+            _ => (self.colors.text, self.colors.body, self.body_brush),
+        };
+        // SAFETY: `dc` is the control's DC for the duration of the message.
+        unsafe {
+            SetTextColor(dc, colorref(text));
+            SetBkColor(dc, colorref(background));
+        }
+        Some(LRESULT(brush.0 as isize))
+    }
 }
 
 impl Drop for DialogChrome {
@@ -107,9 +205,18 @@ impl Drop for DialogChrome {
         unsafe {
             let _ = DeleteObject(HGDIOBJ(self.font.0));
             let _ = DeleteObject(HGDIOBJ(self.body_brush.0));
+            let _ = DeleteObject(HGDIOBJ(self.card_brush.0));
+            let _ = DeleteObject(HGDIOBJ(self.command_bar_brush.0));
             let _ = DeleteObject(HGDIOBJ(self.field_brush.0));
         }
     }
+}
+
+fn is_class(hwnd: HWND, expected: &str) -> bool {
+    let mut class = [0u16; 32];
+    // SAFETY: `hwnd` is a live window; the buffer is sized for the call.
+    let length = unsafe { GetClassNameW(hwnd, &mut class) } as usize;
+    String::from_utf16_lossy(&class[..length]) == expected
 }
 
 /// The module instance, for window creation.
@@ -175,15 +282,49 @@ pub(crate) unsafe fn create_frame(
     }
 }
 
-/// Themes a finished dialog for `dark` and shows it in front.
-pub(crate) unsafe fn show(dialog: HWND, dark: bool) {
-    dark_mode::set_caption_dark(dialog, dark);
+/// Applies Mica caption, dark/light title bar, and child control theming to
+/// `dialog`.
+pub(crate) unsafe fn apply_theme(dialog: HWND, dark: bool) {
+    let mica = DWMSBT_MAINWINDOW;
     // SAFETY: `dialog` is our live window.
     unsafe {
-        dark_mode::theme_children(dialog, dark);
+        let _ = DwmSetWindowAttribute(
+            dialog,
+            DWMWA_SYSTEMBACKDROP_TYPE,
+            &mica as *const _ as *const core::ffi::c_void,
+            std::mem::size_of_val(&mica) as u32,
+        );
+    }
+    dark_mode::set_caption_dark(dialog, dark);
+    dark_mode::theme_children(dialog, dark);
+}
+
+/// Shows a finished dialog in front.
+pub(crate) unsafe fn present(dialog: HWND) {
+    // SAFETY: `dialog` is our live window.
+    unsafe {
         let _ = ShowWindow(dialog, SW_SHOW);
         let _ = SetForegroundWindow(dialog);
     }
+}
+
+/// Themes a finished dialog for `dark` and shows it in front.
+pub(crate) unsafe fn show(dialog: HWND, dark: bool) {
+    // SAFETY: `dialog` is our live window.
+    unsafe {
+        apply_theme(dialog, dark);
+        present(dialog);
+    }
+}
+
+/// Whether `window` is a modal Plinth dialog that keeps an active desktop
+/// rename open behind it when clicked.
+pub(crate) fn is_modal_dialog(window: HWND) -> bool {
+    let mut class = [0u16; 32];
+    // SAFETY: `window` is a live window; the buffer is sized for the call.
+    let length = unsafe { GetClassNameW(window, &mut class) } as usize;
+    let name = String::from_utf16_lossy(&class[..length]);
+    name == "PlinthIconPicker" || name == "PlinthMessageDialog"
 }
 
 /// The parts of a child control that vary between callers.

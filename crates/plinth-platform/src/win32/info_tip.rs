@@ -29,6 +29,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCWSTR, PWSTR};
 
 use crate::error::PlatformError;
+use crate::win32::dark_mode::{self, ControlTheme};
 use crate::win32::system::wide;
 
 /// A tooltip window reused for every info tip.
@@ -38,7 +39,7 @@ pub(crate) struct InfoTip {
 }
 
 impl InfoTip {
-    pub(crate) fn create(owner: HWND) -> Result<Self, PlatformError> {
+    pub(crate) fn create(owner: HWND, dark: bool) -> Result<Self, PlatformError> {
         // SAFETY: creating a system tooltip window on the UI thread. The
         // window is destroyed in `Drop`, on the same thread.
         unsafe {
@@ -60,9 +61,15 @@ impl InfoTip {
             // will not extend past this width.
             send(tooltip, TTM_SETMAXTIPWIDTH, 0, 400);
             let tip = Self { tooltip, owner };
+            tip.set_dark(dark);
             tip.add();
             Ok(tip)
         }
+    }
+
+    /// Switches the tooltip window between dark and light Explorer styling.
+    pub(crate) fn set_dark(&self, dark: bool) {
+        dark_mode::theme_control(self.tooltip, ControlTheme::Explorer, dark);
     }
 
     /// Shows `text` with its top-left near `at` (screen coordinates).

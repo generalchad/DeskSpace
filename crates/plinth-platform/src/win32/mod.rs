@@ -18,6 +18,7 @@ pub(crate) mod desktop_items;
 mod desktop_shell;
 mod desktop_watch;
 mod dialog;
+mod dialog_controls;
 pub(crate) mod display_settings;
 pub(crate) mod dpi;
 mod drag_ghost;

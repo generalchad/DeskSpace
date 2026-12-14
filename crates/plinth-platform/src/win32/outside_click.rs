@@ -102,8 +102,8 @@ pub(crate) fn is_outside(point: POINT) -> bool {
         if String::from_utf16_lossy(&class[..length]) == MENU_CLASS {
             return false;
         }
-        // A press on the icon picker keeps the rename that opened it (D16).
-        !crate::win32::icon_picker::is_picker(root)
+        // A press on a modal Plinth dialog keeps any rename behind it open.
+        !crate::win32::dialog::is_modal_dialog(root)
     }
 }
 

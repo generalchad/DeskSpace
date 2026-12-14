@@ -11,6 +11,7 @@ mod backdrop;
 mod badge;
 mod bitmap;
 mod canvas;
+mod checkbox;
 mod chrome;
 mod color_picker;
 mod drag_image;
@@ -34,6 +35,7 @@ mod zoom_bar;
 
 pub(crate) use badge::debug_badge;
 pub(crate) use bitmap::{decode_bitmap, decode_icon, decode_thumbnail_bitmap};
+pub(crate) use checkbox::render_checkbox;
 pub(crate) use color_picker::ColorPickerPainter;
 pub(crate) use drag_image::render_items;
 pub(crate) use edit::hit_test_title_edit;

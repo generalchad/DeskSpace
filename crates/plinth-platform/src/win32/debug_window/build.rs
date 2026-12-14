@@ -5,11 +5,10 @@ use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::HFONT;
 use windows::Win32::UI::Controls::{
     LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVCOLUMNW_MASK, LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS,
-    LVM_DELETECOLUMN, LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETBKCOLOR, LVM_SETCOLUMNWIDTH,
-    LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMTEXTW, LVM_SETTEXTBKCOLOR, LVM_SETTEXTCOLOR,
-    LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_REPORT, LVS_SHOWSELALWAYS, LVS_SINGLESEL,
-    LVSCW_AUTOSIZE_USEHEADER, ShowScrollBar, WC_BUTTONW, WC_COMBOBOXW, WC_EDITW, WC_LISTBOXW,
-    WC_LISTVIEWW, WC_STATICW,
+    LVM_DELETECOLUMN, LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETCOLUMNWIDTH,
+    LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMTEXTW, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT,
+    LVS_REPORT, LVS_SHOWSELALWAYS, LVS_SINGLESEL, LVSCW_AUTOSIZE_USEHEADER, ShowScrollBar,
+    WC_BUTTONW, WC_COMBOBOXW, WC_EDITW, WC_LISTBOXW, WC_LISTVIEWW, WC_STATICW,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -25,10 +24,9 @@ use super::layout::READOUT_MAX_LINES;
 use super::{CONTROL_BASE, ControlHandles, ID_PANE, ID_RAIL, PANE_CLASS, SectionControls};
 use crate::ui::{DebugControl, DebugControlKind, DebugPanel};
 use crate::win32::dark_mode::UiColors;
-use crate::win32::dialog;
-use crate::win32::settings_window::colorref;
 use crate::win32::system::wide;
 use crate::win32::wheel_to_page::{WheelControl, pass_wheel_to_page};
+use crate::win32::{dialog, dialog_controls};
 
 /// SS_NOPREFIX | SS_CENTERIMAGE for labels (WinUser.h).
 /// https://learn.microsoft.com/en-us/windows/win32/controls/static-control-styles
@@ -362,27 +360,9 @@ pub(super) unsafe fn set_value(main: HWND, old: Option<&DebugControlKind>, new: 
 
 /// Gives a table the window's colors.
 pub(super) unsafe fn color_table(table: HWND, colors: UiColors) {
-    let background = if colors.dark {
-        colors.command_bar
-    } else {
-        colors.body
-    };
     // SAFETY: `table` is a live list view of ours.
     unsafe {
-        for message in [LVM_SETBKCOLOR, LVM_SETTEXTBKCOLOR] {
-            SendMessageW(
-                table,
-                message,
-                None,
-                Some(LPARAM(colorref(background).0 as isize)),
-            );
-        }
-        SendMessageW(
-            table,
-            LVM_SETTEXTCOLOR,
-            None,
-            Some(LPARAM(colorref(colors.text).0 as isize)),
-        );
+        dialog_controls::color_list(table, colors);
     }
 }
 

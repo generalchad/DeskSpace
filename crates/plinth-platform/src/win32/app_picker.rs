@@ -11,26 +11,27 @@
 
 use std::time::Instant;
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{DeleteObject, FillRect, HDC, HGDIOBJ};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{DeleteObject, HGDIOBJ, InvalidateRect};
 use windows::Win32::UI::Controls::{
     EM_SETCUEBANNER, HIMAGELIST, I_IMAGECALLBACK, ILC_COLOR32, ImageList_Add, ImageList_Create,
     ImageList_Destroy, LIST_VIEW_ITEM_STATE_FLAGS, LVCF_WIDTH, LVCOLUMNW, LVCOLUMNW_MASK,
-    LVIF_IMAGE, LVIF_PARAM, LVIF_STATE, LVIF_TEXT, LVIS_STATEIMAGEMASK, LVITEMW,
-    LVM_DELETEALLITEMS, LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETBKCOLOR, LVM_SETCOLUMNWIDTH,
-    LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETIMAGELIST, LVM_SETITEMSTATE, LVM_SETTEXTBKCOLOR,
-    LVM_SETTEXTCOLOR, LVN_GETDISPINFOW, LVN_ITEMCHANGED, LVS_EX_CHECKBOXES, LVS_EX_DOUBLEBUFFER,
-    LVS_EX_FULLROWSELECT, LVS_NOCOLUMNHEADER, LVS_REPORT, LVS_SHOWSELALWAYS, LVS_SINGLESEL,
-    LVSCW_AUTOSIZE_USEHEADER, LVSIL_SMALL, NMHDR, NMLISTVIEW, NMLVDISPINFOW, WC_LISTVIEWW,
+    LVHITTESTINFO, LVHT_ONITEMSTATEICON, LVIF_IMAGE, LVIF_PARAM, LVIF_STATE, LVIF_TEXT,
+    LVIS_STATEIMAGEMASK, LVITEMW, LVM_DELETEALLITEMS, LVM_GETITEMSTATE, LVM_HITTEST,
+    LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETCOLUMNWIDTH, LVM_SETEXTENDEDLISTVIEWSTYLE,
+    LVM_SETIMAGELIST, LVM_SETITEMSTATE, LVN_GETDISPINFOW, LVN_ITEMCHANGED, LVS_EX_CHECKBOXES,
+    LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_NOCOLUMNHEADER, LVS_REPORT, LVS_SHAREIMAGELISTS,
+    LVS_SHOWSELALWAYS, LVS_SINGLESEL, LVSCW_AUTOSIZE_USEHEADER, LVSIL_SMALL, LVSIL_STATE, NM_CLICK,
+    NM_CUSTOMDRAW, NMHDR, NMITEMACTIVATE, NMLISTVIEW, NMLVDISPINFOW, WC_LISTVIEWW,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus};
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{IShellItem, SHCreateItemFromIDList};
 use windows::Win32::UI::WindowsAndMessaging::{
-    BS_DEFPUSHBUTTON, BS_PUSHBUTTON, DefWindowProcW, EN_CHANGE, ES_AUTOHSCROLL, GetClientRect,
+    BS_DEFPUSHBUTTON, BS_PUSHBUTTON, DefWindowProcW, EN_CHANGE, EN_KILLFOCUS, EN_SETFOCUS,
     SendMessageW, SetWindowTextW, WINDOW_EX_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN,
-    WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_ERASEBKGND, WM_NCCREATE,
-    WM_NCDESTROY, WM_NOTIFY, WS_EX_CLIENTEDGE, WS_TABSTOP,
+    WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_ERASEBKGND, WM_LBUTTONDOWN,
+    WM_NCCREATE, WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WS_TABSTOP,
 };
 use windows::core::{PCWSTR, PWSTR, w};
 
@@ -39,10 +40,12 @@ use crate::input::ShellItem;
 use crate::render::Icon;
 use crate::win32::app_catalog;
 use crate::win32::dialog::{self, ControlSpec, DialogChrome, ID_CANCEL, ID_OK, window_text};
+use crate::win32::dialog_controls::{
+    self, BUTTON_GAP, BUTTON_HEIGHT, BUTTON_WIDTH, COMMAND_BAR_PAD_Y, DIALOG_MARGIN,
+};
 use crate::win32::drag_image::dib;
 use crate::win32::icons::{resample, shell_item_icon};
-use crate::win32::settings_window::colorref;
-use crate::win32::system::wide;
+use crate::win32::system::{hiword, loword, wide};
 use crate::win32::window_class::{self, WindowClass};
 use crate::win32::window_state;
 
@@ -77,9 +80,14 @@ struct PickerState {
     /// Indices into `apps` of the rows the search shows, in list order.
     visible: Vec<usize>,
     images: HIMAGELIST,
+    state_images: Option<HIMAGELIST>,
     search: Option<HWND>,
+    search_frame: RECT,
     list: Option<HWND>,
+    list_rect: RECT,
     add: Option<HWND>,
+    cancel: Option<HWND>,
+    command_bar_top: i32,
     /// Set while the list is refilled, so the check-state notifications it
     /// raises are not taken as clicks.
     filling: bool,
@@ -88,10 +96,13 @@ struct PickerState {
 
 impl Drop for PickerState {
     fn drop(&mut self) {
-        // SAFETY: the list view that used the image list is destroyed before
+        // SAFETY: the list view that used the image lists is destroyed before
         // the state is dropped (after the modal loop ends).
         unsafe {
             let _ = ImageList_Destroy(Some(self.images));
+            if let Some(state_images) = self.state_images {
+                let _ = ImageList_Destroy(Some(state_images));
+            }
         }
     }
 }
@@ -123,10 +134,15 @@ pub(crate) unsafe fn pick_apps(owner: HWND, title: &str, dark: bool) -> Vec<Shel
             visible: (0..apps.len()).collect(),
             apps,
             images: ImageList_Create(icon_px, icon_px, ILC_COLOR32, 64, 64),
+            state_images: None,
             chrome,
             search: None,
+            search_frame: RECT::default(),
             list: None,
+            list_rect: RECT::default(),
             add: None,
+            cancel: None,
+            command_bar_top: 0,
             filling: false,
             result: Vec::new(),
         });
@@ -140,7 +156,20 @@ pub(crate) unsafe fn pick_apps(owner: HWND, title: &str, dark: bool) -> Vec<Shel
         };
         build(window, &mut state, client);
         fill_list(window);
-        dialog::show(window, dark);
+        dialog::apply_theme(window, dark);
+        if let Some(list) = state.list
+            && let Some(state_images) =
+                dialog_controls::checkbox_state_images(dpi, state.chrome.colors)
+        {
+            SendMessageW(
+                list,
+                LVM_SETIMAGELIST,
+                Some(WPARAM(LVSIL_STATE as usize)),
+                Some(LPARAM(state_images.0)),
+            );
+            state.state_images = Some(state_images);
+        }
+        dialog::present(window);
         if let Some(search) = state.search {
             let _ = SetFocus(Some(search));
         }
@@ -164,31 +193,24 @@ fn row_icon(cached: Option<&Icon>, id_list: &[u8], size: u32) -> Option<Icon> {
     shell_item_icon(&shell, size)
 }
 
-/// Creates the search box, the list, and the buttons.
+/// Creates the search box, the list, and the command-bar buttons.
 unsafe fn build(window: HWND, state: &mut PickerState, client: (i32, i32)) {
     let chrome = &state.chrome;
     let s = |value| chrome.s(value);
-    let margin = s(12);
-    let button = (s(96), s(30));
+    let margin = s(DIALOG_MARGIN);
+    let button = (s(BUTTON_WIDTH), s(BUTTON_HEIGHT));
     let width = client.0 - 2 * margin;
-    let buttons_y = client.1 - margin - button.1;
-    let list_top = margin + s(26) + s(10);
+    let bar_top = dialog_controls::command_bar_top(client.1, chrome);
+    state.command_bar_top = bar_top;
+    let buttons_y = bar_top + s(COMMAND_BAR_PAD_Y);
     let tab = WS_TABSTOP.0;
     // SAFETY: every control is a child of our live window.
     unsafe {
-        state.search = dialog::control(
-            chrome.font,
-            window,
-            ControlSpec {
-                class: w!("Edit"),
-                text: "",
-                style: ES_AUTOHSCROLL as u32 | tab,
-                ex_style: WS_EX_CLIENTEDGE,
-                bounds: (margin, margin, width, s(26)),
-                id: ID_SEARCH,
-            },
-        );
-        if let Some(search) = state.search {
+        if let Some((search, frame)) =
+            dialog_controls::create_framed_edit(window, chrome, (margin, margin, width), ID_SEARCH)
+        {
+            state.search = Some(search);
+            state.search_frame = frame;
             let cue = wide("Search apps");
             SendMessageW(
                 search,
@@ -197,15 +219,28 @@ unsafe fn build(window: HWND, state: &mut PickerState, client: (i32, i32)) {
                 Some(LPARAM(cue.as_ptr() as isize)),
             );
         }
+        let list_top = state.search_frame.bottom + s(12);
+        let list_height = (bar_top - margin - list_top).max(1);
+        state.list_rect = RECT {
+            left: margin,
+            top: list_top,
+            right: margin + width,
+            bottom: list_top + list_height,
+        };
         state.list = dialog::control(
             chrome.font,
             window,
             ControlSpec {
                 class: WC_LISTVIEWW,
                 text: "",
-                style: LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SHOWSELALWAYS | LVS_SINGLESEL | tab,
-                ex_style: WS_EX_CLIENTEDGE,
-                bounds: (margin, list_top, width, buttons_y - s(12) - list_top),
+                style: LVS_REPORT
+                    | LVS_NOCOLUMNHEADER
+                    | LVS_SHOWSELALWAYS
+                    | LVS_SINGLESEL
+                    | LVS_SHAREIMAGELISTS
+                    | tab,
+                ex_style: WINDOW_EX_STYLE(0),
+                bounds: (margin, list_top, width, list_height),
                 id: ID_LIST,
             },
         );
@@ -221,7 +256,7 @@ unsafe fn build(window: HWND, state: &mut PickerState, client: (i32, i32)) {
                 style: BS_DEFPUSHBUTTON as u32 | tab,
                 ex_style: WINDOW_EX_STYLE(0),
                 bounds: (
-                    client.0 - margin - 2 * button.0 - s(8),
+                    client.0 - margin - 2 * button.0 - s(BUTTON_GAP),
                     buttons_y,
                     button.0,
                     button.1,
@@ -232,7 +267,7 @@ unsafe fn build(window: HWND, state: &mut PickerState, client: (i32, i32)) {
         if let Some(add) = state.add {
             let _ = EnableWindow(add, false);
         }
-        dialog::control(
+        state.cancel = dialog::control(
             chrome.font,
             window,
             ControlSpec {
@@ -251,12 +286,6 @@ unsafe fn build(window: HWND, state: &mut PickerState, client: (i32, i32)) {
 /// that follow the dark/light setting.
 unsafe fn configure_list(list: HWND, state: &PickerState) {
     let style = LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER;
-    let colors = state.chrome.colors;
-    let background = if colors.dark {
-        colors.command_bar
-    } else {
-        colors.body
-    };
     // SAFETY: `list` is our live list view; the column struct outlives the
     // message that copies it.
     unsafe {
@@ -272,20 +301,7 @@ unsafe fn configure_list(list: HWND, state: &PickerState) {
             Some(WPARAM(LVSIL_SMALL as usize)),
             Some(LPARAM(state.images.0)),
         );
-        for message in [LVM_SETBKCOLOR, LVM_SETTEXTBKCOLOR] {
-            SendMessageW(
-                list,
-                message,
-                None,
-                Some(LPARAM(colorref(background).0 as isize)),
-            );
-        }
-        SendMessageW(
-            list,
-            LVM_SETTEXTCOLOR,
-            None,
-            Some(LPARAM(colorref(colors.text).0 as isize)),
-        );
+        dialog_controls::color_list(list, state.chrome.colors);
         let column = LVCOLUMNW {
             mask: LVCOLUMNW_MASK(LVCF_WIDTH.0),
             cx: 100,
@@ -456,6 +472,54 @@ unsafe fn on_item_changed(window: HWND, change: &NMLISTVIEW) {
     }
 }
 
+/// Toggles the clicked row's checkbox when the click lands on the row label or
+/// icon rather than directly on the state checkbox (which toggles itself).
+unsafe fn on_list_click(window: HWND, activate: &NMITEMACTIVATE) {
+    // SAFETY: `list` is our live list view; `hit` is a stack struct filled by
+    // `LVM_HITTEST`.
+    unsafe {
+        let Some(list) = with_state(window, |state| state.list).flatten() else {
+            return;
+        };
+        let mut hit = LVHITTESTINFO {
+            pt: activate.ptAction,
+            ..Default::default()
+        };
+        SendMessageW(
+            list,
+            LVM_HITTEST,
+            None,
+            Some(LPARAM(&mut hit as *mut LVHITTESTINFO as isize)),
+        );
+        if hit.iItem < 0 || (hit.flags & LVHT_ONITEMSTATEICON).0 != 0 {
+            return;
+        }
+        let current = SendMessageW(
+            list,
+            LVM_GETITEMSTATE,
+            Some(WPARAM(hit.iItem as usize)),
+            Some(LPARAM(LVIS_STATEIMAGEMASK.0 as isize)),
+        )
+        .0 as u32;
+        let next = if (current & LVIS_STATEIMAGEMASK.0) == CHECKED {
+            UNCHECKED
+        } else {
+            CHECKED
+        };
+        let state_item = LVITEMW {
+            stateMask: LVIS_STATEIMAGEMASK,
+            state: LIST_VIEW_ITEM_STATE_FLAGS(next),
+            ..Default::default()
+        };
+        SendMessageW(
+            list,
+            LVM_SETITEMSTATE,
+            Some(WPARAM(hit.iItem as usize)),
+            Some(LPARAM(&state_item as *const LVITEMW as isize)),
+        );
+    }
+}
+
 /// Add: hands back the checked apps and closes. Nothing checked does nothing
 /// (Enter in the search box arrives here too).
 unsafe fn on_add(window: HWND) {
@@ -512,6 +576,11 @@ unsafe extern "system" fn wndproc(
                     ID_SEARCH if code == EN_CHANGE => {
                         on_search(window, HWND(lparam.0 as *mut core::ffi::c_void));
                     }
+                    ID_SEARCH if code == EN_SETFOCUS || code == EN_KILLFOCUS => {
+                        if let Some(frame) = with_state(window, |state| state.search_frame) {
+                            let _ = InvalidateRect(Some(window), Some(&frame), false);
+                        }
+                    }
                     _ => {}
                 }
                 LRESULT(0)
@@ -525,23 +594,77 @@ unsafe extern "system" fn wndproc(
                     Some(LVN_ITEMCHANGED) => {
                         on_item_changed(window, &*(lparam.0 as *const NMLISTVIEW));
                     }
+                    Some(NM_CLICK) if header.as_ref().is_some_and(|h| h.idFrom == ID_LIST) => {
+                        on_list_click(window, &*(lparam.0 as *const NMITEMACTIVATE));
+                    }
+                    Some(NM_CUSTOMDRAW) => {
+                        if let Some(result) = with_state(window, |state| {
+                            dialog_controls::draw_disabled_push_button(
+                                lparam,
+                                state.chrome.colors,
+                                state.chrome.command_bar_brush,
+                                state.chrome.font,
+                            )
+                        })
+                        .flatten()
+                        {
+                            return result;
+                        }
+                    }
                     _ => {}
                 }
                 LRESULT(0)
             }
+            WM_LBUTTONDOWN => {
+                let pt = POINT {
+                    x: loword(lparam.0),
+                    y: hiword(lparam.0),
+                };
+                if let Some((search, frame)) =
+                    with_state(window, |state| (state.search, state.search_frame))
+                {
+                    dialog_controls::focus_edit_at(pt, &[(search, frame)]);
+                }
+                LRESULT(0)
+            }
             WM_CTLCOLORSTATIC | WM_CTLCOLORBTN | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
-                with_state(window, |state| state.chrome.control_color(message, wparam))
-                    .flatten()
-                    .unwrap_or_else(|| DefWindowProcW(window, message, wparam, lparam))
+                let control = HWND(lparam.0 as *mut core::ffi::c_void);
+                with_state(window, |state| {
+                    let on_bar = [state.add, state.cancel].contains(&Some(control));
+                    state
+                        .chrome
+                        .control_color_for(message, wparam, lparam, false, on_bar)
+                })
+                .flatten()
+                .unwrap_or_else(|| DefWindowProcW(window, message, wparam, lparam))
             }
             WM_ERASEBKGND => {
                 let Some(brush) = with_state(window, |state| state.chrome.body_brush) else {
                     return DefWindowProcW(window, message, wparam, lparam);
                 };
-                let mut client = RECT::default();
-                let _ = GetClientRect(window, &mut client);
-                FillRect(HDC(wparam.0 as *mut core::ffi::c_void), &client, brush);
-                LRESULT(1)
+                dialog_controls::erase_dialog_body(window, wparam, brush)
+            }
+            WM_PAINT => {
+                if let Some((top, paint, search, search_frame, list_rect)) =
+                    with_state(window, |state| {
+                        (
+                            state.command_bar_top,
+                            state.chrome.paint(),
+                            state.search,
+                            state.search_frame,
+                            state.list_rect,
+                        )
+                    })
+                {
+                    dialog_controls::paint_dialog_chrome(
+                        window,
+                        top,
+                        paint,
+                        &[(search, search_frame)],
+                        &[list_rect],
+                    );
+                }
+                LRESULT(0)
             }
             WM_CLOSE => {
                 on_cancel(window);

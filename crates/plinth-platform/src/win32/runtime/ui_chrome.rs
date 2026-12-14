@@ -211,6 +211,10 @@ impl Ui {
         if let Some(debug) = debug_hwnd() {
             debug_window::set_dark(debug, dark);
         }
+        if let Some(tip) = with_runtime(|runtime| runtime.info_tip.take()).flatten() {
+            tip.set_dark(dark);
+            with_runtime(|runtime| runtime.info_tip = Some(tip));
+        }
     }
 
     /// Opens the settings window, or brings it to the front and refreshes it.

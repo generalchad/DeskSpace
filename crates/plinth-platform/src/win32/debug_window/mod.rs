@@ -16,9 +16,12 @@ mod pages;
 
 use plinth_core::geometry::Rect;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{
+    DWMSBT_MAINWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DwmSetWindowAttribute,
+};
 use windows::Win32::Graphics::Gdi::{
-    CreateSolidBrush, DeleteObject, FillRect, FrameRect, HDC, RDW_ALLCHILDREN, RDW_ERASE,
-    RDW_FRAME, RDW_INVALIDATE, RedrawWindow,
+    CreatePen, DeleteObject, FillRect, GetStockObject, HDC, HGDIOBJ, NULL_BRUSH, PS_SOLID,
+    RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE, RedrawWindow, RoundRect, SelectObject,
 };
 use windows::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -39,6 +42,7 @@ use crate::ui::{DebugControlKind, DebugPanel, LogLine};
 use crate::win32::app_icon::{Badge, WindowIcons};
 use crate::win32::dark_mode;
 use crate::win32::dialog::DialogChrome;
+use crate::win32::dialog_controls;
 use crate::win32::dpi::{monitor_dpi_at, scale_for, window_dpi};
 use crate::win32::settings_window::colorref;
 use crate::win32::system::{cursor_pos, loword, wide, work_area_at};
@@ -161,6 +165,13 @@ pub(crate) fn create(panel: &DebugPanel, dark: bool) -> Result<HWND, PlatformErr
         build_panel(hwnd, panel);
         let icons = WindowIcons::set(hwnd, runtime::app_icon(), Badge::Debug);
         with_state(hwnd, |state| state.icons = icons);
+        let mica = DWMSBT_MAINWINDOW;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_SYSTEMBACKDROP_TYPE,
+            &mica as *const _ as *const core::ffi::c_void,
+            std::mem::size_of_val(&mica) as u32,
+        );
         dark_mode::set_caption_dark(hwnd, dark);
         dark_mode::theme_children(hwnd, dark);
         relayout(hwnd);
@@ -442,6 +453,13 @@ unsafe fn restyle(hwnd: HWND, dpi: u32, dark: bool) {
         let _ = EnumChildWindows(Some(hwnd), Some(set_font), LPARAM(font.0 as isize));
         let old = with_state(hwnd, |state| std::mem::replace(&mut state.chrome, chrome));
         drop(old);
+        let mica = DWMSBT_MAINWINDOW;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_SYSTEMBACKDROP_TYPE,
+            &mica as *const _ as *const core::ffi::c_void,
+            std::mem::size_of_val(&mica) as u32,
+        );
         dark_mode::set_caption_dark(hwnd, dark);
         dark_mode::theme_children(hwnd, dark);
         let tables = with_state(hwnd, |state| {
@@ -476,14 +494,19 @@ unsafe fn erase(hwnd: HWND, target: HWND, dc: HDC) -> bool {
     // SAFETY: `dc` is `target`'s DC for this message; the borrow is short,
     // and the brush made here is deleted before returning.
     unsafe {
-        let Some((brush, divider, frames)) = with_state(hwnd, |state| {
+        let Some((brush, card_stroke, dpi, frames)) = with_state(hwnd, |state| {
             let frames = state
                 .sections
                 .iter()
                 .find(|section| section.page == target)
                 .map(|section| section.group_frames.clone())
                 .unwrap_or_default();
-            (state.chrome.body_brush, state.chrome.colors.divider, frames)
+            (
+                state.chrome.body_brush,
+                state.chrome.colors.card_stroke,
+                state.chrome.dpi,
+                frames,
+            )
         }) else {
             return false;
         };
@@ -491,17 +514,24 @@ unsafe fn erase(hwnd: HWND, target: HWND, dc: HDC) -> bool {
         let _ = GetClientRect(target, &mut client);
         FillRect(dc, &client, brush);
         if !frames.is_empty() {
-            let line = CreateSolidBrush(colorref(divider));
+            let pen = CreatePen(PS_SOLID, 1, colorref(card_stroke));
+            let old_pen = SelectObject(dc, HGDIOBJ(pen.0));
+            let old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+            let radius = ((6i64 * dpi as i64 / 96) as i32 * 2).max(4);
             for frame in frames {
-                let rect = RECT {
-                    left: frame.x,
-                    top: frame.y,
-                    right: frame.right(),
-                    bottom: frame.bottom(),
-                };
-                FrameRect(dc, &rect, line);
+                let _ = RoundRect(
+                    dc,
+                    frame.x,
+                    frame.y,
+                    frame.right(),
+                    frame.bottom(),
+                    radius,
+                    radius,
+                );
             }
-            let _ = DeleteObject(line.into());
+            SelectObject(dc, old_brush);
+            SelectObject(dc, old_pen);
+            let _ = DeleteObject(HGDIOBJ(pen.0));
         }
         true
     }
@@ -575,6 +605,17 @@ unsafe extern "system" fn wndproc(
                 LRESULT(0)
             }
             WM_NOTIFY => console::on_notify(window, lparam)
+                .or_else(|| {
+                    with_state(window, |state| {
+                        dialog_controls::draw_disabled_push_button(
+                            lparam,
+                            state.chrome.colors,
+                            state.chrome.body_brush,
+                            state.chrome.font,
+                        )
+                    })
+                    .flatten()
+                })
                 .unwrap_or_else(|| DefWindowProcW(window, message, wparam, lparam)),
             WM_VSCROLL if lparam.0 == 0 => {
                 on_vscroll(window, wparam);

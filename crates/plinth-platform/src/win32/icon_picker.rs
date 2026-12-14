@@ -5,24 +5,23 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{DeleteObject, FillRect, HDC, HGDIOBJ};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{DeleteObject, HGDIOBJ, InvalidateRect};
 use windows::Win32::UI::Controls::{
     EM_SETCUEBANNER, HIMAGELIST, ILC_COLOR32, ImageList_Add, ImageList_Create, ImageList_Destroy,
     LIST_VIEW_ITEM_STATE_FLAGS, LVIF_IMAGE, LVIF_STATE, LVIF_TEXT, LVIS_SELECTED, LVITEMW,
-    LVM_ENSUREVISIBLE, LVM_GETNEXTITEM, LVM_REDRAWITEMS, LVM_SETBKCOLOR,
-    LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETIMAGELIST, LVM_SETITEMCOUNT, LVM_SETITEMSTATE,
-    LVM_SETTEXTBKCOLOR, LVM_SETTEXTCOLOR, LVN_GETDISPINFOW, LVN_ITEMCHANGED, LVS_EX_DOUBLEBUFFER,
-    LVS_ICON, LVS_OWNERDATA, LVS_SHOWSELALWAYS, LVS_SINGLESEL, LVSIL_NORMAL, NM_DBLCLK, NMHDR,
-    NMLISTVIEW, NMLVDISPINFOW, WC_LISTVIEWW,
+    LVM_ENSUREVISIBLE, LVM_GETNEXTITEM, LVM_REDRAWITEMS, LVM_SETEXTENDEDLISTVIEWSTYLE,
+    LVM_SETIMAGELIST, LVM_SETITEMCOUNT, LVM_SETITEMSTATE, LVN_GETDISPINFOW, LVN_ITEMCHANGED,
+    LVS_EX_DOUBLEBUFFER, LVS_ICON, LVS_OWNERDATA, LVS_SHOWSELALWAYS, LVS_SINGLESEL, LVSIL_NORMAL,
+    NM_CUSTOMDRAW, NM_DBLCLK, NMHDR, NMLISTVIEW, NMLVDISPINFOW, WC_LISTVIEWW,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
     BS_DEFPUSHBUTTON, BS_PUSHBUTTON, CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBN_SELCHANGE,
-    CBS_DROPDOWNLIST, DefWindowProcW, EN_CHANGE, ES_AUTOHSCROLL, GetClassNameW, GetClientRect,
-    SendMessageW, SetWindowTextW, WINDOW_EX_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN,
-    WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_ERASEBKGND, WM_NCCREATE,
-    WM_NCDESTROY, WM_NOTIFY, WS_EX_CLIENTEDGE, WS_TABSTOP, WS_VSCROLL,
+    CBS_DROPDOWNLIST, DefWindowProcW, EN_CHANGE, EN_KILLFOCUS, EN_SETFOCUS, SendMessageW,
+    SetWindowTextW, WINDOW_EX_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT,
+    WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_ERASEBKGND, WM_LBUTTONDOWN, WM_NCCREATE,
+    WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WS_TABSTOP, WS_VSCROLL,
 };
 use windows::core::{PCWSTR, w};
 
@@ -33,10 +32,12 @@ use crate::error::PlatformError;
 use crate::render::Icon;
 use crate::ui::{IconChoice, IconPickerRequest, PickerSet};
 use crate::win32::dialog::{self, ControlSpec, DialogChrome, ID_CANCEL, ID_OK};
+use crate::win32::dialog_controls::{
+    self, BUTTON_GAP, BUTTON_HEIGHT, COMMAND_BAR_PAD_Y, DIALOG_MARGIN,
+};
 use crate::win32::drag_image::dib;
 use crate::win32::glyphs::GlyphCache;
-use crate::win32::settings_window::colorref;
-use crate::win32::system::wide;
+use crate::win32::system::{hiword, loword, wide};
 use crate::win32::window_class::{self, WindowClass};
 use crate::win32::window_state;
 
@@ -106,9 +107,13 @@ struct PickerState<'a> {
     icons_drawn: usize,
     icon_draw_micros: u128,
     search: Option<HWND>,
+    search_frame: RECT,
     list: Option<HWND>,
+    list_rect: RECT,
     note: Option<HWND>,
     ok: Option<HWND>,
+    command_buttons: [Option<HWND>; 4],
+    command_bar_top: i32,
     /// The icon the picker opened on, so switching sets can select it again.
     current: Option<IconRef>,
     result: Option<IconChoice>,
@@ -156,9 +161,13 @@ pub(crate) unsafe fn pick_icon(
             icon_draw_micros: 0,
             chrome,
             search: None,
+            search_frame: RECT::default(),
             list: None,
+            list_rect: RECT::default(),
             note: None,
             ok: None,
+            command_buttons: [None; 4],
+            command_bar_top: 0,
             current: request.current.cloned(),
             result: None,
         });
@@ -233,28 +242,28 @@ fn cell_label(name: &str) -> String {
 }
 
 /// Creates the set dropdown, the search box, the note line, the grid, and the
-/// buttons.
+/// command-bar buttons.
 unsafe fn build(window: HWND, state: &mut PickerState<'_>, client: (i32, i32), sets_shown: bool) {
     let chrome = &state.chrome;
     let s = |value| chrome.s(value);
-    let margin = s(12);
-    let button = (s(110), s(30));
+    let margin = s(DIALOG_MARGIN);
+    let button = (s(104), s(BUTTON_HEIGHT));
+    let gap = s(BUTTON_GAP);
     let width = client.0 - 2 * margin;
-    let buttons_y = client.1 - margin - button.1;
+    let bar_top = dialog_controls::command_bar_top(client.1, chrome);
+    state.command_bar_top = bar_top;
+    let buttons_y = bar_top + s(COMMAND_BAR_PAD_Y);
     let tab = WS_TABSTOP.0;
-    // The set dropdown, when there is one, sits above the search box.
     let sets_top = margin;
     let search_top = if sets_shown {
-        sets_top + s(26) + s(8)
+        sets_top + s(26) + s(10)
     } else {
         margin
     };
-    let note_top = search_top + s(26) + s(8);
-    let list_top = note_top + s(20) + s(8);
     // SAFETY: every control is a child of our live window.
     unsafe {
-        if sets_shown {
-            let combo = dialog::control(
+        if sets_shown
+            && let Some(combo) = dialog::control(
                 chrome.font,
                 window,
                 ControlSpec {
@@ -265,33 +274,27 @@ unsafe fn build(window: HWND, state: &mut PickerState<'_>, client: (i32, i32), s
                     bounds: (margin, sets_top, width, s(240)),
                     id: ID_SETS,
                 },
-            );
-            if let Some(combo) = combo {
-                for set in &state.sets {
-                    let text = wide(set.label);
-                    SendMessageW(
-                        combo,
-                        CB_ADDSTRING,
-                        None,
-                        Some(LPARAM(text.as_ptr() as isize)),
-                    );
-                }
-                SendMessageW(combo, CB_SETCURSEL, Some(WPARAM(state.shown)), None);
+            )
+        {
+            for set in &state.sets {
+                let text = wide(set.label);
+                SendMessageW(
+                    combo,
+                    CB_ADDSTRING,
+                    None,
+                    Some(LPARAM(text.as_ptr() as isize)),
+                );
             }
+            SendMessageW(combo, CB_SETCURSEL, Some(WPARAM(state.shown)), None);
         }
-        state.search = dialog::control(
-            chrome.font,
+        if let Some((search, frame)) = dialog_controls::create_framed_edit(
             window,
-            ControlSpec {
-                class: w!("Edit"),
-                text: "",
-                style: ES_AUTOHSCROLL as u32 | tab,
-                ex_style: WS_EX_CLIENTEDGE,
-                bounds: (margin, search_top, width, s(26)),
-                id: ID_SEARCH,
-            },
-        );
-        if let Some(search) = state.search {
+            chrome,
+            (margin, search_top, width),
+            ID_SEARCH,
+        ) {
+            state.search = Some(search);
+            state.search_frame = frame;
             let cue = wide("Search icons");
             SendMessageW(
                 search,
@@ -300,6 +303,15 @@ unsafe fn build(window: HWND, state: &mut PickerState<'_>, client: (i32, i32), s
                 Some(LPARAM(cue.as_ptr() as isize)),
             );
         }
+        let note_top = search_top + s(dialog_controls::EDIT_FRAME_HEIGHT) + s(8);
+        let list_top = note_top + s(20) + s(8);
+        let list_height = (bar_top - margin - list_top).max(1);
+        state.list_rect = RECT {
+            left: margin,
+            top: list_top,
+            right: margin + width,
+            bottom: list_top + list_height,
+        };
         state.note = dialog::control(
             chrome.font,
             window,
@@ -319,85 +331,53 @@ unsafe fn build(window: HWND, state: &mut PickerState<'_>, client: (i32, i32), s
                 class: WC_LISTVIEWW,
                 text: "",
                 style: LVS_ICON | LVS_OWNERDATA | LVS_SHOWSELALWAYS | LVS_SINGLESEL | tab,
-                ex_style: WS_EX_CLIENTEDGE,
-                bounds: (margin, list_top, width, buttons_y - s(12) - list_top),
+                ex_style: WINDOW_EX_STYLE(0),
+                bounds: (margin, list_top, width, list_height),
                 id: ID_LIST,
             },
         );
         if let Some(list) = state.list {
             configure_list(list, state);
         }
-        let button_at = |index: i32| {
-            (
-                client.0 - margin - button.0 * (index + 1) - s(8) * index,
-                buttons_y,
-                button.0,
-                button.1,
+        let btn = |text, x, id, style| {
+            dialog::control(
+                chrome.font,
+                window,
+                ControlSpec {
+                    class: w!("Button"),
+                    text,
+                    style: style as u32 | tab,
+                    ex_style: WINDOW_EX_STYLE(0),
+                    bounds: (x, buttons_y, button.0, button.1),
+                    id,
+                },
             )
         };
-        dialog::control(
-            chrome.font,
-            window,
-            ControlSpec {
-                class: w!("Button"),
-                text: "Automatic",
-                style: BS_PUSHBUTTON as u32 | tab,
-                ex_style: WINDOW_EX_STYLE(0),
-                bounds: button_at(3),
-                id: ID_AUTOMATIC,
-            },
+        let auto = btn("Automatic", margin, ID_AUTOMATIC, BS_PUSHBUTTON);
+        let none = btn("No icon", margin + button.0 + gap, ID_NONE, BS_PUSHBUTTON);
+        let ok = btn(
+            "OK",
+            client.0 - margin - 2 * button.0 - gap,
+            ID_OK,
+            BS_DEFPUSHBUTTON,
         );
-        dialog::control(
-            chrome.font,
-            window,
-            ControlSpec {
-                class: w!("Button"),
-                text: "No icon",
-                style: BS_PUSHBUTTON as u32 | tab,
-                ex_style: WINDOW_EX_STYLE(0),
-                bounds: button_at(2),
-                id: ID_NONE,
-            },
+        let cancel = btn(
+            "Cancel",
+            client.0 - margin - button.0,
+            ID_CANCEL,
+            BS_PUSHBUTTON,
         );
-        dialog::control(
-            chrome.font,
-            window,
-            ControlSpec {
-                class: w!("Button"),
-                text: "Cancel",
-                style: BS_PUSHBUTTON as u32 | tab,
-                ex_style: WINDOW_EX_STYLE(0),
-                bounds: button_at(1),
-                id: ID_CANCEL,
-            },
-        );
-        state.ok = dialog::control(
-            chrome.font,
-            window,
-            ControlSpec {
-                class: w!("Button"),
-                text: "OK",
-                style: BS_DEFPUSHBUTTON as u32 | tab,
-                ex_style: WINDOW_EX_STYLE(0),
-                bounds: button_at(0),
-                id: ID_OK,
-            },
-        );
-        if let Some(ok) = state.ok {
-            let _ = EnableWindow(ok, false);
+        if let Some(ok_hwnd) = ok {
+            let _ = EnableWindow(ok_hwnd, false);
         }
+        state.ok = ok;
+        state.command_buttons = [auto, none, ok, cancel];
     }
 }
 
 /// The grid: one image list, an icon view, and colors that follow dark mode.
 unsafe fn configure_list(list: HWND, state: &PickerState<'_>) {
     let style = LVS_EX_DOUBLEBUFFER;
-    let colors = state.chrome.colors;
-    let background = if colors.dark {
-        colors.command_bar
-    } else {
-        colors.body
-    };
     // SAFETY: `list` is our live list view.
     unsafe {
         SendMessageW(
@@ -412,20 +392,7 @@ unsafe fn configure_list(list: HWND, state: &PickerState<'_>) {
             Some(WPARAM(LVSIL_NORMAL as usize)),
             Some(LPARAM(state.image_list.0)),
         );
-        for message in [LVM_SETBKCOLOR, LVM_SETTEXTBKCOLOR] {
-            SendMessageW(
-                list,
-                message,
-                None,
-                Some(LPARAM(colorref(background).0 as isize)),
-            );
-        }
-        SendMessageW(
-            list,
-            LVM_SETTEXTCOLOR,
-            None,
-            Some(LPARAM(colorref(colors.text).0 as isize)),
-        );
+        dialog_controls::color_list(list, state.chrome.colors);
     }
 }
 
@@ -703,6 +670,11 @@ unsafe extern "system" fn wndproc(
                     ID_AUTOMATIC => finish(window, IconChoice::Automatic),
                     ID_NONE => finish(window, IconChoice::None),
                     ID_SEARCH if code == EN_CHANGE => fill_list(window),
+                    ID_SEARCH if code == EN_SETFOCUS || code == EN_KILLFOCUS => {
+                        if let Some(frame) = with_state(window, |state| state.search_frame) {
+                            let _ = InvalidateRect(Some(window), Some(&frame), false);
+                        }
+                    }
                     ID_SETS if code == CBN_SELCHANGE => {
                         let current = with_state(window, |state| state.current.clone()).flatten();
                         on_set_changed(
@@ -728,23 +700,75 @@ unsafe extern "system" fn wndproc(
                         }
                     }
                     Some(NM_DBLCLK) => on_ok(window),
+                    Some(NM_CUSTOMDRAW) => {
+                        if let Some(result) = with_state(window, |state| {
+                            dialog_controls::draw_disabled_push_button(
+                                lparam,
+                                state.chrome.colors,
+                                state.chrome.command_bar_brush,
+                                state.chrome.font,
+                            )
+                        })
+                        .flatten()
+                        {
+                            return result;
+                        }
+                    }
                     _ => {}
                 }
                 LRESULT(0)
             }
+            WM_LBUTTONDOWN => {
+                let pt = POINT {
+                    x: loword(lparam.0),
+                    y: hiword(lparam.0),
+                };
+                if let Some((search, frame)) =
+                    with_state(window, |state| (state.search, state.search_frame))
+                {
+                    dialog_controls::focus_edit_at(pt, &[(search, frame)]);
+                }
+                LRESULT(0)
+            }
             WM_CTLCOLORSTATIC | WM_CTLCOLORBTN | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
-                with_state(window, |state| state.chrome.control_color(message, wparam))
-                    .flatten()
-                    .unwrap_or_else(|| DefWindowProcW(window, message, wparam, lparam))
+                let control = HWND(lparam.0 as *mut core::ffi::c_void);
+                with_state(window, |state| {
+                    let secondary = state.note == Some(control);
+                    let on_bar = state.command_buttons.contains(&Some(control));
+                    state
+                        .chrome
+                        .control_color_for(message, wparam, lparam, secondary, on_bar)
+                })
+                .flatten()
+                .unwrap_or_else(|| DefWindowProcW(window, message, wparam, lparam))
             }
             WM_ERASEBKGND => {
                 let Some(brush) = with_state(window, |state| state.chrome.body_brush) else {
                     return DefWindowProcW(window, message, wparam, lparam);
                 };
-                let mut client = RECT::default();
-                let _ = GetClientRect(window, &mut client);
-                FillRect(HDC(wparam.0 as *mut core::ffi::c_void), &client, brush);
-                LRESULT(1)
+                dialog_controls::erase_dialog_body(window, wparam, brush)
+            }
+            WM_PAINT => {
+                if let Some((top, paint, search, search_frame, list_rect)) =
+                    with_state(window, |state| {
+                        (
+                            state.command_bar_top,
+                            state.chrome.paint(),
+                            state.search,
+                            state.search_frame,
+                            state.list_rect,
+                        )
+                    })
+                {
+                    dialog_controls::paint_dialog_chrome(
+                        window,
+                        top,
+                        paint,
+                        &[(search, search_frame)],
+                        &[list_rect],
+                    );
+                }
+                LRESULT(0)
             }
             WM_CLOSE => {
                 on_cancel(window);
@@ -763,15 +787,6 @@ unsafe extern "system" fn wndproc(
 
 fn ensure_class() -> Result<(), PlatformError> {
     window_class::register(WindowClass::new(CLASS_NAME, Some(wndproc)))
-}
-
-/// Whether `window` is the icon picker. A press on it is not an outside
-/// click, so a rename behind it stays open (D16).
-pub(crate) fn is_picker(window: HWND) -> bool {
-    let mut class = [0u16; 32];
-    // SAFETY: `window` is a live window; the buffer is sized for the call.
-    let length = unsafe { GetClassNameW(window, &mut class) } as usize;
-    String::from_utf16_lossy(&class[..length]) == "PlinthIconPicker"
 }
 
 /// Runs `f` with a short-lived borrow of the window's state. `f` must not call

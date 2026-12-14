@@ -183,11 +183,12 @@ impl Ui {
     /// Shows `text` as an info tip near `at` (desktop coordinates), reusing
     /// the one tip window.
     pub fn show_text_tip(&mut self, text: &str, at: Point) {
-        let Some(owner) = with_runtime(|runtime| runtime.controller) else {
+        let Some((owner, dark)) = with_runtime(|runtime| (runtime.controller, runtime.ui_dark))
+        else {
             return;
         };
         if with_runtime(|runtime| runtime.info_tip.is_none()).unwrap_or(false) {
-            match InfoTip::create(owner) {
+            match InfoTip::create(owner, dark) {
                 Ok(tip) => {
                     with_runtime(|runtime| runtime.info_tip = Some(tip));
                 }
