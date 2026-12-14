@@ -27,20 +27,22 @@ are collected in section V instead of blocking:
 - anything else not marked **[needs decision]**, "still to design", or in
   section D.
 
-**Recommended next order (2026-12-07):**
-1. **Foundational unblockers:** done. Table-driven settings (R14, D47)
-   make a new setting one row (the recipe below), and N3's shared pack
-   loader lets C57, N4, C27, T40, and C43 build on `pack.rs`.
-2. **Pre-v0.4 groundwork:** done. C21 made normal spaces hold shortcuts
-   (D3), ahead of C29; its on-screen checks are the C21a and C21b rows in
-   section V.
-3. **v0.4 "Flow" (M5) flagships:** C36e (Quick-hide's double-click on the
-   shared Explorer mouse hook, D35; tray and hotkey Quick-hide `C36c` is
-   built), and C39 / C50 (Icon tint and Wallpaper tint, D37,
-   reusing `C38`'s shared wallpaper sampler). (C37 Fold open modes, C38 Mica
-   backdrop, and C25 Privacy mode & capture exclusion are built.)
-4. **Stability alongside:** P52 (dropped UNC share hang on a lens) is the
-   top-priority open bug in Section P.
+**Recommended next order (2026-12-13).** The
+[engineering priorities](ROADMAP.md#reliability-and-extensibility-across-milestones)
+explain the order. Skip a blocked task and take the next independent one.
+
+1. Protect user data in section P. Start with P57 (downgrade backup) and
+   P58a–P58b (partial deletion). Start the Settings work with P59a (hotkey
+   registration), then P59b (failed Apply) and P60a–P60c (preview isolation).
+2. In parallel, investigate P52 when a share is available. It remains the
+   first hang to diagnose. The filter, restart, input and update tasks
+   P61–P64 are independent of the file recovery work.
+3. Measure tabbed views (B58a) and the pickers (B49). Use the failure tests
+   from section P to inform the reserved R20 design. Fixes using existing
+   extension points can land before the design.
+4. Continue M5's Quick-hide trigger (C36e) and tint work (C39 and C50)
+   alongside the checks in Z and V. The C21 shortcut checks still belong
+   in V. Keep the shared settings rows (D47) and pack loader (D46).
 
 Section P's "Seniors only" list is for experienced contributors.
 
@@ -186,9 +188,8 @@ The pattern used by `Theme.icon_size` / `Theme.overlay_size`:
      field id and an effect to its row (`view_fields.rs`, `fold_fields.rs`),
      listed in each page's table with that page's own id.
 
-   A row returns its `Effect` (`None`, `Appearance` to restyle, `Layout` to
-   re-flow, `Pending` for apply-on-OK), keeps its label as English text
-   until translation (R18), and reads the state of Windows only from the
+   A row returns its `FieldEffect` (see `settings/mod.rs`), keeps its
+   label as English text until translation (R18), and reads Windows state from the
    `Env` it is handed. A `Choice` trades an index into its `(value, label)`
    table, so that table stays the one list; a control `Control` lacks is a
    new variant with `field` and `apply` arms and tests in `setting.rs`. A
@@ -202,12 +203,15 @@ The pattern used by `Theme.icon_size` / `Theme.overlay_size`:
    `every_button_has_an_action` fail until the field is wired up.
 3. If Cancel must undo a re-flow or restyle, extend `settings::needs_relayout`
    or `needs_restyle` (called from `App::cancel_settings`).
-4. If Apply must act outside the config (registry, hotkeys, takeover), add it
-   to `App::apply_settings` (`app/settings_session/apply_cancel.rs`) next to
-   `sync_start_with_windows`.
+4. If Apply must act outside the config, use `App::apply_settings`
+   (`app/settings_session/apply_cancel.rs`). Identify what can fail and
+   how to restore the previous state. Use D47 and D50 for what survives
+   Cancel, a failed Apply and an ordinary save during preview.
 5. Tests: a serde round-trip / missing-field default test in core or config,
    and an `apply_field` test in `settings/apply.rs` (copy
-   `start_with_windows_is_pending`).
+   `start_with_windows_is_pending`). For a per-space field also test
+   preview, a separate menu edit, Cancel, Undo and reload. Keep the menu
+   change undoable without adding a Settings edit to history.
 
 A look setting outside `Theme` and `GridSpec` goes into `SpaceLook` (keep
 `from_global`, `clamped`, and `grid` in step). The app reads a space's values
@@ -223,8 +227,10 @@ through `theme_for(id)`, `grid_for(id)`, and `palette_for(id)`, never
    `Rejected` when not allowed (for example a locked space), else `Applied`,
    also when the model already holds what was asked (`CommandOutcome`'s doc;
    `RefreshItemFacts` is an exception, `CONTEXT.md` section 4).
-   Then an arm in `Desktop::touched_by` (`command/touched.rs`) naming what it
-   changes; the compiler asks for it.
+   Name the affected surfaces in `Desktop::touched_directly`
+   (`command/touched.rs`). `Desktop::touched_by` adds their tab groups.
+   Classify the command in `Command::mutates_items` so derived views
+   see a new item revision even when the length stays the same.
 2. Tests in `command/mod.rs`'s `tests` module: one per outcome. Copy the
    closest variant's tests there: `SetSpaceIcon`'s for a plain setter,
    `Reflow`'s for a layout change.
@@ -263,6 +269,8 @@ through `theme_for(id)`, `grid_for(id)`, and `palette_for(id)`, never
 4. `app.rs`: the action's arm in `App::on_hotkey` (the compiler asks for it).
    Extend `each_action_has_one_binding` and
    `each_binding_stores_its_own_setting` in `tables.rs`.
+5. Exercise a conflict after another binding has changed. Verify the old
+   registrations and a successful retry through the shared Apply path.
 
 ### Recipe: a new menu entry
 
@@ -304,6 +312,10 @@ completion port).
 - **Tables carry the design.** A view is a `VIEW_MODES` row
   (`settings/tables.rs`); the Sort by keys are `SORT_KEYS`, the Details
   columns `DETAILS_COLUMNS`, and the status bar's buttons `STATUS_BUTTONS`.
+- **Derived views.** Give each cached result a test that replaces or
+  reorders items without changing the count. Use the revision from
+  `Space::items_revision` for item changes. Check that painting, hit
+  testing and keyboard activation agree on the same visible items.
 - **Explorer is the reference.** Match the same folder in Explorer beside the
   space at 100 % and 150 %. A measured size is a named constant in 96-DPI
   pixels whose comment says it was measured. Glyphs use only code points both
@@ -474,7 +486,7 @@ Who takes what:
 
 A B task is a behavior-preserving refactor: the test count only grows, and no
 user-visible change is expected. The exceptions are performance work: B32-B36,
-B39-B43 (the lens-performance costs left by B33/B37), and B44-B50 below.
+B39-B43 (the lens-performance costs left by B33/B37), B44-B50 and B58 below.
 Finished ones are in git history and, before 2026-11-09, in
 `archive/TASKS-done.md`.
 
@@ -532,6 +544,32 @@ Rules for every task here:
   - Tests for the pure parts: the request queue and the generation rule.
   - **[needs human]** check: B48's, and a fast scroll from the top to the end
     of the grid never stalls.
+
+### Tabbed lens performance (D33, D45)
+
+- [ ] **B58. Reuse the visible page across input and painting (app, core).**
+  Code inspection found a full-size reverse index in
+  `FilterProjection::from_indices` even for a short page. No latency
+  measurement accompanied the review.
+  - [ ] **B58a. Measure repeated work (senior).** Trace `update_hover`
+    through `surface_item_at`, `view_layout` and `space_page_info`. Include
+    the page clamp, tab strip and scene in `refresh_space`. Use the ignored
+    large-lens test in `app/lens.rs` as a fixture. Compare a fixed viewport
+    with tabs off, fit pagination and group pagination, with and without a
+    query. Vary the list from a small folder to 50,000 items. Separate a
+    first build from repeated pointer moves and wheel events on one page.
+    Record builds per event, allocation sizes and release timings against
+    `ENGINEERING.md` section 3 in the commit body. If steady input already
+    does bounded work within budget, retire B58b with that evidence.
+  - [ ] **B58b. Share page calculations (senior).** After B58a confirms
+    repeated full-list work or a budget miss, and after P61. Follow
+    `GroupingKey` in `app/view/cache.rs` for a reusable result. Reuse the
+    projection for unchanged input and let callers needing only a count
+    avoid building labels and indices. Test reuse and invalidation on
+    item revision, query, grouping or fold, page, geometry, view and DPI
+    changes. Forget deleted spaces. Compare visible ids, hit targets and
+    keyboard order to the uncached calculation. Repeat B58a and record
+    before and after numbers. Keep timing assertions out of CI.
 
 ## L. Adding items to spaces (ROADMAP F-50, F-53..F-55)
 
@@ -1038,7 +1076,10 @@ Rules for every N task:
    field breaks other people's files. N1's reference files must load forever,
    so never edit or delete one; add new ones when the format changes.
 5. **A verb calls an existing `App` method.** It is never a second way to change
-   the model.
+   the model. Use D46's existing `Verb` and `VERBS` in `input.rs`, parse
+   through `Cli::verbs` and route through `App::on_verb`. For a settings
+   change test both an open session and `apply_without_window`. Check
+   that a fallback relaunch cannot repeat the action (D6).
 
 - [ ] **N4. Colour schemes.** Approved option (a) in `ROADMAP.md` D46: a
   `ColorScheme` type in core holding only the colour fields (`tint`, `text`,
@@ -1412,6 +1453,11 @@ Rules for every Q task:
 The **Found while working** list, triaged on 2026-11-02 against the code,
 P28-P39 from the code review of 2026-11-04, P40-P45 from SonarCloud's
 analysis of the same day, and P47-P48 from the list's triage on 2026-11-05.
+The 2026-12-13 review of `36b7ca8` added P57–P64. “Reproduced” means a
+scratch test demonstrated the behavior. For a finding from inspection,
+first pin it with a test. Keep each regression test with its fix. Use
+temporary files, simulated shell outcomes and local test doubles. A task
+that needs a new extension point follows rule 4.
 "How to work a task" applies. Each
 task says whether it changes behavior; a bug fix that does gets a section V
 row (rule 8).
@@ -1469,7 +1515,49 @@ Logs, tooling, readability, docs, and checks that may close a task.
 
 ### Seniors only
 
-These are in the order we would take them. Each lands alone.
+Each part lands alone. Paths starting with `app/` or `settings/` are
+relative to `crates/deskspace-app/src/`.
+
+- [ ] **P57. Refuse a writable downgrade if backup fails (config).**
+  **[urgent]** Reproduced. A newer file loads even when `backup_logged`
+  fails. The exit save then drops fields this version cannot read.
+  In `deskspace-config/src/store.rs`, propagate the failed `backup("newer")`
+  from `ConfigStore::load_or_default` to the existing startup error path
+  in `bootstrap.rs`. Remove the logging-only helper if unused.
+  - Combine the newer-file and failed-backup tests. Use a 240-character
+    stem plus `.toml`, version 99 and an unknown key. The file fits, the
+    backup name does not. Assert an error and byte-for-byte preservation.
+    A successful backup must still permit loading and preserve the original
+    bytes. Keep missing, unreadable and reset behavior covered.
+  - **[needs human]** With that scratch config, the startup alert names
+    the problem and the file, and no replacement layout opens.
+
+- [ ] **P58. Recover a failed space deletion (app, D3, D11).** **[urgent]**
+  Reproduced by simulating a recycle of just the first of two shortcuts.
+  `delete_space_with` kept the space with one missing path and cancelled
+  the undo entry. `UndoStack::cancel` only discards the record.
+  - [ ] **P58a. Account for completed file steps.** In
+    `app/files/delete.rs` and `app/files/mod.rs`, separate the observed
+    file outcomes from the decision to remove the space. Keep the actual
+    source and destination of each completed move and the recovery data
+    for each recycle, including a partial shell batch. Distinguish an
+    unreachable path from a confirmed absence. Use the existing recycle
+    callback and scratch desktop override. Test zero, partial and full
+    completion for both destinations, including a numbered name clash.
+    This part only changes how the caller obtains the result.
+  - [ ] **P58b. Roll back and reconcile.** After P58a. Follow D11 and the
+    reverse-step logic in `app/undo/files.rs`. Keep the space until the
+    operation succeeds. Reverse only completed steps, newest first. Use
+    commands to restore or reconcile membership, refresh affected surfaces
+    and save the reconciled state. Report paths that could not be restored.
+    Recovery must work even when undo recording is suppressed.
+    Test failure after success for both destinations, cancellation, an
+    occupied original path during rollback, a disconnected store, and
+    reload. Assert no overwrite, no phantom undo, intact previous history
+    after full rollback, and one working Undo/Redo after full success.
+    **[needs human]** With disposable shortcuts, hold one open and check
+    that a failed deletion leaves the space usable and reports any file
+    still out of place.
 
 - [ ] **P52. Stay responsive when a lens's network share drops (fix;
   thread).** Found 2026-11-15 (maintainer, Z5a's W25 sitting).
@@ -1495,6 +1583,10 @@ These are in the order we would take them. Each lands alone.
     behind "opened item", `item_facts`), the watch worker blocked in
     `CancelIoEx` or `GetOverlappedResult` on the share's handle while the
     UI thread waits for it, and the icon worker.
+  - Capture the interactive hang and a delayed exit separately. Check
+    `remove_gone` and drag-out path reads on the UI thread. The join in
+    `FolderWatch::stop` can delay shutdown. Establish from the stacks
+    which wait, if any, explains each symptom before changing the worker.
   - Then move the blocking call off the UI thread, or stop waiting on it,
     by `ENGINEERING.md` section 6 ("Never wait on something only you can
     complete"). If the fix needs a new thread or a design change, bring the
@@ -1503,6 +1595,137 @@ These are in the order we would take them. Each lands alone.
     DeskSpace runs: every other space keeps responding, the lens shows its
     unavailable state within the retry period, and reconnecting lists it
     again. Exit still ends the process at once while the share is down.
+
+- [ ] **P59. Make Apply recoverable (app, D47, D50).** Inspection found
+  two failures in `app/settings_session/apply_cancel.rs`. Exercise the
+  same decision code from the window and `app/verbs.rs`. Use local
+  callbacks for fallible operations, as `delete_space_with` does.
+  - [ ] **P59a. Register a set of hotkeys together.** In `app/hotkeys.rs`
+    and `apply_settings`, validate the proposed bindings before changing
+    registrations. Keep the previous texts and actual registration state.
+    Release changed slots together so two bindings can swap. On failure
+    undo every change, including successful earlier slots. Keep the error
+    on the offending field and report any failed restoration accurately.
+    Test with a fake registrar failing on the second changed slot, a
+    duplicate, invalid text, a swap, clearing a binding, an initially
+    unavailable binding, retry and Cancel. Verify the live registrations
+    as well as config text. **[needs human]** Extend C7's conflict check
+    with an earlier valid change. Both old shortcuts still work on failure.
+  - [ ] **P59b. Advance the baseline only after a successful write.**
+    After P59a. `app/persist.rs` currently alerts on failure and returns
+    no outcome. Let Apply observe the write result. Preserve the ordinary
+    save alert suppression and non-modal shutdown. Keep D50's confirmation
+    and backup before committing. On write failure unwind P59a's changes,
+    leave the old baseline and the editable draft intact, and return
+    failure to OK and `apply_without_window`. Run externally visible
+    actions such as changing startup and takeover only after success.
+    Use a writer that fails once. Assert the session stays dirty, no
+    external action runs, Cancel restores the old state and a retry
+    commits once. Test failed backup and windowless import separately.
+    **[needs human]** With a scratch file held against replacement, OK
+    keeps Settings open, reports the failure and works after release.
+
+- [ ] **P60. Keep previews out of ordinary saves (app, D11, D47, D50).**
+  Reproduced. Staging an import with takeover on, calling `write_config`
+  and reloading the file enabled takeover before confirmation. Separately,
+  a Never hide menu edit copied a Privacy preview into the Cancel baseline.
+  - [ ] **P60a. Isolate global previews.** After P59b. In
+    `settings/session.rs`, `settings/backup.rs` and `app/persist.rs`,
+    distinguish the committed settings used for ordinary saves from the
+    candidate written by Apply. Use the session's saved values for
+    pending edits. Check that preview callbacks and timers cannot
+    apply pending system preferences before confirmation. Preserve
+    current committed file operations, layout
+    changes and machine state, including update bookkeeping. Keep immediate
+    file saves and explicit export of the displayed draft. Avoid copying
+    large lens lists just to serialize a config.
+    Test import and reset followed by a file drop and a debounced save.
+    Read disk **before** Cancel. The file change survives, the draft does
+    not. Check Cancel, clean exit, Apply and the pre-Apply backup contents.
+    **[needs human]** Extend C57b with a file drop during a preview and
+    verify the saved file and the backup in the scratch folder.
+  - [ ] **P60b. Merge a committed edit at field scope.** After P60a.
+    Trace `resnapshot_settings` and `Session::resnapshot` through menu
+    actions, rename and undo. Carry the committed change through the
+    existing command path. Use the committed value as the starting point
+    for Undo. Refresh just the affected settings in the baseline and
+    displayed draft, including two options sharing one view. Keep other
+    previews out of saved space state and undo history. Cover spaces
+    created, moved or deleted while the window is open. A stale snapshot
+    must never bring back a deleted space.
+    Test Privacy preview plus Never hide from the menu in both orders,
+    a same-option conflict, Undo/Redo, ordinary save, Cancel and reload.
+    **[needs human]** Extend C36c with both switches on the same space.
+    Cancel keeps the menu change alone and Undo reverses it. Add the
+    field-level merge pattern to the settings recipe when it lands.
+  - [ ] **P60c. Exercise one complete edit without a window (tests).**
+    After P60b. Use the real settings row, command, session and config
+    store in a scratch folder, with P59's substitutes for fallible work.
+    Drive a per-space edit through preview, a competing menu change,
+    failure, retry, Apply and reload. In a second case Cancel, then Undo
+    the menu edit. Respect D11's stale-entry checks after a later Apply.
+    Assert the saved model, undo target and ordered effects. Include a
+    verb while Settings is open and the same verb without a window.
+    Reuse production decisions. A second implementation inside a test
+    would only verify the test. Record any remaining concrete UI
+    dependency for R20.
+
+- [ ] **P61. Refresh a filter when the item count stays equal (app, D33).**
+  Reproduced. Filter `alpha.txt` and `beta.txt` for “alpha”, then replace
+  the listing with `beta.txt` and `gamma.txt`. The result showed beta.
+  `app/lens.rs` dispatches directly, bypassing `Effect::Refresh`'s dirty
+  mark. In `app/filter.rs`, key the projection on `Space::items_revision()`
+  as grouping does in `app/view/cache.rs`. Keep query and extension
+  changes effective. Test same-length replacement via the lens fixture,
+  rename, reorder, Undo and unchanged reuse. Ensure stale selections
+  cannot activate a hidden item. **[needs human]** Rename a matching
+  file outside a scratch lens. The count, visible rows, clicks and Enter
+  should all agree, including when there are no matches.
+
+- [ ] **P62. Relaunch without replaying commands (app, D6, D46).**
+  Reproduced in `app/update.rs`'s `relaunch_args`. A failed installer
+  can repeat a space creation or an import. Derive the persistent launch
+  arguments from the parsed `Cli` in `cli.rs` and carry them through
+  `bootstrap.rs` to the fallback. Use exhaustive destructuring so a new
+  flag requires a choice. Preserve OS-native paths and existing launch
+  options. Round-trip the result through the parser. Assert no reset
+  and an empty `Cli::verbs()` for combined flags, import, export, a theme,
+  paths with spaces, and a config flag after verb arguments. Keep normal
+  first-launch and handoff behavior. **[needs human]** In a disposable
+  install test, a failed installer restarts the same config once without
+  creating another space or replaying the original verb.
+
+- [ ] **P63. Release a hidden filter's keyboard focus (app, D32–D35).**
+  Inspection found `clear_hidden_interaction` clears selection and rename
+  while `app.rs` still checks `filter.is_focused()`. Use the focused
+  space's actual visibility and `unfocus_filter_bar` in `app/filter.rs`.
+  Keep the query. Test ordinary hide, Quick-hide, a Never hide exception
+  and dismissing Peek. Check the caret timer and input capture. A folded
+  or deleted space still closes its bar under D33. **[needs human]**
+  Use the focused-filter check in C36c in V. Carry forward only the
+  uncovered steps when retiring this task.
+
+- [ ] **P64. Reconcile automatic updates with current preferences (app, D6).**
+  Inspection found the ready package has no channel and the idle timer
+  checks only the install switch. Keep transport in `deskspace-update`.
+  - [ ] **P64a. Test update transitions without installing (refactor).**
+    In `app/update.rs` separate decisions from worker, timer, prompt and
+    installer calls. Use plain inputs for idle time, presentation, open
+    tasks and worker outcomes. Assert the effects for manual vs automatic
+    checks, skipped versions, portable builds, failed downloads, waiting,
+    restart and installer failure. Include a late result. No real network
+    or installer is needed. Preserve behavior in this step.
+  - [ ] **P64b. Invalidate old automatic work on Apply.** After P64a and
+    P60a. Use committed preferences at check, download completion and
+    idle install. Associate work with its originating request so an old
+    completion cannot consume a newer result, even after switching back.
+    Drop obsolete automatic packages and clear the old tray offer and
+    idle poll. Recheck the new channel when allowed, even if the old
+    channel was checked recently. Keep manual actions distinct.
+    Test a channel switch during each phase, either opt-in switched off,
+    re-enabling, preview, Cancel and failed Apply. **[needs human]**
+    Extend C55 on a disposable install. Switch back to stable with a
+    pre-release waiting. No stale offer or automatic install follows.
 
 - [ ] **P12. Mask a swallowed Alt combination, if it matters (fix; key hook).**
   Swallowing Alt+Enter, Alt+Left, or Alt+Up leaves the foreground window a lone
@@ -1740,20 +1963,12 @@ the ROADMAP decision ids (`D1`-`D9`).
   `generalchad.DeskSpace`), then add a `release.yml` job for non-pre-release
   tags that updates it (`wingetcreate update --submit` or the
   `winget-releaser` action) with a fine-grained PAT as an Actions secret.
-- **R16. Scripting verbs: an out-of-process extension point (F-59).**
-  Extensions today mean editing the source. Design a small, stable verb set
-  (`new-space`, `show`, `hide`, `settings`, `apply-theme <file>`, ...) that
-  `deskspace.exe --verb ...` hands to the running instance, so scripts, the
-  desktop menu (C9), and Explorer's "Send to" (F-56) share one path. Settle:
-  the transport (today `--show` posts one `WM_APP` id; arguments need
-  `WM_COPYDATA` or a named pipe), one `Verb` enum shared by `cli.rs` and the
-  controller, mapping verbs onto existing app methods (never a second way to
-  change the model), and the trust boundary (same user and session only;
-  never accept a verb from an elevated or remote caller). C9's `--new-space`
-  should be built as the first verb if this lands first. No in-process plugin
-  loading: native plugins in a shell-integrated app cost more stability and
-  security than they are worth now. A proposal that settles these, and its
-  split into tasks, is N5 (section N).
+- **R16. Scripting verbs as an out-of-process extension point (F-59).**
+  D46 settled the transport and N5 built it. Before expanding the protocol
+  for another caller such as Explorer's "Send to" (F-56), review that
+  caller against the existing session and privilege limits, compatibility
+  with older launches and the single app dispatch path in section N.
+  Keep native plugins out of the shell-integrated process.
 - **R18. Translation design (F-60, ROADMAP M9).** The format and where
   catalogs live are decided (ROADMAP D20: Fluent, embedded, and a test that
   every key the code uses has English text). Settle:
@@ -1779,6 +1994,31 @@ the ROADMAP decision ids (`D1`-`D9`).
   Then split it into one-commit tasks by module here. It touches
   `window_state.rs` and every window module, so plan it after K8.
 
+- **R20. Test the app without Win32 (design, `ENGINEERING.md` section 3).**
+  Pure UI data and math currently live with Win32 in `deskspace-platform`.
+  The app's tests compile Windows bindings even for pure decisions.
+  Use the file recovery, registrar and writer tests in P58–P60 to
+  evaluate which boundaries help. Bring the following to the maintainer
+  before adding a crate, dependency or extension point.
+  - Trace one Settings action and one pointer event from input to
+    effects. Include direct shell calls outside `Ui`. Use `app/effect.rs`
+    for ordered work. For operations returning a result, compare a small
+    callback or capability-specific trait against the existing pattern.
+    Avoid duplicating the full native API in a mock.
+  - Sketch the dependency graph for moving pure UI data and math below
+    the Windows implementation. Show where app decisions will live so
+    their tests can actually build without Win32. Preserve the direction
+    of dependencies and the platform's ownership of native handles (R19).
+  - Demonstrate the section 4 roadmap scenario with an existing setting.
+    Show how to verify the proposed pure test target's dependencies, run
+    its tests alone, and keep real Windows checks for runtime dispatch,
+    input and rendering. Compare behavior and test coverage with the
+    starting revision. Prioritize uncovered transitions over a percentage.
+  - Record the approved design in `ROADMAP.md` and split it into
+    one-commit tasks. Keep pure moves separate from behavior changes.
+    At each step preserve the public paths used by callers and run the
+    gates. Use the section K recipe when a file needs splitting.
+
 ## O. On-screen checks a script can do
 
 Much of section V needs no eyes. Windows reports which window sits where,
@@ -1797,25 +2037,19 @@ backdrop window, never a Windows setting. A check whose branch this
 machine's settings do not select (Transparency effects on or off, a 150 %
 monitor) is reported as **not covered**, never passed.
 
-- **R20. Test the app without Win32 (`ENGINEERING.md` section 3).**
-  `deskspace-platform` is about 55 % of the code (2026-10-21) and holds two
-  things: the data the app hands it (`SpaceScene`, `Event`, `SettingsForm`,
-  `MenuEntry`, `Transition` and the effect math, `TextEdit`), which is
-  pure, and the Win32 code that turns that data into windows. The app's
-  tests are nearly all pure, yet they compile the `windows` crate, and
-  any platform change re-tests the app. Design the split and settle:
-  - a crate below `deskspace-platform` for the pure data and math (for
-    example `deskspace-ui`), and exactly what moves into it;
-  - how the app reaches the platform without naming the concrete `Ui`
-    struct: a trait the platform implements, or more of R17's `Effect`,
-    where a pure decision returns what to do and one place runs it;
-  - the free functions the app calls directly today (`item_facts`,
-    `desktop_directory`, `notify_moved`, ...): which go behind the same
-    seam;
-  - the order of the work, so each step is a pure move (the section K
-    rules) and the gates pass after each.
-
-  Then split it into one-commit tasks here.
+- [ ] **O10. Keep a short Windows regression pass for R19 and R20.**
+  Map existing `window_state.rs` tests and the smoke and shadow scripts
+  to the checks below. Add only missing observable assertions to the
+  existing harness and document its use in `TOOLS.md`. Use scratch
+  windows and leave other processes and display settings alone.
+  - Cover nested dispatch and destruction with test windows. Exercise
+    a hide reversed during animation and verify the space and shadow
+    finish visible, accept input and close without leftover windows.
+  - **[needs human]** Keep visual continuity during reversal, a move
+    between different DPIs, and recovery after an Explorer restart in
+    section V where the harness lacks evidence. Use a disposable VM for
+    the restart. Check that takeover leaves icons recoverable on exit.
+    Report the Windows version, scale and uncovered branches.
 
 ## V. Human test compendium
 
@@ -2077,6 +2311,7 @@ that has it.
 | C25d (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, on Acrylic, Blur, Mica, Solid, and Clear, on a normal space and a lens over a throwaway folder in Large icons, List, Details (Date, Type, and Size shown, grouped by Type), Tiles, and Content: turn on the space menu's **Privacy** › **Privacy mode**. At rest each icon is a soft patch of its colors with no readable shape, and each name, Details cell, tile or Content line, and group header is a row of rounded bars, one per word, where the text would sit and never wider than its column; no letter shows. Point at the space: everything shows at once, with no flicker; leave: it masks again after about 400 ms. Right-click an item and move into the menu, rename an item and the title with `F2`, and move the selection with the arrow keys after the pointer leaves: it stays revealed through each. No info tip shows over a masked item. The tray's "Privacy mode for every space", Settings > General's "Privacy mode for all spaces", and a bound hotkey mask every space and lens but not the taken-over desktop's icons, act at once, survive Cancel, and are off after a restart; the View page's Privacy card previews the space's own switches and Cancel puts them back. Delete, fold, and hide a masked space with Magic lamp: the lamp shows the blurred icons and bars, never the names. Repeat the masking once with `--placement desktop-background` (spaces drawn without composition). Turn on **Hide from screen capture**: the space stays on screen, while `Win+Shift+S`, PrintScreen, and a Teams or OBS screen share show what is behind it, its shadow, and its animations; turned off, they show it again. |
 | Privacy choices (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, with "Privacy mode for all spaces" on, a lens browsed into a subfolder, a tab group of two spaces, and a space with per-space tabs: Settings > DeskSpace > General's Privacy card lists "Blur icons", "Hide item names and details", "Hide titles and tabs" (off), and "Show a space when you point at it", with a note under them. Turn each off and on: every masked space follows at once, icons sharp or blurred, names as letters or bars. With "Hide titles and tabs" on, the title, the lens's `… › Sub` title, every tab-group tab, and every per-space tab are bars, the title icon stays, a folded or compact space shows only bars, and no tooltip names the lens's folder; renaming the title shows the real title. With "Hide item names and details" off, item tooltips come back. With "Show a space when you point at it" off, pointing leaves a space masked, while `F2` and the arrow keys still reveal it, and with titles hidden too, `Ctrl`+wheel over it shows bars for the zoom pop-up's title. Cancel puts every choice back and repaints; Apply keeps them after a restart, and Export settings… carries them. |
 | C36c (D35) | With a scratch `--config`, both with Takeover off and with Takeover on, and at least one normal space, one lens, and one tab group: bind a Quick-hide hotkey in **Settings > Hotkeys**, mark one space **Never hide** (via its space menu and via **Settings > This space > View > Quick-hide**, checking `Ctrl+Z` and Settings `Cancel`), and toggle **Quick-hide** from the tray (beside **Hide spaces**) and via the hotkey. Verify spaces without **Never hide** and loose desktop icons (Explorer's icons when takeover is off, the desktop layer when takeover is on) hide and return cleanly with Startup Out/In animations, **Never hide** spaces stay visible and interactive (and toggling **Never hide** while Quick-hidden updates the space live), and **Hide spaces** still hides only spaces. Toggle **Settings > DeskSpace > Desktop > Keep loose icons visible** (testing Apply and Cancel) and confirm loose icons stay visible during Quick-hide. While Quick-hidden, trigger **Peek spaces** / `Esc` and verify hidden spaces temporarily appear without flashing desktop icons and return to Quick-hidden on dismiss. Finally, verify both clean Exit (`Exit DeskSpace`) and a forced kill / `--debug` Crash while Quick-hidden restore Explorer's desktop icons. |
+| C36c with D33 (P63 investigation) | With two scratch spaces, mark one Never hide. Focus Ctrl+F on the other and type a query. Schedule a second launch with the same scratch config and `--verb hide` so no intervening click or Alt/Win key blurs the bar. Verify typing and Enter no longer reach it. Show spaces and check the query remains. Repeat with Quick-hide and with Peek dismissed while hidden. During Quick-hide a focused Never hide space should keep working. Record any failure against P63. |
 
 ## Found while working
 

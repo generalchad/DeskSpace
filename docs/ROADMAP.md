@@ -192,6 +192,13 @@ A native, lightweight, offline Windows desktop organizer that:
     `latest.json` asset of a rolling `update-prerelease` GitHub pre-release,
     which every tag replaces unless it already names a newer version. A
     pre-release, it never becomes GitHub's "latest".
+  - *Pending automatic updates (2026-12-13, maintainer).* Applying a channel
+    change discards automatic work from the old channel, including a ready
+    package. Ignore late results. Recheck the new channel when the committed
+    preferences allow it. A preview or Cancel leaves the current channel in
+    force. An automatic install still requires both opt-ins at install time.
+    If the installer cannot start, relaunch with the same configuration and
+    persistent options. Never repeat one-shot actions from the original launch.
   - *ARM64 builds (2026-12-07, maintainer, `F-82`, `C41`):* ship separate x64
     and ARM64 installers and portable zips with architecture-keyed update feeds
     (`windows-x86_64`, `windows-aarch64`), adding `aarch64-pc-windows-msvc` to
@@ -369,6 +376,12 @@ A native, lightweight, offline Windows desktop organizer that:
     The steps already applied are then put back in reverse order; if that
     fails too, the entry is dropped and the alert names the files that are not
     where they were.
+  - *A failed initial space deletion (2026-12-13, maintainer).* Keep the
+    space and reverse completed moves or recycles in reverse order. When
+    everything returns, leave the model and history intact. If recovery
+    itself fails, reconcile the retained space with the files that can be
+    accounted for and tell the user which paths need attention. Never
+    overwrite another file or offer an undo that assumes full success.
   - *Model:* a restore is a `Command` that puts back exactly the stored
     spaces, so the model still changes only through `Command`s. Ids are
     never reused within a session, so a restored space or item cannot
@@ -1492,6 +1505,11 @@ A native, lightweight, offline Windows desktop organizer that:
     hold a card's kind, and the Effect list's labels are built strings. One
     test (`every_editable_field_is_a_row_or_hand_written`) replaces the
     per-scope handler tests.
+  - *Edits during a preview (2026-12-13).* A committed menu action wins
+    for the option it edits, even when Settings has a pending edit to that
+    same option. Update the displayed value and Cancel baseline for that
+    option alone. Other previews stay pending. Undo acts on the committed
+    change, and Cancel discards the remaining previews (D11).
 
 - **D48. Workplace policies, layout templates, and shared-device cleanup
   (2026-12-07, maintainer)** (`F-83`, `F-84`, `F-85`, `C42`–`C44`):
@@ -1561,6 +1579,12 @@ A native, lightweight, offline Windows desktop organizer that:
     nothing. `export-settings` replaces an existing file and adds the
     `.deskspace-settings.toml` extension. With no instance running, either
     verb starts DeskSpace and does it.
+  - *Save and recovery (2026-12-13).* Ordinary saves during preview write
+    committed settings and current committed desktop changes. The backup
+    made at Apply must still contain the settings from before the import or
+    reset. Only a successful Apply advances the baseline. On failure, keep
+    the window open for retry or Cancel. A windowless import reports the
+    failure and discards its draft. D47 covers concurrent menu edits.
 
 - **D51. File and folder thumbnails (2026-12-09, maintainer)** (`F-100`,
   `C58`):
@@ -1692,9 +1716,10 @@ A native, lightweight, offline Windows desktop organizer that:
   get an undo path and a snapshot/restore mechanism.
 - **Degrade gracefully.** If takeover or blur fails, fall back to plain
   top-level space windows with a translucent tint instead of crashing.
-- **Verify before building on top.** Each milestone lands with tests, a clean
-  clippy run, and a runnable binary. Behavior that has only been unit-tested is
-  checked on screen before other work depends on it.
+- **Verify before release.** Each milestone lands with tests, a clean
+  clippy run, and a runnable binary. Track remaining on-screen checks in
+  `TASKS.md` section V. Development can continue while those checks await
+  a person (section 4).
 - **Readable, maintainable, extensible first.** Every feature arrives through
   an existing extension point (`Command`, `Event`, `SpaceScene` /
   `SettingsForm` field, `#[serde(default)]` setting, `Surface`) or a newly
@@ -1749,14 +1774,53 @@ checks collect in `TASKS.md` section V and no longer block work):
    then the rest, starting with the checks a script can make (section O).
    L1's findings (section L) join it.
 4. **Code signing** (R10), when SignPath approves it.
-5. **The planned work** (`TASKS.md`, updated 2026-12-02): the `app.rs` id split (`K14`), the
-   animations (section T), and the M5-M7 feature tracks (`C24`-`C30` and
-   section J starting with `J7`). Section 8 holds brainstormed ideas awaiting
-   a decision.
+5. **Engineering and feature work.** Follow the work below alongside the
+   open milestone tracks. The top of [TASKS.md](TASKS.md) gives the current
+   starting points. Section 8 keeps unsettled choices separate from the
+   decisions in section 2.
 
 Not next: mapping Explorer's desktop view mode. The desktop offers only the
 three icon views, and its Small icons keep labels below, so F-40 closes with
 no mapping.
+
+### Reliability and extensibility across milestones
+
+The 2026-12-13 review of `36b7ca8` found that the most expensive mistakes
+occur when a second action interrupts the first. A save can capture a
+preview, a folder refresh can leave yesterday's search results on screen,
+and a failed operation can lose the record of steps that succeeded. Use
+the following order for the engineering work. Independent fixes and human
+checks can proceed alongside it.
+
+1. **Protect the last recoverable state.** A downgrade must preserve the
+   original file before any save. A failed space deletion must account for
+   every completed file operation, even when the shell stops halfway. Test
+   failure after success as carefully as an ordinary Undo (D3, D11).
+2. **Make Settings predictable across entry points.** A preview belongs to
+   the open session. An unrelated save must keep real file and layout
+   changes without committing that preview. Apply, OK and a windowless
+   import share one success boundary. A failed write or registration must
+   leave the prior settings recoverable. Keep D50's explicit export of
+   what the window shows.
+3. **Keep derived state current.** A view, its hit tests and keyboard
+   actions must agree after a same-length list change. Hiding a space must
+   release its input. Recovery after an installer failure must preserve the
+   launch context without repeating a command (D6, D33, D35, D45, D46).
+4. **Make these cases testable without a desktop.** Keep commands and
+   table-driven settings as the extension points (D47). Exercise decisions
+   as data through the existing effects pattern. For operations that can
+   fail, start with small substitutes for the writer, hotkey registrar and
+   file operations. Use the results to inform R20's design. R19 owns native
+   window lifetime. Both designs remain reserved for maintainer review.
+
+The test of this direction is a per-space option whose preview, Apply,
+Cancel, independent menu edit, Undo and reload can be exercised together
+without opening a window. Use Windows checks for actual shell behavior,
+window lifetime, DPI and animation. Measure large tabbed lenses and the
+pickers against the event budget in `ENGINEERING.md` section 3. Capture
+the blocked threads on a disconnected share before changing the watch
+worker. The implementation and verification steps are in `TASKS.md`
+sections P, B, D and O.
 
 ## 5. Milestones
 
