@@ -86,6 +86,14 @@ pub struct TitleIcon {
     pub hovered: bool,
 }
 
+/// An active inline title rename: its outer box in window-local pixels
+/// (shared by hit-testing and painting) and its edit buffer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TitleEdit {
+    pub rect: Rect,
+    pub text: TextEdit,
+}
+
 /// What Privacy mode hides in a space (ROADMAP D34): the parts the user
 /// chose, while the space is masked. The default hides nothing. A hidden
 /// text arrives already replaced by placeholders of the same word lengths,
@@ -205,9 +213,9 @@ pub struct SpaceScene {
     pub title_drop: Option<i32>,
     /// Inline search/filter bar in the title bar, while open (D33).
     pub filter_bar: Option<FilterBarVisual>,
-    /// While set, the painter draws this text in the title bar instead of
+    /// While set, the painter draws this text field in the title bar instead of
     /// `title`, with the selection highlight and a caret.
-    pub editing: Option<TextEdit>,
+    pub editing: Option<TitleEdit>,
     /// While set, item `id`'s label is drawn as an editable buffer instead,
     /// with the selection highlight and a caret.
     pub editing_item: Option<(u64, TextEdit)>,

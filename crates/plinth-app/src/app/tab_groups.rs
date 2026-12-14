@@ -144,9 +144,11 @@ impl App {
             let icon = title_picture(space, glyph, unavailable, || {
                 icons.folder_icon(&space.folder_view()?.path, size, unavailable)
             });
+            let has_icon_slot = icon.is_some() || self.is_renaming_title(member);
             members.push(TabMember {
                 label: space.title().to_owned(),
                 icon,
+                has_icon_slot,
             });
         }
         Some(title_tabs(
@@ -157,6 +159,12 @@ impl App {
             palette.tint,
             palette.title_text,
         ))
+    }
+
+    /// Where `id`'s active title tab pill sits, when it is a tab of a group.
+    pub(super) fn active_title_tab_rect(&self, id: SpaceId) -> Option<Rect> {
+        let layout = self.title_tab_layout(id)?;
+        layout.slots.get(layout.own).map(|slot| slot.rect)
     }
 
     /// Where `id`'s title icon goes, in its own coordinates: in its tab when
@@ -580,5 +588,47 @@ mod tests {
                 TabChange::Hide(c),
             ]
         );
+    }
+
+    #[test]
+    fn renaming_an_iconless_active_tab_reserves_its_icon_slot_without_overlap() {
+        use crate::app::rename::{EditSession, EditTarget};
+        use plinth_config::{Config, ConfigStore};
+        use plinth_core::SpaceIcon;
+        use plinth_platform::TextEdit;
+
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let a = fixtures::create_space(&mut app.config.desktop, "One", Rect::new(0, 0, 320, 200));
+        let b = fixtures::create_space(&mut app.config.desktop, "Two", Rect::new(40, 40, 320, 200));
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetSpaceIcon {
+                id: a,
+                icon: SpaceIcon::None,
+            },
+        );
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::MergeSpaces {
+                source: b,
+                target: a,
+                index: 1,
+            },
+        );
+        app.edit.begin(EditSession {
+            surface: Surface::Space(a),
+            target: EditTarget::Title,
+            text: TextEdit::new("One"),
+        });
+
+        let palette = app.palette_for(a);
+        let tabs = app.title_tabs_for(a, &palette).expect("title tabs");
+        let active = tabs.active().expect("active tab");
+        let icon = app.title_icon_rect(a).expect("tab icon slot");
+        let edit = app.title_edit_rect(a).expect("tab edit box");
+        assert!(active.text.x > active.icon_rect.right());
+        assert!(edit.x > icon.right());
+        assert!(!icon.intersects(edit));
     }
 }

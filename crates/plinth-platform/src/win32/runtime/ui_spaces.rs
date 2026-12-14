@@ -402,4 +402,16 @@ impl Ui {
     pub fn measure_title_width(&self, text: &str, dpi: u32) -> i32 {
         crate::render::d2d::measure_title_width(text, dpi)
     }
+
+    /// Hit-tests `local_x` (window-local pixels) inside an active title rename
+    /// box `rect` and returns the closest UTF-8 byte offset in `edit.text()`.
+    pub fn hit_test_title_edit(
+        &self,
+        edit: &crate::edit::TextEdit,
+        rect: Rect,
+        local_x: i32,
+        dpi: u32,
+    ) -> usize {
+        crate::render::d2d::hit_test_title_edit(edit, rect, local_x, dpi)
+    }
 }

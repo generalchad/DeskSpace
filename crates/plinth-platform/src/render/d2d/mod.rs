@@ -36,6 +36,7 @@ pub(crate) use badge::debug_badge;
 pub(crate) use bitmap::{decode_bitmap, decode_icon, decode_thumbnail_bitmap};
 pub(crate) use color_picker::ColorPickerPainter;
 pub(crate) use drag_image::render_items;
+pub(crate) use edit::hit_test_title_edit;
 pub(crate) use glyph::rasterize;
 pub(crate) use guides::render_guides;
 pub(crate) use label_widths::{measure_label_widths, measure_title_width};

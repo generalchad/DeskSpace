@@ -4,8 +4,9 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
+use plinth_core::geometry::{Point, Rect};
 use plinth_core::{Command, ItemId, ItemKind, LensTitle, Space, SpaceId, lens_title};
-use plinth_platform::{EditKey, EditOutcome, TextEdit, Ui};
+use plinth_platform::{EditKey, EditOutcome, MouseButton, SpaceEvent, TextEdit, Ui, space_dpi};
 
 use crate::scene::item_label;
 
@@ -218,6 +219,86 @@ impl App {
         self.edit.session().is_some_and(|session| {
             session.surface == Surface::Space(id) && session.target == EditTarget::Title
         })
+    }
+
+    /// The outer box of `id`'s title rename field in window-local pixels, when
+    /// `id`'s title is being renamed.
+    pub(super) fn title_edit_rect(&self, id: SpaceId) -> Option<Rect> {
+        if !self.is_renaming_title(id) {
+            return None;
+        }
+        let space = self.config.desktop.space(id)?;
+        let icon_rect = self.title_icon_rect(id)?;
+        let bar_width = self.effective_visible_rect(space).width;
+        Some(crate::scene::title_edit_rect(
+            bar_width,
+            space.title_height,
+            icon_rect,
+            space.locked(),
+            self.active_title_tab_rect(id),
+        ))
+    }
+
+    /// Whether desktop `point` lies inside `id`'s active title rename field.
+    pub(super) fn title_edit_contains(&self, id: SpaceId, point: Point) -> bool {
+        let Some((space, rect)) = self.config.desktop.space(id).zip(self.title_edit_rect(id))
+        else {
+            return false;
+        };
+        let origin = space.rect().origin();
+        rect.offset(origin.x, origin.y).contains(point)
+    }
+
+    /// Handles a left press or double-click inside an active title rename
+    /// field: places/extends the caret or selects all without committing.
+    pub(super) fn title_edit_pressed(
+        &mut self,
+        ui: &mut Ui,
+        surface: Surface,
+        event: &SpaceEvent,
+    ) -> bool {
+        let Surface::Space(id) = surface else {
+            return false;
+        };
+        if !self.is_renaming_title(id) {
+            return false;
+        }
+        let (point, select, select_all) = match *event {
+            SpaceEvent::MouseDown {
+                x,
+                y,
+                button: MouseButton::Left,
+                shift,
+                ..
+            } => (Point::new(x, y), shift, false),
+            SpaceEvent::DoubleClick { x, y } => (Point::new(x, y), false, true),
+            _ => return false,
+        };
+        if !self.title_edit_contains(id, point) {
+            return false;
+        }
+        let Some((origin_x, rect)) = self
+            .config
+            .desktop
+            .space(id)
+            .map(|space| space.rect().x)
+            .zip(self.title_edit_rect(id))
+        else {
+            return false;
+        };
+        let local_x = point.x - origin_x;
+        let dpi = (space_dpi(id.0) * 96.0).round().max(96.0) as u32;
+        if let Some(session) = self.edit.session_mut() {
+            if select_all {
+                session.text.apply(EditKey::SelectAll);
+            } else {
+                let offset = ui.hit_test_title_edit(&session.text, rect, local_x, dpi);
+                session.text.set_caret(offset, select);
+            }
+            self.edit.show_caret();
+        }
+        self.refresh_space(ui, id);
+        true
     }
 
     pub(super) fn finish_rename(&mut self, ui: &mut Ui, commit: bool) {
@@ -639,5 +720,28 @@ mod tests {
             renamed_file_name(Path::new("C:/x/README"), "NOTES", false),
             "NOTES"
         );
+    }
+
+    #[test]
+    fn title_edit_contains_covers_only_the_active_rename_box() {
+        let store = plinth_config::ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(plinth_config::Config::new(), store, false);
+        let id = fixtures::create_space(
+            &mut app.config.desktop,
+            "Work",
+            Rect::new(100, 200, 300, 180),
+        );
+        assert_eq!(app.title_edit_rect(id), None);
+        app.edit.begin(EditSession {
+            surface: Surface::Space(id),
+            target: EditTarget::Title,
+            text: TextEdit::new("Work"),
+        });
+        let rect = app.title_edit_rect(id).expect("rename box");
+        let origin = app.config.desktop.space(id).unwrap().rect().origin();
+        let inside = Point::new(origin.x + rect.x + 2, origin.y + rect.y + 2);
+        let on_icon = Point::new(origin.x + 12, origin.y + 12);
+        assert!(app.title_edit_contains(id, inside));
+        assert!(!app.title_edit_contains(id, on_icon));
     }
 }

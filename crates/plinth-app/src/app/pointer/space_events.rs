@@ -128,7 +128,9 @@ impl App {
                     | SpaceEvent::BackButton
             )
         {
-            if self.title_icon_pressed(ui, surface, event) {
+            if self.title_icon_pressed(ui, surface, event)
+                || self.title_edit_pressed(ui, surface, event)
+            {
                 return false;
             }
             self.finish_rename(ui, true);

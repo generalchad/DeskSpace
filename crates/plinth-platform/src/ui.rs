@@ -20,6 +20,8 @@ pub enum CursorShape {
     SizeNorthEastSouthWest,
     /// A clickable control, such as a space's icon while its title is renamed.
     Hand,
+    /// An editable text box, such as the inline title rename box.
+    IBeam,
 }
 
 /// One icon set the icon picker offers.

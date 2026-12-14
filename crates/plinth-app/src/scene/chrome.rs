@@ -8,6 +8,7 @@ use plinth_core::{FoldButtonVisibility, Point, Rect, Space, UnavailableReason};
 use plinth_platform::{FoldButton, GroupHeaderVisual, Icon, TitleIcon, TitlePicture};
 
 use super::subfolder_path;
+use super::title_tabs::TAB_PADDING;
 
 pub(super) const SCROLL_THUMB_WIDTH: i32 = 4;
 pub(super) const SCROLL_THUMB_MARGIN: i32 = 3;
@@ -45,6 +46,40 @@ pub fn title_icon_rect_of(space: &Space, browsed: bool) -> Rect {
         space.title_height,
         browsed.then(|| back_button_rect(space.title_height)),
     )
+}
+
+/// The inline title rename box's outer rect in window-local coordinates:
+/// keeps the gap between `icon_rect` and the field equal to the container's
+/// left-side inset (`TITLE_ICON_INSET` on a lone bar, `TAB_PADDING` inside a
+/// tab pill).
+pub fn title_edit_rect(
+    bar_width: i32,
+    title_height: i32,
+    icon_rect: Rect,
+    locked: bool,
+    active_tab_pill: Option<Rect>,
+) -> Rect {
+    let scale = title_height as f32 / DEFAULT_TITLE_HEIGHT as f32;
+    if let Some(pill) = active_tab_pill {
+        let gap = (TAB_PADDING as f32 * scale).round() as i32;
+        let left = icon_rect.right() + gap;
+        let right = (pill.right() - gap).max(left + 1);
+        let inset_y = (1.0 * scale).round().max(1.0) as i32;
+        let top = pill.y + inset_y;
+        let height = (pill.height - 2 * inset_y).max(1);
+        return Rect::new(left, top, right - left, height);
+    }
+    let gap = (TITLE_ICON_INSET as f32 * scale).round() as i32;
+    let pad_y = (3.0 * scale).round().max(2.0) as i32;
+    let left = icon_rect.right() + gap;
+    let right_limit = if locked {
+        bar_width - LOCK_MARGIN_PX - title_height - gap
+    } else {
+        bar_width - gap
+    };
+    let right = right_limit.max(left + 1);
+    let height = (title_height - 2 * pad_y).max(1);
+    Rect::new(left, pad_y, right - left, height)
 }
 
 /// The title icon as a button while its space's title is renamed: the picture
@@ -428,6 +463,34 @@ mod tests {
     fn a_title_icon_is_a_scaled_square_inside_the_bar() {
         assert_eq!(title_icon_rect(28), Rect::new(10, 6, 16, 16));
         assert_eq!(title_icon_rect(42), Rect::new(15, 9, 24, 24), "scaled");
+    }
+
+    #[test]
+    fn title_edit_rect_matches_left_inset_between_icon_and_field() {
+        // Lone bar at 100% (title_height = 28): 10 px left of icon, 10 px after icon.
+        let icon = title_icon_rect(28);
+        let field = title_edit_rect(240, 28, icon, false, None);
+        assert_eq!(icon.x, 10);
+        assert_eq!(field.x - icon.right(), icon.x);
+        assert_eq!(field.right(), 240 - icon.x);
+
+        // Scaled 150% (title_height = 42): 15 px left of icon, 15 px after icon.
+        let icon_150 = title_icon_rect(42);
+        let field_150 = title_edit_rect(360, 42, icon_150, false, None);
+        assert_eq!(icon_150.x, 15);
+        assert_eq!(field_150.x - icon_150.right(), icon_150.x);
+
+        // Locked space stops left of the lock square with the same gap.
+        let locked = title_edit_rect(240, 28, icon, true, None);
+        assert_eq!(locked.right(), 240 - LOCK_MARGIN_PX - 28 - 10);
+
+        // Active tab pill keeps TAB_PADDING on both sides of the icon and stays inside the pill.
+        let pill = Rect::new(4, 3, 180, 22);
+        let tab_icon = Rect::new(pill.x + TAB_PADDING, 6, 16, 16);
+        let tab_field = title_edit_rect(400, 28, tab_icon, false, Some(pill));
+        assert_eq!(tab_field.x - tab_icon.right(), tab_icon.x - pill.x);
+        assert_eq!(tab_field.right(), pill.right() - TAB_PADDING);
+        assert!(tab_field.y > pill.y && tab_field.bottom() < pill.bottom());
     }
 
     #[test]

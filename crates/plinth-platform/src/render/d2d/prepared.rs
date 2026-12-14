@@ -44,7 +44,7 @@ impl PreparedScene {
         let edit = scene
             .editing
             .as_ref()
-            .map(|edit| edit.text().encode_utf16().collect());
+            .map(|edit| edit.text.text().encode_utf16().collect());
         let edit_item = scene
             .editing_item
             .as_ref()

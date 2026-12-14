@@ -1,29 +1,205 @@
 //! Draws Explorer's inline rename field: an opaque box with the selected
 //! text highlighted and a blinking caret.
 
-use super::geometry::{color_f, draw_text, rect_f};
+use super::geometry::{color_f, draw_text, fill_rounded, inset, rect_f, to_rect_f};
 use super::*;
 
-/// Draws the title rename buffer in the title bar.
-pub(super) unsafe fn draw_edit_title(ctx: DrawContext, prepared: &PreparedScene, area: EditArea) {
+/// Horizontal scroll offset keeping the caret inside a single-line edit box.
+pub(super) fn horizontal_scroll(caret_x: f32, box_width: f32) -> f32 {
+    (caret_x - (box_width - 2.0)).max(0.0)
+}
+
+/// Horizontal inner text padding inside a Fluent title rename box.
+pub(super) fn title_edit_text_pad(height: f32) -> f32 {
+    (height * 0.25).round().clamp(4.0, 8.0)
+}
+
+/// Converts a UTF-16 code-unit offset (from DirectWrite hit-testing) into a
+/// UTF-8 byte offset in `text`.
+pub(super) fn utf16_to_utf8_offset(text: &str, utf16_pos: u32) -> usize {
+    let mut units = 0u32;
+    for (byte_idx, ch) in text.char_indices() {
+        if units >= utf16_pos {
+            return byte_idx;
+        }
+        units += ch.len_utf16() as u32;
+    }
+    text.len()
+}
+
+/// Hit-tests `local_x` (window-local pixels) inside an active title rename box
+/// `rect` and returns the closest UTF-8 byte offset in `edit.text()`.
+pub(crate) fn hit_test_title_edit(edit: &TextEdit, rect: Rect, local_x: i32, dpi: u32) -> usize {
+    if edit.text().is_empty() {
+        return 0;
+    }
+    let Ok(graphics) = graphics() else {
+        return edit.text().len();
+    };
+    let formats = graphics.text_at(dpi);
+    let rect_f = to_rect_f(rect);
+    let height = (rect_f.bottom - rect_f.top).max(1.0);
+    let pad_x = title_edit_text_pad(height);
+    let text_left = rect_f.left + pad_x;
+    let text_right = (rect_f.right - pad_x).max(text_left + 1.0);
+    let box_w = (text_right - text_left).max(1.0);
+    let box_h = (rect_f.bottom - rect_f.top - 2.0).max(1.0);
+    let buffer: Vec<u16> = edit.text().encode_utf16().collect();
+    // SAFETY: plain DirectWrite text layout creation and hit-testing on a live
+    // factory/format; `buffer` outlives the layout queries.
+    unsafe {
+        let Ok(layout) =
+            formats
+                .dwrite
+                .CreateTextLayout(&buffer, &formats.edit_format, 10_000.0, box_h)
+        else {
+            return edit.text().len();
+        };
+        let mut hit = DWRITE_HIT_TEST_METRICS::default();
+        let caret16 = utf16_index(edit.text(), edit.caret());
+        let (mut cx, mut cy) = (0.0f32, 0.0f32);
+        let _ = layout.HitTestTextPosition(caret16, false, &mut cx, &mut cy, &mut hit);
+        let scroll_x = horizontal_scroll(cx, box_w);
+        let origin_x = text_left - scroll_x;
+        let mut is_trailing = BOOL(0);
+        let mut is_inside = BOOL(0);
+        let _ = layout.HitTestPoint(
+            local_x as f32 - origin_x,
+            box_h / 2.0,
+            &mut is_trailing,
+            &mut is_inside,
+            &mut hit,
+        );
+        let utf16_pos =
+            hit.textPosition
+                .saturating_add(if is_trailing.as_bool() { hit.length } else { 0 });
+        utf16_to_utf8_offset(edit.text(), utf16_pos)
+    }
+}
+
+/// Draws the title rename field in the title bar: a Fluent rounded box with an
+/// accent border, horizontal scrolling, selection highlight, and blinking caret.
+pub(super) unsafe fn draw_edit_title(ctx: DrawContext, prepared: &PreparedScene) {
+    let DrawContext {
+        graphics,
+        text: formats,
+        target,
+        brush,
+    } = ctx;
     let scene = &prepared.scene;
-    let Some(edit) = &scene.editing else {
+    let Some(title_edit) = &scene.editing else {
         return;
     };
     let Some(buffer) = prepared.edit.as_ref() else {
         return;
     };
+    let rect = to_rect_f(title_edit.rect);
+    let height = (rect.bottom - rect.top).max(1.0);
+    let radius = (height * 0.22).round().max(2.0);
+    let stroke = 1.5;
+    let pad_x = title_edit_text_pad(height);
+    let text_left = rect.left + pad_x;
+    let text_right = (rect.right - pad_x).max(text_left + 1.0);
+    let text_rect = rect_f(text_left, rect.top + 1.0, text_right, rect.bottom - 1.0);
+    let box_w = (text_rect.right - text_rect.left).max(1.0);
+    let box_h = (text_rect.bottom - text_rect.top).max(1.0);
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
-        draw_edit_buffer(
-            ctx,
-            edit,
-            buffer,
-            &ctx.text.edit_format,
-            area,
-            scene.edit,
-            scene.caret_visible,
+        fill_rounded(target, brush, rect, radius, scene.edit.fill);
+        brush.SetColor(&color_f(scene.check_fill));
+        target.DrawRoundedRectangle(
+            &D2D1_ROUNDED_RECT {
+                rect: inset(rect, stroke * 0.5),
+                radiusX: (radius - stroke * 0.5).max(0.0),
+                radiusY: (radius - stroke * 0.5).max(0.0),
+            },
+            brush,
+            stroke,
+            None,
         );
+        target.PushAxisAlignedClip(&text_rect, D2D1_ANTIALIAS_MODE_ALIASED);
+        if buffer.is_empty() {
+            if scene.caret_visible {
+                let caret_pad = (box_h * 0.2).round();
+                brush.SetColor(&color_f(scene.edit.text));
+                target.FillRectangle(
+                    &rect_f(
+                        text_rect.left,
+                        text_rect.top + caret_pad,
+                        text_rect.left + 1.0,
+                        text_rect.bottom - caret_pad,
+                    ),
+                    brush,
+                );
+            }
+        } else if let Ok(layout) =
+            graphics
+                .dwrite
+                .CreateTextLayout(buffer, &formats.edit_format, 10_000.0, box_h)
+        {
+            let mut hit = DWRITE_HIT_TEST_METRICS::default();
+            let caret16 = utf16_index(title_edit.text.text(), title_edit.text.caret());
+            let (mut cx, mut cy) = (0.0f32, 0.0f32);
+            let _ = layout.HitTestTextPosition(caret16, false, &mut cx, &mut cy, &mut hit);
+            let scroll_x = horizontal_scroll(cx, box_w);
+            let origin_x = text_rect.left - scroll_x;
+            let draw_rect = rect_f(
+                origin_x,
+                text_rect.top,
+                origin_x + 10_000.0,
+                text_rect.bottom,
+            );
+            let (start, end) = title_edit.text.selection();
+            let start16 = utf16_index(title_edit.text.text(), start);
+            let end16 = utf16_index(title_edit.text.text(), end);
+            if start16 != end16 {
+                let (mut x0, mut x1, mut top_y) = (0.0f32, 0.0f32, 0.0f32);
+                let _ = layout.HitTestTextPosition(start16, false, &mut x0, &mut top_y, &mut hit);
+                let _ = layout.HitTestTextPosition(end16, false, &mut x1, &mut top_y, &mut hit);
+                brush.SetColor(&color_f(scene.edit.selection));
+                target.FillRectangle(
+                    &rect_f(
+                        origin_x + x0,
+                        text_rect.top + top_y,
+                        origin_x + x1,
+                        text_rect.top + top_y + hit.height.max(1.0),
+                    ),
+                    brush,
+                );
+            }
+            draw_edit_text(
+                target,
+                &layout,
+                buffer,
+                draw_rect,
+                brush,
+                scene.edit,
+                (start16, end16),
+            );
+            if scene.caret_visible {
+                brush.SetColor(&color_f(scene.edit.text));
+                target.FillRectangle(
+                    &rect_f(
+                        origin_x + cx,
+                        text_rect.top + cy,
+                        origin_x + cx + 1.0,
+                        text_rect.top + cy + hit.height.max(1.0),
+                    ),
+                    brush,
+                );
+            }
+        } else {
+            draw_text(
+                target,
+                brush,
+                buffer,
+                &formats.edit_format,
+                text_rect,
+                scene.edit.text,
+                None,
+            );
+        }
+        target.PopAxisAlignedClip();
     }
 }
 
@@ -75,18 +251,6 @@ impl EditArea {
             extent: EditWidth::Label,
             pad_x: 0.0,
             reach_x: 0.0,
-        }
-    }
-
-    /// A title bar's box: it hugs the text with `margin` on each side and may
-    /// reach that far past `rect`, so the margin stays even where the text
-    /// starts at the box's edge.
-    pub(super) fn title(rect: D2D_RECT_F, margin: f32) -> Self {
-        Self {
-            rect,
-            extent: EditWidth::Text,
-            pad_x: margin,
-            reach_x: margin,
         }
     }
 }
@@ -199,7 +363,7 @@ pub(super) unsafe fn draw_edit_buffer(
         brush.SetColor(&color_f(colors.fill));
         target.FillRectangle(&field, brush);
         brush.SetColor(&color_f(colors.border));
-        target.DrawRectangle(&field, brush, 1.0, None);
+        target.DrawRectangle(&inset(field, 0.5), brush, 1.0, None);
         target.PushAxisAlignedClip(&field, D2D1_ANTIALIAS_MODE_ALIASED);
 
         let (start, end) = edit.selection();
@@ -426,17 +590,25 @@ mod tests {
     }
 
     #[test]
-    fn a_title_box_keeps_an_even_margin_around_its_text() {
-        let lines = [line(0, 0.0, 0.0, 40.0)];
-        let rect = rect_f(12.0, 0.0, 200.0, 28.0);
-        let field = edit_field(EditArea::title(rect, 6.0), &lines);
-        assert_eq!((field.left, field.right), (6.0, 58.0));
-        assert_eq!(
-            rect.left - field.left,
-            field.right - (rect.left + 40.0),
-            "the same margin on both sides"
-        );
-        assert_eq!((field.top, field.bottom), (0.0, 18.0));
+    fn horizontal_scroll_tracks_caret_past_visible_width() {
+        assert_eq!(horizontal_scroll(40.0, 100.0), 0.0);
+        assert_eq!(horizontal_scroll(98.0, 100.0), 0.0);
+        assert_eq!(horizontal_scroll(118.0, 100.0), 20.0);
+    }
+
+    #[test]
+    fn utf16_to_utf8_offset_maps_ascii_accents_and_surrogates() {
+        let text = "aé𝄞b";
+        // 'a' (1 UTF-16 unit, 1 UTF-8 byte)
+        // 'é' (1 UTF-16 unit, 2 UTF-8 bytes)
+        // '𝄞' (2 UTF-16 units, 4 UTF-8 bytes)
+        // 'b' (1 UTF-16 unit, 1 UTF-8 byte)
+        assert_eq!(utf16_to_utf8_offset(text, 0), 0);
+        assert_eq!(utf16_to_utf8_offset(text, 1), 1);
+        assert_eq!(utf16_to_utf8_offset(text, 2), 3);
+        assert_eq!(utf16_to_utf8_offset(text, 4), 7);
+        assert_eq!(utf16_to_utf8_offset(text, 5), 8);
+        assert_eq!(utf16_to_utf8_offset(text, 99), text.len());
     }
 
     fn layout(

@@ -14,7 +14,7 @@ use windows::Win32::Graphics::DirectWrite::{
     IDWriteTextLayout,
 };
 
-use super::edit::{EditArea, draw_edit_title};
+use super::edit::draw_edit_title;
 use super::geometry::{color_f, fill_rounded, inset, rect_f, to_rect_f};
 use super::privacy::draw_name;
 use super::{DrawContext, Painter, PreparedScene};
@@ -164,10 +164,6 @@ const TITLE_INSET: f32 = 12.0;
 /// The gap between the title icon and the text, at 96 DPI: 6 px at the 28 px
 /// title, so it scales with the bar like the icon does.
 const TITLE_ICON_GAP: f32 = 6.0;
-/// The margin the title's rename box keeps around its text, at every scale
-/// like the title's own insets: the title starts at the box's left edge, so
-/// the box reaches into the bar for an even border.
-const TITLE_EDIT_MARGIN: f32 = 6.0;
 /// Segoe Fluent Icons / Segoe MDL2 Assets "Lock" glyph.
 /// https://learn.microsoft.com/en-us/windows/apps/design/style/segoe-fluent-icons-font
 const LOCK_GLYPH: &[u16] = &[0xE72E];
@@ -319,14 +315,7 @@ pub(super) unsafe fn draw_title(
             draw_title_icon_button(ctx, prepared, title, has_picture);
         }
         if scene.editing.is_some() {
-            draw_edit_title(
-                ctx,
-                prepared,
-                EditArea::title(
-                    rect_f(text.left, 0.0, text.right, title_height),
-                    TITLE_EDIT_MARGIN,
-                ),
-            );
+            draw_edit_title(ctx, prepared);
         } else if !active_filter.is_some_and(|bar| bar.replaces_title) {
             let title = if scene.title_keeps_end {
                 painter.title_keeping_end(

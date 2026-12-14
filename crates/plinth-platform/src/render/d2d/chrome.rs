@@ -12,7 +12,7 @@ use windows_numerics::Vector2;
 
 use crate::render::scene::{FilterBarVisual, StatusBar, TabStripVisual};
 
-use super::edit::{draw_edit_text, utf16_index};
+use super::edit::{draw_edit_text, horizontal_scroll, utf16_index};
 use super::geometry::{color_f, draw_text, fill_rounded, inset, rect_f, to_rect_f};
 use super::prepared::PreparedScene;
 use super::privacy::draw_name;
@@ -504,7 +504,7 @@ impl Painter {
                 let caret16 = utf16_index(bar.text.text(), bar.text.caret());
                 let (mut cx, mut cy) = (0.0f32, 0.0f32);
                 let _ = layout.HitTestTextPosition(caret16, false, &mut cx, &mut cy, &mut hit);
-                let scroll_x = (cx - (box_w - 2.0)).max(0.0);
+                let scroll_x = horizontal_scroll(cx, box_w);
                 let origin_x = text_rect.left - scroll_x;
                 let draw_rect = rect_f(
                     origin_x,

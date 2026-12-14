@@ -19,8 +19,8 @@ use plinth_core::{
     ViewMode,
 };
 use plinth_platform::{
-    CheckBoxMode, ITEM_ICON_SIZE, Play, SpaceScene, Ui, Way, local_today, space_dpi, type_name,
-    work_area_at,
+    CheckBoxMode, ITEM_ICON_SIZE, Play, SpaceScene, TitleEdit, Ui, Way, local_today, space_dpi,
+    type_name, work_area_at,
 };
 
 use crate::scene::{SurfaceLook, ViewState, space_scene_with_details, view_cells};
@@ -449,9 +449,16 @@ impl App {
         {
             match session.target {
                 EditTarget::Title => {
-                    scene.editing = Some(session.text.clone());
                     scene.fold_button = None;
                     self.show_title_icon_button(scene, surface);
+                    if let Surface::Space(id) = surface
+                        && let Some(rect) = self.title_edit_rect(id)
+                    {
+                        scene.editing = Some(TitleEdit {
+                            rect,
+                            text: session.text.clone(),
+                        });
+                    }
                 }
                 EditTarget::Item { id: item, .. } => {
                     scene.editing_item = Some((item.0, session.text.clone()));

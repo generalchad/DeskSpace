@@ -89,6 +89,19 @@ impl TextEdit {
         self.caret = end.min(self.text.len());
     }
 
+    /// Moves the caret to `byte_index` (clamped to a valid char boundary),
+    /// keeping the anchor when `select` is true and collapsing otherwise.
+    pub fn set_caret(&mut self, byte_index: usize, select: bool) {
+        let mut target = byte_index.min(self.text.len());
+        while target > 0 && !self.text.is_char_boundary(target) {
+            target -= 1;
+        }
+        self.caret = target;
+        if !select {
+            self.anchor = target;
+        }
+    }
+
     /// The selected range as `(start, end)` byte offsets; empty when collapsed.
     pub fn selection(&self) -> (usize, usize) {
         if self.caret <= self.anchor {
@@ -374,5 +387,23 @@ mod tests {
         assert_eq!(edit.apply(EditKey::Commit), EditOutcome::Commit);
         assert_eq!(edit.text(), "Work");
         assert_eq!(edit.apply(EditKey::Cancel), EditOutcome::Cancel);
+    }
+
+    #[test]
+    fn set_caret_moves_clamps_and_optionally_extends_selection() {
+        let mut edit = TextEdit::new("abé");
+        edit.set_caret(1, false);
+        assert_eq!(edit.caret(), 1);
+        assert_eq!(edit.selection(), (1, 1));
+
+        // Mid-codepoint byte index backs up to a char boundary.
+        edit.set_caret(3, true);
+        assert_eq!(edit.caret(), 2);
+        assert_eq!(edit.selection(), (1, 2));
+
+        // Past the end clamps to len.
+        edit.set_caret(99, false);
+        assert_eq!(edit.caret(), "abé".len());
+        assert_eq!(edit.selection(), ("abé".len(), "abé".len()));
     }
 }

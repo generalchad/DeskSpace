@@ -31,8 +31,8 @@ use status::status_bar;
 
 pub(crate) use chrome::title_tip;
 pub use chrome::{
-    back_button_at, back_button_rect, compact_folded_width, fold_button_at, title_icon_button,
-    title_icon_rect, title_icon_rect_of,
+    back_button_at, back_button_rect, compact_folded_width, fold_button_at, title_edit_rect,
+    title_icon_button, title_icon_rect, title_icon_rect_of,
 };
 pub use details::DetailsCellText;
 pub(crate) use details::{
@@ -1202,6 +1202,7 @@ pub(crate) mod tests {
         let member = |label: &str| TabMember {
             label: label.to_owned(),
             icon: None,
+            has_icon_slot: false,
         };
         let tabs = title_tabs(
             Rect::new(0, 0, 200, 28),
@@ -1626,6 +1627,7 @@ pub(crate) mod tests {
         let member = |label: &str| TabMember {
             label: label.to_owned(),
             icon: None,
+            has_icon_slot: false,
         };
         let bar = tab_bar(space.rect().width, space.title_height, false, None);
         let tabs = title_tabs(

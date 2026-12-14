@@ -82,6 +82,10 @@ impl App {
             ui.set_space_cursor(id.0, CursorShape::Hand);
             return;
         }
+        if self.title_edit_contains(id, point) {
+            ui.set_space_cursor(id.0, CursorShape::IBeam);
+            return;
+        }
         let edges = if self.is_effectively_folded(id) {
             ResizeEdges::NONE
         } else {

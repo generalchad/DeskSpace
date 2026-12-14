@@ -27,7 +27,7 @@ const TAB_GAP: i32 = 2;
 /// A pill's gap from the top and bottom of the bar.
 const PILL_INSET: i32 = 3;
 /// A pill's edge to its icon, and its label to the other edge.
-const TAB_PADDING: i32 = 8;
+pub(crate) const TAB_PADDING: i32 = 8;
 const ICON_SIZE: i32 = 16;
 /// The icon to the label, as the lone title has it.
 const ICON_GAP: i32 = 6;
@@ -154,6 +154,9 @@ pub(crate) fn title_tab_at(bar: Rect, slots: &[TabSlot], local: Point) -> Option
 pub(crate) struct TabMember {
     pub(crate) label: String,
     pub(crate) icon: Option<TitlePicture>,
+    /// True when the tab must reserve its icon slot even while `icon` is
+    /// `None` (for example while its title is being renamed and shows `+`).
+    pub(crate) has_icon_slot: bool,
 }
 
 /// The title bar's tabs for `members` in tab order, laid out in `bar` with
@@ -168,7 +171,10 @@ pub(crate) fn title_tabs(
     tint: Color,
     title_text: Color,
 ) -> TitleTabs {
-    let has_icon: Vec<bool> = members.iter().map(|member| member.icon.is_some()).collect();
+    let has_icon: Vec<bool> = members
+        .iter()
+        .map(|member| member.icon.is_some() || member.has_icon_slot)
+        .collect();
     let slots = tab_slots(bar, &has_icon, in_view);
     let (active_fill, active_border) = pill_colors(tint);
     let tabs = members
@@ -383,10 +389,12 @@ mod tests {
                 TabMember {
                     label: "One".to_owned(),
                     icon: None,
+                    has_icon_slot: false,
                 },
                 TabMember {
                     label: "Two".to_owned(),
                     icon: None,
+                    has_icon_slot: false,
                 },
             ],
             (1, 1),
