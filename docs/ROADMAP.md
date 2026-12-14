@@ -1708,6 +1708,33 @@ A native, lightweight, offline Windows desktop organizer that:
     once. Alt+Enter opens it for the set the menu on the focused item
     covers.
 
+- **D54. Auto desktop cleanup (2026-12-13, maintainer)** (`F-103`, M7).
+  - *When to offer it.* Users can start cleanup at any time, even with ten
+    or fewer desktop items. On the first run after installation, offer it
+    once if the desktop has **more than ten items**. Ask “Review suggestions
+    for organizing your desktop?” with **No** selected by default. Declining
+    or closing the prompt ends the offer. Later launches and updates do
+    not prompt again.
+  - *Review.* Accepting opens a read-only preview. Group related files by
+    suggested destination. Show the files and the actual destination path
+    so the user can choose what to move. Resolve Windows known folders
+    where they live, including redirected folders. For example, suggest
+    Pictures for PNG, JPEG and other images, and a `DeskSpace Bin` subfolder
+    of Documents for documents. Leave unmatched items in place.
+  - *Lenses.* For each destination, suggest a lens name such as “Pictures”
+    or “Documents” and offer a **Create lens based on folder** checkbox.
+    Explain that a lens shows the whole destination folder (D3). Users
+    can file documents without creating a lens.
+  - *Confirm and undo.* Require an explicit confirmation of the selected
+    moves and lenses. Cancel leaves files, folders and lenses untouched.
+    Take the pre-operation layout snapshot (D39) before making changes.
+    Never delete, recycle or overwrite files. Recheck each move, skip
+    conflicts and report any skipped or failed items. Record completed
+    moves and new lenses together for one session Undo (D11). The snapshot
+    alone cannot reverse file moves.
+  - *Scope.* Each request covers the reviewed items once. It never enables
+    incoming-file rules (D41) or shared-device cleanup (D48).
+
 ## 3. Guiding principles
 
 - **Keep the domain pure.** All new behavior is a `Command` variant in
@@ -2083,6 +2110,16 @@ Remaining:
    search/filter bar inside a space or lens (for example `Ctrl+F`) to filter
    visible items live as you type, complementing the Folder page's
    persistent glob filters (F-22) and Y1 global search.
+8. Auto desktop cleanup (F-103, D54). Reuse the file matching from C29b
+   and the snapshot from C27c. Before splitting into tasks, settle which
+   desktop entries count toward the offer, which are eligible to move,
+   and how to handle a destination that already has a lens.
+   - Check first launch with 10 and 11 items, then launch again. Check
+     manual cleanup below the threshold and after declining the offer.
+   - Preview images and documents together. Cancel before creating the
+     missing folder. Then confirm with just one lens checked. Verify a
+     name collision leaves both files intact and Undo returns the moved
+     files and removes only the lens created by this run.
 
 Exit criteria: new icons file themselves according to the rules, and a full
 workflow is possible without a mouse.
@@ -2361,6 +2398,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Built; decided in D51; check pending (`TASKS.md` V: C58) |
 | F-101 | Per-space zoom: focused/hovered Ctrl+scroll across 16–256 px with toggleable Explorer-style view crossing and space-anchored zoom pop-up | M3 | Built; decided in D52; check pending (`TASKS.md` V: C59) |
 | F-102 | Filter tabs: a lens on the same folder showing only matching files (presets or custom patterns), merged as a tab or standing alone, marked with a magnifier | M6 | Built per D45; check pending (`TASKS.md` V: J15, J16) |
+| F-103 | Auto desktop cleanup on request, with a first-run offer, suggested folders and optional lenses | M7 | Planned (D54), after C29b and C27c |
 
 
 ## 8. Open questions
