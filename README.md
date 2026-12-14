@@ -185,11 +185,11 @@ and choose a package under **Assets**.
 Windows may warn about an unsigned build. The [download verification guide](CODE_SIGNING_POLICY.md#verifying-a-download)
 explains how to check a file before you run it.
 
-**Coming from DeskSpace?** Version 0.4.1 still ships as DeskSpace: in that ZIP,
-run `deskspace.exe` and keep `deskspace-watchdog.exe` beside it. On first launch,
-Plinth copies your DeskSpace settings and stored shortcuts and leaves the
-originals in place. The [changelog](CHANGELOG.md) lists what changed between
-releases.
+**Coming from DeskSpace?** DeskSpace was renamed Plinth in version 0.4.2. The
+installer, and DeskSpace's own in-app update, replace DeskSpace with Plinth. On
+first launch, Plinth copies your DeskSpace settings and stored shortcuts and
+leaves the originals in place. If you used the DeskSpace ZIP, run the Plinth ZIP
+instead. The [changelog](CHANGELOG.md) lists what changed between releases.
 
 ### Set up your first desktop
 

@@ -1789,12 +1789,15 @@ and Settings regrouping), v0.3.2 (2026-12-01, Win+D and Aero Peek
 protection and centered update dialogs), v0.4.0 (2026-12-09, tab groups,
 filter tabs, per-space pagination tabs, space alignment and measuring guides,
 thumbnails, per-space zoom, Peek overlay, inline `Ctrl+F` filter, OneDrive
-status, smart lenses, Magic lamp, and Black hole), and v0.4.1 (2026-12-13,
+status, smart lenses, Magic lamp, and Black hole), v0.4.1 (2026-12-13,
 Quick-hide, Fold open modes and compact bar, Mica backdrop and frosted Acrylic,
 Privacy mode and screen-capture hiding, scripting verbs, settings backup and
 reset, shortcuts-first spaces, multi-item context menu and merged Properties,
 pre-release update channel, Magic lamp Genie curves, and recovery/filter
-fixes). Takeover was opt-in in those releases (D8, D9).
+fixes), and v0.4.2 (2026-12-14, the rename from DeskSpace to Plinth with its
+installer upgrade, takeover on by default, the filter in the title bar and
+type to filter, themed dialogs and tooltips, seasonal icons, and settings
+save fixes). Takeover was opt-in through v0.4.1 (D8, D9).
 v0.3.0 followed the pre-release v0.3.0-alpha.1
 (2026-11-05). It was tagged (maintainer) with every fix of its gate landed
 and the gate's checks still open: the lens, file, undo, install, and update
@@ -2285,14 +2288,16 @@ with a report and an undo.
   2026-10-31). It also ships everything else built since v0.2.4: undo (D11),
   drawn shadows (D15), theme files (F-58), space icons (D16), the settings
   window's polish (D26), and the first update feed (D6).
-- **v0.4** (`v0.4.0`–`v0.4.1`, section 4): tab groups and per-space tabs,
+- **v0.4** (`v0.4.0`–`v0.4.2`, section 4): tab groups and per-space tabs,
   space alignment and live measuring guides, thumbnails, per-space zoom, Peek
   overlay, inline search/filter, OneDrive sync status, smart lenses, Magic lamp,
   Black hole, and `Win+D`/DPI polish (`v0.4.0`), plus Quick-hide, Fold open
   modes and compact bar, Mica backdrop and frosted Acrylic, Privacy mode and
   screen-capture hiding, scripting verbs, settings backup and reset,
   shortcuts-first spaces, multi-item menus/Properties, pre-release updates,
-  and reliability fixes (`v0.4.1`); remaining M5/M6 items stay tracked below.
+  and reliability fixes (`v0.4.1`), plus the rename to Plinth, takeover by
+  default, the title-bar filter, and themed dialogs (`v0.4.2`); remaining
+  M5/M6 items stay tracked below.
 - **v0.5 "Rooms"**: M6, M7.
 - **v1.0**: M8.
 - **Translation (M9)** is not yet assigned to a release. Extraction (item 2)

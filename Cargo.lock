@@ -911,7 +911,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plinth-app"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -927,7 +927,7 @@ dependencies = [
 
 [[package]]
 name = "plinth-config"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "directories",
  "plinth-core",
@@ -941,7 +941,7 @@ dependencies = [
 
 [[package]]
 name = "plinth-core"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "serde",
  "toml",
@@ -949,7 +949,7 @@ dependencies = [
 
 [[package]]
 name = "plinth-platform"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "plinth-core",
  "thiserror 2.0.21",
@@ -961,7 +961,7 @@ dependencies = [
 
 [[package]]
 name = "plinth-update"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "base64 0.22.1",
  "cargo-packager-updater",

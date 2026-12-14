@@ -7,23 +7,26 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-14
+
+### Known issues
+
+- The builds are not code-signed yet, so Windows SmartScreen warns before the
+  first run.
+
 ### Added
 
 - **Seasonal holiday icon switching**: added a calendar-driven icon schedule (`SEASONAL_ICONS`) that automatically swaps the tray, Settings, and Debug window icons to a diagonal ROYGBIV rainbow column plinth during Pride Month (June 1–30), updating live at midnight and on system clock changes.
-
 - **Type to filter items**: added an optional **Type to filter items** toggle under Settings > Plinth > Desktop (off by default to preserve Windows type-to-select). When enabled, typing in a space or lens opens and types directly into the inline filter bar.
 
 ### Changed
-
-- Replaced the application icon (`assets/plinth.ico`) and README logo (`docs/media/logo.png`) with a larger, bolder freestanding flat Roman Pompeian blue Doric column plinth.
-
-- Moved the inline search/filter bar into the space's title bar (beside the title or tabs on wide spaces, spanning the title slot on narrow spaces) so filtering no longer shifts items down.
 
 - Renamed the project, executables (`plinth.exe`, `plinth-watchdog.exe`), config paths, and pack extensions (`.plinth-theme.toml`, `.plinth-settings.toml`) from DeskSpace to Plinth. Existing DeskSpace configurations, stored shortcuts, cached icons, and packs are copied non-destructively on first launch, and legacy `.deskspace-theme.toml` / `.deskspace-settings.toml` files remain readable. Installing Plinth, including through DeskSpace's in-app update, uninstalls DeskSpace and keeps its settings and stored files.
 - Plinth now draws desktop icons by default. An existing choice to leave
   icons with Explorer is preserved. Turn off **Take over the desktop** in
   Settings > Plinth > Desktop to use Explorer's icons.
-
+- Replaced the application icon (`assets/plinth.ico`) and README logo (`docs/media/logo.png`) with a larger, bolder freestanding flat Roman Pompeian blue Doric column plinth.
+- Moved the inline search/filter bar into the space's title bar (beside the title or tabs on wide spaces, spanning the title slot on narrow spaces) so filtering no longer shifts items down.
 - **Unified modal dialog and tooltip theme**: updated Plinth's modal dialogs (`Add apps`, `Choose an icon`, `Custom shortcut`), Debug window chrome, `InfoTip` hover tooltips, and confirmation/choice/alert prompts (`confirm`, `alert`, `choose`) to share Mica captions, a Fluent bottom command bar with primary actions left of `Cancel`, subtle rounded edit borders, dark disabled push buttons, and themed Fluent checkboxes (with full-row click toggling in `Add apps`).
 
 ### Fixed
@@ -679,7 +682,8 @@ The first public release (preceded by `0.2.0-alpha.1` the same day).
   settings window with live preview.
 - A portable zip and an NSIS installer.
 
-[Unreleased]: https://github.com/generalchad/Plinth/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/generalchad/Plinth/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/generalchad/Plinth/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/generalchad/DeskSpace/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/generalchad/DeskSpace/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/generalchad/DeskSpace/compare/v0.3.1...v0.3.2
