@@ -184,6 +184,11 @@ impl SpaceIcons {
         self.asked = false;
     }
 
+    /// Whether a consent question is waiting for an answer.
+    pub(super) fn has_pending_consent(&self) -> bool {
+        self.pending.is_some()
+    }
+
     pub(super) fn take_pending(&mut self) -> Option<&'static IconSetSpec> {
         self.pending.take()
     }
@@ -369,6 +374,7 @@ impl App {
     /// Asks whether Plinth may download the icon set once, and remembers
     /// the answer. Esc counts as "No thanks".
     pub(super) fn ask_icon_consent(&mut self, ui: &mut Ui) {
+        Self::clear_timer(ui, Timer::IconConsent);
         let Some(spec) = self.space_icons.take_pending() else {
             return;
         };
@@ -378,39 +384,65 @@ impl App {
              or your files is sent.\n\nYou can change this later in Settings > General.",
             spec.label, spec.author, spec.license
         );
+        let editing = self.edit.is_active();
+        if editing {
+            ui.capture_text_input(false);
+        }
         let allowed = ui.choose(
             "Show icons on spaces?",
             &text,
             &["Download icons", "No thanks"],
             0,
         ) == Some(0);
+        if editing && self.edit.is_active() {
+            ui.capture_text_input(true);
+        }
+        let specs = self.record_icon_consent(spec, allowed);
+        self.refresh_settings(ui);
+        self.schedule_save(ui);
+        for spec in specs {
+            self.need_icon_set(ui, spec);
+        }
+    }
+
+    /// Applies the user's consent answer to the config and pending requests,
+    /// returning the icon sets that should now be fetched.
+    fn record_icon_consent(
+        &mut self,
+        spec: &'static IconSetSpec,
+        allowed: bool,
+    ) -> Vec<&'static IconSetSpec> {
         let consent = if allowed {
             IconDownloads::Allowed
         } else {
             IconDownloads::Declined
         };
         self.update_committed_window(|window| window.icon_downloads = consent);
-        self.refresh_settings(ui);
-        self.schedule_save(ui);
-        if allowed {
-            for spec in SpaceIcons::sets_in_use(self.config.desktop.spaces()) {
-                self.need_icon_set(ui, spec);
-            }
-            // "Suggest icons" needs the default set even when no space asks
-            // for it yet.
-            if self.space_icons.pending_suggest() {
-                self.need_icon_set(ui, default_set());
-            }
-        } else {
+        if !allowed {
             self.space_icons.set_pending_suggest(false);
+            self.space_icons.set_pending_picker(None);
+            return Vec::new();
         }
+        let mut to_fetch = SpaceIcons::sets_in_use(self.config.desktop.spaces());
+        if self.space_icons.pending_suggest() {
+            to_fetch.push(default_set());
+        }
+        if self.space_icons.pending_picker().is_some() {
+            to_fetch.extend(ICON_SETS);
+        } else {
+            to_fetch.push(spec);
+        }
+        to_fetch.sort_by_key(|each| each.prefix);
+        to_fetch.dedup_by_key(|each| each.prefix);
+        to_fetch
     }
 
     /// Opens the icon picker for `id`, from its title's rename on the desktop
     /// (D16) or the settings window's header, and applies a choice at once.
     /// Keys go to the picker meanwhile, and a desktop rename stays open
-    /// behind it. A set still loading waits for its wake, so the picker opens
-    /// with icons in it.
+    /// behind it. If download consent is pending, asks before opening so an
+    /// empty picker does not open first; a set still loading waits for its
+    /// wake, so the picker opens with icons in it.
     pub(super) fn pick_space_icon(&mut self, ui: &mut Ui, id: SpaceId) {
         let Some(space) = self.config.desktop.space(id) else {
             return;
@@ -427,6 +459,17 @@ impl App {
             .as_ref()
             .and_then(|icon| icon_set(&icon.set))
             .unwrap_or_else(default_set);
+        if self.space_icons.has_pending_consent() {
+            self.space_icons.set_pending_picker(Some(id));
+            self.ask_icon_consent(ui);
+            if self.space_icons.loading(wanted.prefix) {
+                return;
+            }
+            if self.space_icons.ready(wanted.prefix).is_none() {
+                self.space_icons.set_pending_picker(None);
+                return;
+            }
+        }
         if self.space_icons.loading(wanted.prefix) {
             self.space_icons.set_pending_picker(Some(id));
             return;
@@ -861,5 +904,47 @@ mod tests {
         }
         // A cached set was verified when it was saved, so it still loads.
         assert_eq!(next_step(None, Ask, false, false), IconStep::Load);
+    }
+
+    #[test]
+    fn consent_for_pending_picker_fetches_sets_when_allowed_and_clears_when_declined() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(plinth_config::Config::new(), store, false);
+        let id = crate::fixtures::create_space(
+            &mut app.config.desktop,
+            "Plain",
+            plinth_core::geometry::Rect::new(0, 0, 200, 120),
+        );
+        crate::fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetSpaceIcon {
+                id,
+                icon: SpaceIcon::None,
+            },
+        );
+        app.space_icons.set_pending_picker(Some(id));
+        app.space_icons.set_pending(default_set());
+        assert!(app.space_icons.has_pending_consent());
+
+        let to_fetch = app.record_icon_consent(default_set(), true);
+        assert_eq!(
+            app.committed_window().icon_downloads,
+            IconDownloads::Allowed
+        );
+        assert!(
+            to_fetch
+                .iter()
+                .any(|spec| spec.prefix == default_set().prefix),
+            "pending picker must fetch icon sets even when no space uses one yet"
+        );
+        assert_eq!(app.space_icons.pending_picker(), Some(id));
+
+        let declined = app.record_icon_consent(default_set(), false);
+        assert_eq!(
+            app.committed_window().icon_downloads,
+            IconDownloads::Declined
+        );
+        assert!(declined.is_empty());
+        assert_eq!(app.space_icons.pending_picker(), None);
     }
 }
