@@ -513,6 +513,7 @@ impl App {
         }
         self.pointer.clear_hover_on(Surface::Space(id));
         self.view_cache.forget(id);
+        self.filter.remove(id);
         self.icons.forget_user(IconUser::Space(id.0));
         // A deleted lens's folder stops being watched; its files stay.
         self.unavailable_lenses.remove(&id);

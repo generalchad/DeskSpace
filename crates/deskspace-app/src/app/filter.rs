@@ -314,7 +314,7 @@ impl App {
                 self.refresh_space(ui, id);
             }
             FilterKeyAction::Unfocus(id) => {
-                if !self.edit.is_active() {
+                if !self.captures_text_input() {
                     Self::clear_timer(ui, Timer::Caret);
                 }
                 self.refresh_space(ui, id);
@@ -333,7 +333,7 @@ impl App {
         let Some(id) = self.escape_current_filter_state() else {
             return false;
         };
-        if !self.edit.is_active() && !self.filter.is_focused() {
+        if !self.captures_text_input() {
             Self::clear_timer(ui, Timer::Caret);
         }
         self.refresh_space(ui, id);
@@ -348,7 +348,7 @@ impl App {
         match hit {
             FilterBarHit::Clear => {
                 self.close_filter_state(id);
-                if !self.edit.is_active() && !self.filter.is_focused() {
+                if !self.captures_text_input() {
                     Self::clear_timer(ui, Timer::Caret);
                 }
                 self.refresh_space(ui, id);
@@ -361,13 +361,7 @@ impl App {
     /// Removes keyboard focus from any open filter bar while keeping its box
     /// and filtered items active.
     pub(super) fn unfocus_filter_bar(&mut self, ui: &mut Ui) {
-        let Some(id) = self.filter.focused.take() else {
-            return;
-        };
-        if !self.edit.is_active() {
-            Self::clear_timer(ui, Timer::Caret);
-        }
-        self.refresh_space(ui, id);
+        self.apply_filter_key(ui, EditKey::Blur);
     }
 
     /// Tracks pointer hover over a filter bar's clear (`×`) button.
@@ -765,6 +759,68 @@ mod tests {
             app.filter_bar_hit_at(id, Point::new(bar.center().x, space.title_height / 2)),
             None
         );
+    }
+
+    #[test]
+    fn hiding_releases_filter_input_and_caret_only_for_a_hidden_space() {
+        use crate::app::visibility::{HideMode, PeekDismiss};
+        for (mode, pinned, loses_focus) in [
+            (HideMode::SpacesOnly, false, true),
+            (HideMode::SpacesOnly, true, true),
+            (HideMode::QuickHide, false, true),
+            (HideMode::QuickHide, true, false),
+        ] {
+            let (mut app, id) = test_app_with_items(&["alpha.txt"]);
+            if pinned {
+                apply(
+                    &mut app.config.desktop,
+                    Command::SetSpaceNeverHide { id, on: true },
+                );
+            }
+            app.open_filter_state(id);
+            app.apply_filter_key_state(EditKey::Char('p'));
+            app.selection.clear();
+            app.hide_mode = mode;
+            assert_eq!(app.focused_filter_is_hidden(), loses_focus);
+            app.peek.toggle(mode, false);
+            assert!(!app.focused_filter_is_hidden());
+            assert!(app.captures_text_input());
+            app.peek.dismiss(PeekDismiss::Escape).unwrap();
+            assert_eq!(app.focused_filter_is_hidden(), loses_focus);
+            if app.focused_filter_is_hidden() {
+                assert_eq!(
+                    app.apply_filter_key_state(EditKey::Blur),
+                    Some(FilterKeyAction::Unfocus(id))
+                );
+                assert_eq!(app.apply_filter_key_state(EditKey::Commit), None);
+                assert_eq!(app.apply_filter_key_state(EditKey::Char('x')), None);
+            }
+            assert_eq!(app.captures_text_input(), !loses_focus);
+            assert_eq!(app.filter.is_focused(), !loses_focus);
+            app.hide_mode = HideMode::None;
+            assert_eq!(app.filter.active_query(id), Some("p"));
+            assert_eq!(app.filter.projection(id).unwrap().matched_count(), 1);
+        }
+    }
+
+    #[test]
+    fn deleting_a_space_or_redoing_its_deletion_closes_the_bar() {
+        let (mut app, id) = test_app_with_items(&["alpha.txt"]);
+        app.open_filter_state(id);
+        app.delete_space_with(
+            id,
+            crate::app::files::StoredFiles::ToDesktop,
+            None,
+            |_| unreachable!(),
+        )
+        .unwrap();
+        assert!(!app.filter.is_open(id));
+        assert!(!app.captures_text_input());
+        app.apply_undo();
+        assert!(app.open_filter_state(id).is_some());
+        app.apply_redo();
+        assert!(!app.filter.is_open(id));
+        assert!(!app.captures_text_input());
     }
 
     #[test]

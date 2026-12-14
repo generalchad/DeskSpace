@@ -307,6 +307,11 @@ pub struct App {
 }
 
 impl App {
+    /// Inline rename and a focused filter share the keyboard and caret timer.
+    fn captures_text_input(&self) -> bool {
+        self.edit.is_active() || self.filter.is_focused()
+    }
+
     pub fn new(config: Config, store: ConfigStore, hidden: bool) -> Self {
         let profile = profile_directory().unwrap_or_else(|error| {
             tracing::warn!(%error, "could not resolve the user's profile folder");
@@ -708,7 +713,7 @@ impl EventHandler for App {
         // current lens shown below its own folder watches the keys that go
         // back.
         let filtering = self.filter.is_focused();
-        let editing = self.edit.is_active() || filtering;
+        let editing = self.captures_text_input();
         ui.capture_text_input(editing);
         ui.capture_filter_input(filtering);
         let browsed = matches!(

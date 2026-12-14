@@ -247,6 +247,7 @@ impl App {
                     }
                     self.pointer.clear_hover_on(Surface::Space(id));
                     self.view_cache.forget(id);
+                    self.filter.remove(id);
                     self.icons.forget_user(IconUser::Space(id.0));
                     if let Some(session) = self.settings_ui.session_mut() {
                         session.forget_space(id);

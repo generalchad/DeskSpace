@@ -180,7 +180,17 @@ impl App {
         }
     }
 
+    pub(super) fn focused_filter_is_hidden(&self) -> bool {
+        self.filter
+            .focused_space()
+            .is_some_and(|id| self.is_surface_hidden(Surface::Space(id)))
+    }
+
     fn clear_hidden_interaction(&mut self, ui: &mut Ui) {
+        // The selection may already be clear while the bar still owns the keys.
+        if self.focused_filter_is_hidden() {
+            self.unfocus_filter_bar(ui);
+        }
         if self
             .selection
             .surface

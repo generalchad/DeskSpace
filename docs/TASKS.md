@@ -31,14 +31,13 @@ are collected in section V instead of blocking:
 [engineering priorities](ROADMAP.md#reliability-and-extensibility-across-milestones)
 explain the order. Skip a blocked task and take the next independent one.
 
-1. **Wave 1 (quick standalone fixes).** Take P63 (hidden filter keeping keyboard focus).
-2. **Wave 3 (settings atomicity, preview isolation, and update behavior).**
+1. **Wave 3 (settings atomicity, preview isolation, and update behavior).**
    Land P59a (atomic hotkey registration), P59b (failed Apply), P60a–P60c
    (preview isolation, field-scoped menu merge, windowless end-to-end test),
    and P64a–P64b (testable update transitions and channel invalidation). P65
    (local `deskspace-update` edge-case tests) is independent and ready for any
    contributor.
-3. **Wave 4 (measurement, platform decoupling, and M5).** Measure tabbed views
+2. **Wave 4 (measurement, platform decoupling, and M5).** Measure tabbed views
    (B58a) and the pickers (B49), and investigate P52 when a live share is
    available. Feed the P58–P60 seams into the reserved R20 design, pair with
    O10 and R19 to reduce `deskspace-platform`'s maintenance burden, and
@@ -1647,16 +1646,6 @@ relative to `crates/deskspace-app/src/`.
     would only verify the test. Record any remaining concrete UI
     dependency for R20.
 
-- [ ] **P63. Release a hidden filter's keyboard focus (app, D32–D35).**
-  Inspection found `clear_hidden_interaction` clears selection and rename
-  while `app.rs` still checks `filter.is_focused()`. Use the focused
-  space's actual visibility and `unfocus_filter_bar` in `app/filter.rs`.
-  Keep the query. Test ordinary hide, Quick-hide, a Never hide exception
-  and dismissing Peek. Check the caret timer and input capture. A folded
-  or deleted space still closes its bar under D33. **[needs human]**
-  Use the focused-filter check in C36c in V. Carry forward only the
-  uncovered steps when retiring this task.
-
 - [ ] **P64. Reconcile automatic updates with current preferences (app, D6).**
   Inspection found the ready package has no channel and the idle timer
   checks only the install switch. Keep transport in `deskspace-update`.
@@ -2266,7 +2255,7 @@ that has it.
 | C25d (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, on Acrylic, Blur, Mica, Solid, and Clear, on a normal space and a lens over a throwaway folder in Large icons, List, Details (Date, Type, and Size shown, grouped by Type), Tiles, and Content: turn on the space menu's **Privacy** › **Privacy mode**. At rest each icon is a soft patch of its colors with no readable shape, and each name, Details cell, tile or Content line, and group header is a row of rounded bars, one per word, where the text would sit and never wider than its column; no letter shows. Point at the space: everything shows at once, with no flicker; leave: it masks again after about 400 ms. Right-click an item and move into the menu, rename an item and the title with `F2`, and move the selection with the arrow keys after the pointer leaves: it stays revealed through each. No info tip shows over a masked item. The tray's "Privacy mode for every space", Settings > General's "Privacy mode for all spaces", and a bound hotkey mask every space and lens but not the taken-over desktop's icons, act at once, survive Cancel, and are off after a restart; the View page's Privacy card previews the space's own switches and Cancel puts them back. Delete, fold, and hide a masked space with Magic lamp: the lamp shows the blurred icons and bars, never the names. Repeat the masking once with `--placement desktop-background` (spaces drawn without composition). Turn on **Hide from screen capture**: the space stays on screen, while `Win+Shift+S`, PrintScreen, and a Teams or OBS screen share show what is behind it, its shadow, and its animations; turned off, they show it again. |
 | Privacy choices (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, with "Privacy mode for all spaces" on, a lens browsed into a subfolder, a tab group of two spaces, and a space with per-space tabs: Settings > DeskSpace > General's Privacy card lists "Blur icons", "Hide item names and details", "Hide titles and tabs" (off), and "Show a space when you point at it", with a note under them. Turn each off and on: every masked space follows at once, icons sharp or blurred, names as letters or bars. With "Hide titles and tabs" on, the title, the lens's `… › Sub` title, every tab-group tab, and every per-space tab are bars, the title icon stays, a folded or compact space shows only bars, and no tooltip names the lens's folder; renaming the title shows the real title. With "Hide item names and details" off, item tooltips come back. With "Show a space when you point at it" off, pointing leaves a space masked, while `F2` and the arrow keys still reveal it, and with titles hidden too, `Ctrl`+wheel over it shows bars for the zoom pop-up's title. Cancel puts every choice back and repaints; Apply keeps them after a restart, and Export settings… carries them. |
 | C36c (D35) | With a scratch `--config`, both with Takeover off and with Takeover on, and at least one normal space, one lens, and one tab group: bind a Quick-hide hotkey in **Settings > Hotkeys**, mark one space **Never hide** (via its space menu and via **Settings > This space > View > Quick-hide**, checking `Ctrl+Z` and Settings `Cancel`), and toggle **Quick-hide** from the tray (beside **Hide spaces**) and via the hotkey. Verify spaces without **Never hide** and loose desktop icons (Explorer's icons when takeover is off, the desktop layer when takeover is on) hide and return cleanly with Startup Out/In animations, **Never hide** spaces stay visible and interactive (and toggling **Never hide** while Quick-hidden updates the space live), and **Hide spaces** still hides only spaces. Toggle **Settings > DeskSpace > Desktop > Keep loose icons visible** (testing Apply and Cancel) and confirm loose icons stay visible during Quick-hide. While Quick-hidden, trigger **Peek spaces** / `Esc` and verify hidden spaces temporarily appear without flashing desktop icons and return to Quick-hidden on dismiss. Finally, verify both clean Exit (`Exit DeskSpace`) and a forced kill / `--debug` Crash while Quick-hidden restore Explorer's desktop icons. |
-| C36c with D33 (P63 investigation) | With two scratch spaces, mark one Never hide. Focus Ctrl+F on the other and type a query. Schedule a second launch with the same scratch config and `--verb hide` so no intervening click or Alt/Win key blurs the bar. Verify typing and Enter no longer reach it. Show spaces and check the query remains. Repeat with Quick-hide and with Peek dismissed while hidden. During Quick-hide a focused Never hide space should keep working. Record any failure against P63. |
+| P63 (C36c with D33) | With a scratch config and a focused Ctrl+F query, schedule `--verb hide` without clicking or pressing Alt or Win. Verify typing and Enter pass through and the caret stops. Show spaces and check the query remains. Repeat with Quick-hide and dismissing Peek while hidden. Verify a Never hide space keeps accepting filter input during Quick-hide. |
 | P62 | In a disposable install, launch with a scratch config, `--new-space` and a verb. Make the installer fail to start. Confirm DeskSpace restarts that config once with no extra space or repeated command. |
 | P61 | Filter a scratch lens, select a match, then rename it outside DeskSpace. Verify the count, rows, clicks and Enter agree after the rename, including when no matches remain. |
 | P58b | With two disposable stored shortcuts, hold the second open and try deleting the space to the desktop and then to the Recycle Bin. Check the space remains usable, recovered shortcuts work, and the alert names any path still out of place. |

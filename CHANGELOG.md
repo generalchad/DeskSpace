@@ -29,6 +29,7 @@ Notable changes to DeskSpace, newest first. The format follows
 ### Fixed
 
 - The Debug window's table column headers now follow dark mode.
+- Hiding a space releases its filter’s keyboard focus and keeps the query. A space left visible by Quick-hide keeps its focus.
 - If the update installer cannot start, DeskSpace restarts with the same configuration and launch options without repeating startup commands.
 - Filters stay current when a lens replaces items without changing the count. Enter opens only a visible match.
 - If deleting a space stops partway through, DeskSpace keeps the space, tries to return each moved or recycled file, and reports any it cannot put back.

@@ -1573,7 +1573,10 @@ exact steps, ranges, edge cases, and the code behind them.
   opens the session-only inline filter bar below its title bar (D33). Typing
   uses `EDITING | FILTERING`, `Down`/`Up` focus matching items, `Enter` opens
   the selected or first match, `Esc` clears then closes, and `×` closes while
-  restoring items and scroll.
+  restoring items and scroll. Hiding the space releases filter focus and
+  stops the caret without clearing the query. This includes dismissing
+  Peek when the space returns to hidden. A space still visible during
+  Quick-hide keeps focus. Folding or deleting the space closes its bar.
 
 **Hotkeys and the command line**
 
