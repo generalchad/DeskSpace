@@ -42,7 +42,7 @@ impl App {
     /// page's defaults. Pure, so the defaults are tested without a folder
     /// dialog.
     fn new_lens_command(&self, path: PathBuf, at: Point, size: Size) -> Command {
-        let window = &self.config.window;
+        let window = self.committed_window();
         let defaults = window.new_lens.clone();
         let folder = FolderView {
             path,
@@ -106,7 +106,7 @@ impl App {
     /// shows it, and returns its id.
     fn open_new_space(&mut self, ui: &mut Ui, origin: Point, size: Size) -> Option<SpaceId> {
         let id = self.create_new_space(origin, size)?;
-        if self.config.window.new_space_icon == deskspace_config::NewSpaceIcon::Automatic {
+        if self.committed_window().new_space_icon == deskspace_config::NewSpaceIcon::Automatic {
             self.need_icon_set(ui, deskspace_config::default_set());
         }
         if !self.spaces_visible() {
@@ -122,20 +122,20 @@ impl App {
         origin: Point,
         size: Size,
     ) -> Option<SpaceId> {
-        let window = &self.config.window;
+        let window = self.committed_window();
         let title = window.new_space_title.trim();
         let title = if title.is_empty() {
             "New space".to_string()
         } else {
             title.to_string()
         };
-        let id = self.config.desktop.next_space_id();
         let command = new_space_command(window, origin, size, title);
+        let fold = window.new_space_fold;
+        let id = self.config.desktop.next_space_id();
         self.undo.begin("New space");
         // Not `commit`: a new space needs a window (`sync_windows`), not a
         // repaint.
         let mut applied = self.dispatch(command, origin).is_applied();
-        let fold = self.config.window.new_space_fold;
         if applied && fold != FoldSettings::default() {
             applied &= self
                 .dispatch(Command::SetSpaceFold { id, fold }, origin)
@@ -150,6 +150,7 @@ impl App {
     /// own path (`create_new_space`) because the undo tests build one without
     /// a `Ui`.
     fn show_new_space(&mut self, ui: &mut Ui, command: Command, origin: Point) -> Option<SpaceId> {
+        let fold = self.committed_window().new_space_fold;
         let id = self.config.desktop.next_space_id();
         let label = if matches!(command, Command::CreateLens { .. }) {
             "New lens"
@@ -160,7 +161,6 @@ impl App {
         // Not `commit`: a new space needs a window (`sync_windows`), not a
         // repaint.
         let applied = self.dispatch(command, origin).is_applied();
-        let fold = self.config.window.new_space_fold;
         if applied && fold != FoldSettings::default() {
             let _ = self.dispatch(Command::SetSpaceFold { id, fold }, origin);
         }
@@ -178,7 +178,7 @@ impl App {
 
     /// The configured size of a new space, clamped to its range.
     fn new_space_size(&self) -> Size {
-        let window = &self.config.window;
+        let window = self.committed_window();
         Size::new(
             window
                 .new_space_width

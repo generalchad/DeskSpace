@@ -255,7 +255,7 @@ impl App {
     /// a lens an empty name puts back its default title. `None` when nothing
     /// would change.
     pub(super) fn title_command(&self, id: SpaceId, typed: &str) -> Option<Command> {
-        let default = self.config.window.new_lens.title;
+        let default = self.committed_window().new_lens.title;
         let space = self.config.desktop.space(id)?;
         title_commit(space, typed, default, &self.profile)
     }

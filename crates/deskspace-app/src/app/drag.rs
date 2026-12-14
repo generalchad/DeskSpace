@@ -269,7 +269,7 @@ impl App {
     }
 
     fn update_snap_guides(&self, ui: &mut Ui, snapped: Option<SnappedPlacement>, suppress: bool) {
-        if suppress || !self.config.window.show_measuring_guides {
+        if suppress || !self.committed_window().show_measuring_guides {
             ui.set_snap_guides(None);
             return;
         }

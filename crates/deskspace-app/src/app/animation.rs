@@ -54,7 +54,7 @@ impl App {
     /// What `kind` plays going `way` now.
     pub(super) fn play(&self, kind: Kind, way: Way) -> Play {
         play_for(
-            &self.config.window.animations,
+            &self.committed_window().animations,
             self.system.animations(),
             self.animation_tweak,
             kind,
@@ -70,7 +70,7 @@ impl App {
 
     /// The configured stagger between spaces, stretched by the tweak's speed.
     fn stagger(&self) -> Duration {
-        let stagger_ms = self.config.window.animations.stagger_ms;
+        let stagger_ms = self.committed_window().animations.stagger_ms;
         self.animation_tweak
             .slow(Duration::from_millis(stagger_ms.into()))
     }
@@ -82,7 +82,7 @@ impl App {
         arrival: Arrival,
     ) -> Vec<(SpaceId, Play)> {
         let play = self.play(Kind::Startup, Way::In);
-        let animations = &self.config.window.animations;
+        let animations = &self.committed_window().animations;
         let delays = match arrival {
             Arrival::New => spaces.iter().map(|(id, _)| (*id, Duration::ZERO)).collect(),
             Arrival::Startup => {
@@ -119,7 +119,7 @@ impl App {
             return vec![Effect::QuitAfter(Vec::new())];
         }
         let play = self.play(Kind::Startup, Way::Out);
-        let animations = &self.config.window.animations;
+        let animations = &self.committed_window().animations;
         let plays = exit_delays(&spaces, animations.startup, self.stagger(), play.duration)
             .into_iter()
             .map(|(id, delay)| (id, Play { delay, ..play }))

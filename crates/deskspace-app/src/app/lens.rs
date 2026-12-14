@@ -328,7 +328,7 @@ impl App {
 
     /// The watches the model wants. Pure: the caller passes the Desktop folder
     /// it resolved, so the set is tested without the shell.
-    fn desired_watches(&self, desktop: Option<PathBuf>) -> HashMap<WatchKey, PathBuf> {
+    pub(super) fn desired_watches(&self, desktop: Option<PathBuf>) -> HashMap<WatchKey, PathBuf> {
         let mut wanted = HashMap::new();
         if let Some(directory) = desktop.filter(|_| self.layer_active()) {
             wanted.insert(WatchKey::Desktop, directory);

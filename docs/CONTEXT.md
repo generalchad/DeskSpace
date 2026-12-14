@@ -735,7 +735,11 @@ default in `Default`.
   applies the rest), and copies the saved config to
   `deskspace.toml.<import|reset>-<millis>.bak` (`ConfigStore::backup`); if
   that copy fails, or if saving the updated configuration fails, it rolls
-  hotkeys back and applies nothing. The `import-settings` verb runs the
+  hotkeys back and applies nothing. Ordinary saves and shutdown flushes swap
+  in the session's committed global settings (`Session::swap_global`) so
+  staged previews never reach disk or taint the `.bak` copy while file drops
+  and committed machine state still persist, and explicit export still writes
+  the displayed draft. The `import-settings` verb runs the
   same staging and Apply on a session no window shows
   (`App::apply_without_window`), keeping Start with Windows and Take over
   the desktop, so nothing asks, and reverting and alerting if backup,
@@ -1360,7 +1364,12 @@ in `ui.rs`. What spans them:
    config, a customized space's through `SetSpaceLook`. Repainting is deferred
    to `Timer::Preview`, which fires only once the message queue is idle, so a
    slider drag collapses into one restyle or re-flow per pause (all spaces for
-   a global edit, one for a space edit). Apply/OK change the hotkeys as
+   a global edit, one for a space edit). Pending `WindowSettings` preferences
+   read `App::committed_window` so unconfirmed edits (such as takeover or
+   update settings) wait for Apply, and ordinary saves and shutdown flushes
+   temporarily swap in the session's committed global baseline
+   (`Session::swap_global`) so previews never reach disk while committed file
+   moves and update bookkeeping still save. Apply/OK change the hotkeys as
    one set (`Hotkeys::apply`: two can swap keys, and a refusal leaves every
    binding as it was), write the configuration (`write_config_to`), and only
    after the write succeeds advance the Cancel baseline and run external

@@ -251,6 +251,19 @@ impl Session {
         }
     }
 
+    /// Swaps the global settings between `config` (the live preview) and
+    /// `self` (the committed baseline) in place, without copying `Desktop`'s
+    /// spaces or items. Calling it twice restores both sides identically.
+    pub fn swap_global(&mut self, config: &mut Config) {
+        std::mem::swap(&mut self.saved_theme, &mut config.theme);
+        std::mem::swap(&mut self.saved_window, &mut config.window);
+        std::mem::swap(&mut self.saved_layout, &mut config.desktop.layout);
+        std::mem::swap(&mut self.saved_typography, &mut config.typography);
+        if let Some(colors) = self.saved_recent_colors.as_mut() {
+            std::mem::swap(colors, &mut config.recent_colors);
+        }
+    }
+
     /// Takes a change made outside the window (the space's context menu,
     /// which commits at once) into the space's Cancel snapshot, so Cancel
     /// does not undo it.
@@ -640,5 +653,66 @@ mod tests {
         session.select_scope(scope, scope.kind(&config));
         session.select_page(Page::Folder);
         assert_eq!(session.page, Page::Folder);
+    }
+
+    #[test]
+    fn swap_global_swaps_committed_fields_and_round_trips() {
+        use deskspace_core::Backdrop;
+        use deskspace_core::typography::{Font, Role};
+
+        let (mut config, space_id) = config_with_space("Work");
+        config.recent_colors = vec![Color::rgb(1, 1, 1)];
+        let original_spaces = config.desktop.spaces().to_vec();
+        let original_config = config.clone();
+
+        let mut session = Session::new(&config);
+        config.theme.backdrop = Backdrop::Solid;
+        config.window.take_over_desktop = !original_config.window.take_over_desktop;
+        config.desktop.layout.gap = 20;
+        config
+            .typography
+            .set(Role::SpaceTitle, Font::new("Arial", 18.0, 700));
+        config.recent_colors = vec![Color::rgb(2, 2, 2)];
+
+        let preview_theme = config.theme.clone();
+        let preview_window = config.window.clone();
+        let preview_layout = config.desktop.layout;
+        let preview_typography = config.typography.clone();
+
+        // With `saved_recent_colors` unset (manual color pick), recent_colors
+        // stays untouched on `config`.
+        session.swap_global(&mut config);
+        assert_eq!(config.theme, original_config.theme);
+        assert_eq!(config.window, original_config.window);
+        assert_eq!(config.desktop.layout, original_config.desktop.layout);
+        assert_eq!(config.typography, original_config.typography);
+        assert_eq!(config.recent_colors, [Color::rgb(2, 2, 2)]);
+        assert_eq!(config.desktop.spaces(), original_spaces.as_slice());
+        assert_eq!(session.saved_theme, preview_theme);
+        assert_eq!(session.saved_window, preview_window);
+        assert_eq!(session.saved_layout, preview_layout);
+        assert_eq!(session.saved_typography, preview_typography);
+
+        session.swap_global(&mut config);
+        assert_eq!(config.theme, preview_theme);
+        assert_eq!(config.window, preview_window);
+        assert_eq!(config.desktop.layout, preview_layout);
+        assert_eq!(config.typography, preview_typography);
+        assert_eq!(session.saved_theme, original_config.theme);
+        assert_eq!(session.saved_window, original_config.window);
+
+        // With `saved_recent_colors` set (staged import/reset), recent_colors
+        // swaps too.
+        session.saved_recent_colors = Some(vec![Color::rgb(1, 1, 1)]);
+        config.recent_colors = vec![Color::rgb(9, 9, 9)];
+        session.swap_global(&mut config);
+        assert_eq!(config.recent_colors, [Color::rgb(1, 1, 1)]);
+        assert_eq!(
+            session.saved_recent_colors.as_deref(),
+            Some(&[Color::rgb(9, 9, 9)][..])
+        );
+        session.swap_global(&mut config);
+        assert_eq!(config.recent_colors, [Color::rgb(9, 9, 9)]);
+        assert_eq!(config.desktop.space(space_id).unwrap().title(), "Work");
     }
 }

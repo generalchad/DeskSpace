@@ -7279,3 +7279,4 @@ takes an id listed here or used anywhere above
 - **P59a.** Register a set of hotkeys together.
 - **P59b.** Advance the baseline only after a successful write.
 - **P59.** Make Apply recoverable (app, D47, D50).
+- **P60a.** Isolate global previews.

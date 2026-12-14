@@ -131,7 +131,7 @@ impl App {
     pub(in crate::app) fn desktop_takeover(&self) -> bool {
         self.layer
             .session_takeover
-            .unwrap_or(self.layer.takeover_flag || self.config.window.take_over_desktop)
+            .unwrap_or(self.layer.takeover_flag || self.committed_window().take_over_desktop)
     }
 
     /// Takes over the desktop, or gives it back, for this session only, as

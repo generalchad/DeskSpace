@@ -136,7 +136,7 @@ impl App {
         visibility_plan(
             self.hide_mode,
             self.peek.is_active(),
-            self.config.window.keep_loose_icons_visible,
+            self.committed_window().keep_loose_icons_visible,
         )
     }
 

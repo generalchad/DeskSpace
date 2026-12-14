@@ -593,4 +593,235 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn ordinary_saves_keep_global_previews_off_disk_across_import_and_reset() {
+        use deskspace_core::typography::{Font, Role};
+        use deskspace_core::{Backdrop, Color, Command, Rect};
+
+        for from in [Restore::Import, Restore::Reset] {
+            let root = scratch(match from {
+                Restore::Import => "isolate-import",
+                Restore::Reset => "isolate-reset",
+            });
+            let path = root.join("deskspace.toml");
+            let store = ConfigStore::with_path(&path);
+
+            let mut initial = Config::new();
+            initial.theme.backdrop = Backdrop::Solid;
+            initial.desktop.layout.gap = 20;
+            initial.recent_colors = vec![Color::rgb(1, 1, 1)];
+            initial.window.toggle_hotkey = "Ctrl+F1".to_owned();
+            initial.window.start_with_windows = false;
+            initial.window.take_over_desktop = false;
+            initial.window.keep_loose_icons_visible = false;
+            initial.window.check_for_updates = false;
+            initial.window.install_updates = false;
+            initial.window.prerelease_updates = false;
+            initial.window.icon_downloads = IconDownloads::Ask;
+            let space_id = crate::fixtures::create_space(
+                &mut initial.desktop,
+                "Work",
+                Rect::new(0, 0, 200, 200),
+            );
+            crate::fixtures::add_item(&mut initial.desktop, space_id, "C:/Temp/first.lnk");
+            write_config_to(&store, &initial).unwrap();
+
+            let mut app = App::new(initial.clone(), store, false);
+            let mut host = FakeApplyHost {
+                confirm: true,
+                ..FakeApplyHost::default()
+            };
+            app.hotkeys
+                .register_all(&mut host.registrar, &app.config.window);
+            app.settings_ui
+                .set_windowless(Some(Session::new(&app.config)));
+
+            let mut draft_pack = SettingsBackup::default();
+            if from == Restore::Import {
+                let mut imported = Config::new();
+                imported.theme.backdrop = Backdrop::Acrylic;
+                imported.desktop.layout.gap = 4;
+                imported
+                    .typography
+                    .set(Role::SpaceTitle, Font::new("Arial", 18.0, 700));
+                imported.recent_colors = vec![Color::rgb(9, 9, 9)];
+                imported.window.toggle_hotkey = "Ctrl+F11".to_owned();
+                imported.window.start_with_windows = true;
+                imported.window.take_over_desktop = true;
+                imported.window.keep_loose_icons_visible = true;
+                imported.window.check_for_updates = true;
+                imported.window.install_updates = true;
+                imported.window.prerelease_updates = true;
+                imported.window.icon_downloads = IconDownloads::Allowed;
+                draft_pack = SettingsBackup::new("Imported", &imported);
+            }
+            {
+                let session = app.settings_ui.session_mut().unwrap();
+                stage_backup(&mut app.config, session, &draft_pack, from);
+            }
+
+            // Pending system preferences must not act before Apply.
+            assert!(!app.desktop_takeover());
+            assert!(!app.layer_active());
+            assert!(
+                app.desired_watches(Some(PathBuf::from("C:/Users/me/Desktop")))
+                    .is_empty()
+            );
+            assert!(!app.committed_window().keep_loose_icons_visible);
+            assert!(!app.committed_window().check_for_updates);
+            assert_eq!(app.committed_window().icon_downloads, IconDownloads::Ask);
+
+            // Commit a file drop, a space move, and update bookkeeping during preview.
+            let moved_rect = Rect::new(40, 60, 220, 240);
+            assert!(
+                app.dispatch(
+                    Command::SetSpaceRect {
+                        id: space_id,
+                        rect: moved_rect,
+                    },
+                    moved_rect.center()
+                )
+                .is_applied()
+            );
+            crate::fixtures::add_item(&mut app.config.desktop, space_id, "C:/Temp/dropped.lnk");
+            let expected_rect = app.config.desktop.space(space_id).unwrap().rect();
+            assert_ne!(expected_rect, Rect::new(0, 0, 200, 200));
+            app.update_committed_window(|window| {
+                window.last_update_check = Some(1_700_000_000);
+                window.skipped_version = Some("9.9.9".to_owned());
+            });
+
+            // Trigger both an ordinary save and the shutdown-style write BEFORE Cancel.
+            assert!(app.save_with(write_config_to, |_, _| panic!("unexpected save alert")));
+            app.write_config().unwrap();
+
+            let on_disk = app.store.load().unwrap();
+            let space_on_disk = on_disk.desktop.space(space_id).unwrap();
+            assert_eq!(space_on_disk.items().len(), 2, "dropped item saved");
+            assert_eq!(
+                space_on_disk.items()[1].path,
+                PathBuf::from("C:/Temp/dropped.lnk")
+            );
+            assert_eq!(space_on_disk.rect(), expected_rect, "moved space saved");
+            assert_eq!(on_disk.window.last_update_check, Some(1_700_000_000));
+            assert_eq!(on_disk.window.skipped_version.as_deref(), Some("9.9.9"));
+            assert_eq!(on_disk.theme, initial.theme, "draft theme stayed off disk");
+            assert_eq!(on_disk.desktop.layout, initial.desktop.layout);
+            assert_eq!(on_disk.typography, initial.typography);
+            assert_eq!(on_disk.recent_colors, initial.recent_colors);
+            assert!(!on_disk.window.take_over_desktop);
+            assert!(!on_disk.window.start_with_windows);
+            assert_eq!(on_disk.window.toggle_hotkey, "Ctrl+F1");
+
+            // Explicit export still writes the displayed draft.
+            let exported = settings::backup_to_export(
+                &app.config,
+                app.settings_ui.session().unwrap(),
+                "Draft",
+            );
+            assert_eq!(exported.theme, draft_pack.theme);
+            assert_eq!(
+                exported.window.toggle_hotkey,
+                draft_pack.window.toggle_hotkey
+            );
+
+            // Apply writes a pre-Apply backup of the committed config (including the
+            // drop and update bookkeeping), then commits the draft on disk.
+            let post = app
+                .apply_settings_with(&mut host, App::back_up_store, write_config_to)
+                .expect("apply commits");
+            assert!(post.takeover);
+            assert!(app.desktop_takeover());
+
+            let prefix = format!("deskspace.toml.{}-", from.reason());
+            let backup_path = std::fs::read_dir(&root)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .find(|entry| {
+                    entry
+                        .file_name()
+                        .is_some_and(|name| name.to_string_lossy().starts_with(&prefix))
+                })
+                .expect("pre-apply backup created");
+            let backup = ConfigStore::with_path(&backup_path).load().unwrap();
+            assert_eq!(backup.theme, initial.theme);
+            assert_eq!(backup.desktop.layout, initial.desktop.layout);
+            assert_eq!(backup.recent_colors, initial.recent_colors);
+            assert!(!backup.window.take_over_desktop);
+            assert_eq!(backup.window.toggle_hotkey, "Ctrl+F1");
+            assert_eq!(backup.desktop.space(space_id).unwrap().items().len(), 2);
+            assert_eq!(backup.window.last_update_check, Some(1_700_000_000));
+            assert_eq!(backup.window.skipped_version.as_deref(), Some("9.9.9"));
+
+            let committed = app.store.load().unwrap();
+            assert_eq!(committed.theme, draft_pack.theme);
+            assert_eq!(committed.desktop.layout, draft_pack.layout);
+            assert_eq!(committed.recent_colors, draft_pack.recent_colors);
+            assert!(committed.window.take_over_desktop);
+            assert_eq!(
+                committed.window.toggle_hotkey,
+                draft_pack.window.toggle_hotkey
+            );
+            assert_eq!(committed.desktop.space(space_id).unwrap().items().len(), 2);
+            assert_eq!(committed.window.last_update_check, Some(1_700_000_000));
+            assert_eq!(committed.window.skipped_version.as_deref(), Some("9.9.9"));
+
+            let _ = std::fs::remove_dir_all(&root);
+        }
+    }
+
+    #[test]
+    fn cancel_and_clean_exit_after_drop_keep_committed_work_and_drop_preview() {
+        use deskspace_core::{Backdrop, Color, Rect};
+
+        let root = scratch("isolate-cancel");
+        let store = ConfigStore::with_path(root.join("deskspace.toml"));
+        let mut initial = Config::new();
+        initial.theme.backdrop = Backdrop::Solid;
+        initial.recent_colors = vec![Color::rgb(1, 1, 1)];
+        initial.window.take_over_desktop = false;
+        let space_id =
+            crate::fixtures::create_space(&mut initial.desktop, "Work", Rect::new(0, 0, 200, 200));
+        write_config_to(&store, &initial).unwrap();
+
+        let mut app = App::new(initial.clone(), store, false);
+        app.settings_ui
+            .set_windowless(Some(Session::new(&app.config)));
+
+        let mut imported = Config::new();
+        imported.theme.backdrop = Backdrop::Clear;
+        imported.recent_colors = vec![Color::rgb(9, 9, 9)];
+        imported.window.take_over_desktop = true;
+        let pack = SettingsBackup::new("Imported", &imported);
+        {
+            let session = app.settings_ui.session_mut().unwrap();
+            stage_backup(&mut app.config, session, &pack, Restore::Import);
+        }
+
+        crate::fixtures::add_item(&mut app.config.desktop, space_id, "C:/Temp/dropped.lnk");
+        app.update_committed_window(|window| {
+            window.last_update_check = Some(1_700_000_123);
+        });
+        assert!(app.save_with(write_config_to, |_, _| panic!("unexpected alert")));
+
+        // Cancel discards the preview while preserving the drop and bookkeeping.
+        let session = app.settings_ui.session.take().unwrap();
+        session.revert(&mut app.config);
+        assert_eq!(app.config.theme, initial.theme);
+        assert_eq!(app.config.recent_colors, initial.recent_colors);
+        assert!(!app.config.window.take_over_desktop);
+        assert_eq!(app.config.window.last_update_check, Some(1_700_000_123));
+        assert_eq!(app.config.desktop.space(space_id).unwrap().items().len(), 1);
+
+        // Clean exit flush writes the reverted state + drop + bookkeeping.
+        app.write_config().unwrap();
+        let on_disk = app.store.load().unwrap();
+        assert_eq!(on_disk.theme, initial.theme);
+        assert!(!on_disk.window.take_over_desktop);
+        assert_eq!(on_disk.window.last_update_check, Some(1_700_000_123));
+        assert_eq!(on_disk.desktop.space(space_id).unwrap().items().len(), 1);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

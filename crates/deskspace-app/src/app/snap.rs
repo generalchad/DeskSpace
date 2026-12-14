@@ -56,7 +56,7 @@ impl App {
         } else {
             self.grid_for(id).scaled_with_title(scale, scale).snap
         };
-        let space_snap = !bypass && self.config.window.snap_to_spaces;
+        let space_snap = !bypass && self.committed_window().snap_to_spaces;
         SnapOptions::for_scale(grid_step, space_snap, scale)
     }
 

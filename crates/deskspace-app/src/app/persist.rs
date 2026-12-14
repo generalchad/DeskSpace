@@ -90,7 +90,7 @@ impl App {
         write: impl FnOnce(&ConfigStore, &Config) -> Result<(), String>,
         alert: impl FnOnce(&str, &str),
     ) -> bool {
-        match write(&self.store, &self.config) {
+        match self.with_committed_config(write) {
             Ok(()) => {
                 self.autosave.reported_failure = false;
                 true
@@ -105,8 +105,25 @@ impl App {
         }
     }
 
-    fn write_config(&self) -> Result<(), String> {
-        write_config_to(&self.store, &self.config)
+    /// Runs `write` with the committed global settings temporarily swapped into
+    /// `self.config`, keeping live Settings previews out of ordinary saves and
+    /// shutdown flushes without cloning `Desktop`.
+    fn with_committed_config<R>(&mut self, write: impl FnOnce(&ConfigStore, &Config) -> R) -> R {
+        let swapped = if let Some(session) = self.settings_ui.session_mut() {
+            session.swap_global(&mut self.config);
+            true
+        } else {
+            false
+        };
+        let result = write(&self.store, &self.config);
+        if swapped && let Some(session) = self.settings_ui.session_mut() {
+            session.swap_global(&mut self.config);
+        }
+        result
+    }
+
+    pub(super) fn write_config(&mut self) -> Result<(), String> {
+        self.with_committed_config(write_config_to)
     }
 
     /// Defers a configuration write until the user pauses, restarting the

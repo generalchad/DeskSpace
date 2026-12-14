@@ -291,7 +291,7 @@ impl App {
             px: self.current_space_icon_px(id),
             mode: view.mode,
             has_override: view.icon_size.is_some(),
-            switches_views: self.config.window.zoom_switches_views,
+            switches_views: self.committed_window().zoom_switches_views,
         })
     }
 
@@ -465,6 +465,9 @@ impl App {
             return Vec::new();
         }
         self.config.theme.icon_size = size;
+        if let Some(session) = self.settings_ui.session_mut() {
+            session.saved_theme.icon_size = size;
+        }
         vec![
             Effect::RelayoutAll,
             Effect::ScheduleSave,

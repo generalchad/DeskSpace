@@ -139,7 +139,7 @@ impl App {
     /// on `Started` and when Settings applies a change; the timer reschedules
     /// itself.
     pub(super) fn sync_update_schedule(&mut self, ui: &mut Ui) {
-        if self.config.window.check_for_updates && deskspace_update::is_configured() {
+        if self.committed_window().check_for_updates && deskspace_update::is_configured() {
             Self::set_timer(ui, Timer::Update, UPDATE_FIRST_DELAY_MS);
         } else {
             Self::clear_timer(ui, Timer::Update);
@@ -149,12 +149,12 @@ impl App {
     /// The hourly tick: check whether a day has passed and start a check. The
     /// timer is re-armed either way so the schedule keeps ticking.
     pub(super) fn on_update_timer(&mut self, ui: &mut Ui) {
-        if !self.config.window.check_for_updates {
+        if !self.committed_window().check_for_updates {
             Self::clear_timer(ui, Timer::Update);
             return;
         }
         Self::set_timer(ui, Timer::Update, UPDATE_TICK_MS);
-        if check_due(self.config.window.last_update_check, now_unix()) {
+        if check_due(self.committed_window().last_update_check, now_unix()) {
             self.start_update_check(ui, false);
         }
     }
@@ -175,7 +175,7 @@ impl App {
         let (sender, receiver) = mpsc::channel();
         self.update.receiver = Some(receiver);
         self.update.manual = manual;
-        let channel = if self.config.window.prerelease_updates {
+        let channel = if self.committed_window().prerelease_updates {
             Channel::PreRelease
         } else {
             Channel::Stable
@@ -197,7 +197,8 @@ impl App {
         let Ok(Message::Checked(result)) = receiver.recv() else {
             return;
         };
-        self.config.window.last_update_check = Some(now_unix());
+        let checked_at = now_unix();
+        self.update_committed_window(|window| window.last_update_check = Some(checked_at));
         self.schedule_save(ui);
         match *result {
             Err(error) => {
@@ -226,12 +227,13 @@ impl App {
     /// user skipped.
     fn offer_update(&mut self, ui: &mut Ui, available: Available, manual: bool) {
         if !manual
-            && self.config.window.skipped_version.as_deref() == Some(available.version.as_str())
+            && self.committed_window().skipped_version.as_deref()
+                == Some(available.version.as_str())
         {
             return;
         }
         let installed = deskspace_update::is_installed();
-        if !manual && installed && self.config.window.install_updates {
+        if !manual && installed && self.committed_window().install_updates {
             tracing::info!(version = available.version, "downloading update");
             self.update.available = Some(Arc::new(available));
             self.start_update_download(ui, DownloadReason::Automatic);
@@ -254,7 +256,10 @@ impl App {
             }
             0 => ui.open_url(&available.page_url),
             2 => {
-                self.config.window.skipped_version = Some(available.version.clone());
+                let version = available.version.clone();
+                self.update_committed_window(|window| {
+                    window.skipped_version = Some(version.clone())
+                });
                 self.schedule_save(ui);
             }
             _ => {}
@@ -332,7 +337,7 @@ impl App {
     /// Turning automatic installs off stops the poll but keeps the package,
     /// so the tray can still offer it.
     pub(super) fn on_update_idle_timer(&mut self, ui: &mut Ui) {
-        if self.update.ready.is_none() || !self.config.window.install_updates {
+        if self.update.ready.is_none() || !self.committed_window().install_updates {
             Self::clear_timer(ui, Timer::UpdateIdle);
             return;
         }

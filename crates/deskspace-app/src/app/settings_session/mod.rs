@@ -8,7 +8,7 @@ pub(super) use apply_cancel::{ApplyHost, PostApply};
 
 use std::path::PathBuf;
 
-use deskspace_config::{PackKind, ThemeFile};
+use deskspace_config::{PackKind, ThemeFile, WindowSettings};
 use deskspace_core::geometry::Point;
 use deskspace_core::{Command, ItemKind, Space, SpaceId, SpaceLook, UnavailableReason};
 use deskspace_platform::{
@@ -65,6 +65,10 @@ impl SettingsUi {
         self.session.is_some()
     }
 
+    pub(super) fn session(&self) -> Option<&Session> {
+        self.session.as_ref()
+    }
+
     pub(super) fn session_mut(&mut self) -> Option<&mut Session> {
         self.session.as_mut()
     }
@@ -102,6 +106,26 @@ fn settings_lens_icons(
 }
 
 impl App {
+    /// The committed `WindowSettings` in force: the session's saved baseline
+    /// while Settings is open, otherwise `self.config.window`. Use this for
+    /// pending preferences and background callbacks or timers so an unapplied
+    /// draft never takes effect before Apply.
+    pub(super) fn committed_window(&self) -> &WindowSettings {
+        self.settings_ui
+            .session()
+            .map_or(&self.config.window, |session| &session.saved_window)
+    }
+
+    /// Updates a committed `WindowSettings` field (such as update bookkeeping
+    /// or icon-download consent) in both the live config and an open session's
+    /// saved baseline so ordinary saves, Cancel, and Apply all preserve it.
+    pub(super) fn update_committed_window(&mut self, mut edit: impl FnMut(&mut WindowSettings)) {
+        edit(&mut self.config.window);
+        if let Some(session) = self.settings_ui.session_mut() {
+            edit(&mut session.saved_window);
+        }
+    }
+
     /// Deletes the space shown in the settings window, from the header's
     /// "Delete space" button. Deletion is immediate and Cancel does not bring
     /// the space back, matching the space menu. The window falls back to

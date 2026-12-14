@@ -360,7 +360,7 @@ impl App {
     pub(in crate::app) fn icon_step(&self, spec: &'static IconSetSpec) -> IconStep {
         next_step(
             self.space_icons.state(spec.prefix),
-            self.config.window.icon_downloads,
+            self.committed_window().icon_downloads,
             self.space_icons.asked(),
             deskspace_update::is_configured(),
         )
@@ -384,11 +384,13 @@ impl App {
             &["Download icons", "No thanks"],
             0,
         ) == Some(0);
-        self.config.window.icon_downloads = if allowed {
+        let consent = if allowed {
             IconDownloads::Allowed
         } else {
             IconDownloads::Declined
         };
+        self.update_committed_window(|window| window.icon_downloads = consent);
+        self.refresh_settings(ui);
         self.schedule_save(ui);
         if allowed {
             for spec in SpaceIcons::sets_in_use(self.config.desktop.spaces()) {
@@ -579,7 +581,7 @@ impl App {
                 Some(format!("The icons could not be loaded: {error}"))
             }
             Some(SetState::Missing) => Some(
-                if self.config.window.icon_downloads == IconDownloads::Declined {
+                if self.committed_window().icon_downloads == IconDownloads::Declined {
                     "Icon downloads are off. Turn them on in Settings > General."
                 } else {
                     "The icons are not downloaded yet."
