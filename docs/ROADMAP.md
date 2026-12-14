@@ -1741,10 +1741,15 @@ v0.2.4 (animations, F-33, and the debug window, F-61), v0.3.0
 first release with an update feed; section 6 lists it), v0.3.1
 (2026-12-01, post-v0.3.0 fixes, Burn and CRT animation improvements, Scroll,
 and Settings regrouping), v0.3.2 (2026-12-01, Win+D and Aero Peek
-protection and centered update dialogs), and v0.4.0 (2026-12-09, tab groups,
+protection and centered update dialogs), v0.4.0 (2026-12-09, tab groups,
 filter tabs, per-space pagination tabs, space alignment and measuring guides,
 thumbnails, per-space zoom, Peek overlay, inline `Ctrl+F` filter, OneDrive
-status, smart lenses, Magic lamp, and Black hole). Takeover ships
+status, smart lenses, Magic lamp, and Black hole), and v0.4.1 (2026-12-13,
+Quick-hide, Fold open modes and compact bar, Mica backdrop and frosted Acrylic,
+Privacy mode and screen-capture hiding, scripting verbs, settings backup and
+reset, shortcuts-first spaces, multi-item context menu and merged Properties,
+pre-release update channel, Magic lamp Genie curves, and recovery/filter
+fixes). Takeover ships
 opt-in (D8, D9). v0.3.0 followed the pre-release v0.3.0-alpha.1
 (2026-11-05). It was tagged (maintainer) with every fix of its gate landed
 and the gate's checks still open: the lens, file, undo, install, and update
@@ -2225,10 +2230,14 @@ with a report and an undo.
   2026-10-31). It also ships everything else built since v0.2.4: undo (D11),
   drawn shadows (D15), theme files (F-58), space icons (D16), the settings
   window's polish (D26), and the first update feed (D6).
-- **v0.4** (`v0.4.0` shipped 2026-12-09): tab groups and per-space tabs,
+- **v0.4** (`v0.4.0`–`v0.4.1`, section 4): tab groups and per-space tabs,
   space alignment and live measuring guides, thumbnails, per-space zoom, Peek
   overlay, inline search/filter, OneDrive sync status, smart lenses, Magic lamp,
-  Black hole, and `Win+D`/DPI polish; remaining M5/M6 items stay tracked below.
+  Black hole, and `Win+D`/DPI polish (`v0.4.0`), plus Quick-hide, Fold open
+  modes and compact bar, Mica backdrop and frosted Acrylic, Privacy mode and
+  screen-capture hiding, scripting verbs, settings backup and reset,
+  shortcuts-first spaces, multi-item menus/Properties, pre-release updates,
+  and reliability fixes (`v0.4.1`); remaining M5/M6 items stay tracked below.
 - **v0.5 "Rooms"**: M6, M7.
 - **v1.0**: M8.
 - **Translation (M9)** is not yet assigned to a release. Extraction (item 2)
@@ -2282,7 +2291,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-30 | Settings and menu theme override | M3 | Done; check pending |
 | F-31 | Sort items in normal spaces | M3, M4 | Done: Explorer's Sort by (W14) and Keep sorted (W15); check pending (`TASKS.md` V: W15) |
 | F-32 | Hover opacity | M5 | Open |
-| F-33 | Animations: startup and exit, hide/show, new space, delete, fold | M5 | Partial: built for Startup, Delete, and Fold with the effects in `EFFECTS` (D12; `TASKS.md` section T), awaiting the on-screen checks in section V; Bounce and Scroll are built and await their checks (T19-T20); Magic lamp is ready (T21) |
+| F-33 | Animations: startup and exit, hide/show, new space, delete, fold | M5 | Partial: built for Startup, Delete, and Fold with the effects in `EFFECTS` (D12; `TASKS.md` section T), awaiting the on-screen checks in section V; Bounce and Scroll are built and await their checks (T19-T20); Magic lamp and Black hole are built and await their checks |
 | F-34 | Start with Windows | M3, M8 | Done; check pending |
 | F-35 | Snap to other spaces | M6 | Built (`D21`, `WindowSettings::snap_to_spaces`, `snap.rs`); check pending (`TASKS.md` section V: `F-35, F-66 (D21)`) |
 | F-36 | Explorer-parity drag (move default, OLE drop target, right-button drag per D9) | M2 | Done (G5a-G5c); check pending |

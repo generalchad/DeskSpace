@@ -7,6 +7,13 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-13
+
+### Known issues
+
+- The builds are not code-signed yet, so Windows SmartScreen warns before the
+  first run.
+
 ### Added
 
 - **Pre-release updates**: "Get pre-release updates" on Settings > Updates & About offers pre-releases as well as stable releases, for every check, automatic or not. Off by default.
@@ -15,9 +22,7 @@ Notable changes to DeskSpace, newest first. The format follows
 - **Mica backdrop**: added **Mica** (`"wallpaper"`) in Background material settings, sampling and blurring the monitor's desktop wallpaper with light/dark luminosity stabilization and the space's Tint color and opacity on both Windows 11 and Windows 10 (falling back to solid theme tint when Transparency effects are off), updating live on move, resize, display change, or wallpaper change.
 - **Distinct Acrylic and Blur backdrops**: on Windows 11 Composition, **Acrylic (frosted)** now adds a subtle frosted noise grain and luminosity veil over the live blur, keeping **Blur** clean and grain-free.
 - **Privacy mode and Hide from screen capture**: a space's right-click menu has a **Privacy** submenu, and its View page in Settings a Privacy card. **Privacy mode** blurs the space's icons and shows its names, Details columns, and group headers as plain bars until the pointer is over it; moving into a menu, renaming, or working with the keyboard keeps it revealed, and it hides again shortly after the pointer leaves. No item tooltips show while it is hidden. **Privacy mode for all spaces** (tray menu, Settings > General, or a hotkey) does the same for every space and lens until DeskSpace exits; the desktop's own icons are never hidden. Settings > General also chooses what Privacy mode hides: **Blur icons**, **Hide item names and details**, **Hide titles and tabs** (off by default), and whether pointing at a space shows it. **Hide from screen capture** keeps a space, its shadow, and its animations out of screenshots and screen sharing while it stays on your screen (Windows 10 version 2004 or later; not for desktop-hosted spaces, `--placement desktop-background` or `desktop-foreground`).
-
 - **Scripting verbs**: `deskspace --verb show`, `--verb hide`, `--verb new-space`, and `--verb settings` ask the running DeskSpace to show or hide its spaces, open a new space, or open Settings, so scripts and hotkey tools can drive it; with none running, DeskSpace starts and does it, starting hidden for `hide`. An unknown verb, or a running DeskSpace that refuses or does not answer, ends the command with an error instead of starting a second copy. `--show`, `--new-space`, and `--settings` work as before. `--verb apply-theme <file>` gives All spaces the look in a theme file and keeps it; a space with its own look keeps that. `--verb export-settings <file>` writes DeskSpace's settings to a file, replacing it, and `--verb import-settings <file>` applies a settings file at once, keeping a `.bak` of the previous configuration and leaving Start with Windows and Take over the desktop as they are; a file that does not load ends the command with an error before anything changes.
-
 - **Settings backup and reset**: Settings > DeskSpace > General has a **Backup and reset** card. **Export settings…** saves DeskSpace's settings (theme, grid, fonts, recent colors, hotkeys, animations, and preferences, never your spaces) to a `.deskspace-settings.toml` file; **Import settings…** and **Reset to defaults** preview at once and Cancel undoes them. Apply keeps a timestamped `.bak` of the previous configuration and asks before an import or reset turns Start with Windows or Take over the desktop on or off.
 
 ### Changed
@@ -646,7 +651,8 @@ The first public release (preceded by `0.2.0-alpha.1` the same day).
   settings window with live preview.
 - A portable zip and an NSIS installer.
 
-[Unreleased]: https://github.com/generalchad/DeskSpace/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/generalchad/DeskSpace/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/generalchad/DeskSpace/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/generalchad/DeskSpace/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/generalchad/DeskSpace/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/generalchad/DeskSpace/compare/v0.3.0...v0.3.1
