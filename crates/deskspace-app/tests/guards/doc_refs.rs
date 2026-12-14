@@ -21,6 +21,7 @@ const DOCS: &[&str] = &[
     "CONTRIBUTING.md",
     "AGENTS.md",
     "RELEASING.md",
+    "CODE_SIGNING_POLICY.md",
     "SECURITY.md",
     "docs/ENGINEERING.md",
     "docs/CONTEXT.md",

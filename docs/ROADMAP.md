@@ -211,12 +211,14 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Portable zip:* the same opt-in check, but notify only. It offers to open
     the release page and never replaces its own files.
   - *Signing:* SignPath Foundation (free for open source), wired into
-    `release.yml` through `cargo-packager`'s `windows.signCommand`. Signing
-    ships before or together with auto-update. Amended 2026-10-31
-    (maintainer): the update feed turns on in v0.3.0, ahead of signing. The
-    minisign signature already proves an update is ours, and waiting would
-    tie the release to SignPath's approval. Installers show SmartScreen's
-    warning until R10 lands.
+    `release.yml` via `signpath/github-action-submit-signing-request@v3`
+    (asynchronous two-stage signing for `deskspace.exe`,
+    `deskspace-watchdog.exe`, and the NSIS installer, before minisign), gated
+    on Actions secrets until SignPath Foundation approves the application.
+    Amended 2026-10-31 (maintainer): the update feed turns on in v0.3.0, ahead
+    of signing. The minisign signature already proves an update is ours, and
+    waiting would tie the release to SignPath's approval. Installers show
+    SmartScreen's warning until R10 lands.
 
 - **D7. Desktop takeover model (2026-10-10).**
   - The desktop's loose icons - the Desktop-folder files that are not in any

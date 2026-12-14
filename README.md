@@ -90,7 +90,7 @@ Download the latest release from the [Releases page](https://github.com/generalc
 | **Installer** *(recommended)* | `deskspace_<version>_x64-setup.exe` | Per-user install with Start menu entry, uninstaller, and signed in-app auto-updates. |
 | **Portable ZIP** | `deskspace-v<version>-x86_64-pc-windows-msvc.zip` | Extract anywhere and run `deskspace.exe` (keep `deskspace-watchdog.exe` beside it). Verify with the `.sha256` file. |
 
-> **Note:** Releases are not code-signed yet, so Windows SmartScreen may warn on first launch. Choose **More info**, then **Run anyway**.
+> **Note:** Releases are not code-signed yet while SignPath Foundation approval is pending (see [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md)), so Windows SmartScreen may warn on first launch. Choose **More info**, then **Run anyway**.
 
 ## Controls
 
@@ -232,6 +232,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the development loop, test suite, a
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to report bugs and contribute changes |
 | [`AGENTS.md`](AGENTS.md) | A brief for automated agents (points to the above) |
 | [`RELEASING.md`](RELEASING.md) | How to cut a release, and the versioning policy |
+| [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md) | Code signing policy and download verification (SignPath Foundation) |
 | [`SECURITY.md`](SECURITY.md) | Supported versions and how to report a vulnerability privately |
 | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) | The Contributor Covenant this project follows |
 

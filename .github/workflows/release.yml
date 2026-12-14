@@ -34,7 +34,68 @@ jobs:
         env:
           RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=. --remap-path-prefix=C:\Users\runneradmin\.cargo=cargo
         run: cargo build --release --locked -p deskspace-app
-      # The installer is unsigned until SignPath is wired in (TASKS R10).
+      - name: Check for SignPath configuration
+        id: signpath
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+        run: |
+          $enabled = if ($env:SIGNPATH_API_TOKEN -and $env:SIGNPATH_ORGANIZATION_ID) { 'true' } else { 'false' }
+          "enabled=$enabled" >> $env:GITHUB_OUTPUT
+      - name: Stage unsigned binaries for SignPath
+        if: ${{ steps.signpath.outputs.enabled == 'true' }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force signpath-unsigned-binaries | Out-Null
+          Copy-Item target/release/deskspace.exe, target/release/deskspace-watchdog.exe -Destination signpath-unsigned-binaries
+      - name: Upload unsigned binaries for SignPath
+        id: upload_unsigned_binaries
+        if: ${{ steps.signpath.outputs.enabled == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-binaries
+          path: signpath-unsigned-binaries
+          retention-days: 1
+      - name: Sign binaries with SignPath
+        if: ${{ steps.signpath.outputs.enabled == 'true' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'deskspace' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_BINARIES_ARTIFACT_CONFIG || 'binaries' }}
+          github-artifact-id: ${{ steps.upload_unsigned_binaries.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signpath-signed-binaries
+      - name: Install and verify signed binaries
+        if: ${{ steps.signpath.outputs.enabled == 'true' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $searchRoot = 'signpath-signed-binaries'
+          $zips = @(Get-ChildItem -Path $searchRoot -Filter '*.zip' -File -Recurse)
+          if ($zips.Count -gt 0) {
+            $extractDir = Join-Path $searchRoot 'extracted'
+            New-Item -ItemType Directory -Force $extractDir | Out-Null
+            foreach ($zip in $zips) {
+              Expand-Archive -Path $zip.FullName -DestinationPath $extractDir -Force
+            }
+            $searchRoot = $extractDir
+          }
+          foreach ($name in @('deskspace.exe', 'deskspace-watchdog.exe')) {
+            $found = @(Get-ChildItem -Path $searchRoot -Filter $name -File -Recurse)
+            if ($found.Count -ne 1) {
+              throw "Expected 1 signed $name under $searchRoot, found $($found.Count)"
+            }
+            $signed = $found[0]
+            $sig = Get-AuthenticodeSignature -FilePath $signed.FullName
+            if ($sig.Status -ne 'Valid') {
+              throw "Signature check failed for $($signed.FullName): $($sig.Status)"
+            }
+            Copy-Item -Path $signed.FullName -Destination "target/release/$name" -Force
+          }
       - name: Install cargo-packager
         run: cargo install cargo-packager --locked --version 0.11.8
       - name: Build installer
@@ -44,6 +105,51 @@ jobs:
           $setup = Get-ChildItem target/release/*-setup.exe | Select-Object -First 1
           if (-not $setup) { throw "cargo-packager produced no NSIS setup.exe" }
           "SETUP=$($setup.FullName)" >> $env:GITHUB_ENV
+      - name: Upload unsigned installer for SignPath
+        id: upload_unsigned_installer
+        if: ${{ steps.signpath.outputs.enabled == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer
+          path: ${{ env.SETUP }}
+          retention-days: 1
+      - name: Sign installer with SignPath
+        if: ${{ steps.signpath.outputs.enabled == 'true' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'deskspace' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_ARTIFACT_CONFIG || 'installer' }}
+          github-artifact-id: ${{ steps.upload_unsigned_installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signpath-signed-installer
+      - name: Install and verify signed installer
+        if: ${{ steps.signpath.outputs.enabled == 'true' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $searchRoot = 'signpath-signed-installer'
+          $zips = @(Get-ChildItem -Path $searchRoot -Filter '*.zip' -File -Recurse)
+          if ($zips.Count -gt 0) {
+            $extractDir = Join-Path $searchRoot 'extracted'
+            New-Item -ItemType Directory -Force $extractDir | Out-Null
+            foreach ($zip in $zips) {
+              Expand-Archive -Path $zip.FullName -DestinationPath $extractDir -Force
+            }
+            $searchRoot = $extractDir
+          }
+          $found = @(Get-ChildItem -Path $searchRoot -Filter '*-setup.exe' -File -Recurse)
+          if ($found.Count -ne 1) {
+            throw "Expected 1 signed *-setup.exe under $searchRoot, found $($found.Count)"
+          }
+          $signed = $found[0]
+          $sig = Get-AuthenticodeSignature -FilePath $signed.FullName
+          if ($sig.Status -ne 'Valid') {
+            throw "Signature check failed for $($signed.FullName): $($sig.Status)"
+          }
+          Copy-Item -Path $signed.FullName -Destination $env:SETUP -Force
       # `secrets` cannot be used in an `if` expression, so this step alone
       # reads the key and reports only whether it exists.
       - name: Check for the signing key

@@ -1708,8 +1708,12 @@ section numbers stable.
 - **Packaging, signing, and auto-update.** Policy: ROADMAP D6; release steps
   and what `release.yml` publishes: `RELEASING.md`. In the code:
   - The installer is per user, installs to `%LocalAppData%\DeskSpace.App`
-    (apart from the stored files under `%LocalAppData%\DeskSpace`), and is
-    unsigned until R10. It is built by the CI-only `cargo-packager` from
+    (apart from the stored files under `%LocalAppData%\DeskSpace`), and ships
+    unsigned until R10 completes. `.github/workflows/release.yml` includes
+    secret-gated SignPath Foundation signing steps (for `deskspace.exe`,
+    `deskspace-watchdog.exe`, and the NSIS installer, before minisign and zip
+    packaging) that stay inactive until the SignPath secrets are configured
+    after approval. It is built by the CI-only `cargo-packager` from
     `[package.metadata.packager]` in `crates/deskspace-app/Cargo.toml` and the
     vendored `packaging/nsis/installer.nsi`.
   - Auto-update (F-45, `deskspace-update`, driven by `app/update.rs`) is

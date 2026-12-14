@@ -1822,13 +1822,15 @@ Each needs design work first. Ids are `R`-numbered so they do not collide with
 the ROADMAP decision ids (`D1`-`D9`).
 
 - **R7. On-screen verification pass** (maintainer). The list is section V.
-- **R10. Code signing (maintainer, ROADMAP M8 item 3, D6).** Apply to
-  SignPath Foundation (an OSI license, which Apache-2.0 is, and a public
-  repository and build). Add their GitHub Actions integration to
-  `release.yml`: sign `deskspace.exe` before both the zip and the installer,
-  and the installer through cargo-packager's `windows.signCommand` (a shell
-  command with `%1` for the path); credentials as Actions secrets. The
-  update feed does not wait for this (D6, amended 2026-10-31), so until it
+- **R10. Code signing (maintainer, ROADMAP M8 item 3, D6).** `CODE_SIGNING_POLICY.md`
+  and the secret-gated two-stage SignPath steps in `release.yml` are in place.
+  Remaining maintainer steps: apply to SignPath Foundation (an OSI license,
+  which Apache-2.0 is, and a public repository and build) referencing
+  `CODE_SIGNING_POLICY.md`; create the `binaries` and `installer` artifact
+  configurations in SignPath; add `SIGNPATH_API_TOKEN` and
+  `SIGNPATH_ORGANIZATION_ID` as Actions secrets (and optional slug variables if
+  needed, per `RELEASING.md`); and verify a signed release on a clean machine.
+  The update feed does not wait for this (D6, amended 2026-10-31), so until it
   lands unsigned updates trigger SmartScreen on every version.
 - **R11. Windows 11 top-level context menu (ROADMAP M8 item 4).** Needs R10;
   M2 may make it unnecessary.
