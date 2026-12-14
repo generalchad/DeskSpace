@@ -13,6 +13,10 @@ Notable changes to DeskSpace, newest first. The format follows
   icons with Explorer is preserved. Turn off **Take over the desktop** in
   Settings > DeskSpace > Desktop to use Explorer's icons.
 
+### Fixed
+
+- Two hotkeys can now swap keys in one Apply. If one hotkey cannot be registered, Apply leaves every hotkey as it was, instead of keeping the ones changed before it. Keys given to two actions are reported under the field you changed.
+
 ## [0.4.1] - 2026-12-13
 
 ### Known issues

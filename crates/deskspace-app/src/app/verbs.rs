@@ -75,17 +75,18 @@ impl App {
             self.settings_ui.set_windowless(None);
             return true;
         }
-        // A failed copy of the configuration has said so already; a hotkey
-        // the window would show beside its field is said here.
-        let hotkey_error = self
+        // A failed copy of the configuration has said so already; what the
+        // window would show beside each hotkey's field is said here.
+        let hotkey_errors: Vec<String> = self
             .settings_ui
             .session_mut()
-            .and_then(|session| session.hotkey_errors.iter().flatten().next().cloned());
+            .map(|session| session.hotkey_errors.iter().flatten().cloned().collect())
+            .unwrap_or_default();
         self.cancel_settings(ui);
-        if let Some(error) = hotkey_error {
+        if !hotkey_errors.is_empty() {
             ui.alert(
                 "DeskSpace could not apply the settings",
-                &format!("{error}\n\nNothing was applied."),
+                &format!("{}\n\nNothing was applied.", hotkey_errors.join("\n")),
             );
         }
         false

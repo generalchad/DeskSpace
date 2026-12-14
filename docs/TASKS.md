@@ -32,7 +32,7 @@ are collected in section V instead of blocking:
 explain the order. Skip a blocked task and take the next independent one.
 
 1. **Wave 3 (settings atomicity, preview isolation, and update behavior).**
-   Land P59a (atomic hotkey registration), P59b (failed Apply), P60a–P60c
+   Land P59b (failed Apply), P60a–P60c
    (preview isolation, field-scoped menu merge, windowless end-to-end test),
    and P64a–P64b (testable update transitions and channel invalidation). P65
    (local `deskspace-update` edge-case tests) is independent and ready for any
@@ -1570,25 +1570,16 @@ relative to `crates/deskspace-app/src/`.
     again. Exit still ends the process at once while the share is down.
 
 - [ ] **P59. Make Apply recoverable (app, D47, D50).** Inspection found
-  two failures in `app/settings_session/apply_cancel.rs`. Exercise the
-  same decision code from the window and `app/verbs.rs`. Use local
-  callbacks for fallible operations, as `delete_space_with` does.
-  - [ ] **P59a. Register a set of hotkeys together.** In `app/hotkeys.rs`
-    and `apply_settings`, validate the proposed bindings before changing
-    registrations. Keep the previous texts and actual registration state.
-    Release changed slots together so two bindings can swap. On failure
-    undo every change, including successful earlier slots. Keep the error
-    on the offending field and report any failed restoration accurately.
-    Test with a fake registrar failing on the second changed slot, a
-    duplicate, invalid text, a swap, clearing a binding, an initially
-    unavailable binding, retry and Cancel. Verify the live registrations
-    as well as config text. **[needs human]** Extend C7's conflict check
-    with an earlier valid change. Both old shortcuts still work on failure.
+  two failures in `app/settings_session/apply_cancel.rs`; P59a fixed the
+  first. Exercise the same decision code from the window and
+  `app/verbs.rs`. Use local callbacks for fallible operations, as
+  `delete_space_with` does and as `Hotkeys::apply` takes a `Registrar`.
   - [ ] **P59b. Advance the baseline only after a successful write.**
-    After P59a. `app/persist.rs` currently alerts on failure and returns
+    `app/persist.rs` currently alerts on failure and returns
     no outcome. Let Apply observe the write result. Preserve the ordinary
     save alert suppression and non-modal shutdown. Keep D50's confirmation
-    and backup before committing. On write failure unwind P59a's changes,
+    and backup before committing. On write failure put the previous
+    hotkeys back as one set (`Hotkeys::apply` with the texts in force),
     leave the old baseline and the editable draft intact, and return
     failure to OK and `apply_without_window`. Run externally visible
     actions such as changing startup and takeover only after success.
@@ -2070,7 +2061,7 @@ that has it.
 | C3 (F-30) | Switching "Settings and menus" between Dark and Light repaints the open settings window and the next popup menu. The selection bar and marked dots, and the color picker's selection ring, take the Windows accent (a lighter shade in dark mode, a darker one in light mode, readable in both) and follow an accent change in Windows Settings while the window is open. |
 | C4 (part script) (F-34) | "Start DeskSpace when you sign in" adds and removes the `Run` value, and DeskSpace starts at sign-in. |
 | C5 (F-48) | The "Item preset" dropdown shows both entries; "Custom" enables the icon size and spacing fields under it and the icon size takes effect; "Match Explorer's display" greys them. |
-| C7 (part script) (F-18) | Each hotkey fires once bound; a conflicting binding is reported beside its field and the window stays open; clearing a binding stops it. |
+| C7, P59a (part script) (F-18) | Each hotkey fires once bound; a conflicting binding is reported beside its field and the window stays open; clearing a binding stops it. With two bindings set, change the first to free keys and the second to keys another app holds, then Apply: only the second field reports, and both old shortcuts still work (Cancel keeps them; correcting the second and Apply again takes both). Swap two bindings' keys and Apply: each shortcut now runs the other action. Give a binding the keys another binding keeps: the field you changed names the other action, and nothing changes. |
 | C8 (script) (F-17) | A space created from the space menu, the tray, and the hotkey uses the configured title, size, lock state, icon, and view (set the New spaces page's Show as to List with the status bar on); a locked new space keeps its size and scrolls. |
 | E1, E2 (part script) | `deskspace.exe` shows the icon in Explorer's small, medium, and extra-large views and the version under Properties > Details; the tray, settings title bar, and Shift+right-click desktop verb show the icon at 100 % and 150 %. Run with `./scripts/dev.ps1 -RealConfig` so the desktop verb is the installed build's. |
 | E5-E7, E10-E12 (v0.3) (part script) | Covered by the R12 dry run (installer, uninstall, the watchdog in the zip, update from one release to the next). |

@@ -110,7 +110,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `animation` | turning the settings and Windows' switch into each window's `Play` (ROADMAP D12) |
   | `settings_session` | the settings window's open, preview, Apply, and Cancel |
   | `visibility` | show/hide, Quick-hide (`HideMode`, `VisibilityPlan`, `toggle_quick_hide`), Peek, the desktop "Show spaces" verb, start with Windows |
-  | `hotkeys` | `Hotkeys`: registering, re-registering, and releasing the global hotkeys |
+  | `hotkeys` | `Hotkeys`: registering the global hotkeys at start, changing them as one set on Apply, and releasing them; `Registrar` is the seam tests replace |
   | `info_tip` | the hover info tip |
   | `debug` | the debug window's panel and actions, and the log console's feed (ROADMAP D14) |
   | `update` | `UpdateState`, update checks, downloads, the quiet-moment install, `InstallOnExit` |
@@ -1358,8 +1358,9 @@ in `ui.rs`. What spans them:
    config, a customized space's through `SetSpaceLook`. Repainting is deferred
    to `Timer::Preview`, which fires only once the message queue is idle, so a
    slider drag collapses into one restyle or re-flow per pause (all spaces for
-   a global edit, one for a space edit). Apply/OK validate and re-register
-   every hotkey, sync start-with-Windows, apply or remove takeover, and save;
+   a global edit, one for a space edit). Apply/OK change the hotkeys as
+   one set (`Hotkeys::apply`: two can swap keys, and a refusal leaves every
+   binding as it was), sync start-with-Windows, apply or remove takeover, and save;
    Cancel or closing the window restores the saved theme and window settings
    and every space's snapshot (`settings::needs_relayout` / `needs_restyle`
    decide what to redo).

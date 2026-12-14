@@ -7276,3 +7276,4 @@ takes an id listed here or used anywhere above
 - **P61.** Refresh a filter when the item count stays equal (app, D33).
 - **P62.** Relaunch without replaying commands (app, D6, D46).
 - **P63.** Release a hidden filter's keyboard focus (app, D32–D35).
+- **P59a.** Register a set of hotkeys together.

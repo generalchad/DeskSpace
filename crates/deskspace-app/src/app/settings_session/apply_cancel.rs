@@ -8,38 +8,15 @@ use deskspace_platform::Ui;
 
 use crate::settings::{self, SpaceSnapshot};
 
+use super::super::hotkeys::Registrar;
 use super::super::{App, SpaceIcons, Timer};
 
 impl App {
     /// Commits pending settings. Returns false (and keeps the window open)
-    /// when the hotkey cannot be used.
+    /// when a hotkey cannot be used.
     pub(in crate::app) fn apply_settings(&mut self, ui: &mut Ui) -> bool {
-        if !self.prepare_restore(ui) {
+        if !self.prepare_restore(ui) || !self.apply_hotkeys(ui) {
             return false;
-        }
-        let Some(texts) = self
-            .settings_ui
-            .session
-            .as_ref()
-            .map(|session| session.hotkey_texts.clone())
-        else {
-            return false;
-        };
-        for (slot, binding) in settings::HOTKEY_BINDINGS.iter().enumerate() {
-            let text = texts[slot].trim().to_string();
-            let current = binding.text(&self.config.window).to_string();
-            if text == current && self.hotkeys.is_registered(slot) {
-                continue;
-            }
-            if let Err(message) = self.hotkeys.register(ui, slot, &text) {
-                // Put the previous binding back so the hotkey keeps working.
-                let _ = self.hotkeys.register(ui, slot, &current);
-                if let Some(session) = self.settings_ui.session.as_mut() {
-                    session.hotkey_errors[slot] = Some(message);
-                }
-                return false;
-            }
-            binding.set_text(&mut self.config.window, text);
         }
         let start_changed = self.settings_ui.session.as_ref().is_some_and(|session| {
             session.saved_window.start_with_windows != self.config.window.start_with_windows
@@ -84,6 +61,26 @@ impl App {
             session.commit(&self.config);
         }
         true
+    }
+
+    /// Registers the hotkeys the session proposes, as one set
+    /// (`Hotkeys::apply`). False when the set is refused: each reason is
+    /// under its field, and the bindings in force stay in force.
+    fn apply_hotkeys(&mut self, registrar: &mut impl Registrar) -> bool {
+        let Some(session) = self.settings_ui.session.as_mut() else {
+            return false;
+        };
+        let proposed = &session.hotkey_texts;
+        match self
+            .hotkeys
+            .apply(registrar, &mut self.config.window, proposed)
+        {
+            Ok(()) => true,
+            Err(errors) => {
+                session.hotkey_errors = *errors;
+                false
+            }
+        }
     }
 
     pub(in crate::app) fn cancel_settings(&mut self, ui: &mut Ui) {
@@ -184,5 +181,92 @@ impl App {
                 self.sync_watches(ui);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use deskspace_config::{Config, ConfigStore};
+    use deskspace_platform::parse_hotkey;
+
+    use super::super::super::hotkeys::FakeRegistrar;
+    use super::*;
+    use crate::settings::{HOTKEY_BINDINGS, Session};
+
+    /// An app whose first two bindings hold Ctrl+F1 and Ctrl+F2, with a
+    /// session no window shows proposing `changes`.
+    fn proposing(changes: &[(usize, &str)], registrar: &mut FakeRegistrar) -> App {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false);
+        for (slot, binding) in HOTKEY_BINDINGS.iter().enumerate() {
+            let text = ["Ctrl+F1", "Ctrl+F2"]
+                .get(slot)
+                .copied()
+                .unwrap_or_default();
+            binding.set_text(&mut app.config.window, text.to_owned());
+        }
+        app.hotkeys.register_all(registrar, &app.config.window);
+        let mut session = Session::new(&app.config);
+        for &(slot, text) in changes {
+            session.hotkey_texts[slot] = text.to_owned();
+        }
+        app.settings_ui.set_windowless(Some(session));
+        app
+    }
+
+    fn texts(app: &App) -> [&str; 2] {
+        [0, 1].map(|slot| HOTKEY_BINDINGS[slot].text(&app.config.window))
+    }
+
+    fn keys(text: &str) -> Option<deskspace_platform::HotkeySpec> {
+        parse_hotkey(text)
+    }
+
+    #[test]
+    fn a_refused_set_keeps_the_bindings_in_force_through_cancel() {
+        let mut registrar = FakeRegistrar::default();
+        registrar.others.push(parse_hotkey("Ctrl+F12").unwrap());
+        let mut app = proposing(&[(0, "Ctrl+F11"), (1, "Ctrl+F12")], &mut registrar);
+
+        assert!(!app.apply_hotkeys(&mut registrar));
+
+        let session = app.settings_ui.session.take().unwrap();
+        assert_eq!(session.hotkey_errors[0], None);
+        assert_eq!(
+            session.hotkey_errors[1].as_deref(),
+            Some("Ctrl+F12 is already in use by another app.")
+        );
+        assert_eq!(texts(&app), ["Ctrl+F1", "Ctrl+F2"]);
+        session.revert(&mut app.config);
+        assert_eq!(texts(&app), ["Ctrl+F1", "Ctrl+F2"]);
+        assert_eq!(registrar.keys(0), keys("Ctrl+F1"), "the saved text works");
+        assert_eq!(registrar.keys(1), keys("Ctrl+F2"));
+    }
+
+    #[test]
+    fn a_retry_with_the_field_corrected_applies_the_set() {
+        let mut registrar = FakeRegistrar::default();
+        registrar.others.push(parse_hotkey("Ctrl+F12").unwrap());
+        let mut app = proposing(&[(0, "Ctrl+F11"), (1, "Ctrl+F12")], &mut registrar);
+        assert!(!app.apply_hotkeys(&mut registrar));
+
+        app.settings_ui.session_mut().unwrap().hotkey_texts[1] = "Ctrl+F3".to_owned();
+        assert!(app.apply_hotkeys(&mut registrar));
+
+        assert_eq!(texts(&app), ["Ctrl+F11", "Ctrl+F3"]);
+        assert_eq!(registrar.keys(0), keys("Ctrl+F11"));
+        assert_eq!(registrar.keys(1), keys("Ctrl+F3"));
+    }
+
+    #[test]
+    fn apply_without_a_session_registers_nothing() {
+        let mut registrar = FakeRegistrar::default();
+        let mut app = proposing(&[(0, "Ctrl+F11")], &mut registrar);
+        app.settings_ui.set_windowless(None);
+        let calls = registrar.calls;
+
+        assert!(!app.apply_hotkeys(&mut registrar));
+        assert_eq!(registrar.calls, calls);
+        assert_eq!(texts(&app), ["Ctrl+F1", "Ctrl+F2"]);
     }
 }
