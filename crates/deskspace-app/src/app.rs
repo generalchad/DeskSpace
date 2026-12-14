@@ -69,7 +69,6 @@ use undo::UndoStack;
 use update::UpdateState;
 pub(crate) use view::{LayerState, SystemLook, ViewCache};
 
-/// How many global hotkeys can be registered at once, one per binding.
 /// Width of the band along a space's edges that starts a resize.
 const RESIZE_BORDER: i32 = 6;
 /// `WHEEL_DELTA`: one notch of a standard mouse wheel.

@@ -56,7 +56,7 @@ Create a **lens** from any folder to mirror its live contents directly on your d
 
 ### Native animations
 
-Smooth animations accompany hiding, showing, startup, exit, deleting, and folding. Effects honor Windows' *Animation effects* setting and include **Burn**, **Scroll**, **Roll**, **Fade**, **CRT**, **Dissolve**, **Pixelate**, **Fly**, **Gradient**, and **Bounce**—and pressing your toggle hotkey mid-way reverses the animation cleanly.
+Smooth animations accompany hiding, showing, startup, exit, deleting, and folding. Effects honor Windows' *Animation effects* setting and include **Burn**, **Scroll**, **Magic lamp**, **Black hole**, **Roll**, **Fade**, **CRT**, **Dissolve**, **Pixelate**, **Fly**, **Gradient**, and **Bounce**—and pressing your toggle hotkey mid-way reverses the animation cleanly.
 
 <table>
   <tr>
