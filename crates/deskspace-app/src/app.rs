@@ -785,6 +785,10 @@ mod tests {
     fn takeover_activates_the_layer_and_icon_hiding() {
         let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
         let mut app = App::new(Config::new(), store, false);
+        assert!(app.layer_active());
+        assert!(app.desktop_takeover());
+
+        app.config.window.take_over_desktop = false;
         assert!(!app.layer_active());
         assert!(!app.desktop_takeover());
 
@@ -795,12 +799,6 @@ mod tests {
 
         // The full takeover flag hides icons and implies the layer.
         app.layer = LayerState::new(false, true);
-        assert!(app.layer_active());
-        assert!(app.desktop_takeover());
-
-        // The saved setting alone does the same.
-        app.layer = LayerState::default();
-        app.config.window.take_over_desktop = true;
         assert!(app.layer_active());
         assert!(app.desktop_takeover());
     }

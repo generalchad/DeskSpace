@@ -40,7 +40,7 @@ Organize shortcuts to your apps, files, and folders into clean containers anywhe
 - **Shortcuts, not moves.** Dropping a file or folder into a space adds a shortcut to it and leaves the original where it is; a dropped shortcut file moves into a shared local store. Drop onto a lens to move files into its folder.
 - **Space icons and per-space looks.** Match Fluent UI icons automatically from space names or pick your own while renaming. Customize colors, acrylic/blur/Mica/solid/clear backdrops, borders, shadows, and fonts globally or per space.
 - **Privacy mode and screen-capture hiding.** Privacy mode blurs a space's icons and turns its names into plain bars until you point at it; turn it on per space, or for every space from the tray or a hotkey, and choose in Settings whether it also hides titles and tabs. *Hide from screen capture* keeps a space out of screenshots and screen sharing while it stays on your screen.
-- **Optional desktop takeover.** Turn on *Take over the desktop* in Settings to let DeskSpace draw loose desktop icons itself. Closing DeskSpace restores Explorer's icons, and `deskspace-watchdog.exe` restores them automatically if the app ever exits unexpectedly.
+- **Desktop takeover.** DeskSpace draws loose desktop icons by default and respects your saved preference. To leave icons with Explorer, clear *Take over the desktop* in Settings > DeskSpace > Desktop and click Apply. Closing DeskSpace restores Explorer's icons, and `deskspace-watchdog.exe` restores them if the app exits unexpectedly.
 
 ### Lenses and Explorer views
 

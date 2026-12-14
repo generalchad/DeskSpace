@@ -661,10 +661,12 @@ mod tests {
             &mut config,
             &mut session,
             field::TAKE_OVER_DESKTOP,
-            FieldValue::Toggle(true),
+            FieldValue::Toggle(false),
             true,
         );
         assert_eq!(effect, FieldEffect::Pending);
+        assert!(!config.window.take_over_desktop);
+        session.revert(&mut config);
         assert!(config.window.take_over_desktop);
     }
 

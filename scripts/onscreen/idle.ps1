@@ -43,6 +43,9 @@ $lensTomlPath = $lensFolder.Replace('\', '/')
 $config = @"
 version = 2
 
+[window]
+take_over_desktop = false
+
 [window.animations.startup_exit]
 effect = "none"
 

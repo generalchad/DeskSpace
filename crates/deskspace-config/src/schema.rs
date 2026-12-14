@@ -56,7 +56,7 @@ pub struct WindowSettings {
     /// Run DeskSpace at sign-in through the per-user `Run` key.
     pub start_with_windows: bool,
     /// Hide Explorer's desktop icons and draw the loose items on DeskSpace's
-    /// own desktop layer (M2 takeover). Off by default.
+    /// own desktop layer (M2 takeover).
     pub take_over_desktop: bool,
     /// Quick-hide (ROADMAP D35) hides only the spaces and leaves the
     /// desktop's loose icons showing. Off by default.
@@ -227,7 +227,7 @@ impl Default for WindowSettings {
             quick_hide_hotkey: String::new(),
             start_hidden: false,
             start_with_windows: false,
-            take_over_desktop: false,
+            take_over_desktop: true,
             keep_loose_icons_visible: false,
             new_space_title: "New space".to_string(),
             new_space_width: 240,
@@ -898,12 +898,17 @@ mod tests {
     }
 
     #[test]
-    fn take_over_desktop_defaults_to_false_and_parses_when_set() {
-        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+    fn takeover_defaults_on_and_respects_a_saved_opt_out() {
+        assert!(Config::new().window.take_over_desktop);
+        for text in ["version = 2\n", "version = 2\n[window]\n"] {
+            let parsed: Config = toml::from_str(text).unwrap();
+            assert!(parsed.window.take_over_desktop);
+        }
+        let mut config = Config::new();
+        config.window.take_over_desktop = false;
+        let saved = toml::to_string(&config).unwrap();
+        let parsed: Config = toml::from_str(&saved).unwrap();
         assert!(!parsed.window.take_over_desktop);
-        let parsed: Config =
-            toml::from_str("version = 2\n[window]\ntake_over_desktop = true\n").unwrap();
-        assert!(parsed.window.take_over_desktop);
     }
 
     #[test]

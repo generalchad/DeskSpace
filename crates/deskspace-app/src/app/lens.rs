@@ -693,12 +693,16 @@ mod tests {
     }
 
     #[test]
-    fn a_quiet_desktop_wants_no_watch() {
-        let app = app();
-        assert!(
-            app.desired_watches(Some("C:/Users/me/Desktop".into()))
-                .is_empty()
+    fn the_default_desktop_watch_stops_when_takeover_is_disabled() {
+        let mut app = app();
+        let desktop = PathBuf::from("C:/Users/me/Desktop");
+        assert_eq!(
+            app.desired_watches(Some(desktop.clone()))
+                .get(&WatchKey::Desktop),
+            Some(&desktop)
         );
+        app.config.window.take_over_desktop = false;
+        assert!(app.desired_watches(Some(desktop)).is_empty());
     }
 
     #[test]
@@ -1148,6 +1152,7 @@ mod tests {
     #[test]
     fn the_drawn_layer_wants_the_desktop_folder() {
         let mut app = app();
+        app.config.window.take_over_desktop = false;
         app.layer = LayerState::new(true, false);
         let wanted = app.desired_watches(Some("C:/Users/me/Desktop".into()));
         assert_eq!(

@@ -141,7 +141,7 @@ mod tests {
         config.recent_colors = vec![Color::rgb(1, 2, 3)];
         config.window.toggle_hotkey = "Ctrl+Alt+F".to_owned();
         config.window.new_space_icon = NewSpaceIcon::None;
-        config.window.take_over_desktop = true;
+        config.window.take_over_desktop = false;
         config.window.last_update_check = Some(42);
         config.window.skipped_version = Some("0.3.0".to_owned());
         let create = Command::CreateSpace {
@@ -196,7 +196,7 @@ mod tests {
         assert_eq!(target.recent_colors, source.recent_colors);
         assert_eq!(target.window.toggle_hotkey, "Ctrl+Alt+F");
         assert_eq!(target.window.new_space_icon, NewSpaceIcon::None);
-        assert!(target.window.take_over_desktop);
+        assert!(!target.window.take_over_desktop);
     }
 
     #[test]

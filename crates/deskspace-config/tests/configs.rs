@@ -111,12 +111,14 @@ fn the_full_reference_keeps_its_spaces_and_items() {
 }
 
 #[test]
-fn the_default_reference_still_loads_as_todays_defaults() {
+fn the_default_reference_keeps_takeover_off_and_matches_other_defaults() {
     // A user who changed nothing in v0.2.4 must not see a changed default
     // appear in their config. A deliberate default change amends this test
     // and says why in the commit body.
     let (_, _, config) = load("v0.2.4-default.toml");
-    assert_eq!(config, Config::new());
+    let mut expected = Config::new();
+    expected.window.take_over_desktop = false;
+    assert_eq!(config, expected);
 }
 
 #[test]

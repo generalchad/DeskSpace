@@ -285,16 +285,15 @@ A native, lightweight, offline Windows desktop organizer that:
     are hidden, re-shows every listview if the main process exits without a
     clean shutdown. The main process signals a clean exit, so the watchdog
     only acts on a crash.
-  - *Opt-in during construction:* hiding is behind an off-by-default setting
-    (and a hidden `--takeover` flag) until the layer and watchdog land, so a
-    partial build never hides the desktop. Both have landed. **v0.2 ships it
-    opt-in** (decided 2026-10-11, D9): it is an advertised General-page
-    setting, off by default. The default may flip in a later release once the
-    on-screen checks pass and v0.2 users have reported on it; that is a new
-    decision, recorded here when made.
+  - *Default (amended 2026-12-13, maintainer).* Takeover was opt-in through
+    v0.4.1. With the layer and watchdog in place, enable takeover for new
+    configurations and missing settings so DeskSpace also manages loose
+    icons from first launch. Preserve saved choices, including an explicit
+    opt-out. Settings > DeskSpace > Desktop gives control back to Explorer
+    on Apply. The on-screen checks remain in `TASKS.md` section V.
 
 - **D9. Interaction and build decisions (2026-10-11).**
-  - *Takeover default:* opt-in for v0.2 (see D8).
+  - *Takeover default.* See D8 for the change since v0.2.
   - *Ctrl+wheel under "Match Explorer's display":* it drives the desktop's
     own icon size (`IFolderView2::SetViewModeAndIconSize`), exactly as
     Ctrl+wheel on the desktop does, and spaces that match Explorer follow
@@ -1776,8 +1775,8 @@ Quick-hide, Fold open modes and compact bar, Mica backdrop and frosted Acrylic,
 Privacy mode and screen-capture hiding, scripting verbs, settings backup and
 reset, shortcuts-first spaces, multi-item context menu and merged Properties,
 pre-release update channel, Magic lamp Genie curves, and recovery/filter
-fixes). Takeover ships
-opt-in (D8, D9). v0.3.0 followed the pre-release v0.3.0-alpha.1
+fixes). Takeover was opt-in in those releases (D8, D9).
+v0.3.0 followed the pre-release v0.3.0-alpha.1
 (2026-11-05). It was tagged (maintainer) with every fix of its gate landed
 and the gate's checks still open: the lens, file, undo, install, and update
 rows of `TASKS.md` section V, which section Z now runs against the release.
@@ -1895,7 +1894,7 @@ Explorer item, both inside spaces and loose on the desktop.
 Done (each feature's status is in section 7; the full list is archived with
 M0's): space chrome (F-02, F-03, F-05, F-14), the managed store (D3),
 Explorer-like items in spaces (F-06, F-36..F-43), shell-sourced icons, the
-opt-in desktop takeover (D7, D8), non-file shell drags (F-50), and the right
+desktop takeover (D7, D8), non-file shell drags (F-50), and the right
 drag's G5a-G5c (check pending).
 
 Remaining:
@@ -2296,12 +2295,12 @@ through `SpaceLook`), and other per-space state in `Space`, as
 
 | Id | Feature | Milestone | Status |
 |----|---------|-----------|--------|
-| F-01 | Spaces / icon groups | M2 | Done; the desktop takeover is opt-in and its on-screen checks are pending |
+| F-01 | Spaces / icon groups | M2 | Done. Desktop takeover defaults on (D8). On-screen checks pending. |
 | F-02 | Create / rename / delete space | M2 | Done; undo of a delete awaits its on-screen check (U5) |
 | F-03 | Resize space | M2, M4 | Done (edges/corners, scroll, fit to contents); whole-column and whole-row fit checked 2026-10-12, gated by the General page's "Snap resized spaces" (`GridSpec.fit_to_grid`), and since D22 it fits the current view's cells (Details and Content rows only); Fit to contents is also on an item's menu and capped to the work area (D23) |
 | F-04 | Fold spaces (formerly roll-up) | M2 (manual), M5 (policy) | Built (D36); checks pending (`TASKS.md` V: C37) |
 | F-05 | Lock space | M2 | Done |
-| F-06 | Drag icons in / out / between spaces | M2 | Done for spaces and for loose items on the takeover layer (opt-in); a drop on the takeover desktop opens a new space (D7, amended 2026-10-17); checks pending for the layer |
+| F-06 | Drag icons in / out / between spaces | M2 | Done for spaces and for loose items on the takeover layer. A drop on the takeover desktop opens a new space (D7, amended 2026-10-17). Checks pending for the layer. |
 | F-07 | Lenses (folder portals) | M4 | Done: lenses work end to end and phase 4 added the views, sort rules, status bar, and lens settings (M4 phases 1-4, W1-W23, 2026-10-24); on-screen checks in `TASKS.md` section V |
 | F-08 | Lens sort rules | M4 | Done: one `SortRule`, Explorer's Sort by (W14), and Keep sorted (W15); check pending (`TASKS.md` V: W15) |
 | F-09 | Lens show-as / icon size | M4 | Done: show-as (W11) and all eight Explorer views (W12, W16-W22), with Ctrl+wheel stepping through them (W39); checks pending (`TASKS.md` section V) |

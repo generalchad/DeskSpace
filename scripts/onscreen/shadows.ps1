@@ -86,6 +86,9 @@ function New-ShadowConfig {
     @"
 version = 2
 
+[window]
+take_over_desktop = false
+
 [theme]
 backdrop = "$Backdrop"
 corner_radius = $Radius

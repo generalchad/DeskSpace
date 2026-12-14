@@ -7,6 +7,12 @@ Notable changes to DeskSpace, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- DeskSpace now draws desktop icons by default. An existing choice to leave
+  icons with Explorer is preserved. Turn off **Take over the desktop** in
+  Settings > DeskSpace > Desktop to use Explorer's icons.
+
 ## [0.4.1] - 2026-12-13
 
 ### Known issues

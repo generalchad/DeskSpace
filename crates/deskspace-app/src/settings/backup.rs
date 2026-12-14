@@ -112,7 +112,7 @@ mod tests {
 
     use super::*;
 
-    /// A backup whose every part differs from `Config::new()`'s, with the
+    /// A backup whose every part differs from `opened()`'s, with the
     /// hotkey and the two system settings changed.
     fn imported() -> SettingsBackup {
         let mut config = Config::new();
@@ -127,6 +127,7 @@ mod tests {
 
     fn opened() -> (Config, Session) {
         let mut config = Config::new();
+        config.window.take_over_desktop = false;
         config.recent_colors = vec![Color::rgb(1, 1, 1)];
         let session = Session::new(&config);
         (config, session)
@@ -220,6 +221,23 @@ mod tests {
         assert!(!config.window.take_over_desktop);
         assert!(restored_system_changes(&config, &session).is_empty());
         assert_eq!(config.theme.backdrop, Backdrop::Solid, "the rest stays");
+    }
+
+    #[test]
+    fn resetting_an_opt_out_asks_before_enabling_takeover() {
+        let (mut config, mut session) = opened();
+        stage_backup(
+            &mut config,
+            &mut session,
+            &SettingsBackup::default(),
+            Restore::Reset,
+        );
+        assert_eq!(
+            restored_system_changes(&config, &session),
+            [(TAKE_OVER_DESKTOP.label, true)]
+        );
+        keep_system_settings(&mut config, &session);
+        assert!(!config.window.take_over_desktop);
     }
 
     #[test]

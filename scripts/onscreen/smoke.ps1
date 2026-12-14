@@ -24,6 +24,9 @@ Import-Module (Join-Path $PSScriptRoot 'OnScreen.psm1') -Force
 $config = @'
 version = 2
 
+[window]
+take_over_desktop = false
+
 [theme]
 backdrop = "solid"
 custom_colors = true

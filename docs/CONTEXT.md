@@ -772,9 +772,10 @@ default in `Default`.
   once at startup when enabled, so the path follows a moved install; a failure
   is logged at `warn` and never blocks Apply. The uninstaller removes it
   (`packaging/nsis/installer.nsi`).
-- `window.take_over_desktop` (M2, opt-in; ROADMAP D7-D9) hides Explorer's
-  desktop icons and draws the loose items on DeskSpace's own layer. Turning
-  it on (or the hidden `--takeover` flag) also draws the layer; a clean exit
+- `window.take_over_desktop` (M2, ROADMAP D7-D9) hides Explorer's
+  desktop icons and draws the loose items on DeskSpace's own layer. New
+  configs and files without the key enable it. A saved `false` keeps it off
+  unless the hidden `--takeover` flag forces it on. A clean exit
   and every startup restore the icons, and `TaskbarCreated`, sleep resume
   (`WM_POWERBROADCAST`), and a 5-second health timer re-hide them after
   Explorer restarts or wakes. The `deskspace-watchdog` helper restores them
@@ -910,9 +911,9 @@ one arm in `App::on_event`, whose match is exhaustive.
   Windows 10 before version 2004 has no exclusion. The
   app draws the loose items on it (`scene::desktop_layer_scene`, from
   `DesktopLayer`) while `App::layer_active` holds: takeover is on
-  (`take_over_desktop` or `--takeover`), or `--takeover-layer` is set; only
-  with `--takeover-layer` alone does Explorer keep drawing its own icons
-  underneath (a development view). The layer is created visible
+  (`take_over_desktop` or `--takeover`), or `--takeover-layer` is set. For the
+  development view with Explorer's icons underneath, disable takeover and
+  use `--takeover-layer`. The layer is created visible
   (`layer_visible` in `Runtime`) and, by design (ROADMAP D9), stays visible
   when `set_visible(false)` hides spaces alone. During Quick-hide (D35),
   `HideMode::QuickHide` calls `Ui::set_spaces_visible` with the `never_hide`
@@ -1598,9 +1599,8 @@ section numbers stable.
 
 ## 10. Known limitations and technical debt
 
-- **Desktop takeover is opt-in and new** (ROADMAP D8, D9). Explorer owns the
-  icon layer unless "Take over the desktop" (or `--takeover`) is on; the
-  mechanics and crash safety are in sections 5 and 6. The release zip ships
+- **Desktop takeover** (ROADMAP D8, D9). Sections 5 and 6 describe the
+  setting and crash recovery. The release zip ships
   `deskspace-watchdog.exe` beside `deskspace.exe` (I6).
 - **A taskbar can fall under the desktop layer.** With takeover on, the
   primary taskbar was once seen with its topmost style cleared and below
