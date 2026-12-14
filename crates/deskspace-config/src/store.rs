@@ -380,6 +380,23 @@ mod tests {
     const NEWER: &[u8] = b"version = 99\nfuture_field = true\n";
 
     #[test]
+    fn reset_backup_copies_the_original_bytes_or_fails_without_changing_them() {
+        let dir = tempfile::tempdir().unwrap();
+        for length in [10, 240] {
+            let path = dir.path().join(format!("{}.toml", "d".repeat(length)));
+            std::fs::write(&path, NEWER).unwrap();
+            let store = ConfigStore::with_path(&path);
+            let backup = store.backup("reset");
+            if length == 240 {
+                assert!(backup.is_err());
+            } else {
+                assert_eq!(std::fs::read(backup.unwrap()).unwrap(), NEWER);
+            }
+            assert_eq!(std::fs::read(&path).unwrap(), NEWER);
+        }
+    }
+
+    #[test]
     fn newer_file_loads_only_after_an_exact_backup() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("deskspace.toml");

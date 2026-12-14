@@ -99,10 +99,16 @@ fn apply_seed(desktop: &mut Desktop, command: Command, bounds: Rect) -> bool {
 const LOAD_FAILED_TITLE: &str = "DeskSpace did not start";
 
 /// What the user is told when the configuration exists but could not be read,
-/// or could not be backed up before starting over.
+/// or could not be backed up safely.
 fn load_failed_text(path: &Path, error: &ConfigError) -> String {
+    // A read error names the settings file. A failed copy names its target.
+    let problem = match error {
+        ConfigError::Io { path: failed, .. } if failed != path => "back up",
+        ConfigError::NotBackedUp { .. } => "back up",
+        _ => "read",
+    };
     format!(
-        "DeskSpace could not read its settings file, so it did not start.\n\n\
+        "DeskSpace could not {problem} its settings file, so it did not start.\n\n\
          {}\n\n{error}\n\n\
          The file was left unchanged. If another program has it open, or it is \
          still syncing, close that program or wait, then start DeskSpace again.",
@@ -334,7 +340,20 @@ mod tests {
 
         let text = load_failed_text(path, &error);
 
+        assert!(text.contains("could not read"), "{text}");
         assert!(text.contains(&path.display().to_string()), "{text}");
+        assert!(text.contains(&error.to_string()), "{text}");
+        assert!(text.contains("left unchanged"), "{text}");
+    }
+
+    #[test]
+    fn a_failed_backup_names_both_files_and_explains_why_startup_stopped() {
+        let path = Path::new(r"C:\scratch\deskspace.toml");
+        let backup = path.with_extension("toml.newer-123.bak");
+        let error = ConfigError::io(&backup, std::io::ErrorKind::PermissionDenied.into());
+        let text = load_failed_text(path, &error);
+        assert!(text.contains("could not back up"), "{text}");
+        assert!(text.lines().any(|line| line == path.to_string_lossy()));
         assert!(text.contains(&error.to_string()), "{text}");
         assert!(text.contains("left unchanged"), "{text}");
     }

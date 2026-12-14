@@ -33,7 +33,7 @@ Notable changes to DeskSpace, newest first. The format follows
 - If the update installer cannot start, DeskSpace restarts with the same configuration and launch options without repeating startup commands.
 - Filters stay current when a lens replaces items without changing the count. Enter opens only a visible match.
 - If deleting a space stops partway through, DeskSpace keeps the space, tries to return each moved or recycled file, and reports any it cannot put back.
-- DeskSpace stops before opening a newer configuration if it cannot back it up, preserving settings an older version would lose on exit.
+- If DeskSpace cannot back up a newer configuration, it explains the backup failure and stops before it can overwrite settings it does not recognize.
 
 ## [0.4.0] - 2026-12-09
 
