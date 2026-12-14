@@ -1505,7 +1505,7 @@ A native, lightweight, offline Windows desktop organizer that:
     hold a card's kind, and the Effect list's labels are built strings. One
     test (`every_editable_field_is_a_row_or_hand_written`) replaces the
     per-scope handler tests.
-  - *Edits during a preview (2026-12-13).* A committed menu action wins
+  - *Edits during a preview (2026-12-13, maintainer).* A committed menu action wins
     for the option it edits, even when Settings has a pending edit to that
     same option. Update the displayed value and Cancel baseline for that
     option alone. Other previews stay pending. Undo acts on the committed
@@ -1579,7 +1579,7 @@ A native, lightweight, offline Windows desktop organizer that:
     nothing. `export-settings` replaces an existing file and adds the
     `.deskspace-settings.toml` extension. With no instance running, either
     verb starts DeskSpace and does it.
-  - *Save and recovery (2026-12-13).* Ordinary saves during preview write
+  - *Save and recovery (2026-12-13, maintainer).* Ordinary saves during preview write
     committed settings and current committed desktop changes. The backup
     made at Apply must still contain the settings from before the import or
     reset. Only a successful Apply advances the baseline. On failure, keep
@@ -1806,12 +1806,22 @@ checks can proceed alongside it.
    actions must agree after a same-length list change. Hiding a space must
    release its input. Recovery after an installer failure must preserve the
    launch context without repeating a command (D6, D33, D35, D45, D46).
-4. **Make these cases testable without a desktop.** Keep commands and
-   table-driven settings as the extension points (D47). Exercise decisions
-   as data through the existing effects pattern. For operations that can
-   fail, start with small substitutes for the writer, hotkey registrar and
-   file operations. Use the results to inform R20's design. R19 owns native
-   window lifetime. Both designs remain reserved for maintainer review.
+4. **Make these cases testable without a desktop, and target the real risk in
+   Update and Platform.** Keep commands and table-driven settings as the
+   extension points (D47). Exercise decisions as data through the existing
+   effects pattern. For operations that can fail, start with small substitutes
+   for the writer, hotkey registrar and file operations. Use the results to
+   inform R20's design. R19 owns native window lifetime. Both designs remain
+   reserved for maintainer review. Raw line-coverage percentages in
+   `deskspace-update` and `deskspace-platform` are not the goal:
+   `deskspace-update`'s pure signature and size-cap logic is already tested,
+   while the real update risk sits in `app/update.rs`'s state machine (`P64`)
+   plus local error, cap, and path-matching checks (`P65`). Likewise,
+   `deskspace-platform`'s maintenance burden is architectural rather than a
+   missing-mock gap: avoid mocking Win32 APIs, and instead pay it down through
+   `R20` (splitting pure UI data and math below Win32), `R19` (a safe
+   space-window handle replacing repeated `unsafe fn` contracts), and `O10`
+   (short observable Windows regression checks).
 
 The test of this direction is a per-space option whose preview, Apply,
 Cancel, independent menu edit, Undo and reload can be exercised together
@@ -1819,8 +1829,9 @@ without opening a window. Use Windows checks for actual shell behavior,
 window lifetime, DPI and animation. Measure large tabbed lenses and the
 pickers against the event budget in `ENGINEERING.md` section 3. Capture
 the blocked threads on a disconnected share before changing the watch
-worker. The implementation and verification steps are in `TASKS.md`
-sections P, B, D and O.
+worker. Keep transport thin in `deskspace-update` and avoid Win32 mocks in
+`deskspace-platform`. The implementation and verification steps are in
+`TASKS.md` sections P, B, D and O.
 
 ## 5. Milestones
 

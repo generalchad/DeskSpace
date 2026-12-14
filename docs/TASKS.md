@@ -31,18 +31,25 @@ are collected in section V instead of blocking:
 [engineering priorities](ROADMAP.md#reliability-and-extensibility-across-milestones)
 explain the order. Skip a blocked task and take the next independent one.
 
-1. Protect user data in section P. Start with P57 (downgrade backup) and
-   P58a–P58b (partial deletion). Start the Settings work with P59a (hotkey
-   registration), then P59b (failed Apply) and P60a–P60c (preview isolation).
-2. In parallel, investigate P52 when a share is available. It remains the
-   first hang to diagnose. The filter, restart, input and update tasks
-   P61–P64 are independent of the file recovery work.
-3. Measure tabbed views (B58a) and the pickers (B49). Use the failure tests
-   from section P to inform the reserved R20 design. Fixes using existing
-   extension points can land before the design.
-4. Continue M5's Quick-hide trigger (C36e) and tint work (C39 and C50)
-   alongside the checks in Z and V. The C21 shortcut checks still belong
-   in V. Keep the shared settings rows (D47) and pack loader (D46).
+1. **Wave 1 (urgent config safety and quick standalone fixes).** Start with
+   P57 (downgrade backup), then knock out the zero-dependency bug fixes P61
+   (stale filter on equal-length list), P62 (relaunch stripping one-shot
+   verbs), and P63 (hidden filter keeping keyboard focus).
+2. **Wave 2 (urgent space-deletion recovery).** Land P58a–P58b (account for
+   completed file steps, then roll back and reconcile).
+3. **Wave 3 (settings atomicity, preview isolation, and update behavior).**
+   Land P59a (atomic hotkey registration), P59b (failed Apply), P60a–P60c
+   (preview isolation, field-scoped menu merge, windowless end-to-end test),
+   and P64a–P64b (testable update transitions and channel invalidation). P65
+   (local `deskspace-update` edge-case tests) is independent and ready for any
+   contributor.
+4. **Wave 4 (measurement, platform decoupling, and M5).** Measure tabbed views
+   (B58a) and the pickers (B49), and investigate P52 when a live share is
+   available. Feed the P58–P60 seams into the reserved R20 design, pair with
+   O10 and R19 to reduce `deskspace-platform`'s maintenance burden, and
+   continue M5's Quick-hide trigger (C36e) and tint work (C39 and C50)
+   alongside checks in Z and V. Keep the C21 shortcut checks in V and keep the
+   shared settings rows (D47) and pack loader (D46).
 
 Section P's "Seniors only" list is for experienced contributors.
 
@@ -1453,7 +1460,8 @@ Rules for every Q task:
 The **Found while working** list, triaged on 2026-11-02 against the code,
 P28-P39 from the code review of 2026-11-04, P40-P45 from SonarCloud's
 analysis of the same day, and P47-P48 from the list's triage on 2026-11-05.
-The 2026-12-13 review of `36b7ca8` added P57–P64. “Reproduced” means a
+The 2026-12-13 review of `36b7ca8` added P57–P64, and the follow-up review
+added P65. “Reproduced” means a
 scratch test demonstrated the behavior. For a finding from inspection,
 first pin it with a test. Keep each regression test with its fix. Use
 temporary files, simulated shell outcomes and local test doubles. A task
@@ -1496,6 +1504,18 @@ A rare loss of a user's file, memory that only grows, a broken install's shell e
 #### Low
 
 Logs, tooling, readability, docs, and checks that may close a task.
+
+- [ ] **P65. Tighten local tests in `deskspace-update` (tests).**
+  `fetch_signed_needs_a_key` in `crates/deskspace-update/src/lib.rs` is
+  currently a silent no-op now that `UPDATE_PUBKEY` is populated
+  (`if !is_configured()` never runs). Replace or refactor it to test an
+  empty-key helper directly, add pure path-matching tests for `is_installed`
+  (extracting a small helper taking `local_app_data` and `exe_path`), and test
+  `get_capped` / `fetch_signed` failure paths (HTTP error status, oversized
+  `Content-Length`, body exceeding `MAX_ASSET_BYTES`, non-UTF-8 `.sig`, and bad
+  signature) against a local loopback listener without touching the real
+  network or GitHub. Keep transport thin and keep real feed and install
+  checks in Z7 and V.
 
 - [ ] **P12a. See whether a swallowed Alt shows anything (no code).**
   **[needs human]** The first step of P12. With an item selected, press
@@ -1638,7 +1658,10 @@ relative to `crates/deskspace-app/src/`.
     current committed file operations, layout
     changes and machine state, including update bookkeeping. Keep immediate
     file saves and explicit export of the displayed draft. Avoid copying
-    large lens lists just to serialize a config.
+    large lens lists just to serialize a config: serialize through a borrowed
+    config view or temporarily swap only the small committed global fields
+    (`theme`, `window`, `layout`, `typography`) around `ConfigStore::save`
+    rather than cloning `Desktop`.
     Test import and reset followed by a file drop and a debounced save.
     Read disk **before** Cancel. The file change survives, the draft does
     not. Check Cancel, clean exit, Apply and the pre-Apply backup contents.
@@ -1997,6 +2020,9 @@ the ROADMAP decision ids (`D1`-`D9`).
 - **R20. Test the app without Win32 (design, `ENGINEERING.md` section 3).**
   Pure UI data and math currently live with Win32 in `deskspace-platform`.
   The app's tests compile Windows bindings even for pure decisions.
+  Mocking Win32 APIs inside `deskspace-platform` is explicitly out of scope;
+  the goal is separating the pure UI/math layer below Win32 while keeping real
+  Windows verification in O10 and V.
   Use the file recovery, registrar and writer tests in P58–P60 to
   evaluate which boundaries help. Bring the following to the maintainer
   before adding a crate, dependency or extension point.

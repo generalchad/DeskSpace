@@ -26,8 +26,9 @@ finished product. The direction is decided in `ROADMAP.md` section 2.
 - Build health is what CI reports; releases, progress, and feature status
   are `ROADMAP.md` sections 4 and 7.
 - Verification: many behaviors are unit-tested but not confirmed on screen;
-  `TASKS.md` section V lists them. Confirm one before building on it. What
-  was already confirmed, and when, is in `archive/ROADMAP-progress-log.md`.
+  `TASKS.md` section V lists them. They collect there without blocking
+  development, while a release waits for the rows it covers. What was already
+  confirmed, and when, is in `archive/ROADMAP-progress-log.md`.
 - History: commits `07dba93`..`18ffac2` replace the old overlay together and
   only build as a series; bisect across them as one step.
 - Code health: a non-test file past the ~800-line guideline gets a K task in
