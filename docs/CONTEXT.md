@@ -734,10 +734,12 @@ default in `Default`.
   with Windows or Take over the desktop on or off (No keeps them and
   applies the rest), and copies the saved config to
   `deskspace.toml.<import|reset>-<millis>.bak` (`ConfigStore::backup`); if
-  that copy fails, it applies nothing. The `import-settings` verb runs the
+  that copy fails, or if saving the updated configuration fails, it rolls
+  hotkeys back and applies nothing. The `import-settings` verb runs the
   same staging and Apply on a session no window shows
   (`App::apply_without_window`), keeping Start with Windows and Take over
-  the desktop, so nothing asks; with the window open it is staged there
+  the desktop, so nothing asks, and reverting and alerting if backup,
+  registration, or saving fails; with the window open it is staged there
   instead. `export-settings` replaces its file without asking.
 - `typography` is the type scale (section 4), outside `theme` because a
   space's look copies the whole `Theme` and fonts are global. It saves only
@@ -1360,10 +1362,14 @@ in `ui.rs`. What spans them:
    slider drag collapses into one restyle or re-flow per pause (all spaces for
    a global edit, one for a space edit). Apply/OK change the hotkeys as
    one set (`Hotkeys::apply`: two can swap keys, and a refusal leaves every
-   binding as it was), sync start-with-Windows, apply or remove takeover, and save;
-   Cancel or closing the window restores the saved theme and window settings
-   and every space's snapshot (`settings::needs_relayout` / `needs_restyle`
-   decide what to redo).
+   binding as it was), write the configuration (`write_config_to`), and only
+   after the write succeeds advance the Cancel baseline and run external
+   actions (`run_post_apply`: start-with-Windows, takeover, update schedule,
+   and icon downloads); if the write fails, Apply rolls the hotkeys back as
+   one set, alerts the user, and leaves the window open with the baseline and
+   draft intact so they can retry or cancel. Cancel or closing the window
+   restores the saved theme and window settings and every space's snapshot
+   (`settings::needs_relayout` / `needs_restyle` decide what to redo).
 6. On `CloseRequested`, the app unregisters every hotkey, cancels a rename,
    discards unapplied settings edits, flushes the save (`flush_save`), and
    removes the desktop verb. The platform teardown then restores Explorer's

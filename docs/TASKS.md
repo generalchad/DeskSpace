@@ -32,7 +32,7 @@ are collected in section V instead of blocking:
 explain the order. Skip a blocked task and take the next independent one.
 
 1. **Wave 3 (settings atomicity, preview isolation, and update behavior).**
-   Land P59b (failed Apply), P60a–P60c
+   Land P60a–P60c
    (preview isolation, field-scoped menu merge, windowless end-to-end test),
    and P64a–P64b (testable update transitions and channel invalidation). P65
    (local `deskspace-update` edge-case tests) is independent and ready for any
@@ -1569,26 +1569,6 @@ relative to `crates/deskspace-app/src/`.
     unavailable state within the retry period, and reconnecting lists it
     again. Exit still ends the process at once while the share is down.
 
-- [ ] **P59. Make Apply recoverable (app, D47, D50).** Inspection found
-  two failures in `app/settings_session/apply_cancel.rs`; P59a fixed the
-  first. Exercise the same decision code from the window and
-  `app/verbs.rs`. Use local callbacks for fallible operations, as
-  `delete_space_with` does and as `Hotkeys::apply` takes a `Registrar`.
-  - [ ] **P59b. Advance the baseline only after a successful write.**
-    `app/persist.rs` currently alerts on failure and returns
-    no outcome. Let Apply observe the write result. Preserve the ordinary
-    save alert suppression and non-modal shutdown. Keep D50's confirmation
-    and backup before committing. On write failure put the previous
-    hotkeys back as one set (`Hotkeys::apply` with the texts in force),
-    leave the old baseline and the editable draft intact, and return
-    failure to OK and `apply_without_window`. Run externally visible
-    actions such as changing startup and takeover only after success.
-    Use a writer that fails once. Assert the session stays dirty, no
-    external action runs, Cancel restores the old state and a retry
-    commits once. Test failed backup and windowless import separately.
-    **[needs human]** With a scratch file held against replacement, OK
-    keeps Settings open, reports the failure and works after release.
-
 - [ ] **P60. Keep previews out of ordinary saves (app, D11, D47, D50).**
   Reproduced. Staging an import with takeover on, calling `write_config`
   and reloading the file enabled takeover before confirmation. Separately,
@@ -2252,6 +2232,7 @@ that has it.
 | P61 | Filter a scratch lens, select a match, then rename it outside DeskSpace. Verify the count, rows, clicks and Enter agree after the rename, including when no matches remain. |
 | P58b | With two disposable stored shortcuts, hold the second open and try deleting the space to the desktop and then to the Recycle Bin. Check the space remains usable, recovered shortcuts work, and the alert names any path still out of place. |
 | P57 | Start with a scratch `--config` whose name has a 240-character stem and `.toml`, containing `version = 99` and `future_field = true` on separate lines. Check the startup alert identifies the file and backup failure and no replacement layout opens. |
+| P59b | With a scratch config held against replacement (for example read-only or opened exclusively), change a setting and a hotkey in Settings and press OK: Settings reports the save failure, stays open with the draft editable, keeps the previous hotkey working, and makes no external startup or takeover change; Cancel puts the old settings back, and releasing the file then pressing OK commits once and closes Settings. |
 
 ## Found while working
 

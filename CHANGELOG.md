@@ -16,6 +16,7 @@ Notable changes to DeskSpace, newest first. The format follows
 ### Fixed
 
 - Two hotkeys can now swap keys in one Apply. If one hotkey cannot be registered, Apply leaves every hotkey as it was, instead of keeping the ones changed before it. Keys given to two actions are reported under the field you changed.
+- If saving settings fails on Apply or OK, DeskSpace keeps Settings open with your edits intact, restores the previous hotkeys, skips external changes until the save succeeds, and lets you retry or cancel.
 
 ## [0.4.1] - 2026-12-13
 

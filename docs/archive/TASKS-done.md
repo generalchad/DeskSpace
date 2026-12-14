@@ -7277,3 +7277,5 @@ takes an id listed here or used anywhere above
 - **P62.** Relaunch without replaying commands (app, D6, D46).
 - **P63.** Release a hidden filter's keyboard focus (app, D32–D35).
 - **P59a.** Register a set of hotkeys together.
+- **P59b.** Advance the baseline only after a successful write.
+- **P59.** Make Apply recoverable (app, D47, D50).

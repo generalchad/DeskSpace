@@ -2,6 +2,10 @@
 
 mod apply_cancel;
 
+#[cfg(test)]
+pub(super) use apply_cancel::FakeApplyHost;
+pub(super) use apply_cancel::{ApplyHost, PostApply};
+
 use std::path::PathBuf;
 
 use deskspace_config::{PackKind, ThemeFile};

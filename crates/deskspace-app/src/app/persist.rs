@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use deskspace_config::{Config, ConfigStore};
 use deskspace_core::geometry::Point;
 use deskspace_core::{Command, CommandOutcome, Touched};
 use deskspace_platform::{Ui, work_area_at};
@@ -81,43 +82,31 @@ impl App {
     /// success is shown to the user: release builds have no console, so a
     /// log line alone would go unseen until changes were lost.
     pub(super) fn save(&mut self, ui: &mut Ui) {
-        match self.write_config() {
-            Ok(()) => self.autosave.reported_failure = false,
+        self.save_with(write_config_to, |title, text| ui.alert(title, text));
+    }
+
+    pub(super) fn save_with(
+        &mut self,
+        write: impl FnOnce(&ConfigStore, &Config) -> Result<(), String>,
+        alert: impl FnOnce(&str, &str),
+    ) -> bool {
+        match write(&self.store, &self.config) {
+            Ok(()) => {
+                self.autosave.reported_failure = false;
+                true
+            }
             Err(error) => {
                 if !std::mem::replace(&mut self.autosave.reported_failure, true) {
                     let text = save_failure_text(self.store.path(), &error);
-                    ui.alert("DeskSpace could not save", &text);
+                    alert("DeskSpace could not save", &text);
                 }
+                false
             }
         }
     }
 
     fn write_config(&self) -> Result<(), String> {
-        const SLOW_SAVE_MS: u128 = 250;
-        let started = std::time::Instant::now();
-        match self.store.save(&self.config) {
-            Ok(()) => {
-                let elapsed_ms = started.elapsed().as_millis();
-                if elapsed_ms > SLOW_SAVE_MS {
-                    tracing::warn!(
-                        path = %self.store.path().display(),
-                        elapsed_ms,
-                        "configuration save was slow"
-                    );
-                } else {
-                    tracing::debug!(
-                        path = %self.store.path().display(),
-                        elapsed_ms,
-                        "configuration saved"
-                    );
-                }
-                Ok(())
-            }
-            Err(error) => {
-                tracing::error!(%error, "failed to persist configuration");
-                Err(error.to_string())
-            }
-        }
+        write_config_to(&self.store, &self.config)
     }
 
     /// Defers a configuration write until the user pauses, restarting the
@@ -231,8 +220,37 @@ fn commit_effects(outcome: CommandOutcome, touched: Touched, lead: Vec<Effect>) 
         .collect()
 }
 
+/// Writes `config` to `store`, logging timing and errors.
+pub(super) fn write_config_to(store: &ConfigStore, config: &Config) -> Result<(), String> {
+    const SLOW_SAVE_MS: u128 = 250;
+    let started = std::time::Instant::now();
+    match store.save(config) {
+        Ok(()) => {
+            let elapsed_ms = started.elapsed().as_millis();
+            if elapsed_ms > SLOW_SAVE_MS {
+                tracing::warn!(
+                    path = %store.path().display(),
+                    elapsed_ms,
+                    "configuration save was slow"
+                );
+            } else {
+                tracing::debug!(
+                    path = %store.path().display(),
+                    elapsed_ms,
+                    "configuration saved"
+                );
+            }
+            Ok(())
+        }
+        Err(error) => {
+            tracing::error!(%error, "failed to persist configuration");
+            Err(error.to_string())
+        }
+    }
+}
+
 /// What the user is told when the configuration cannot be written.
-fn save_failure_text(path: &Path, error: &str) -> String {
+pub(super) fn save_failure_text(path: &Path, error: &str) -> String {
     format!(
         "DeskSpace could not save its settings and spaces to\n{}\n\n{error}\n\n\
          Changes made since the last successful save may be lost when \
@@ -305,5 +323,39 @@ mod tests {
         for outcome in [CommandOutcome::NotFound, CommandOutcome::Rejected] {
             assert_eq!(commit_effects(outcome, touched.clone(), Vec::new()), vec![]);
         }
+    }
+
+    #[test]
+    fn save_with_suppresses_repeat_alerts_until_a_save_succeeds() {
+        let store = ConfigStore::with_path("C:/nowhere/deskspace.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let mut alerts = Vec::new();
+
+        assert!(!app.save_with(
+            |_, _| Err("Access is denied.".to_owned()),
+            |title, text| alerts.push((title.to_owned(), text.to_owned())),
+        ));
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].0, "DeskSpace could not save");
+        assert!(alerts[0].1.contains("Access is denied."));
+
+        assert!(!app.save_with(
+            |_, _| Err("Still denied.".to_owned()),
+            |title, text| alerts.push((title.to_owned(), text.to_owned())),
+        ));
+        assert_eq!(alerts.len(), 1, "consecutive failures stay quiet");
+
+        assert!(app.save_with(
+            |_, _| Ok(()),
+            |title, text| alerts.push((title.to_owned(), text.to_owned())),
+        ));
+        assert!(!app.autosave.reported_failure);
+
+        assert!(!app.save_with(
+            |_, _| Err("Denied again.".to_owned()),
+            |title, text| alerts.push((title.to_owned(), text.to_owned())),
+        ));
+        assert_eq!(alerts.len(), 2, "failure after success alerts again");
+        assert!(alerts[1].1.contains("Denied again."));
     }
 }

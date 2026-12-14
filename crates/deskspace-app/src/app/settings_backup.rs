@@ -6,12 +6,13 @@
 
 use std::path::Path;
 
-use deskspace_config::{ConfigError, PackKind, SettingsBackup};
+use deskspace_config::{ConfigStore, PackKind, SettingsBackup};
 use deskspace_platform::Ui;
 
 use crate::settings::{self, Restore};
 
 use super::App;
+use super::settings_session::ApplyHost;
 
 /// The settings window's file filter for a settings backup.
 const SETTINGS_FILTER: &[(&str, &str)] = &[("DeskSpace settings", "*.deskspace-settings.toml")];
@@ -150,7 +151,11 @@ impl App {
     /// it changes what reaches outside DeskSpace, keeping those settings as
     /// saved when the user declines, then copies the configuration to a
     /// timestamped `.bak`. False when the copy fails, so Apply saves nothing.
-    pub(super) fn prepare_restore(&mut self, ui: &mut Ui) -> bool {
+    pub(super) fn prepare_restore_with(
+        &mut self,
+        host: &mut impl ApplyHost,
+        backup: impl FnOnce(&ConfigStore, Restore) -> Result<(), String>,
+    ) -> bool {
         let Some(session) = self.settings_ui.session_mut() else {
             return true;
         };
@@ -158,7 +163,7 @@ impl App {
             return true;
         };
         let changes = settings::restored_system_changes(&self.config, session);
-        if !changes.is_empty() {
+        let from = if !changes.is_empty() {
             let list: String = changes
                 .iter()
                 .map(|(label, on)| {
@@ -173,16 +178,28 @@ impl App {
                 "{what} also changes what DeskSpace does outside its own windows:\n{list}\n\n\
                  Change these too? No keeps them as they are and applies the rest."
             );
-            if !ui.confirm("Apply settings", &question)
+            if !host.confirm("Apply settings", &question)
                 && let Some(session) = self.settings_ui.session_mut()
             {
                 settings::keep_system_settings(&mut self.config, session);
             }
-        }
-        match self.back_up_config(from) {
+            // Confirmation may pump messages on a real UI, so re-check that the
+            // session still exists and still has a staged restore.
+            let Some(from) = self
+                .settings_ui
+                .session_mut()
+                .and_then(|session| session.restore)
+            else {
+                return false;
+            };
+            from
+        } else {
+            from
+        };
+        match backup(&self.store, from) {
             Ok(()) => true,
             Err(error) => {
-                ui.alert(
+                host.alert(
                     "DeskSpace could not keep a copy of its settings",
                     &format!("{error}\n\nNothing was applied."),
                 );
@@ -194,11 +211,11 @@ impl App {
     /// Copies the configuration as last saved to
     /// `<file>.<reason>-<unix millis>.bak` beside it. A configuration never
     /// saved has nothing to copy.
-    fn back_up_config(&self, from: Restore) -> Result<(), ConfigError> {
-        if !self.store.exists() {
+    pub(super) fn back_up_store(store: &ConfigStore, from: Restore) -> Result<(), String> {
+        if !store.exists() {
             return Ok(());
         }
-        let path = self.store.backup(from.reason())?;
+        let path = store.backup(from.reason()).map_err(|e| e.to_string())?;
         tracing::info!(
             backup = %path.display(),
             "kept a copy of the configuration before restoring settings"
@@ -211,7 +228,7 @@ impl App {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use deskspace_config::{Config, ConfigStore};
+    use deskspace_config::ConfigStore;
 
     use super::*;
 
@@ -239,9 +256,9 @@ mod tests {
         let root = scratch("copy");
         let path = root.join("deskspace.toml");
         std::fs::write(&path, "version = 2\n").unwrap();
-        let app = App::new(Config::new(), ConfigStore::with_path(&path), false);
+        let store = ConfigStore::with_path(&path);
 
-        app.back_up_config(Restore::Import).unwrap();
+        App::back_up_store(&store, Restore::Import).unwrap();
         let copies = backups_in(&root);
         assert_eq!(copies.len(), 1);
         assert!(
@@ -257,8 +274,7 @@ mod tests {
     fn a_configuration_never_saved_has_nothing_to_copy() {
         let root = scratch("unsaved");
         let store = ConfigStore::with_path(root.join("deskspace.toml"));
-        let app = App::new(Config::new(), store, false);
-        app.back_up_config(Restore::Reset).unwrap();
+        App::back_up_store(&store, Restore::Reset).unwrap();
         assert!(backups_in(&root).is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }
