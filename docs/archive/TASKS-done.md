@@ -7270,3 +7270,4 @@ takes an id listed here or used anywhere above
 - **C36b.** Quick-hide data: the keep-loose-icons setting, the never-hide flag, and `SetSpaceNeverHide` (junior, core, config).
 - **C36c.** Quick-hide from the tray and a hotkey (senior, platform, app).
 - **P57.** Refuse a writable downgrade if backup fails (config).
+- **P58a.** Account for completed file steps.

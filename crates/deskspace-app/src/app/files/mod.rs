@@ -383,58 +383,22 @@ impl App {
         }
     }
 
-    /// Takes an item out of its space when the space is deleted. A file that
-    /// was moved into the space storage goes back to the desktop first, so
-    /// nothing is left behind in a folder the user never sees. Returns false
-    /// if that move failed; the item then stays.
-    pub(super) fn release_item(&mut self, id: ItemId, desktop_override: Option<&Path>) -> bool {
-        let Some(path) = self.config.desktop.item(id).map(|item| item.path.clone()) else {
-            return false;
-        };
-        let in_lens = self
-            .config
-            .desktop
-            .space_containing(id)
-            .and_then(|space| self.config.desktop.space(space))
-            .is_some_and(Space::is_lens);
-        if !in_lens && self.storage.contains(&path) && path.exists() {
-            let resolved;
-            let desktop = match desktop_override {
-                Some(dir) => dir,
-                None => match desktop_directory() {
-                    Ok(dir) => {
-                        resolved = dir;
-                        &resolved
-                    }
-                    Err(error) => {
-                        tracing::error!(%error, "cannot find the desktop folder");
-                        return false;
-                    }
-                },
-            };
-            match self.storage.release(&path, desktop) {
-                Ok(back) => {
-                    tracing::info!(to = %back.display(), "moved back to the desktop");
-                    self.icons.invalidate(&back);
-                    notify_moved(&path, &back);
-                    self.undo.note_file(FileChange::Moved {
-                        from: path,
-                        to: back,
-                    });
-                }
-                Err(error) => {
-                    tracing::error!(%error, "could not move the item back to the desktop");
-                    return false;
-                }
+    fn release_item(&mut self, path: PathBuf, desktop: &Path) -> Option<FileChange> {
+        match self.storage.release(&path, desktop) {
+            Ok(back) => {
+                tracing::info!(to = %back.display(), "moved back to the desktop");
+                self.icons.invalidate(&back);
+                notify_moved(&path, &back);
+                Some(FileChange::Moved {
+                    from: path,
+                    to: back,
+                })
+            }
+            Err(error) => {
+                tracing::error!(%error, "could not move the item back to the desktop");
+                None
             }
         }
-        let near = self
-            .config
-            .desktop
-            .space_containing(id)
-            .map_or(Point::ZERO, |space| self.space_center(space));
-        // Not `commit`: the caller loops over items and refreshes once.
-        self.dispatch(Command::RemoveItem { id }, near).is_applied()
     }
 }
 
@@ -453,10 +417,10 @@ mod tests {
     /// A scratch folder holding `names` as files (a name without an
     /// extension is a folder), removed when dropped. A drop skips a path that
     /// does not exist, so its tests need real ones.
-    struct Scratch(PathBuf);
+    pub(super) struct Scratch(pub(super) PathBuf);
 
     impl Scratch {
-        fn new(test: &str, names: &[&str]) -> Self {
+        pub(super) fn new(test: &str, names: &[&str]) -> Self {
             let root = std::env::temp_dir()
                 .join(format!("deskspace-drop-test-{test}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&root);

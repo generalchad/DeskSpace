@@ -34,8 +34,8 @@ explain the order. Skip a blocked task and take the next independent one.
 1. **Wave 1 (quick standalone fixes).** Take the zero-dependency bug fixes P61
    (stale filter on equal-length list), P62 (relaunch stripping one-shot
    verbs), and P63 (hidden filter keeping keyboard focus).
-2. **Wave 2 (urgent space-deletion recovery).** Land P58a–P58b (account for
-   completed file steps, then roll back and reconcile).
+2. **Wave 2 (urgent space-deletion recovery).** Land P58b to roll back and
+   reconcile completed file steps.
 3. **Wave 3 (settings atomicity, preview isolation, and update behavior).**
    Land P59a (atomic hotkey registration), P59b (failed Apply), P60a–P60c
    (preview isolation, field-scoped menu merge, windowless end-to-end test),
@@ -1541,15 +1541,6 @@ relative to `crates/deskspace-app/src/`.
   Reproduced by simulating a recycle of just the first of two shortcuts.
   `delete_space_with` kept the space with one missing path and cancelled
   the undo entry. `UndoStack::cancel` only discards the record.
-  - [ ] **P58a. Account for completed file steps.** In
-    `app/files/delete.rs` and `app/files/mod.rs`, separate the observed
-    file outcomes from the decision to remove the space. Keep the actual
-    source and destination of each completed move and the recovery data
-    for each recycle, including a partial shell batch. Distinguish an
-    unreachable path from a confirmed absence. Use the existing recycle
-    callback and scratch desktop override. Test zero, partial and full
-    completion for both destinations, including a numbered name clash.
-    This part only changes how the caller obtains the result.
   - [ ] **P58b. Roll back and reconcile.** After P58a. Follow D11 and the
     reverse-step logic in `app/undo/files.rs`. Keep the space until the
     operation succeeds. Reverse only completed steps, newest first. Use
