@@ -74,8 +74,6 @@ impl App {
                             if self.zoom_target == Some(Surface::Space(id)) {
                                 self.zoom_target = None;
                             }
-                        } else {
-                            self.filter.mark_dirty(id);
                         }
                         self.refresh_space(ui, id);
                     }

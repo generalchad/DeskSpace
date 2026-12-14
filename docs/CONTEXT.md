@@ -268,7 +268,9 @@ inline filter bar is open (D33), `FilterQuery` matches displayed item labels
 case-insensitively and `FilterProjection` / `ViewLayout::with_filter` /
 `Grouping::new_filtered` project only matching items into the shifted content
 area below the bar (`App::space_content_rect`), without mutating `Space.items`
-or `Item.position`. Folded groups are
+or `Item.position`. The projection follows the item revision, query and
+extension display setting. Each rebuild drops selections that vanished
+or stopped matching. Folded groups are
 session state in `ViewCache`; their items have no position, so nothing can hit,
 select, or scroll to them, and a rebuild drops them from the selection. `SpaceView.status_bar` adds Explorer's
 status bar along the bottom edge (W19): the item and selection counts and the

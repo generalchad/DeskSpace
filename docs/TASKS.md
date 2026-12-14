@@ -31,8 +31,7 @@ are collected in section V instead of blocking:
 [engineering priorities](ROADMAP.md#reliability-and-extensibility-across-milestones)
 explain the order. Skip a blocked task and take the next independent one.
 
-1. **Wave 1 (quick standalone fixes).** Take the zero-dependency bug fixes P61
-   (stale filter on equal-length list), P62 (relaunch stripping one-shot
+1. **Wave 1 (quick standalone fixes).** Take P62 (relaunch stripping one-shot
    verbs), and P63 (hidden filter keeping keyboard focus).
 2. **Wave 3 (settings atomicity, preview isolation, and update behavior).**
    Land P59a (atomic hotkey registration), P59b (failed Apply), P60a–P60c
@@ -566,7 +565,7 @@ Rules for every task here:
     `ENGINEERING.md` section 3 in the commit body. If steady input already
     does bounded work within budget, retire B58b with that evidence.
   - [ ] **B58b. Share page calculations (senior).** After B58a confirms
-    repeated full-list work or a budget miss, and after P61. Follow
+    repeated full-list work or a budget miss. Follow
     `GroupingKey` in `app/view/cache.rs` for a reusable result. Reuse the
     projection for unchanged input and let callers needing only a count
     avoid building labels and indices. Test reuse and invalidation on
@@ -1649,18 +1648,6 @@ relative to `crates/deskspace-app/src/`.
     would only verify the test. Record any remaining concrete UI
     dependency for R20.
 
-- [ ] **P61. Refresh a filter when the item count stays equal (app, D33).**
-  Reproduced. Filter `alpha.txt` and `beta.txt` for “alpha”, then replace
-  the listing with `beta.txt` and `gamma.txt`. The result showed beta.
-  `app/lens.rs` dispatches directly, bypassing `Effect::Refresh`'s dirty
-  mark. In `app/filter.rs`, key the projection on `Space::items_revision()`
-  as grouping does in `app/view/cache.rs`. Keep query and extension
-  changes effective. Test same-length replacement via the lens fixture,
-  rename, reorder, Undo and unchanged reuse. Ensure stale selections
-  cannot activate a hidden item. **[needs human]** Rename a matching
-  file outside a scratch lens. The count, visible rows, clicks and Enter
-  should all agree, including when there are no matches.
-
 - [ ] **P62. Relaunch without replaying commands (app, D6, D46).**
   Reproduced in `app/update.rs`'s `relaunch_args`. A failed installer
   can repeat a space creation or an import. Derive the persistent launch
@@ -2294,6 +2281,7 @@ that has it.
 | Privacy choices (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, with "Privacy mode for all spaces" on, a lens browsed into a subfolder, a tab group of two spaces, and a space with per-space tabs: Settings > DeskSpace > General's Privacy card lists "Blur icons", "Hide item names and details", "Hide titles and tabs" (off), and "Show a space when you point at it", with a note under them. Turn each off and on: every masked space follows at once, icons sharp or blurred, names as letters or bars. With "Hide titles and tabs" on, the title, the lens's `… › Sub` title, every tab-group tab, and every per-space tab are bars, the title icon stays, a folded or compact space shows only bars, and no tooltip names the lens's folder; renaming the title shows the real title. With "Hide item names and details" off, item tooltips come back. With "Show a space when you point at it" off, pointing leaves a space masked, while `F2` and the arrow keys still reveal it, and with titles hidden too, `Ctrl`+wheel over it shows bars for the zoom pop-up's title. Cancel puts every choice back and repaints; Apply keeps them after a restart, and Export settings… carries them. |
 | C36c (D35) | With a scratch `--config`, both with Takeover off and with Takeover on, and at least one normal space, one lens, and one tab group: bind a Quick-hide hotkey in **Settings > Hotkeys**, mark one space **Never hide** (via its space menu and via **Settings > This space > View > Quick-hide**, checking `Ctrl+Z` and Settings `Cancel`), and toggle **Quick-hide** from the tray (beside **Hide spaces**) and via the hotkey. Verify spaces without **Never hide** and loose desktop icons (Explorer's icons when takeover is off, the desktop layer when takeover is on) hide and return cleanly with Startup Out/In animations, **Never hide** spaces stay visible and interactive (and toggling **Never hide** while Quick-hidden updates the space live), and **Hide spaces** still hides only spaces. Toggle **Settings > DeskSpace > Desktop > Keep loose icons visible** (testing Apply and Cancel) and confirm loose icons stay visible during Quick-hide. While Quick-hidden, trigger **Peek spaces** / `Esc` and verify hidden spaces temporarily appear without flashing desktop icons and return to Quick-hidden on dismiss. Finally, verify both clean Exit (`Exit DeskSpace`) and a forced kill / `--debug` Crash while Quick-hidden restore Explorer's desktop icons. |
 | C36c with D33 (P63 investigation) | With two scratch spaces, mark one Never hide. Focus Ctrl+F on the other and type a query. Schedule a second launch with the same scratch config and `--verb hide` so no intervening click or Alt/Win key blurs the bar. Verify typing and Enter no longer reach it. Show spaces and check the query remains. Repeat with Quick-hide and with Peek dismissed while hidden. During Quick-hide a focused Never hide space should keep working. Record any failure against P63. |
+| P61 | Filter a scratch lens, select a match, then rename it outside DeskSpace. Verify the count, rows, clicks and Enter agree after the rename, including when no matches remain. |
 | P58b | With two disposable stored shortcuts, hold the second open and try deleting the space to the desktop and then to the Recycle Bin. Check the space remains usable, recovered shortcuts work, and the alert names any path still out of place. |
 | P57 | Start with a scratch `--config` whose name has a 240-character stem and `.toml`, containing `version = 99` and `future_field = true` on separate lines. Check the startup alert identifies the file and backup failure and no replacement layout opens. |
 

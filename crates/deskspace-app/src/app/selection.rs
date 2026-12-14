@@ -183,14 +183,14 @@ impl Selection {
         if hidden.is_empty() {
             return;
         }
-        self.items.retain(|item| !hidden.contains(item));
-        self.checked.retain(|item| !hidden.contains(item));
-        if self.focused.is_some_and(|item| hidden.contains(&item)) {
-            self.focused = None;
-        }
-        if self.anchor.is_some_and(|item| hidden.contains(&item)) {
-            self.anchor = None;
-        }
+        self.retain_items(|item| !hidden.contains(&item));
+    }
+
+    pub(super) fn retain_items(&mut self, keep: impl Fn(ItemId) -> bool) {
+        self.items.retain(|&item| keep(item));
+        self.checked.retain(|&item| keep(item));
+        self.focused = self.focused.filter(|&item| keep(item));
+        self.anchor = self.anchor.filter(|&item| keep(item));
     }
 }
 

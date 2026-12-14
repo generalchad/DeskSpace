@@ -1,6 +1,6 @@
 //! Inline per-space search/filter bar state and viewport geometry (D33).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use deskspace_core::geometry::{Point, Rect};
@@ -99,9 +99,8 @@ struct SpaceFilter {
     query: FilterQuery,
     projection: Option<Arc<FilterProjection>>,
     scroll_before: i32,
-    item_count: usize,
+    items_revision: u64,
     show_extensions: bool,
-    dirty: bool,
 }
 
 /// Session-only per-space inline filter bars.
@@ -159,12 +158,6 @@ impl FilterBarState {
         self.bars
             .get(&id)
             .and_then(|bar| bar.projection.as_ref().map(Arc::clone))
-    }
-
-    pub(crate) fn mark_dirty(&mut self, id: SpaceId) {
-        if let Some(bar) = self.bars.get_mut(&id) {
-            bar.dirty = true;
-        }
     }
 
     pub(crate) fn set_clear_hovered(
@@ -266,14 +259,10 @@ impl App {
         };
         if bar.query.is_empty() {
             bar.projection = None;
-            bar.item_count = space.items().len();
-            bar.show_extensions = show_extensions;
-            bar.dirty = false;
             return;
         }
-        if !bar.dirty
-            && bar.projection.is_some()
-            && bar.item_count == space.items().len()
+        if bar.projection.is_some()
+            && bar.items_revision == space.items_revision()
             && bar.show_extensions == show_extensions
         {
             return;
@@ -284,9 +273,9 @@ impl App {
             query.matches(item_label_str(&items[index], show_extensions))
         }));
         bar.projection = Some(projection);
-        bar.item_count = items.len();
+        bar.items_revision = space.items_revision();
         bar.show_extensions = show_extensions;
-        bar.dirty = false;
+        self.prune_filtered_selection(id);
     }
 
     /// Opens (or re-focuses and selects all in) the current space's filter bar.
@@ -410,7 +399,7 @@ impl App {
             return None;
         }
         let space = self.config.desktop.space(id)?;
-        let item_count = space.items().len();
+        let items_revision = space.items_revision();
         let previous = self.selection.enter(Surface::Space(id));
         self.selection.clear_typed();
         let show_extensions = self.shows_extensions(Surface::Space(id));
@@ -421,9 +410,8 @@ impl App {
             query: FilterQuery::new(""),
             projection: None,
             scroll_before,
-            item_count,
+            items_revision,
             show_extensions,
-            dirty: false,
         });
         entry.edit.apply(EditKey::SelectAll);
         self.filter.focused = Some(id);
@@ -445,11 +433,13 @@ impl App {
                 let selected = (self.selection.surface == Some(Surface::Space(id)))
                     .then(|| self.selection.items.last().copied())
                     .flatten();
-                let target = selected.or_else(|| {
-                    let space = self.config.desktop.space(id)?;
-                    let index = self.view_layout(id)?.shown().next()?;
-                    space.items().get(index).map(|item| item.id)
-                });
+                let space = self.config.desktop.space(id)?;
+                let layout = self.view_layout(id)?;
+                let mut shown = layout.shown().map(|index| space.items()[index].id);
+                let first = shown.next();
+                let target = selected
+                    .filter(|&item| first == Some(item) || shown.any(|shown| shown == item))
+                    .or(first);
                 Some(FilterKeyAction::Activate(target))
             }
             EditKey::Cancel => {
@@ -505,7 +495,7 @@ impl App {
         }
         let scroll_before = bar.scroll_before;
         bar.query = next_query;
-        bar.dirty = true;
+        bar.projection = None;
         let now_empty = bar.query.is_empty();
 
         self.sync_filter(id);
@@ -523,7 +513,6 @@ impl App {
             self.view_cache.set_scroll(id, scroll_before.clamp(0, max));
         } else {
             self.view_cache.set_scroll(id, 0);
-            self.prune_filtered_selection(id);
         }
         self.sync_grouping(id);
     }
@@ -540,14 +529,25 @@ impl App {
         let Some(space) = self.config.desktop.space(id) else {
             return;
         };
-        let hidden: Vec<_> = space
-            .items()
+        // The old listing can contain ids that disappeared altogether.
+        let mut stale: HashSet<_> = self
+            .selection
+            .items
             .iter()
-            .enumerate()
-            .filter(|(index, _)| !projection.contains(*index))
-            .map(|(_, item)| item.id)
+            .chain(&self.selection.checked)
+            .copied()
+            .chain(self.selection.focused)
+            .chain(self.selection.anchor)
             .collect();
-        self.selection.drop_items(&hidden);
+        if stale.is_empty() {
+            return;
+        }
+        for (index, item) in space.items().iter().enumerate() {
+            if projection.contains(index) {
+                stale.remove(&item.id);
+            }
+        }
+        self.selection.retain_items(|item| !stale.contains(&item));
     }
 
     fn clear_filter_state(&mut self, id: SpaceId) {
@@ -789,6 +789,135 @@ mod tests {
         );
         app.filter.remove(id);
         assert!(!app.filter.is_open(id));
+    }
+
+    #[test]
+    fn an_equal_length_lens_listing_replaces_matches_and_drops_vanished_selection() {
+        use deskspace_core::Extensions;
+        let (mut app, _) = test_app_with_items(&[]);
+        let id = create_lens(
+            &mut app.config.desktop,
+            "Docs",
+            Rect::new(0, 0, 300, 200),
+            "C:/missing/Docs",
+        );
+        let entries = |names: [&str; 2]| {
+            names
+                .into_iter()
+                .map(|name| FolderEntry {
+                    path: format!("C:/missing/Docs/{name}").into(),
+                    label: String::new(),
+                    kind: ItemKind::File,
+                    size: None,
+                    modified: None,
+                    created: None,
+                    hidden: false,
+                    cloud_status: CloudStatus::None,
+                })
+                .collect()
+        };
+        sync_lens(
+            &mut app.config.desktop,
+            id,
+            entries(["alpha.txt", "beta.txt"]),
+        );
+        app.open_filter_state(id);
+        for ch in "alpha".chars() {
+            app.apply_filter_key_state(EditKey::Char(ch));
+        }
+        let alpha = app.config.desktop.space(id).unwrap().items()[0].id;
+        app.selection.select_only(Surface::Space(id), alpha);
+        let original = app.filter.projection(id).unwrap();
+        assert!(original.contains(0));
+        app.sync_filter(id);
+        assert!(Arc::ptr_eq(&original, &app.filter.projection(id).unwrap()));
+
+        sync_lens(
+            &mut app.config.desktop,
+            id,
+            entries(["beta.txt", "gamma.txt"]),
+        );
+        app.sync_filter(id);
+        assert!(app.filter.projection(id).unwrap().is_empty());
+        assert_eq!(app.view_layout(id).unwrap().shown().next(), None);
+        assert!(app.selection.items.is_empty());
+        assert_eq!(app.selection.focused, None);
+        assert_eq!(app.selection.anchor, None);
+        assert_eq!(
+            app.apply_filter_key_state(EditKey::Commit),
+            Some(FilterKeyAction::Activate(None))
+        );
+
+        app.apply_filter_key_state(EditKey::SelectAll);
+        for ch in ".txt".chars() {
+            app.apply_filter_key_state(EditKey::Char(ch));
+        }
+        for (extensions, count) in [(Extensions::Show, 2), (Extensions::Hide, 0)] {
+            apply(
+                &mut app.config.desktop,
+                Command::SetSpaceView {
+                    id,
+                    view: SpaceView {
+                        extensions,
+                        ..SpaceView::default()
+                    },
+                },
+            );
+            app.sync_filter(id);
+            assert_eq!(app.filter.projection(id).unwrap().matched_count(), count);
+        }
+    }
+
+    #[test]
+    fn a_filter_follows_reorder_rename_and_undo_for_hits_and_enter() {
+        let (mut app, id) = test_app_with_items(&["alpha.txt", "beta.txt"]);
+        let alpha = app.config.desktop.space(id).unwrap().items()[0].id;
+        let beta = app.config.desktop.space(id).unwrap().items()[1].id;
+        app.open_filter_state(id);
+        app.apply_filter_key_state(EditKey::Char('p'));
+        apply(
+            &mut app.config.desktop,
+            Command::ReorderItem {
+                id: alpha,
+                index: 1,
+            },
+        );
+        app.sync_filter(id);
+        let layout = app.view_layout(id).unwrap();
+        assert_eq!(layout.shown().collect::<Vec<_>>(), [1]);
+        assert_eq!(layout.index_at(layout.rect(1).center()), Some(1));
+        app.selection.select_only(Surface::Space(id), beta);
+        assert_eq!(
+            app.apply_filter_key_state(EditKey::Commit),
+            Some(FilterKeyAction::Activate(Some(alpha)))
+        );
+
+        app.selection.select_only(Surface::Space(id), alpha);
+        app.record_effects(
+            "Rename",
+            Command::RenameItem {
+                id: alpha,
+                path: "C:/missing/gamma.txt".into(),
+                label: "gamma".into(),
+            },
+            Point::ZERO,
+            vec![],
+        );
+        app.sync_filter(id);
+        assert!(app.selection.items.is_empty());
+        assert_eq!(
+            app.apply_filter_key_state(EditKey::Commit),
+            Some(FilterKeyAction::Activate(None))
+        );
+        assert!(matches!(
+            app.apply_undo(),
+            crate::app::undo::StepOutcome::Applied { .. }
+        ));
+        app.sync_filter(id);
+        assert_eq!(
+            app.apply_filter_key_state(EditKey::Commit),
+            Some(FilterKeyAction::Activate(Some(alpha)))
+        );
     }
 
     #[test]
