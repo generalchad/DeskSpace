@@ -2123,6 +2123,34 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_rows_thumb_starts_below_the_details_header() {
+        let theme = Theme::default();
+        let mut desktop = Desktop::new();
+        let id = crate::fixtures::create_space(&mut desktop, "Rows", Rect::new(0, 0, 360, 120));
+        crate::fixtures::apply(&mut desktop, Command::KeepSize { id });
+        for index in 0..20 {
+            crate::fixtures::add_item(&mut desktop, id, &format!("C:/missing/{index}.txt"));
+        }
+        let view = SpaceView::default().with_mode(ViewMode::Details);
+        crate::fixtures::apply(&mut desktop, Command::SetSpaceView { id, view });
+        let space = desktop.space(id).unwrap().clone();
+        let scene = space_scene(
+            &space,
+            surface_look(&theme, &theme.palette(true)),
+            ViewState::default(),
+            &mut IconCache::new(),
+        );
+        let header = scene.details.as_ref().unwrap().header_height;
+        assert!(header > 0);
+        let header_bottom = space.content_rect().y - space.rect().y + header;
+        assert_eq!(
+            scene.scroll_thumb.unwrap().y,
+            header_bottom + SCROLL_THUMB_MARGIN,
+            "the bar starts clear of the header's rule"
+        );
+    }
+
+    #[test]
     fn nearly_transparent_spaces_shadow_their_text() {
         let clear = Theme {
             backdrop: plinth_core::Backdrop::Clear,
