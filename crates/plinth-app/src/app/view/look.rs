@@ -237,7 +237,7 @@ impl App {
             None => ItemMetrics::for_scale(self.space_scale(id)),
         }
         .on_display(dpi)
-        .with_label_font_size(self.item_label_font_size())
+        .with_label_font_size(self.item_label_font_size_for(id))
     }
 
     /// The space's view mode, or the default when it is gone.

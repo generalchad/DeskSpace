@@ -52,7 +52,10 @@ pub(crate) fn render_snapshot(
             .CreateSolidColorBrush(&color_f(Color::TRANSPARENT), None)
             .ok()?;
 
-        let text = graphics.text_at(prepared.scene.metrics.text_dpi);
+        let text = graphics.text_for(
+            prepared.scene.metrics.text_dpi,
+            prepared.scene.typography.as_ref(),
+        );
         let ctx = DrawContext {
             graphics: &graphics,
             text: &text,

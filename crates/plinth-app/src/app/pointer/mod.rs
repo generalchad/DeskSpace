@@ -278,7 +278,7 @@ impl App {
             self.refresh_surface(ui, previous);
         }
         self.pointer.clear_hover_on(surface);
-        if let Some(next) = bar.page_at(point) {
+        if let Some(next) = bar.click_at(point) {
             self.view_cache.scroll_to(id, bar.target, next);
         } else {
             self.pointer.drag = Drag::Scroll {
@@ -548,7 +548,7 @@ impl App {
         if let Surface::Space(id) = surface
             && let Some(bar) = self.scroll_bar_at(surface, point)
         {
-            if let Some(next) = bar.page_at(point) {
+            if let Some(next) = bar.click_at(point) {
                 self.view_cache.scroll_to(id, bar.target, next);
                 self.refresh_space(ui, id);
             }

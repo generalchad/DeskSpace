@@ -1,5 +1,9 @@
 use plinth_core::geometry::Rect;
-use plinth_core::theme::{Backdrop, Color, EditColors};
+use plinth_core::theme::{
+    Backdrop, Color, ControlStyle, CornerRounding, EditColors, FrameStyle, ScrollBarShape,
+    ScrollBarStyle, TitleAlignment, TitleBarStyle, TitleTextEffect,
+};
+use plinth_core::typography::Typography;
 use plinth_core::view::ViewMode;
 use plinth_core::{CloudStatus, TabOrientation};
 
@@ -26,6 +30,38 @@ pub struct SpaceStyle {
     /// The shadow the space casts, `None` for none. The window draws it
     /// only where Windows draws none (ROADMAP D15).
     pub shadow: Option<ShadowStyle>,
+    pub title_bar_style: TitleBarStyle,
+    pub title_alignment: TitleAlignment,
+    pub title_text_effect: TitleTextEffect,
+    pub title_divider: bool,
+    pub frame_style: FrameStyle,
+    pub corner_rounding: CornerRounding,
+    pub surface_sheen: u8,
+    pub control_style: ControlStyle,
+    pub item_highlight_radius: i32,
+}
+
+impl Default for SpaceStyle {
+    fn default() -> Self {
+        Self {
+            backdrop: Backdrop::default(),
+            corner_radius: 8,
+            dark: true,
+            border: true,
+            border_width: 1,
+            chrome: true,
+            shadow: None,
+            title_bar_style: TitleBarStyle::default(),
+            title_alignment: TitleAlignment::default(),
+            title_text_effect: TitleTextEffect::default(),
+            title_divider: false,
+            frame_style: FrameStyle::default(),
+            corner_rounding: CornerRounding::default(),
+            surface_sheen: 0,
+            control_style: ControlStyle::default(),
+            item_highlight_radius: 4,
+        }
+    }
 }
 
 /// A space's shadow, as its settings give it.
@@ -40,11 +76,12 @@ pub struct ShadowStyle {
 
 impl SpaceStyle {
     /// Whether DWM can draw these corners and the border itself. It only has
-    /// square, 4 px, and 8 px corners, and its corners and border come with
-    /// window chrome that would show on clear (invisible) spaces. A chrome-less
-    /// window has no frame for DWM to draw.
+    /// square, 4 px, and 8 px all-corner rounding, and its corners and border
+    /// come with window chrome that would show on clear (invisible) spaces.
+    /// Top-only corner rounding (e.g. XP Luna) is clipped by Direct2D instead.
     pub fn dwm_draws_frame(&self) -> bool {
         self.chrome
+            && self.corner_rounding == CornerRounding::All
             && !matches!(self.backdrop, Backdrop::Clear | Backdrop::Wallpaper)
             && matches!(self.corner_radius, 0 | 4 | 8)
     }
@@ -145,12 +182,19 @@ pub struct SpaceScene {
     /// The title-bar fold chevron button (`^` / `v`), when visible (D35).
     pub fold_button: Option<FoldButton>,
     pub title_height: i32,
+    pub style: SpaceStyle,
     pub tint: Color,
     pub title_fill: Color,
+    pub title_fill_end: Color,
     pub title_text: Color,
     pub item_text: Color,
     pub hover_fill: Color,
     pub selected_fill: Color,
+    pub selected_text: Color,
+    /// Optional interior content well fill (used by classic 95–98 / XP frames).
+    pub content_well: Option<Color>,
+    /// Optional per-space typography (`None` uses the global font set).
+    pub typography: Option<Typography>,
     /// The rubber-band selection box's color, opaque; the painter derives the
     /// translucent fill and the border alpha from it.
     pub marquee_color: Color,
@@ -250,6 +294,32 @@ pub struct SpaceScene {
     pub scroll_thumb_x: Option<Rect>,
     /// How both indicators are filled.
     pub scroll_thumb_style: ScrollThumbStyle,
+    /// Styled vertical scroll bar visual (track, thumb, and optional arrow buttons).
+    pub scroll_bar_v: Option<ScrollBarVisual>,
+    /// Styled horizontal scroll bar visual (Details columns or List overflow).
+    pub scroll_bar_h: Option<ScrollBarVisual>,
+}
+
+/// Complete geometry and styling for one painted scroll bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScrollBarVisual {
+    pub track: Rect,
+    pub thumb: Rect,
+    pub dec_button: Option<Rect>,
+    pub inc_button: Option<Rect>,
+    pub vertical: bool,
+    pub style: ScrollBarStyle,
+    pub shape: ScrollBarShape,
+    pub track_color: Color,
+    pub thumb_color: Color,
+    pub border_color: Color,
+    pub opacity: u8,
+    pub hover_dec: bool,
+    pub hover_inc: bool,
+    pub hover_thumb: bool,
+    pub pressed_dec: bool,
+    pub pressed_inc: bool,
+    pub pressed_thumb: bool,
 }
 
 /// How a space's scroll indicators are filled.

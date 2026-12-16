@@ -4,21 +4,23 @@
 use std::mem::ManuallyDrop;
 
 use plinth_core::geometry::Rect;
-use plinth_core::theme::{Backdrop, Color};
+use plinth_core::theme::{Backdrop, Color, CornerRounding};
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D_SIZE_U};
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BITMAP_BRUSH_PROPERTIES,
+    D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BITMAP_BRUSH_PROPERTIES,
     D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_BRUSH_PROPERTIES, D2D1_EXTEND_MODE_WRAP,
     D2D1_LAYER_OPTIONS_NONE, D2D1_LAYER_PARAMETERS, D2D1_ROUNDED_RECT, ID2D1Bitmap,
     ID2D1BitmapBrush, ID2D1Layer, ID2D1RenderTarget,
 };
-use windows_numerics::Matrix3x2;
+use windows_numerics::{Matrix3x2, Vector2};
 
 use crate::render::wallpaper::slice_rects;
 use crate::win32::wallpaper::WallpaperCache;
 
+use super::frame::{fill_body_shape, fill_linear_gradient};
 use super::geometry::{bitmap_properties, color_f, fill_rounded, rect_f};
-use super::{DrawContext, PaintFrame, Painter};
+use super::{DrawContext, ID2D1SolidColorBrush, PaintFrame, Painter};
+use crate::render::SpaceScene;
 
 const NOISE_SIDE: u32 = 256;
 /// Floating-point brush opacity for the Acrylic frosted micro-texture,
@@ -136,12 +138,15 @@ impl Painter {
         &mut self,
         ctx: DrawContext,
         frame: PaintFrame,
-        tint: Color,
+        scene: &SpaceScene,
         whole: D2D_RECT_F,
         radius: f32,
         size: (f32, f32),
     ) {
         let DrawContext { target, brush, .. } = ctx;
+        let tint = scene.tint;
+        let rounding = scene.style.corner_rounding;
+        let surface_sheen = scene.style.surface_sheen;
         // SAFETY: caller is inside BeginDraw/EndDraw on `target`.
         unsafe {
             match frame.backdrop {
@@ -151,10 +156,10 @@ impl Painter {
                     } else {
                         ACRYLIC_LIGHT_VEIL
                     };
-                    fill_rounded(target, brush, whole, radius, veil);
-                    fill_rounded(target, brush, whole, radius, tint);
+                    fill_body_shape(target, brush, whole, radius, rounding, veil);
+                    fill_body_shape(target, brush, whole, radius, rounding, tint);
                     if let Some(noise) = self.backdrop.noise_brush(target) {
-                        if radius > 0.0 {
+                        if radius > 0.0 && rounding == CornerRounding::All {
                             target.FillRoundedRectangle(
                                 &D2D1_ROUNDED_RECT {
                                     rect: whole,
@@ -172,14 +177,24 @@ impl Painter {
                     if let Some(cache) = crate::win32::wallpaper::snapshot() {
                         self.draw_mica(ctx, frame, tint, radius, size, &cache);
                     } else if !frame.opaque {
-                        fill_rounded(target, brush, whole, radius, tint.with_alpha(255));
+                        fill_body_shape(
+                            target,
+                            brush,
+                            whole,
+                            radius,
+                            rounding,
+                            tint.with_alpha(255),
+                        );
                     }
                 }
                 Backdrop::Acrylic | Backdrop::Blur | Backdrop::Solid | Backdrop::Clear => {
                     if !frame.opaque {
-                        fill_rounded(target, brush, whole, radius, tint);
+                        fill_body_shape(target, brush, whole, radius, rounding, tint);
                     }
                 }
+            }
+            if surface_sheen > 0 && frame.backdrop != Backdrop::Clear {
+                draw_aero_sheen(target, brush, whole, surface_sheen);
             }
         }
     }
@@ -311,6 +326,44 @@ fn make_noise_pixels() -> Vec<u8> {
         }
     }
     pixels
+}
+
+unsafe fn draw_aero_sheen(
+    target: &ID2D1RenderTarget,
+    brush: &ID2D1SolidColorBrush,
+    whole: D2D_RECT_F,
+    sheen: u8,
+) {
+    let alpha_peak = ((f32::from(sheen.min(100)) / 100.0) * 58.0).round() as u8;
+    if alpha_peak == 0 {
+        return;
+    }
+    let width = whole.right - whole.left;
+    let height = whole.bottom - whole.top;
+    if width <= 0.0 || height <= 0.0 {
+        return;
+    }
+    // Diagonal Vista Aero glass shimmer across the space surface.
+    let end = Vector2::new(whole.left + width * 0.72, whole.top + height * 0.65);
+    // SAFETY: caller guarantees `BeginDraw`/`EndDraw`.
+    unsafe {
+        target.PushAxisAlignedClip(&whole, D2D1_ANTIALIAS_MODE_ALIASED);
+        fill_linear_gradient(
+            target,
+            brush,
+            Vector2::new(whole.left, whole.top),
+            end,
+            &[
+                (0.0, Color::rgba(255, 255, 255, alpha_peak / 2)),
+                (0.28, Color::rgba(255, 255, 255, alpha_peak)),
+                (0.42, Color::rgba(255, 255, 255, 0)),
+                (0.58, Color::rgba(255, 255, 255, (alpha_peak * 2) / 3)),
+                (0.75, Color::rgba(255, 255, 255, 0)),
+            ],
+            whole,
+        );
+        target.PopAxisAlignedClip();
+    }
 }
 
 #[cfg(test)]

@@ -4,6 +4,7 @@
 
 use plinth_core::geometry::{Point, Rect};
 use plinth_core::theme::Color;
+use plinth_core::typography::Typography;
 
 use super::SpaceStyle;
 use crate::input::ZoomAction;
@@ -31,6 +32,8 @@ pub struct ZoomBar {
     /// The fill under a hovered button.
     pub hover: Color,
     pub border: Color,
+    /// Optional per-space typography for the zoomed space, or `None`.
+    pub typography: Option<Typography>,
 }
 
 impl ZoomBar {

@@ -4,8 +4,13 @@ use std::path::{Path, PathBuf};
 
 use plinth_core::space::DEFAULT_TITLE_HEIGHT;
 use plinth_core::view_layout::{ScrollAxis, ViewLayout};
-use plinth_core::{FoldButtonVisibility, Point, Rect, Space, Theme, UnavailableReason};
-use plinth_platform::{FoldButton, GroupHeaderVisual, Icon, TitleIcon, TitlePicture};
+use plinth_core::{
+    FoldButtonVisibility, Palette, Point, Rect, ScrollBarShape, ScrollBarStyle, Space, Theme,
+    UnavailableReason,
+};
+use plinth_platform::{
+    FoldButton, GroupHeaderVisual, Icon, ScrollBarVisual, TitleIcon, TitlePicture,
+};
 
 use super::subfolder_path;
 use super::title_tabs::TAB_PADDING;
@@ -305,6 +310,10 @@ pub(super) struct ThumbMetrics {
     pub(super) thickness: i32,
     /// The space's corner radius, which a bar's far end stays clear of.
     pub(super) corner_radius: i32,
+    pub(super) style: ScrollBarStyle,
+    pub(super) shape: ScrollBarShape,
+    pub(super) arrows: bool,
+    pub(super) opacity: u8,
 }
 
 impl ThumbMetrics {
@@ -312,6 +321,10 @@ impl ThumbMetrics {
         Self {
             thickness: theme.scroll_bar_width.px(),
             corner_radius: theme.effective_corner_radius().into(),
+            style: theme.scroll_bar_style,
+            shape: theme.scroll_bar_shape,
+            arrows: theme.effective_scroll_bar_arrows(),
+            opacity: theme.scroll_bar_opacity,
         }
     }
 
@@ -320,7 +333,19 @@ impl ThumbMetrics {
     /// bars never touch, and the same at its near end, so the bar sits
     /// evenly between the lines or edges it runs between.
     pub(super) fn track_margin(self) -> i32 {
-        SCROLL_THUMB_MARGIN + (self.corner_radius / 2).max(self.thickness)
+        if self.style == ScrollBarStyle::Floating {
+            SCROLL_THUMB_MARGIN + (self.corner_radius / 2).max(self.thickness)
+        } else {
+            2 + (self.corner_radius / 2).max(self.thickness)
+        }
+    }
+
+    fn edge_inset(self) -> i32 {
+        if self.style == ScrollBarStyle::Floating {
+            SCROLL_THUMB_MARGIN
+        } else {
+            2
+        }
     }
 }
 
@@ -348,16 +373,33 @@ impl ScrollTarget {
     }
 }
 
-/// The track and thumb in desktop coordinates. Painting and pointer input
-/// share the same geometry so rows under a bar cannot take its clicks.
+/// Part of a scroll bar hit by the pointer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ScrollBarHit {
+    DecArrow,
+    TrackBefore,
+    Thumb,
+    TrackAfter,
+    IncArrow,
+}
+
+/// The track, thumb, and optional arrow buttons in desktop coordinates.
+/// Painting and pointer input share the same geometry so rows under a bar
+/// cannot take its clicks.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ScrollBar {
     pub(crate) target: ScrollTarget,
     track: Rect,
     pub(crate) thumb: Rect,
+    pub(crate) dec_button: Option<Rect>,
+    pub(crate) inc_button: Option<Rect>,
     scroll: i32,
     max: i32,
     page: i32,
+    step: i32,
+    style: ScrollBarStyle,
+    shape: ScrollBarShape,
+    opacity: u8,
 }
 
 impl ScrollBar {
@@ -373,7 +415,7 @@ impl ScrollBar {
             return None;
         }
         let (margin, thickness) = (metrics.track_margin(), metrics.thickness);
-        let inset = SCROLL_THUMB_MARGIN + thickness;
+        let inset = metrics.edge_inset() + thickness;
         let vertical = target.axis() == ScrollAxis::Vertical;
         let viewport = if vertical {
             content.height
@@ -381,25 +423,28 @@ impl ScrollBar {
             content.width
         };
         let page = viewport - header;
-        let span = page - 2 * margin;
+        let full_span = page - 2 * margin;
         // Even the shortest track needs a pixel each for the thumb and travel.
-        if span < 2 {
+        if full_span < 2 {
             return None;
         }
-        let track = if vertical {
-            Rect::new(
-                content.right() - inset,
-                content.y + header + margin,
-                thickness,
-                span,
-            )
+        let has_arrows = metrics.arrows && full_span >= 3 * thickness + 2;
+        let arrow_span = if has_arrows { thickness } else { 0 };
+        let span = full_span - 2 * arrow_span;
+        let (dec_button, track, inc_button) = if vertical {
+            let x = content.right() - inset;
+            let top = content.y + header + margin;
+            let dec = has_arrows.then(|| Rect::new(x, top, thickness, arrow_span));
+            let track = Rect::new(x, top + arrow_span, thickness, span);
+            let inc = has_arrows.then(|| Rect::new(x, track.bottom(), thickness, arrow_span));
+            (dec, track, inc)
         } else {
-            Rect::new(
-                content.x + margin,
-                content.bottom() - inset,
-                span,
-                thickness,
-            )
+            let y = content.bottom() - inset;
+            let left = content.x + margin;
+            let dec = has_arrows.then(|| Rect::new(left, y, arrow_span, thickness));
+            let track = Rect::new(left + arrow_span, y, span, thickness);
+            let inc = has_arrows.then(|| Rect::new(track.right(), y, arrow_span, thickness));
+            (dec, track, inc)
         };
         // A large lens can span millions of pixels even on a small monitor.
         let length =
@@ -416,13 +461,59 @@ impl ScrollBar {
             target,
             track,
             thumb,
+            dec_button,
+            inc_button,
             scroll,
             max,
             page,
+            step: (page / 5).max(24),
+            style: metrics.style,
+            shape: metrics.shape,
+            opacity: metrics.opacity,
         })
     }
 
+    pub(crate) fn hit(self, point: Point) -> Option<ScrollBarHit> {
+        if self.dec_button.is_some_and(|r| r.contains(point)) {
+            return Some(ScrollBarHit::DecArrow);
+        }
+        if self.inc_button.is_some_and(|r| r.contains(point)) {
+            return Some(ScrollBarHit::IncArrow);
+        }
+        if self.thumb.contains(point) {
+            return Some(ScrollBarHit::Thumb);
+        }
+        if !self.track.contains(point) {
+            return None;
+        }
+        if self.target.along(point) < self.target.along(self.thumb.origin()) {
+            Some(ScrollBarHit::TrackBefore)
+        } else {
+            Some(ScrollBarHit::TrackAfter)
+        }
+    }
+
+    /// Click on an arrow button steps smoothly; click on the track pages; click on the thumb starts a drag (`None`).
+    pub(crate) fn click_at(self, point: Point) -> Option<i32> {
+        match self.hit(point)? {
+            ScrollBarHit::DecArrow => {
+                Some(self.scroll.saturating_sub(self.step).clamp(0, self.max))
+            }
+            ScrollBarHit::IncArrow => {
+                Some(self.scroll.saturating_add(self.step).clamp(0, self.max))
+            }
+            ScrollBarHit::TrackBefore => {
+                Some(self.scroll.saturating_sub(self.page).clamp(0, self.max))
+            }
+            ScrollBarHit::TrackAfter => {
+                Some(self.scroll.saturating_add(self.page).clamp(0, self.max))
+            }
+            ScrollBarHit::Thumb => None,
+        }
+    }
+
     /// A track press pages toward the pointer. A thumb press starts a drag.
+    #[cfg(test)]
     pub(crate) fn page_at(self, point: Point) -> Option<i32> {
         if self.thumb.contains(point) {
             return None;
@@ -430,6 +521,30 @@ impl ScrollBar {
         let before = self.target.along(point) < self.target.along(self.thumb.origin());
         let step = if before { -self.page } else { self.page };
         Some(self.scroll.saturating_add(step).clamp(0, self.max))
+    }
+
+    /// Builds window-local painting geometry and theme styling for this bar.
+    pub(super) fn to_visual(self, origin: Point, palette: &Palette) -> ScrollBarVisual {
+        let local = |r: Rect| r.offset(-origin.x, -origin.y);
+        ScrollBarVisual {
+            track: local(self.track),
+            thumb: local(self.thumb),
+            dec_button: self.dec_button.map(local),
+            inc_button: self.inc_button.map(local),
+            vertical: self.target.axis() == ScrollAxis::Vertical,
+            style: self.style,
+            shape: self.shape,
+            track_color: palette.scroll_bar_track,
+            thumb_color: palette.scroll_bar,
+            border_color: palette.border,
+            opacity: self.opacity,
+            hover_dec: false,
+            hover_inc: false,
+            hover_thumb: false,
+            pressed_dec: false,
+            pressed_inc: false,
+            pressed_thumb: false,
+        }
     }
 
     /// Measure from the press, preserving the grab point and the exact
@@ -461,7 +576,7 @@ impl ScrollBars {
         [self.view, self.columns]
             .into_iter()
             .flatten()
-            .find(|bar| bar.track.contains(point))
+            .find(|bar| bar.hit(point).is_some())
     }
 }
 
@@ -769,5 +884,36 @@ mod tests {
         assert!(with_icon > bare);
         assert!(with_fold > with_icon);
         assert!(with_lock > with_fold);
+    }
+
+    #[test]
+    fn classic_scroll_bar_carves_arrow_buttons_and_steps_on_click() {
+        let content = Rect::new(100, 100, 320, 240);
+        let classic = Theme {
+            scroll_bar_style: ScrollBarStyle::Classic3D,
+            scroll_bar_width: plinth_core::ScrollBarWidth::Classic,
+            scroll_bar_arrows: true,
+            ..Theme::default()
+        };
+        let bar = ScrollBar::new(
+            ScrollTarget::View(ScrollAxis::Vertical),
+            content,
+            0,
+            ThumbMetrics::of(&classic),
+            120,
+            1000,
+        )
+        .expect("classic scrollbar fits");
+        let dec = bar.dec_button.expect("dec arrow button");
+        let inc = bar.inc_button.expect("inc arrow button");
+        assert_eq!(dec.width, classic.scroll_bar_width.px());
+        assert_eq!(dec.height, classic.scroll_bar_width.px());
+        assert_eq!(bar.hit(dec.center()), Some(ScrollBarHit::DecArrow));
+        assert_eq!(bar.hit(inc.center()), Some(ScrollBarHit::IncArrow));
+        let stepped_up = bar.click_at(dec.center()).unwrap();
+        let stepped_down = bar.click_at(inc.center()).unwrap();
+        assert!(stepped_up < 120);
+        assert!(stepped_down > 120);
+        assert_eq!(bar.click_at(bar.thumb.center()), None);
     }
 }

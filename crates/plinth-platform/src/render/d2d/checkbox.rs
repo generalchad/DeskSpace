@@ -1,9 +1,109 @@
 //! Offscreen Direct2D rasterizer for themed modal-dialog checkboxes.
 
+use plinth_core::theme::ControlStyle;
 use windows::Win32::Graphics::Direct2D::Common::{D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_OPEN};
 use windows::Win32::Graphics::Direct2D::{D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND};
 
+use super::frame::draw_bevel_3d;
 use super::*;
+
+const CHECK_RADIUS_SHARE: f32 = 0.19;
+const CHECK_STROKE_SHARE: f32 = 0.12;
+const TICK: [(f32, f32); 3] = [(0.22, 0.52), (0.43, 0.74), (0.80, 0.26)];
+const TICK_COLOR: Color = Color::rgb(255, 255, 255);
+const UNCHECKED_FILL: Color = Color::rgba(255, 255, 255, 210);
+const UNCHECKED_BORDER: Color = Color::rgba(0, 0, 0, 150);
+
+/// Draws one item's check box inside `(left, top, left + size, top + size)`
+/// according to `control`.
+///
+/// # Safety
+/// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
+pub(super) unsafe fn draw_item_check_box(
+    ctx: DrawContext,
+    left: f32,
+    top: f32,
+    size: f32,
+    checked: bool,
+    check_fill: Color,
+    control: ControlStyle,
+) {
+    let DrawContext { target, brush, .. } = ctx;
+    let rect = rect_f(left, top, left + size, top + size);
+    let point = |(x, y): (f32, f32)| Vector2::new(left + size * x, top + size * y);
+    let draw_tick = |tick_color: Color| {
+        // SAFETY: caller is inside BeginDraw/EndDraw.
+        unsafe {
+            brush.SetColor(&color_f(tick_color));
+            let stroke = (size * CHECK_STROKE_SHARE).max(1.0);
+            for [from, to] in [[TICK[0], TICK[1]], [TICK[1], TICK[2]]] {
+                target.DrawLine(point(from), point(to), brush, stroke, None);
+            }
+        }
+    };
+    // SAFETY: caller is inside BeginDraw/EndDraw.
+    unsafe {
+        match control {
+            ControlStyle::Classic => {
+                brush.SetColor(&color_f(Color::rgb(255, 255, 255)));
+                target.FillRectangle(&rect, brush);
+                draw_bevel_3d(target, brush, rect, true);
+                if checked {
+                    draw_tick(Color::rgb(0, 0, 0));
+                }
+            }
+            ControlStyle::Flat => {
+                if checked {
+                    brush.SetColor(&color_f(check_fill.with_alpha(255)));
+                    target.FillRectangle(&rect, brush);
+                    draw_tick(TICK_COLOR);
+                } else {
+                    brush.SetColor(&color_f(UNCHECKED_FILL));
+                    target.FillRectangle(&rect, brush);
+                    brush.SetColor(&color_f(UNCHECKED_BORDER));
+                    target.DrawRectangle(&inset(rect, 0.5), brush, 1.0, None);
+                }
+            }
+            ControlStyle::Luna | ControlStyle::Aero => {
+                let border_color = Color::rgb(0x1C, 0x51, 0x80);
+                brush.SetColor(&color_f(Color::rgb(252, 252, 252)));
+                target.FillRectangle(&rect, brush);
+                brush.SetColor(&color_f(border_color));
+                target.DrawRectangle(&inset(rect, 0.5), brush, 1.0, None);
+                if checked {
+                    draw_tick(if control == ControlStyle::Luna {
+                        Color::rgb(0x21, 0xA1, 0x21)
+                    } else {
+                        check_fill.with_alpha(255)
+                    });
+                }
+            }
+            ControlStyle::Fluent => {
+                let radius = (size * CHECK_RADIUS_SHARE).max(1.0);
+                let rounded = D2D1_ROUNDED_RECT {
+                    rect,
+                    radiusX: radius,
+                    radiusY: radius,
+                };
+                if checked {
+                    brush.SetColor(&color_f(check_fill.with_alpha(255)));
+                    target.FillRoundedRectangle(&rounded, brush);
+                    draw_tick(TICK_COLOR);
+                } else {
+                    brush.SetColor(&color_f(UNCHECKED_FILL));
+                    target.FillRoundedRectangle(&rounded, brush);
+                    brush.SetColor(&color_f(UNCHECKED_BORDER));
+                    let border = D2D1_ROUNDED_RECT {
+                        rect: inset(rect, 0.5),
+                        radiusX: radius - 0.5,
+                        radiusY: radius - 0.5,
+                    };
+                    target.DrawRoundedRectangle(&border, brush, 1.0, None);
+                }
+            }
+        }
+    }
+}
 
 /// Renders a crisp, DPI-scaled checkbox image (`size` × `size` premultiplied
 /// BGRA) matching the Settings window's rounded Fluent checkboxes.

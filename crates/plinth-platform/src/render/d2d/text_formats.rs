@@ -6,10 +6,11 @@ use std::collections::HashMap;
 
 use windows::Win32::Graphics::DirectWrite::DWRITE_WORD_WRAPPING_EMERGENCY_BREAK;
 
-use super::graphics::{character_trimming, make_format, role_format};
+use super::graphics::{character_trimming, make_format, role_format_for};
 use super::*;
 use crate::render::{BASE_DPI, ItemLayout};
-use plinth_core::typography::Role;
+use crate::win32::typography as win_typography;
+use plinth_core::typography::{Role, Typography};
 
 /// The text families, found once for every set.
 #[derive(Clone, Copy)]
@@ -26,6 +27,8 @@ pub(super) struct Families {
 pub(super) struct TextFormats {
     pub(super) dwrite: IDWriteFactory,
     pub(super) title_format: IDWriteTextFormat,
+    /// Centered single-line title format for OS themes with centered titles.
+    pub(super) title_center_format: IDWriteTextFormat,
     /// Like `title_format` but without ellipsis trimming, so the caret and
     /// selection positions match the text while renaming.
     pub(super) edit_format: IDWriteTextFormat,
@@ -55,8 +58,20 @@ impl TextFormats {
         families: Families,
         dpi: u32,
     ) -> Result<Self, PlatformError> {
+        Self::new_with_typography(dwrite, families, dpi, None)
+    }
+
+    pub(super) fn new_with_typography(
+        dwrite: &IDWriteFactory,
+        families: Families,
+        dpi: u32,
+        custom: Option<&Typography>,
+    ) -> Result<Self, PlatformError> {
         let display = dpi as f32 / BASE_DPI as f32;
-        let role = |role, size: f32| role_format(dwrite, role, size * display, families.default);
+        let resolved = custom.cloned().unwrap_or_else(win_typography::current);
+        let role = |role, size: f32| {
+            role_format_for(dwrite, &resolved, role, size * display, families.default)
+        };
         // SAFETY: plain DirectWrite resource creation on a live factory.
         unsafe {
             let title_format = role(Role::SpaceTitle, 1.0)?;
@@ -64,6 +79,12 @@ impl TextFormats {
             title_format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING)?;
             title_format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
             trim(dwrite, &title_format)?;
+
+            let title_center_format = role(Role::SpaceTitle, 1.0)?;
+            title_center_format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
+            title_center_format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
+            title_center_format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+            trim(dwrite, &title_center_format)?;
 
             let edit_format = role(Role::SpaceTitle, 1.0)?;
             edit_format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
@@ -122,6 +143,7 @@ impl TextFormats {
             Ok(Self {
                 dwrite: dwrite.clone(),
                 title_format,
+                title_center_format,
                 edit_format,
                 label_formats,
                 grid_leading_label_formats,

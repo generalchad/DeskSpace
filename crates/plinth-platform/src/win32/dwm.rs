@@ -341,6 +341,7 @@ mod tests {
             border_width: 1,
             chrome: true,
             shadow: None,
+            ..SpaceStyle::default()
         };
         let accent = |style| corner_preference(style, Material::Accent);
         assert_eq!(accent(style(Backdrop::Acrylic, 8)), DWMWCP_ROUND);
@@ -361,6 +362,7 @@ mod tests {
             border_width: 1,
             chrome: true,
             shadow: None,
+            ..SpaceStyle::default()
         };
         assert_eq!(
             corner_preference(style, Material::Composition),
@@ -378,6 +380,7 @@ mod tests {
             border_width: 1,
             chrome: true,
             shadow: None,
+            ..SpaceStyle::default()
         };
         assert_eq!(border_color(style, BorderOwner::Dwm), DWMWA_COLOR_DEFAULT);
         assert_eq!(border_color(style, BorderOwner::Painter), DWMWA_COLOR_NONE);

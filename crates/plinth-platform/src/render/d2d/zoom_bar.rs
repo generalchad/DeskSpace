@@ -1,6 +1,10 @@
 //! Paints the zoom pop-up (`render::zoom_bar`): a translucent rounded bar
 //! with zoom out, the percentage, zoom in, a divider, and Reset.
 
+use plinth_core::theme::ControlStyle;
+
+use super::frame::{draw_bevel_3d, draw_window_frame, fill_body_shape};
+use super::graphics::ZoomFormats;
 use super::*;
 use crate::input::ZoomAction;
 use crate::render::zoom_bar::{ZoomBar, ZoomBarLayout};
@@ -60,6 +64,7 @@ impl ZoomBarPainter {
         scale: f32,
     ) -> Result<(), PlatformError> {
         let graphics = graphics()?;
+        let zoom_formats = graphics.zoom_formats_for(bar.typography.as_ref());
         let (target, brush) = self.canvas.ensure(&graphics, hwnd)?;
         let layout = ZoomBarLayout::for_bar(bar.title.is_some());
         let whole = rect_f(0.0, 0.0, layout.width as f32, layout.height as f32);
@@ -81,13 +86,20 @@ impl ZoomBarPainter {
             target.Clear(Some(&color_f(Color::TRANSPARENT)));
             // Draw in 96-DPI pixels; the transform scales to the monitor.
             target.SetTransform(&Matrix3x2::scale(scale, scale));
-            fill_rounded(&target, &brush, whole, radius, bar.tint);
+            fill_body_shape(
+                &target,
+                &brush,
+                whole,
+                radius,
+                bar.style.corner_rounding,
+                bar.tint,
+            );
             if let (Some(title_rect), Some(title_div_x)) = (layout.title, layout.title_divider_x) {
                 draw_text(
                     &target,
                     &brush,
                     title,
-                    &graphics.zoom_title_format,
+                    &zoom_formats.title,
                     to_rect_f(title_rect),
                     bar.text,
                     None,
@@ -109,13 +121,21 @@ impl ZoomBarPainter {
                 );
             }
             for action in [ZoomAction::Out, ZoomAction::In, ZoomAction::Reset] {
-                draw_button(&graphics, &target, &brush, bar, &layout, action, hovered);
+                draw_button(
+                    &zoom_formats,
+                    &target,
+                    &brush,
+                    bar,
+                    &layout,
+                    action,
+                    hovered,
+                );
             }
             draw_text(
                 &target,
                 &brush,
                 label,
-                &graphics.zoom_percent_format,
+                &zoom_formats.percent,
                 to_rect_f(layout.percent),
                 bar.text,
                 None,
@@ -135,17 +155,15 @@ impl ZoomBarPainter {
                 1.0,
                 None,
             );
-            if !dwm_frame && bar.style.border && bar.border.a > 0 {
-                brush.SetColor(&color_f(bar.border));
-                target.DrawRoundedRectangle(
-                    &D2D1_ROUNDED_RECT {
-                        rect: inset(whole, 0.5),
-                        radiusX: radius,
-                        radiusY: radius,
-                    },
+            if !dwm_frame && bar.style.border {
+                draw_window_frame(
+                    &target,
                     &brush,
-                    1.0,
-                    None,
+                    whole,
+                    radius,
+                    Some(bar.style.border_width.max(1) as f32),
+                    bar.style,
+                    bar.border,
                 );
             }
             target.EndDraw(None, None)
@@ -165,7 +183,7 @@ impl ZoomBarPainter {
 /// Draws one button: a hover fill when it is enabled and hovered, then its
 /// glyph or text, dimmed when disabled.
 unsafe fn draw_button(
-    graphics: &Graphics,
+    zoom_formats: &ZoomFormats,
     target: &ID2D1RenderTarget,
     brush: &ID2D1SolidColorBrush,
     bar: &ZoomBar,
@@ -180,17 +198,29 @@ unsafe fn draw_button(
     } else {
         bar.text.fade(DISABLED_ALPHA)
     };
-    let (text, format) = match (action, &graphics.glyph_format) {
+    let (text, format) = match (action, &zoom_formats.glyph) {
         (ZoomAction::Out, Some(glyphs)) => (ZOOM_OUT_GLYPH, glyphs),
         (ZoomAction::In, Some(glyphs)) => (ZOOM_IN_GLYPH, glyphs),
-        (ZoomAction::Out, None) => (ZOOM_OUT_TEXT, &graphics.zoom_percent_format),
-        (ZoomAction::In, None) => (ZOOM_IN_TEXT, &graphics.zoom_percent_format),
-        (ZoomAction::Reset, _) => (RESET_TEXT, &graphics.zoom_label_format),
+        (ZoomAction::Out, None) => (ZOOM_OUT_TEXT, &zoom_formats.percent),
+        (ZoomAction::In, None) => (ZOOM_IN_TEXT, &zoom_formats.percent),
+        (ZoomAction::Reset, _) => (RESET_TEXT, &zoom_formats.label),
     };
+    let control = bar.style.control_style;
+    let is_hovered = enabled && hovered == Some(action);
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
-        if enabled && hovered == Some(action) {
-            fill_rounded(target, brush, rect, HOVER_RADIUS, bar.hover);
+        if control == ControlStyle::Classic {
+            if enabled {
+                draw_bevel_3d(target, brush, inset(rect, 1.0), is_hovered);
+            }
+        } else if is_hovered {
+            let hover_radius = match control {
+                ControlStyle::Flat => 0.0,
+                ControlStyle::Aero | ControlStyle::Luna => 2.0,
+                ControlStyle::Fluent => HOVER_RADIUS,
+                ControlStyle::Classic => 0.0,
+            };
+            fill_rounded(target, brush, rect, hover_radius, bar.hover);
         }
         draw_text(target, brush, text, format, rect, color, None);
     }

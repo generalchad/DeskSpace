@@ -1,6 +1,9 @@
 //! Draws Explorer's inline rename field: an opaque box with the selected
 //! text highlighted and a blinking caret.
 
+use plinth_core::theme::ControlStyle;
+
+use super::frame::draw_bevel_3d;
 use super::geometry::{color_f, draw_text, fill_rounded, inset, rect_f, to_rect_f};
 use super::*;
 
@@ -95,7 +98,12 @@ pub(super) unsafe fn draw_edit_title(ctx: DrawContext, prepared: &PreparedScene)
     };
     let rect = to_rect_f(title_edit.rect);
     let height = (rect.bottom - rect.top).max(1.0);
-    let radius = (height * 0.22).round().max(2.0);
+    let control = scene.style.control_style;
+    let radius = match control {
+        ControlStyle::Classic | ControlStyle::Flat => 0.0,
+        ControlStyle::Aero | ControlStyle::Luna => 2.0,
+        ControlStyle::Fluent => (height * 0.22).round().max(2.0),
+    };
     let stroke = 1.5;
     let pad_x = title_edit_text_pad(height);
     let text_left = rect.left + pad_x;
@@ -106,17 +114,21 @@ pub(super) unsafe fn draw_edit_title(ctx: DrawContext, prepared: &PreparedScene)
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
         fill_rounded(target, brush, rect, radius, scene.edit.fill);
-        brush.SetColor(&color_f(scene.check_fill));
-        target.DrawRoundedRectangle(
-            &D2D1_ROUNDED_RECT {
-                rect: inset(rect, stroke * 0.5),
-                radiusX: (radius - stroke * 0.5).max(0.0),
-                radiusY: (radius - stroke * 0.5).max(0.0),
-            },
-            brush,
-            stroke,
-            None,
-        );
+        if control == ControlStyle::Classic {
+            draw_bevel_3d(target, brush, rect, true);
+        } else {
+            brush.SetColor(&color_f(scene.check_fill));
+            target.DrawRoundedRectangle(
+                &D2D1_ROUNDED_RECT {
+                    rect: inset(rect, stroke * 0.5),
+                    radiusX: (radius - stroke * 0.5).max(0.0),
+                    radiusY: (radius - stroke * 0.5).max(0.0),
+                },
+                brush,
+                stroke,
+                None,
+            );
+        }
         target.PushAxisAlignedClip(&text_rect, D2D1_ANTIALIAS_MODE_ALIASED);
         if buffer.is_empty() {
             if scene.caret_visible {

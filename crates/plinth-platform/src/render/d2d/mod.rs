@@ -17,6 +17,7 @@ mod color_picker;
 mod drag_image;
 mod edit;
 mod effects;
+mod frame;
 mod geometry;
 mod glyph;
 mod graphics;
@@ -28,6 +29,7 @@ mod label_widths;
 pub(crate) mod png;
 mod prepared;
 mod privacy;
+mod scrollbar;
 mod snapshot;
 mod text_formats;
 mod title;
@@ -51,7 +53,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use plinth_core::geometry::{Point, Rect};
-use plinth_core::theme::{Backdrop, Color, EditColors, LABEL_SIZE_RANGE};
+use plinth_core::theme::{Backdrop, Color, EditColors, FrameStyle, LABEL_SIZE_RANGE};
 use windows::UI::Composition::{CompositionDrawingSurface, CompositionGraphicsDevice};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -296,7 +298,10 @@ impl Painter {
     ) -> Result<(), PlatformError> {
         let graphics = graphics()?;
         let (resources, brush) = self.canvas.ensure(&graphics, hwnd)?;
-        let text = graphics.text_at(prepared.scene.metrics.text_dpi);
+        let text = graphics.text_for(
+            prepared.scene.metrics.text_dpi,
+            prepared.scene.typography.as_ref(),
+        );
         let ctx = DrawContext {
             graphics: &graphics,
             text: &text,
@@ -461,18 +466,13 @@ impl Painter {
 
         // SAFETY: the caller is inside BeginDraw/EndDraw on `target`.
         unsafe {
-            self.draw_backdrop(ctx, frame, scene.tint, whole, radius, (width, height));
+            self.draw_backdrop(ctx, frame, scene, whole, radius, (width, height));
 
-            // The title fill is the body's rounded shape cut at the title's
+            // The title fill is the body's shape cut at the title's
             // bottom edge, so its top corners follow the space's corners.
             let title_height = scene.title_height as f32;
             if scene.chrome {
-                target.PushAxisAlignedClip(
-                    &rect_f(0.0, 0.0, width, title_height.min(height)),
-                    D2D1_ANTIALIAS_MODE_ALIASED,
-                );
-                fill_rounded(target, brush, whole, radius, scene.title_fill);
-                target.PopAxisAlignedClip();
+                title::draw_title_background(ctx, scene, whole, radius, title_height);
                 title::draw_title(self, ctx, prepared, width, title_height);
             }
 
@@ -517,6 +517,30 @@ impl Painter {
                 .map_or(0.0, |status| status.height as f32);
             let items_top = content_top + header_height;
             let content_bottom = strip_bottom.min(height - status_height).max(items_top);
+            if scene.chrome
+                && !scene.folded
+                && let Some(well_color) = scene.content_well
+            {
+                let well_bottom = strip_bottom.min(height - status_height);
+                let well_inset = if scene.style.frame_style == FrameStyle::Bevel3D {
+                    4.0
+                } else {
+                    2.0
+                };
+                frame::draw_content_well(
+                    target,
+                    brush,
+                    rect_f(
+                        content_left + well_inset,
+                        content_top + well_inset,
+                        content_right - well_inset,
+                        well_bottom - well_inset,
+                    ),
+                    well_color,
+                    scene.style.frame_style,
+                    scene.style.control_style,
+                );
+            }
             if !scene.folded && content_bottom > items_top && content_right > content_left {
                 target.PushAxisAlignedClip(
                     &rect_f(content_left, items_top, content_right, content_bottom),
@@ -590,21 +614,7 @@ impl Painter {
                         content_top,
                     );
                 }
-                if scene.chrome {
-                    let style = scene.scroll_thumb_style;
-                    for thumb in [scene.scroll_thumb, scene.scroll_thumb_x]
-                        .into_iter()
-                        .flatten()
-                    {
-                        let thumb = to_rect_f(thumb);
-                        let thumb_radius = if style.rounded {
-                            (thumb.right - thumb.left).min(thumb.bottom - thumb.top) / 2.0
-                        } else {
-                            0.0
-                        };
-                        fill_rounded(target, brush, thumb, thumb_radius, style.color);
-                    }
-                }
+                scrollbar::draw_scene_scroll_bars(ctx, scene);
             }
 
             if !scene.folded
@@ -617,41 +627,28 @@ impl Painter {
                 self.draw_status(ctx, prepared, status);
             }
 
-            if let Some(border) = frame.border
-                && scene.border.a > 0
-            {
-                // The stroke is centred on its rect, so a half-width inset
-                // and radius keep its outer edge on the window's.
-                let half = border.width / 2.0;
-                let radius = (frame.outline_radius - half).max(0.0);
-                brush.SetColor(&color_f(scene.border));
-                target.DrawRoundedRectangle(
-                    &D2D1_ROUNDED_RECT {
-                        rect: inset(whole, half),
-                        radiusX: radius,
-                        radiusY: radius,
-                    },
-                    brush,
-                    border.width,
-                    None,
-                );
-            }
+            frame::draw_window_frame(
+                target,
+                brush,
+                whole,
+                frame.outline_radius,
+                frame.border.map(|b| b.width),
+                scene.style,
+                scene.border,
+            );
 
             // Drawn last, so the settings window's highlight sits over the
             // border. Its level comes from the window, which fades it (D26).
             if frame.highlight > 0.0 {
-                let radius = (frame.outline_radius - HIGHLIGHT_GAP).max(0.0);
                 let alpha = (255.0 * frame.highlight.clamp(0.0, 1.0)).round() as u8;
-                brush.SetColor(&color_f(scene.selected_fill.with_alpha(alpha)));
-                target.DrawRoundedRectangle(
-                    &D2D1_ROUNDED_RECT {
-                        rect: inset(whole, HIGHLIGHT_GAP),
-                        radiusX: radius,
-                        radiusY: radius,
-                    },
+                frame::stroke_frame_shape(
+                    target,
                     brush,
+                    inset(whole, HIGHLIGHT_GAP),
+                    (frame.outline_radius - HIGHLIGHT_GAP).max(0.0),
+                    scene.style.corner_rounding,
                     HIGHLIGHT_WIDTH,
-                    None,
+                    scene.selected_fill.with_alpha(alpha),
                 );
             }
         }
@@ -827,12 +824,17 @@ mod tests {
             back_button: None,
             fold_button: None,
             title_height: 28,
+            style: crate::render::SpaceStyle::default(),
             tint: Color::rgba(32, 32, 32, 180),
             title_fill: Color::rgba(32, 32, 32, 200),
+            title_fill_end: Color::rgba(32, 32, 32, 200),
             title_text: Color::rgb(255, 255, 255),
             item_text: Color::rgb(255, 255, 255),
             hover_fill: Color::rgba(255, 255, 255, 30),
             selected_fill: Color::rgba(255, 255, 255, 50),
+            selected_text: Color::rgb(255, 255, 255),
+            content_well: None,
+            typography: None,
             marquee_color: Color::rgb(0, 120, 212),
             show_marquee_border: true,
             check_fill: Color::rgb(0, 120, 212),
@@ -891,6 +893,8 @@ mod tests {
                 color: Color::TRANSPARENT,
                 rounded: true,
             },
+            scroll_bar_v: None,
+            scroll_bar_h: None,
         };
         PreparedScene::new(scene)
     }

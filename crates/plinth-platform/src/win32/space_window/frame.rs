@@ -2,9 +2,11 @@
 //! the shadow it casts.
 
 use plinth_core::geometry::Point;
-use plinth_core::theme::Backdrop;
+use plinth_core::theme::{Backdrop, CornerRounding};
 use windows::Win32::Foundation::HWND;
-use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
+use windows::Win32::Graphics::Gdi::{
+    CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, RGN_OR, SetWindowRgn,
+};
 use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
 
 use crate::render::shadow::ShadowLook;
@@ -24,6 +26,8 @@ pub(super) struct Frame {
     backdrop: Backdrop,
     /// Resolved dark/light theme mode passed down to the painter.
     dark: bool,
+    /// Only the top two corners are rounded (square bottom corners).
+    top_only: bool,
     /// The radius the painter rounds the body to; 0 where DWM rounds the
     /// window or the corners are square.
     radius: i32,
@@ -78,6 +82,7 @@ impl Frame {
                 opaque: false,
                 backdrop: style.backdrop,
                 dark: style.dark,
+                top_only: false,
                 radius: 0,
                 border_width,
                 dwm_radius,
@@ -86,10 +91,12 @@ impl Frame {
                 shadow: shadow.filter(|_| dwm_radius == 0),
             };
         }
+        let top_only = style.chrome && style.corner_rounding == CornerRounding::TopOnly;
         Self {
             opaque: hosted,
             backdrop: style.backdrop,
             dark: style.dark,
+            top_only,
             radius,
             border_width,
             dwm_radius: 0,
@@ -142,7 +149,11 @@ impl Frame {
 /// Applies the frame's rounded window region, or removes it.
 pub(super) unsafe fn update_region(hwnd: HWND) {
     // SAFETY: `hwnd` is a live space window; the borrow does not re-enter.
-    let Some(radius) = (unsafe { with_state(hwnd, |state| state.frame.region_radius) }) else {
+    let Some((radius, top_only)) = (unsafe {
+        with_state(hwnd, |state| {
+            (state.frame.region_radius, state.frame.top_only)
+        })
+    }) else {
         return;
     };
     let mut client = Default::default();
@@ -164,6 +175,11 @@ pub(super) unsafe fn update_region(hwnd: HWND) {
             radius * 2,
             radius * 2,
         );
+        if top_only && client.bottom > radius {
+            let bottom = CreateRectRgn(0, radius, client.right + 1, client.bottom + 1);
+            let _ = CombineRgn(Some(region), Some(region), Some(bottom), RGN_OR);
+            let _ = DeleteObject(bottom.into());
+        }
         let _ = SetWindowRgn(hwnd, Some(region), true);
     }
 }
@@ -187,6 +203,7 @@ mod tests {
             border_width: 1,
             chrome: true,
             shadow: Some(SHADOW),
+            ..SpaceStyle::default()
         }
     }
 

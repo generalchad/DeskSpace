@@ -194,6 +194,15 @@ pub fn space_style(theme: &Theme, system_dark: bool) -> SpaceStyle {
             size: theme.shadow_size.into(),
             opacity: theme.shadow_opacity,
         }),
+        title_bar_style: theme.title_bar_style,
+        title_alignment: theme.title_alignment,
+        title_text_effect: theme.title_text_effect,
+        title_divider: theme.title_divider,
+        frame_style: theme.frame_style,
+        corner_rounding: theme.corner_rounding,
+        surface_sheen: theme.surface_sheen,
+        control_style: theme.control_style,
+        item_highlight_radius: theme.effective_item_highlight_radius() as i32,
     }
 }
 
@@ -208,6 +217,7 @@ pub fn layer_style(theme: &Theme, system_dark: bool) -> SpaceStyle {
         border_width: 0,
         chrome: false,
         shadow: None,
+        ..SpaceStyle::default()
     }
 }
 
@@ -393,12 +403,17 @@ pub fn space_scene_with_details(
             })
         },
         title_height: space.title_height,
+        style: space_style(theme, palette.dark),
         tint,
         title_fill: palette.title_fill,
+        title_fill_end: palette.title_fill_end,
         title_text,
         item_text,
         hover_fill: palette.hover_fill,
         selected_fill: palette.selected_fill,
+        selected_text: palette.selected_text.unwrap_or(item_text),
+        content_well: palette.content_well,
+        typography: space.look().and_then(|l| l.typography.clone()),
         marquee_color: palette.marquee,
         show_marquee_border: theme.show_marquee_border,
         check_fill: palette.check_fill,
@@ -481,6 +496,8 @@ pub fn space_scene_with_details(
             color: palette.scroll_bar,
             rounded: theme.scroll_bar_shape == ScrollBarShape::Rounded,
         },
+        scroll_bar_v: bars.view.map(|bar| bar.to_visual(origin, palette)),
+        scroll_bar_h: bars.columns.map(|bar| bar.to_visual(origin, palette)),
     };
     privacy::mask(&mut scene, masked);
     (scene, bars)
@@ -2713,5 +2730,58 @@ pub(crate) mod tests {
         assert_eq!(scene.items.len(), 1);
         assert!(scene.status.is_some());
         assert!(scene.tab_strip.is_some());
+    }
+
+    #[test]
+    fn space_style_maps_all_six_builtin_os_themes() {
+        use plinth_core::{
+            BUILTIN_THEMES, ControlStyle, CornerRounding, FrameStyle, ScrollBarStyle,
+            TitleAlignment, TitleBarStyle, TitleTextEffect,
+        };
+
+        let style_for = |name: &str| {
+            let entry = BUILTIN_THEMES
+                .iter()
+                .find(|entry| entry.name == name)
+                .unwrap();
+            let look = entry.look();
+            (look.theme.scroll_bar_style, space_style(&look.theme, false))
+        };
+
+        let (sb11, s11) = style_for("Windows 11");
+        assert_eq!(sb11, ScrollBarStyle::Floating);
+        assert_eq!(s11.control_style, ControlStyle::Fluent);
+        assert_eq!(s11.corner_rounding, CornerRounding::All);
+        assert_eq!(s11.title_bar_style, TitleBarStyle::Shaded);
+
+        let (sb10, s10) = style_for("Windows 10");
+        assert_eq!(sb10, ScrollBarStyle::FlatTracked);
+        assert_eq!(s10.frame_style, FrameStyle::Flat);
+        assert_eq!(s10.control_style, ControlStyle::Flat);
+
+        let (sb8, s8) = style_for("Windows 8");
+        assert_eq!(sb8, ScrollBarStyle::FlatTracked);
+        assert_eq!(s8.title_alignment, TitleAlignment::Center);
+        assert_eq!(s8.control_style, ControlStyle::Flat);
+
+        let (sb_v, s_v) = style_for("Windows Vista");
+        assert_eq!(sb_v, ScrollBarStyle::Aero);
+        assert_eq!(s_v.title_bar_style, TitleBarStyle::AeroGlass);
+        assert_eq!(s_v.frame_style, FrameStyle::GlassBevel);
+        assert_eq!(s_v.title_text_effect, TitleTextEffect::GlassGlow);
+
+        let (sb_xp, s_xp) = style_for("Windows XP");
+        assert_eq!(sb_xp, ScrollBarStyle::Luna);
+        assert_eq!(s_xp.corner_rounding, CornerRounding::TopOnly);
+        assert_eq!(s_xp.frame_style, FrameStyle::Luna);
+        assert_eq!(s_xp.title_bar_style, TitleBarStyle::VerticalGradient);
+        assert_eq!(s_xp.title_text_effect, TitleTextEffect::DropShadow);
+        assert!(!s_xp.dwm_draws_frame());
+
+        let (sb98, s98) = style_for("Windows 95–98");
+        assert_eq!(sb98, ScrollBarStyle::Classic3D);
+        assert_eq!(s98.frame_style, FrameStyle::Bevel3D);
+        assert_eq!(s98.title_bar_style, TitleBarStyle::HorizontalGradient);
+        assert_eq!(s98.control_style, ControlStyle::Classic);
     }
 }

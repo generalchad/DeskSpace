@@ -1,12 +1,15 @@
 //! Draws one item cell (highlight, icon, label, and check box) and the
 //! rubber-band marquee.
 
+use plinth_core::CloudStatus;
+use plinth_core::theme::ControlStyle;
+
+use super::checkbox::draw_item_check_box;
 use super::edit::{EDIT_MAX_HEIGHT, EditArea, draw_edit_buffer};
 use super::geometry::{color_f, rect_f, to_rect_f};
 use super::privacy::draw_name;
 use super::*;
 use crate::render::{DetailsColumnKind, DetailsView, ItemLayout, ItemMetrics, item_check_box};
-use plinth_core::CloudStatus;
 
 /// The selection box fill's alpha, a translucent shade of its color like
 /// Explorer's rubber band.
@@ -15,7 +18,6 @@ const MARQUEE_FILL_ALPHA: u8 = 70;
 const MARQUEE_BORDER_ALPHA: u8 = 200;
 const CELL_INSET: f32 = crate::render::ITEM_FRAME_INSET as f32;
 const FRAME_GAP: f32 = crate::render::ITEM_FRAME_GAP as f32;
-const HIGHLIGHT_RADIUS: f32 = 4.0;
 /// The space between an icon cell's label and its highlight's sides.
 const LABEL_INSET: f32 = 4.0;
 
@@ -37,15 +39,6 @@ pub(super) struct ItemText<'a> {
 }
 /// The focus rectangle's alpha.
 const FOCUS_ALPHA: u8 = 220;
-/// The check box's corner radius and tick width, as shares of its side.
-const CHECK_RADIUS_SHARE: f32 = 0.19;
-const CHECK_STROKE_SHARE: f32 = 0.12;
-/// The tick's three points, as shares of the box's side from its top-left.
-const TICK: [(f32, f32); 3] = [(0.22, 0.52), (0.43, 0.74), (0.80, 0.26)];
-const TICK_COLOR: Color = Color::rgb(255, 255, 255);
-/// An unchecked box: light, with a dark border that shows on any backdrop.
-const UNCHECKED_FILL: Color = Color::rgba(255, 255, 255, 210);
-const UNCHECKED_BORDER: Color = Color::rgba(0, 0, 0, 150);
 /// The opacity of a tile's type and size lines, dimmed under its name.
 const TILE_META_ALPHA: u8 = 150;
 /// The opacity of a Content row's labelled details.
@@ -157,15 +150,37 @@ pub(super) unsafe fn draw_item(
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
         if let Some(color) = highlight {
+            let radius = scene.style.item_highlight_radius.max(0) as f32;
             brush.SetColor(&color_f(color));
-            target.FillRoundedRectangle(
-                &D2D1_ROUNDED_RECT {
-                    rect: layout.frame,
-                    radiusX: HIGHLIGHT_RADIUS,
-                    radiusY: HIGHLIGHT_RADIUS,
-                },
-                brush,
-            );
+            if radius > 0.0 {
+                target.FillRoundedRectangle(
+                    &D2D1_ROUNDED_RECT {
+                        rect: layout.frame,
+                        radiusX: radius,
+                        radiusY: radius,
+                    },
+                    brush,
+                );
+            } else {
+                target.FillRectangle(&layout.frame, brush);
+            }
+            if matches!(
+                scene.style.control_style,
+                ControlStyle::Luna | ControlStyle::Aero
+            ) && item.state == ItemState::Selected
+            {
+                brush.SetColor(&color_f(scene.check_fill.with_alpha(150)));
+                target.DrawRoundedRectangle(
+                    &D2D1_ROUNDED_RECT {
+                        rect: super::geometry::inset(layout.frame, 0.5),
+                        radiusX: (radius - 0.5).max(0.0),
+                        radiusY: (radius - 0.5).max(0.0),
+                    },
+                    brush,
+                    1.0,
+                    None,
+                );
+            }
         }
 
         if let Some(bitmap) = icon {
@@ -208,7 +223,15 @@ pub(super) unsafe fn draw_item(
         let show_box = item.state != ItemState::Dragged
             && (scene.check_boxes_persistent || item.checked || item.hovered);
         if scene.show_check_boxes && show_box {
-            draw_check_box(ctx, layout.check_box, item.checked, scene.check_fill);
+            draw_item_check_box(
+                ctx,
+                layout.check_box.left,
+                layout.check_box.top,
+                layout.check_box.size,
+                item.checked,
+                scene.check_fill,
+                scene.style.control_style,
+            );
         }
         if edit.is_none()
             && let Some(status_rect) = layout.status_icon
@@ -219,8 +242,12 @@ pub(super) unsafe fn draw_item(
 
         match scene.item_layout {
             ItemLayout::Details => draw_details_cells(ctx, scene, item, cells, cell, alpha),
-            ItemLayout::Tiles => draw_tile_lines(ctx, scene, cells, layout, cell, alpha),
-            ItemLayout::Content => draw_content_meta(ctx, scene, cells, layout, cell, alpha),
+            ItemLayout::Tiles => {
+                draw_tile_lines(ctx, scene, item.state, cells, layout, cell, alpha)
+            }
+            ItemLayout::Content => {
+                draw_content_meta(ctx, scene, item.state, cells, layout, cell, alpha)
+            }
             ItemLayout::Grid => {}
             ItemLayout::Inline => {}
         }
@@ -283,7 +310,9 @@ unsafe fn draw_item_label(
                 label,
                 format,
                 label_rect,
-                item.label_color.unwrap_or(scene.item_text).fade(alpha),
+                item.label_color
+                    .unwrap_or_else(|| item_base_text(scene, item.state))
+                    .fade(alpha),
                 scene.text_shadow.map(|shadow| shadow.fade(alpha)),
             );
         }
@@ -329,7 +358,9 @@ unsafe fn draw_details_cells(
                         text,
                         format,
                         cell_rect,
-                        item.label_color.unwrap_or(scene.item_text).fade(alpha),
+                        item.label_color
+                            .unwrap_or_else(|| item_base_text(scene, item.state))
+                            .fade(alpha),
                         scene.text_shadow.map(|shadow| shadow.fade(alpha)),
                     );
                 }
@@ -408,6 +439,7 @@ unsafe fn draw_cloud_status(
 unsafe fn draw_tile_lines(
     ctx: DrawContext,
     scene: &SpaceScene,
+    state: ItemState,
     cells: &[Vec<u16>],
     layout: CellLayout,
     cell: D2D_RECT_F,
@@ -418,6 +450,7 @@ unsafe fn draw_tile_lines(
     let line_height = layout.line_height;
     let label_top = layout.label_top;
     let name_left = layout.name_left;
+    let base_text = item_base_text(scene, state);
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
         for (index, text) in cells.iter().enumerate().take(2) {
@@ -433,7 +466,7 @@ unsafe fn draw_tile_lines(
                     cell.right - metrics.inline_inset as f32,
                     top + line_height,
                 ),
-                scene.item_text.fade(TILE_META_ALPHA),
+                base_text.fade(TILE_META_ALPHA),
                 scene.text_shadow.map(|shadow| shadow.fade(alpha)),
             );
         }
@@ -447,6 +480,7 @@ unsafe fn draw_tile_lines(
 unsafe fn draw_content_meta(
     ctx: DrawContext,
     scene: &SpaceScene,
+    state: ItemState,
     cells: &[Vec<u16>],
     layout: CellLayout,
     cell: D2D_RECT_F,
@@ -460,6 +494,7 @@ unsafe fn draw_content_meta(
     } = ctx;
     let metrics = scene.metrics;
     let meta_left = layout.meta_left;
+    let base_text = item_base_text(scene, state);
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
         let mid = meta_left + (cell.right - meta_left) / 2.0;
@@ -476,7 +511,7 @@ unsafe fn draw_content_meta(
                 text,
                 &formats.details_right_format,
                 rect_f(left, cell.top, right, cell.bottom),
-                scene.item_text.fade(CONTENT_META_ALPHA),
+                base_text.fade(CONTENT_META_ALPHA),
                 scene.text_shadow.map(|shadow| shadow.fade(alpha)),
             );
         }
@@ -696,51 +731,11 @@ struct CheckBoxRect {
     size: f32,
 }
 
-/// Draws Explorer's item check box. Checked, it is
-/// filled with the accent (`check_fill`) and shows a white tick, as Windows
-/// draws a checked box; unchecked, it is a light box with a dark border that
-/// stays visible on any backdrop.
-unsafe fn draw_check_box(
-    ctx: DrawContext,
-    check_box: CheckBoxRect,
-    checked: bool,
-    check_fill: Color,
-) {
-    let DrawContext { target, brush, .. } = ctx;
-    let CheckBoxRect { left, top, size } = check_box;
-    let rect = rect_f(left, top, left + size, top + size);
-    let radius = (size * CHECK_RADIUS_SHARE).max(1.0);
-    let rounded = D2D1_ROUNDED_RECT {
-        rect,
-        radiusX: radius,
-        radiusY: radius,
-    };
-    let point = |(x, y): (f32, f32)| Vector2::new(left + size * x, top + size * y);
-    // SAFETY: caller is inside BeginDraw/EndDraw.
-    unsafe {
-        if checked {
-            // Explorer fills a checked box with the accent and no border.
-            brush.SetColor(&color_f(check_fill.with_alpha(255)));
-            target.FillRoundedRectangle(&rounded, brush);
-            brush.SetColor(&color_f(TICK_COLOR));
-            let stroke = (size * CHECK_STROKE_SHARE).max(1.0);
-            for [from, to] in [[TICK[0], TICK[1]], [TICK[1], TICK[2]]] {
-                target.DrawLine(point(from), point(to), brush, stroke, None);
-            }
-        } else {
-            brush.SetColor(&color_f(UNCHECKED_FILL));
-            target.FillRoundedRectangle(&rounded, brush);
-            brush.SetColor(&color_f(UNCHECKED_BORDER));
-            // A stroke is centered on its outline, so this one runs half a
-            // pixel in: the border is the box's outermost pixel, as
-            // Explorer's is, and an unchecked box is as large as a checked one.
-            let border = D2D1_ROUNDED_RECT {
-                rect: super::geometry::inset(rect, 0.5),
-                radiusX: radius - 0.5,
-                radiusY: radius - 0.5,
-            };
-            target.DrawRoundedRectangle(&border, brush, 1.0, None);
-        }
+fn item_base_text(scene: &SpaceScene, state: ItemState) -> Color {
+    if state == ItemState::Selected {
+        scene.selected_text
+    } else {
+        scene.item_text
     }
 }
 

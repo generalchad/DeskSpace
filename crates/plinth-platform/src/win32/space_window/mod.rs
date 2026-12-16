@@ -786,6 +786,7 @@ mod tests {
             border_width: 1,
             chrome: true,
             shadow: None,
+            ..SpaceStyle::default()
         }
     }
 

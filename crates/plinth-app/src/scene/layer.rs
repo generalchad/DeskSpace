@@ -8,6 +8,7 @@ use plinth_core::{
 };
 use plinth_platform::{
     DropInto, IconCache, ItemLayout, ItemState, ItemVisual, Masking, ScrollThumbStyle, SpaceScene,
+    SpaceStyle,
 };
 
 use super::{
@@ -86,12 +87,24 @@ pub fn desktop_layer_scene(
         fold_button: None,
         title_icon: None,
         title_height: 0,
+        style: SpaceStyle {
+            chrome: false,
+            border: false,
+            border_width: 0,
+            backdrop: plinth_core::Backdrop::Clear,
+            corner_radius: 0,
+            ..SpaceStyle::default()
+        },
         tint: Color::TRANSPARENT,
         title_fill: Color::TRANSPARENT,
+        title_fill_end: Color::TRANSPARENT,
         title_text: palette.title_text,
         item_text: palette.item_text,
         hover_fill: palette.hover_fill,
         selected_fill: palette.selected_fill,
+        selected_text: palette.selected_text.unwrap_or(palette.item_text),
+        content_well: None,
+        typography: None,
         marquee_color: palette.marquee,
         show_marquee_border: theme.show_marquee_border,
         check_fill: palette.check_fill,
@@ -135,6 +148,8 @@ pub fn desktop_layer_scene(
             color: Color::TRANSPARENT,
             rounded: true,
         },
+        scroll_bar_v: None,
+        scroll_bar_h: None,
     }
 }
 

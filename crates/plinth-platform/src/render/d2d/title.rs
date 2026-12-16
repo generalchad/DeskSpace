@@ -3,7 +3,7 @@
 
 use plinth_core::Rect;
 use plinth_core::space::DEFAULT_TITLE_HEIGHT;
-use plinth_core::theme::Color;
+use plinth_core::theme::{Color, ControlStyle, TitleAlignment, TitleBarStyle, TitleTextEffect};
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ANTIALIAS_MODE_ALIASED, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
@@ -13,12 +13,14 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_CLUSTER_METRICS, DWRITE_MEASURING_MODE_NATURAL, IDWriteFactory, IDWriteTextFormat,
     IDWriteTextLayout,
 };
+use windows_numerics::Vector2;
 
 use super::edit::draw_edit_title;
-use super::geometry::{color_f, fill_rounded, inset, rect_f, to_rect_f};
+use super::frame::{draw_bevel_3d, fill_body_shape, fill_linear_gradient};
+use super::geometry::{color_f, draw_text, fill_rounded, inset, rect_f, to_rect_f};
 use super::privacy::draw_name;
 use super::{DrawContext, Painter, PreparedScene};
-use crate::render::TitlePicture;
+use crate::render::{SpaceScene, TitlePicture};
 
 /// The ellipsis a title cut from its start begins with.
 const ELLIPSIS: &[u16] = &[0x2026];
@@ -231,6 +233,99 @@ impl TitleLayout {
     }
 }
 
+/// Paints the title bar backdrop (solid, flat, gradient, or Aero glass) clipped
+/// to the space's top corners, plus an optional 1 px bottom divider.
+///
+/// # Safety
+/// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
+pub(super) unsafe fn draw_title_background(
+    ctx: DrawContext,
+    scene: &SpaceScene,
+    whole: D2D_RECT_F,
+    radius: f32,
+    title_height: f32,
+) {
+    let DrawContext { target, brush, .. } = ctx;
+    let width = whole.right - whole.left;
+    let bar_h = title_height.min(whole.bottom - whole.top).max(0.0);
+    if bar_h <= 0.0 || width <= 0.0 {
+        return;
+    }
+    let bar_rect = rect_f(whole.left, whole.top, whole.right, whole.top + bar_h);
+    // SAFETY: caller is inside BeginDraw/EndDraw.
+    unsafe {
+        target.PushAxisAlignedClip(&bar_rect, D2D1_ANTIALIAS_MODE_ALIASED);
+        match scene.style.title_bar_style {
+            TitleBarStyle::Shaded | TitleBarStyle::Solid => {
+                fill_body_shape(
+                    target,
+                    brush,
+                    whole,
+                    radius,
+                    scene.style.corner_rounding,
+                    scene.title_fill,
+                );
+            }
+            TitleBarStyle::HorizontalGradient => {
+                fill_linear_gradient(
+                    target,
+                    brush,
+                    Vector2::new(bar_rect.left, bar_rect.top),
+                    Vector2::new(bar_rect.right, bar_rect.top),
+                    &[(0.0, scene.title_fill), (1.0, scene.title_fill_end)],
+                    bar_rect,
+                );
+            }
+            TitleBarStyle::VerticalGradient => {
+                let top_highlight = scene.title_fill.mix_rgb(Color::rgb(255, 255, 255), 55);
+                fill_linear_gradient(
+                    target,
+                    brush,
+                    Vector2::new(bar_rect.left, bar_rect.top),
+                    Vector2::new(bar_rect.left, bar_rect.bottom),
+                    &[
+                        (0.0, top_highlight),
+                        (0.16, scene.title_fill),
+                        (0.85, scene.title_fill_end),
+                        (1.0, scene.title_fill),
+                    ],
+                    bar_rect,
+                );
+            }
+            TitleBarStyle::AeroGlass => {
+                let gloss_top = Color::rgba(255, 255, 255, 115);
+                let gloss_mid = Color::rgba(255, 255, 255, 38);
+                let lower = scene.title_fill_end;
+                fill_linear_gradient(
+                    target,
+                    brush,
+                    Vector2::new(bar_rect.left, bar_rect.top),
+                    Vector2::new(bar_rect.left, bar_rect.bottom),
+                    &[
+                        (0.0, gloss_top),
+                        (0.47, gloss_mid),
+                        (0.49, scene.title_fill),
+                        (1.0, lower),
+                    ],
+                    bar_rect,
+                );
+            }
+        }
+        target.PopAxisAlignedClip();
+        if scene.style.title_divider && !scene.folded {
+            let y = (whole.top + bar_h - 0.5).max(whole.top);
+            brush.SetColor(&color_f(scene.border.with_alpha(140)));
+            target.DrawLine(
+                Vector2::new(whole.left, y),
+                Vector2::new(whole.right, y),
+                brush,
+                1.0,
+                None,
+            );
+        }
+    }
+}
+
 /// Draws the title bar's icon (once its image is ready), the title text or
 /// rename box, and the lock glyph. A grouped space draws its tabs, with its
 /// own icon and title in the active one. A title Privacy mode hides is drawn
@@ -317,10 +412,18 @@ pub(super) unsafe fn draw_title(
         if scene.editing.is_some() {
             draw_edit_title(ctx, prepared);
         } else if !active_filter.is_some_and(|bar| bar.replaces_title) {
+            let title_format = if scene.style.title_alignment == TitleAlignment::Center
+                && tabs.is_none()
+                && active_filter.is_none()
+            {
+                &formats.title_center_format
+            } else {
+                &formats.title_format
+            };
             let title = if scene.title_keeps_end {
                 painter.title_keeping_end(
                     &formats.dwrite,
-                    &formats.title_format,
+                    title_format,
                     &prepared.title,
                     text.right - text.left,
                     title_height,
@@ -328,14 +431,57 @@ pub(super) unsafe fn draw_title(
             } else {
                 &prepared.title
             };
+            match scene.style.title_text_effect {
+                TitleTextEffect::DropShadow => {
+                    draw_text(
+                        target,
+                        brush,
+                        title,
+                        title_format,
+                        rect_f(
+                            text.left + 1.0,
+                            text.top + 1.0,
+                            text.right + 1.0,
+                            text.bottom + 1.0,
+                        ),
+                        Color::rgba(0, 0, 0, 175),
+                        None,
+                    );
+                }
+                TitleTextEffect::GlassGlow => {
+                    let glow = Color::rgba(255, 255, 255, 110);
+                    for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+                        draw_text(
+                            target,
+                            brush,
+                            title,
+                            title_format,
+                            rect_f(
+                                text.left + dx,
+                                text.top + dy,
+                                text.right + dx,
+                                text.bottom + dy,
+                            ),
+                            glow,
+                            None,
+                        );
+                    }
+                }
+                TitleTextEffect::None => {}
+            }
+            let fallback_shadow = if scene.style.title_text_effect == TitleTextEffect::None {
+                scene.text_shadow
+            } else {
+                None
+            };
             draw_name(
                 ctx,
                 scene.masked.titles,
                 title,
-                &formats.title_format,
+                title_format,
                 text,
                 scene.title_text,
-                scene.text_shadow,
+                fallback_shadow,
             );
         }
         if tabs.is_some() {
@@ -481,8 +627,22 @@ unsafe fn draw_title_tabs(
     unsafe {
         for (tab, label) in tabs.tabs.iter().zip(&prepared.title_tab_labels) {
             let pill = to_rect_f(tab.rect);
-            let radius = (pill.bottom - pill.top) * TAB_PILL_ROUNDING;
-            if tab.active {
+            let control = scene.style.control_style;
+            let radius = match control {
+                ControlStyle::Classic | ControlStyle::Flat => 0.0,
+                ControlStyle::Aero | ControlStyle::Luna => 2.5,
+                ControlStyle::Fluent => (pill.bottom - pill.top) * TAB_PILL_ROUNDING,
+            };
+            if control == ControlStyle::Classic {
+                if tab.active || tab.hovered {
+                    brush.SetColor(&color_f(tab.fill));
+                    target.FillRectangle(&pill, brush);
+                }
+                draw_bevel_3d(target, brush, pill, tab.active);
+                if tab.active {
+                    continue;
+                }
+            } else if tab.active {
                 fill_rounded(target, brush, pill, radius, tab.fill);
                 if tab.border.a > 0 {
                     brush.SetColor(&color_f(tab.border));
@@ -498,8 +658,7 @@ unsafe fn draw_title_tabs(
                     );
                 }
                 continue;
-            }
-            if tab.hovered {
+            } else if tab.hovered {
                 fill_rounded(target, brush, pill, radius, scene.hover_fill);
             }
             draw_picture(

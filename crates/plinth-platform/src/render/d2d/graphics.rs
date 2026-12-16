@@ -17,7 +17,20 @@ use super::*;
 use crate::render::BASE_DPI;
 use crate::win32::system::wide;
 use crate::win32::typography;
-use plinth_core::typography::Role;
+use plinth_core::typography::{Role, Typography};
+
+/// Cached custom font sets per `(dpi, Typography)` / `ZoomFormats` so distinct
+/// per-space era themes coexist cleanly without unbounded allocations.
+const SPACE_TEXT_CACHE_LIMIT: usize = 24;
+const ZOOM_TEXT_CACHE_LIMIT: usize = 8;
+
+#[derive(Clone)]
+pub(super) struct ZoomFormats {
+    pub(super) title: IDWriteTextFormat,
+    pub(super) percent: IDWriteTextFormat,
+    pub(super) label: IDWriteTextFormat,
+    pub(super) glyph: Option<IDWriteTextFormat>,
+}
 
 /// Device-independent resources shared by every painter on the UI thread.
 pub(super) struct Graphics {
@@ -27,13 +40,13 @@ pub(super) struct Graphics {
     /// The text formats made so far, by display DPI; the 96-DPI set is always
     /// there (`text_at`).
     text: RefCell<HashMap<u32, Rc<TextFormats>>>,
+    space_text: RefCell<Vec<(u32, Typography, Rc<TextFormats>)>>,
     base_text: Rc<TextFormats>,
     /// The 96-DPI glyph format, for painters that scale what they draw.
     pub(super) glyph_format: Option<IDWriteTextFormat>,
     /// The zoom pop-up's title, percentage/view readout, and button text.
-    pub(super) zoom_title_format: IDWriteTextFormat,
-    pub(super) zoom_percent_format: IDWriteTextFormat,
-    pub(super) zoom_label_format: IDWriteTextFormat,
+    pub(super) zoom_formats: ZoomFormats,
+    zoom_custom: RefCell<Vec<(Typography, ZoomFormats)>>,
     /// A dotted stroke for the keyboard focus rectangle.
     pub(super) focus_stroke: ID2D1StrokeStyle,
     /// The text families, for painters that make their own formats.
@@ -135,15 +148,9 @@ impl Graphics {
             };
             let base_text = Rc::new(TextFormats::new(&dwrite, families, BASE_DPI)?);
             let glyph_format = glyph_format(&dwrite, families, 1.0)?;
-
-            let zoom_title_format =
-                elided_leading_role_format(&dwrite, Role::Body, default_family)?;
-
-            let zoom_percent_format = centered_role_format(&dwrite, Role::Zoom, default_family)?;
-            let ellipsis = dwrite.CreateEllipsisTrimmingSign(&zoom_percent_format)?;
-            zoom_percent_format.SetTrimming(&character_trimming(), Some(&ellipsis))?;
-
-            let zoom_label_format = centered_role_format(&dwrite, Role::Body, default_family)?;
+            let global_typo = typography::current();
+            let zoom_formats =
+                make_zoom_formats(&dwrite, &global_typo, default_family, glyph_format.clone())?;
 
             let focus_stroke = d2d.CreateStrokeStyle(
                 &D2D1_STROKE_STYLE_PROPERTIES {
@@ -158,11 +165,11 @@ impl Graphics {
                 dwrite,
                 wic,
                 text: RefCell::new(HashMap::new()),
+                space_text: RefCell::new(Vec::new()),
                 base_text,
                 glyph_format,
-                zoom_title_format,
-                zoom_percent_format,
-                zoom_label_format,
+                zoom_formats,
+                zoom_custom: RefCell::new(Vec::new()),
                 focus_stroke,
                 families,
             })
@@ -181,6 +188,62 @@ impl Graphics {
         let dxgi: IDXGIDevice = d3d.cast()?;
         // SAFETY: `dxgi` is a live device made for Direct2D (BGRA support).
         Ok(unsafe { factory.CreateDevice(&dxgi)? })
+    }
+
+    /// The text formats for a display of `dpi` and optional per-space
+    /// `typography`, caching up to `SPACE_TEXT_CACHE_LIMIT` custom combinations.
+    pub(super) fn text_for(&self, dpi: u32, custom: Option<&Typography>) -> Rc<TextFormats> {
+        let Some(custom) = custom else {
+            return self.text_at(dpi);
+        };
+        let mut cache = self.space_text.borrow_mut();
+        if let Some(pos) = cache
+            .iter()
+            .position(|(cached_dpi, typo, _)| *cached_dpi == dpi && typo == custom)
+        {
+            return cache[pos].2.clone();
+        }
+        let built = match TextFormats::new_with_typography(
+            &self.dwrite,
+            self.families,
+            dpi,
+            Some(custom),
+        ) {
+            Ok(formats) => Rc::new(formats),
+            Err(error) => {
+                tracing::warn!(%error, dpi, "could not make per-space text formats");
+                return self.text_at(dpi);
+            }
+        };
+        if cache.len() >= SPACE_TEXT_CACHE_LIMIT {
+            cache.remove(0);
+        }
+        cache.push((dpi, custom.clone(), built.clone()));
+        built
+    }
+
+    /// Zoom bar text formats, honoring optional per-space typography.
+    pub(super) fn zoom_formats_for(&self, custom: Option<&Typography>) -> ZoomFormats {
+        let Some(custom) = custom else {
+            return self.zoom_formats.clone();
+        };
+        let mut cache = self.zoom_custom.borrow_mut();
+        if let Some((_, existing)) = cache.iter().find(|(typo, _)| typo == custom) {
+            return existing.clone();
+        }
+        let Ok(built) = make_zoom_formats(
+            &self.dwrite,
+            custom,
+            self.families.default,
+            self.glyph_format.clone(),
+        ) else {
+            return self.zoom_formats.clone();
+        };
+        if cache.len() >= ZOOM_TEXT_CACHE_LIMIT {
+            cache.remove(0);
+        }
+        cache.push((custom.clone(), built.clone()));
+        built
     }
 
     /// The text formats for a display of `dpi`, made the first time one is
@@ -235,15 +298,15 @@ pub(super) fn character_trimming() -> DWRITE_TRIMMING {
     }
 }
 
-/// `role`'s format at `scale` times its configured size. The family is the
-/// role's own, or `default_family` when it names none.
-pub(super) fn role_format(
+/// `role`'s format from `typography` at `scale` times its configured size.
+/// The family is the role's own, or `default_family` when it names none.
+pub(super) fn role_format_for(
     dwrite: &IDWriteFactory,
+    typography: &Typography,
     role: Role,
     scale: f32,
     default_family: &str,
 ) -> Result<IDWriteTextFormat, PlatformError> {
-    let typography = typography::current();
     let font = typography.font(role);
     let family = wide(if font.family.is_empty() {
         default_family
@@ -298,29 +361,39 @@ pub(super) unsafe fn centered_format(
     }
 }
 
+fn make_zoom_formats(
+    dwrite: &IDWriteFactory,
+    typography: &Typography,
+    default_family: &str,
+    glyph: Option<IDWriteTextFormat>,
+) -> Result<ZoomFormats, PlatformError> {
+    let title = elided_leading_role_format_for(dwrite, typography, Role::Body, default_family)?;
+    let percent = centered_role_format_for(dwrite, typography, Role::Zoom, default_family)?;
+    // SAFETY: `dwrite` and `percent` are live COM interfaces on this thread.
+    unsafe {
+        let ellipsis = dwrite.CreateEllipsisTrimmingSign(&percent)?;
+        percent.SetTrimming(&character_trimming(), Some(&ellipsis))?;
+    }
+    let label = centered_role_format_for(dwrite, typography, Role::Body, default_family)?;
+    Ok(ZoomFormats {
+        title,
+        percent,
+        label,
+        glyph,
+    })
+}
+
 /// `role`'s format, leading-aligned, vertically centered, single-line with
 /// ellipsis trimming.
-fn elided_leading_role_format(
+fn elided_leading_role_format_for(
     dwrite: &IDWriteFactory,
+    typography: &Typography,
     role: Role,
     default_family: &str,
 ) -> Result<IDWriteTextFormat, PlatformError> {
-    let typography = typography::current();
-    let font = typography.font(role);
-    let family = wide(if font.family.is_empty() {
-        default_family
-    } else {
-        font.family.as_str()
-    });
-    // SAFETY: `family` outlives the call and DirectWrite resources are owned by
-    // the live factory.
+    // SAFETY: DirectWrite resources are owned by the live factory.
     unsafe {
-        let format = make_format(
-            dwrite,
-            PCWSTR(family.as_ptr()),
-            DWRITE_FONT_WEIGHT(i32::from(font.weight)),
-            font.size,
-        )?;
+        let format = role_format_for(dwrite, typography, role, 1.0, default_family)?;
         format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
         format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING)?;
         format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
@@ -331,26 +404,19 @@ fn elided_leading_role_format(
 }
 
 /// `role`'s format, centered both ways.
-fn centered_role_format(
+fn centered_role_format_for(
     dwrite: &IDWriteFactory,
+    typography: &Typography,
     role: Role,
     default_family: &str,
 ) -> Result<IDWriteTextFormat, PlatformError> {
-    let typography = typography::current();
-    let font = typography.font(role);
-    let family = wide(if font.family.is_empty() {
-        default_family
-    } else {
-        font.family.as_str()
-    });
-    // SAFETY: `family` outlives the call.
+    // SAFETY: as in `make_format`.
     unsafe {
-        centered_format(
-            dwrite,
-            PCWSTR(family.as_ptr()),
-            DWRITE_FONT_WEIGHT(i32::from(font.weight)),
-            font.size,
-        )
+        let format = role_format_for(dwrite, typography, role, 1.0, default_family)?;
+        format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
+        format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
+        format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+        Ok(format)
     }
 }
 

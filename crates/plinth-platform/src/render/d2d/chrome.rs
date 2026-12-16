@@ -1,7 +1,7 @@
 //! Details column headers, group headers, and the status bar.
 
 use plinth_core::TabOrientation;
-use plinth_core::theme::EditColors;
+use plinth_core::theme::{ControlStyle, EditColors};
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ANTIALIAS_MODE_ALIASED, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ROUNDED_RECT,
 };
@@ -13,6 +13,7 @@ use windows_numerics::Vector2;
 use crate::render::scene::{FilterBarVisual, StatusBar, TabStripVisual};
 
 use super::edit::{draw_edit_text, horizontal_scroll, utf16_index};
+use super::frame::draw_bevel_3d;
 use super::geometry::{color_f, draw_text, fill_rounded, inset, rect_f, to_rect_f};
 use super::prepared::PreparedScene;
 use super::privacy::draw_name;
@@ -67,14 +68,29 @@ impl Painter {
         let bottom = top + height;
         // SAFETY: caller is inside BeginDraw/EndDraw.
         unsafe {
-            brush.SetColor(&color_f(scene.item_text.fade(80)));
-            target.DrawLine(
-                Vector2::new(content_left, bottom - 0.5),
-                Vector2::new(content_right, bottom - 0.5),
-                brush,
-                1.0,
-                None,
-            );
+            let control = scene.style.control_style;
+            if control == ControlStyle::Classic {
+                brush.SetColor(&color_f(scene.tint.with_alpha(255)));
+                target.FillRectangle(&rect_f(content_left, top, content_right, bottom), brush);
+                for column in &details.columns {
+                    let col_rect = rect_f(
+                        content_left + column.rect.x as f32,
+                        top,
+                        content_left + column.rect.right() as f32,
+                        bottom,
+                    );
+                    draw_bevel_3d(target, brush, col_rect, false);
+                }
+            } else {
+                brush.SetColor(&color_f(scene.item_text.fade(80)));
+                target.DrawLine(
+                    Vector2::new(content_left, bottom - 0.5),
+                    Vector2::new(content_right, bottom - 0.5),
+                    brush,
+                    1.0,
+                    None,
+                );
+            }
             // The labels stop where the columns do, as the rows below them.
             let (left, right) = details.visible;
             target.PushAxisAlignedClip(
@@ -236,15 +252,29 @@ impl Painter {
                 if button.right <= button.left || button.bottom <= button.top {
                     continue;
                 }
-                if tab.active || tab.hovered {
+                let control = scene.style.control_style;
+                let radius = match control {
+                    ControlStyle::Classic | ControlStyle::Flat => 0.0,
+                    ControlStyle::Aero | ControlStyle::Luna => 2.5,
+                    ControlStyle::Fluent => 4.0,
+                };
+                if control == ControlStyle::Classic {
+                    brush.SetColor(&color_f(if tab.active || tab.hovered {
+                        scene.hover_fill
+                    } else {
+                        scene.tint.with_alpha(255)
+                    }));
+                    target.FillRectangle(&button, brush);
+                    draw_bevel_3d(target, brush, button, tab.active);
+                } else if tab.active || tab.hovered {
                     let fill = if tab.active {
                         scene.selected_fill
                     } else {
                         scene.hover_fill
                     };
-                    fill_rounded(target, brush, button, 4.0, fill);
+                    fill_rounded(target, brush, button, radius, fill);
                 }
-                if tab.active {
+                if tab.active && control != ControlStyle::Classic {
                     let bar = match strip.orientation {
                         TabOrientation::Top | TabOrientation::Bottom => {
                             let y = if strip.orientation == TabOrientation::Top {
@@ -316,14 +346,31 @@ impl Painter {
             .map_or(rect.right - pad, |button| button.rect.x as f32 - pad);
         // SAFETY: caller is inside BeginDraw/EndDraw.
         unsafe {
-            brush.SetColor(&color_f(scene.item_text.fade(60)));
-            target.DrawLine(
-                Vector2::new(rect.left, rect.top + 0.5),
-                Vector2::new(rect.right, rect.top + 0.5),
-                brush,
-                1.0,
-                None,
-            );
+            let control = scene.style.control_style;
+            if control == ControlStyle::Classic {
+                brush.SetColor(&color_f(scene.tint.with_alpha(255)));
+                target.FillRectangle(&rect, brush);
+                draw_bevel_3d(
+                    target,
+                    brush,
+                    rect_f(
+                        rect.left + 2.0,
+                        rect.top + 2.0,
+                        text_right - 2.0,
+                        rect.bottom - 2.0,
+                    ),
+                    true,
+                );
+            } else {
+                brush.SetColor(&color_f(scene.item_text.fade(60)));
+                target.DrawLine(
+                    Vector2::new(rect.left, rect.top + 0.5),
+                    Vector2::new(rect.right, rect.top + 0.5),
+                    brush,
+                    1.0,
+                    None,
+                );
+            }
             draw_text(
                 target,
                 brush,
@@ -335,8 +382,17 @@ impl Painter {
             );
             for button in &status.buttons {
                 let button_rect = to_rect_f(button.rect);
-                if button.checked || button.hovered {
-                    let radius = (button_rect.bottom - button_rect.top) * 0.2;
+                if control == ControlStyle::Classic {
+                    if button.checked || button.hovered {
+                        draw_bevel_3d(target, brush, button_rect, button.checked);
+                    }
+                } else if button.checked || button.hovered {
+                    let radius = match control {
+                        ControlStyle::Flat => 0.0,
+                        ControlStyle::Aero | ControlStyle::Luna => 2.0,
+                        ControlStyle::Fluent => (button_rect.bottom - button_rect.top) * 0.2,
+                        ControlStyle::Classic => 0.0,
+                    };
                     fill_rounded(
                         target,
                         brush,
@@ -386,7 +442,12 @@ impl Painter {
         let rect = to_rect_f(bar.rect);
         let clear_rect = to_rect_f(bar.clear_rect);
         let height = (rect.bottom - rect.top).max(1.0);
-        let radius = (height * 0.22).round().max(2.0);
+        let control = scene.style.control_style;
+        let radius = match control {
+            ControlStyle::Classic | ControlStyle::Flat => 0.0,
+            ControlStyle::Aero | ControlStyle::Luna => 2.0,
+            ControlStyle::Fluent => (height * 0.22).round().max(2.0),
+        };
         let bg = if bar.focused {
             scene.edit.fill
         } else {
@@ -406,18 +467,22 @@ impl Painter {
         // SAFETY: caller is inside BeginDraw/EndDraw.
         unsafe {
             fill_rounded(target, brush, rect, radius, bg);
-            let stroke = if bar.focused { 1.5 } else { 1.0 };
-            brush.SetColor(&color_f(border));
-            target.DrawRoundedRectangle(
-                &D2D1_ROUNDED_RECT {
-                    rect: inset(rect, stroke * 0.5),
-                    radiusX: (radius - stroke * 0.5).max(0.0),
-                    radiusY: (radius - stroke * 0.5).max(0.0),
-                },
-                brush,
-                stroke,
-                None,
-            );
+            if control == ControlStyle::Classic {
+                draw_bevel_3d(target, brush, rect, true);
+            } else {
+                let stroke = if bar.focused { 1.5 } else { 1.0 };
+                brush.SetColor(&color_f(border));
+                target.DrawRoundedRectangle(
+                    &D2D1_ROUNDED_RECT {
+                        rect: inset(rect, stroke * 0.5),
+                        radiusX: (radius - stroke * 0.5).max(0.0),
+                        radiusY: (radius - stroke * 0.5).max(0.0),
+                    },
+                    brush,
+                    stroke,
+                    None,
+                );
+            }
 
             let icon_rect = rect_f(rect.left, rect.top, rect.left + height, rect.bottom);
             if let Some(format) = &text.glyph_format {

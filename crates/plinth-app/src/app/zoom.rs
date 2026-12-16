@@ -181,6 +181,7 @@ fn zoom_bar(
     anchor: Option<Rect>,
     theme: &Theme,
     palette: &Palette,
+    typography: Option<plinth_core::typography::Typography>,
     system_dark: bool,
 ) -> ZoomBar {
     let mut look = theme.clone();
@@ -201,6 +202,7 @@ fn zoom_bar(
         text: palette.title_text,
         hover: palette.hover_fill,
         border: palette.border,
+        typography,
     }
 }
 
@@ -493,6 +495,7 @@ impl App {
                 Some(space.visible_rect()),
                 self.theme_for(id),
                 &palette,
+                space.look().and_then(|l| l.typography.clone()),
                 self.system.dark(),
             );
         }
@@ -503,6 +506,7 @@ impl App {
             None,
             &self.config.theme,
             &palette,
+            None,
             self.system.dark(),
         )
     }
@@ -735,6 +739,7 @@ mod tests {
             None,
             &theme,
             &theme.palette(false),
+            None,
             false,
         );
         assert!(bar.can_reset);
@@ -749,7 +754,15 @@ mod tests {
         };
         let mut palette = theme.palette(false);
         palette.tint = palette.tint.with_alpha(20);
-        let bar = zoom_bar(ZoomLevel::Custom(100), None, None, &theme, &palette, false);
+        let bar = zoom_bar(
+            ZoomLevel::Custom(100),
+            None,
+            None,
+            &theme,
+            &palette,
+            None,
+            false,
+        );
         assert_eq!(bar.style.backdrop, Backdrop::Acrylic);
         assert_eq!(bar.tint.a, ZOOM_BAR_MIN_TINT_ALPHA);
     }
