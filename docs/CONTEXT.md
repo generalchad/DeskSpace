@@ -931,10 +931,11 @@ one arm in `App::on_event`, whose match is exhaustive.
   shell window, listens for `WM_POWERBROADCAST` resume broadcasts
   (`desktop_watch::on_power_resume`) to re-anchor spaces, shadows, and the
   layer and re-hide Explorer's icons on wake, and pre-empts `Win+D` via raw
-  keyboard input with a brief
-  bottom-of-topmost shield (`shield_for_show_desktop`, never applied to the
-  desktop layer or `--on-top` spaces) so the rising desktop window cannot
-  cover spaces for a frame. `dwm::exclude_from_peek` sets
+  keyboard input. The shield keeps the pinned spaces, shadows and desktop
+  layer below taskbars and above Explorer. The taskbar button can raise
+  the desktop before the foreground event, so both routes allow 120 ms
+  for focus to catch up. Losing the shell releases the shield.
+  `dwm::exclude_from_peek` sets
   `DWMWA_EXCLUDED_FROM_PEEK` on spaces, shadows, and animation overlays,
   `dwm::disable_transitions` sets `DWMWA_TRANSITIONS_FORCEDISABLED` on spaces
   and shadows, and `shell_selection::on_desktop_click` preserves a raised

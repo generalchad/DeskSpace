@@ -319,6 +319,7 @@ fn anchor(preflight: bool) {
         return;
     }
     let Some(desktop) = desktop_shell::icon_host() else {
+        release_show_desktop_shield();
         return;
     };
     let (layer, spaces) = runtime::pinned_surface_windows();
@@ -368,23 +369,25 @@ fn reanchor_against_desktop(desktop: HWND, spaces: &[HWND], layer: Option<HWND>,
         // the second Win+D. Keep our stack below the taskbars in the other
         // band only while the raised desktop actually has the foreground.
         let foreground = windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow();
+        // The taskbar button has no keyboard preflight. Explorer can raise
+        // its window before the foreground event arrives. Cover that gap
+        // with the same bounded wait as for the shortcut.
+        let focused = desktop_shell::is_desktop_window(foreground);
         let showing = !is_peek_active()
-            && keep_above_desktop(
-                &z_order,
-                &stack,
-                desktop,
-                desktop_shell::is_desktop_window(foreground),
-                shield_active,
-            );
+            && desktop_shell::is_desktop_window(desktop)
+            && keep_above_desktop(&z_order, &stack, desktop, focused, shield_active);
         if showing || (preflight && should_shield_for_show_desktop(&z_order, &stack, desktop)) {
             if !shield_active {
                 apply_shield(&stack, lowest_topmost_outside(&z_order, &stack));
                 SHIELD.with_borrow_mut(|slot| {
                     *slot = Some(Shield {
                         windows: pairs,
-                        started: (!showing).then(Instant::now),
+                        started: (!(showing && focused)).then(Instant::now),
                     })
                 });
+                if showing && !focused {
+                    crate::win32::desktop_watch::schedule_reanchor();
+                }
             } else {
                 SHIELD.with_borrow_mut(|slot| {
                     if let Some(s) = slot {
@@ -398,9 +401,6 @@ fn reanchor_against_desktop(desktop: HWND, spaces: &[HWND], layer: Option<HWND>,
             s.as_ref()
                 .map(|s| s.started.is_none_or(|t| t.elapsed() >= SHIELD_MAX_DURATION))
         }) {
-            if !expired {
-                return;
-            }
             match decide_shield(&z_order, &stack, desktop, expired) {
                 ShieldAction::Hold => return,
                 ShieldAction::ReleaseOntoRaisedDesktop => {
@@ -433,16 +433,23 @@ fn reanchor_against_desktop(desktop: HWND, spaces: &[HWND], layer: Option<HWND>,
 }
 
 fn collect_still_topmost(shield: &Shield) -> Vec<HWND> {
+    // Explorer can hold Show Desktop for minutes. A destroyed HWND may
+    // already have been reused for a window with a different state type.
+    let (layer, spaces) = runtime::pinned_surface_windows();
     let mut list = Vec::with_capacity(shield.windows.len() * 2);
     for &(space, shadow) in &shield.windows {
         // SAFETY: read-only window validity check; `is_pinned_space` reads
         // short-lived window state on this thread.
         unsafe {
-            if !IsWindow(Some(space)).as_bool() || !is_pinned_space(space) {
+            if (Some(space) != layer && !spaces.contains(&space))
+                || !IsWindow(Some(space)).as_bool()
+                || !is_pinned_space(space)
+            {
                 continue;
             }
             list.push(space);
             if let Some(shadow) = shadow
+                && shadow_of(space) == Some(shadow)
                 && IsWindow(Some(shadow)).as_bool()
             {
                 list.push(shadow);
@@ -598,7 +605,7 @@ fn keep_above_desktop(
     focused: bool,
     active: bool,
 ) -> bool {
-    focused
+    (focused || !active)
         && !stack.is_empty()
         && desktop_is_raised(z, stack, desktop)
         && (active
@@ -645,12 +652,12 @@ fn decide_shield(
     desktop: HWND,
     expired: bool,
 ) -> ShieldAction {
-    if desktop_is_raised(z_order, stack, desktop) {
-        ShieldAction::ReleaseOntoRaisedDesktop
-    } else if expired {
-        ShieldAction::ExpireAndReseat
-    } else {
+    if !expired {
         ShieldAction::Hold
+    } else if desktop_is_raised(z_order, stack, desktop) {
+        ShieldAction::ReleaseOntoRaisedDesktop
+    } else {
+        ShieldAction::ExpireAndReseat
     }
 }
 
@@ -1097,6 +1104,7 @@ mod tests {
             row(1, false, true, false),
             row(2, false, true, false),
         ];
+        assert!(keep_above_desktop(&raised, &stack, desktop, false, false));
         assert!(keep_above_desktop(&raised, &stack, desktop, true, false));
         let protected = [
             row(1, true, true, false),
@@ -1200,8 +1208,8 @@ mod tests {
                     .collect()
             };
 
-            let shield_stack = [space, shadow];
             let full_stack = [space, shadow, layer];
+            let shield_stack = full_stack;
             let z0 = enumerate_top_windows(&[space]);
             assert!(should_shield_for_show_desktop(
                 &scoped(&z0),
@@ -1211,27 +1219,28 @@ mod tests {
             let anchor = lowest_topmost_outside(&z0, &shield_stack);
             assert!(anchor.is_some());
 
-            // 1. Activate shield: space & shadow are topmost, below taskbar, above app; layer stays non-topmost.
+            // Keep the whole stack below the taskbar during Show Desktop.
             apply_shield(&shield_stack, anchor);
             assert!(is_topmost(space));
             assert!(is_topmost(shadow));
-            assert!(!is_topmost(layer));
+            assert!(is_topmost(layer));
 
             let z1 = enumerate_top_windows(&[space]);
             let pos1 = |h| z1.iter().position(|w| w.hwnd == h).unwrap();
             assert!(pos1(taskbar) < pos1(space));
             assert!(pos1(space) < pos1(shadow));
-            assert!(pos1(shadow) < pos1(app));
+            assert!(pos1(shadow) < pos1(layer));
+            assert!(pos1(layer) < pos1(app));
 
             // 2. Simulate Explorer raising `desktop` to HWND_TOP: space & shadow stay above `desktop`.
             let _ = SetWindowPos(desktop, Some(HWND_TOP), 0, 0, 0, 0, flags);
             let z2 = enumerate_top_windows(&[space]);
             let pos2 = |h| z2.iter().position(|w| w.hwnd == h).unwrap();
             assert!(pos2(space) < pos2(desktop));
-            assert!(pos2(shadow) < pos2(desktop));
+            assert!(pos2(layer) < pos2(desktop));
             assert_eq!(
                 decide_shield(&scoped(&z2), &full_stack, desktop, false),
-                ShieldAction::ReleaseOntoRaisedDesktop
+                ShieldAction::Hold
             );
 
             // 3. Release onto raised desktop: WS_EX_TOPMOST cleared, stack seated above `desktop`.

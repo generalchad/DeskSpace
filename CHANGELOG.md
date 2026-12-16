@@ -21,7 +21,7 @@ Notable changes to Plinth, newest first. The format follows
 
 - Give visible icons and folder listings up to 150 ms to load before startup animations begin, reducing flashes of generic file icons.
 
-- Keep the desktop ready for a second Win+D while showing spaces, and open single-item Properties above its space.
+- Keep spaces in place while using Win+D or the taskbar’s Show Desktop button, let Explorer restore your windows on the second press, and open single-item Properties above its space.
 
 - Restore transparent edges on desktop menu icons that Explorer supplies with an opaque black background.
 
