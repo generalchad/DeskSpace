@@ -27,6 +27,7 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Changed
 
+- Detaching a tab from a tab group (by dragging it off the bar or via **Detach tab**) now fits the standalone space to its contents up to 30 % of the monitor's usable work area.
 - **Fit to contents** fits a Details lens and its columns horizontally,
   keeping the height fixed. Other lens views leave Fit unavailable. Both
   spaces and lenses ask before a large resize and stay clear of the taskbar.

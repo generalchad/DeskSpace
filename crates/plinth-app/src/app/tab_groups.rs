@@ -89,14 +89,32 @@ impl App {
         self.record_effects("Merge tabs", command, at, Vec::new())
     }
 
+    /// Size a detached tab to fit its own contents up to the monitor area cap.
+    pub(super) fn detach_size(&self, id: SpaceId, at: Point) -> Option<plinth_core::Size> {
+        let space = self.config.desktop.space(id)?;
+        let work = plinth_platform::work_area_at(at);
+        Some(plinth_core::layout::detach_fit_size(
+            space,
+            self.metrics_of(id),
+            self.shown_grouping(space),
+            self.layout_for(id),
+            work,
+        ))
+    }
+
     /// "Detach tab": takes `id` out of its group to stand alone, moved one
-    /// title bar down and right of the group so both show, as one undo entry.
+    /// title bar down and right of the group so both show, sized to fit its
+    /// contents up to the screen area cap, as one undo entry.
     pub(super) fn detach_tab(&mut self, id: SpaceId) -> Vec<Effect> {
         let Some(space) = self.config.desktop.space(id) else {
             return Vec::new();
         };
         let step = space.title_height;
-        let rect = space.rect().offset(step, step);
+        let origin = space.rect().origin();
+        let size = self
+            .detach_size(id, origin)
+            .unwrap_or_else(|| space.rect().size());
+        let rect = Rect::new(origin.x + step, origin.y + step, size.width, size.height);
         let command = Command::DetachTab { id, rect };
         self.record_effects("Detach tab", command, rect.center(), Vec::new())
     }

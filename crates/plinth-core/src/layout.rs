@@ -19,6 +19,9 @@ pub const CELL_SIZE_RANGE: (i32, i32) = (16, 512);
 pub const TITLE_HEIGHT_RANGE: (i32, i32) = (16, 96);
 /// The bounds a grid's column count is clamped to.
 pub const COLUMNS_RANGE: (i32, i32) = (1, 64);
+/// Maximum percentage of a monitor's usable work area used by auto-fit
+/// operations without prompting (D23) and when fitting a detached tab.
+pub const FIT_AREA_LIMIT_PERCENT: i64 = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -300,6 +303,38 @@ pub fn fit_size(
         ScrollAxis::Vertical => Size::new(rect.width, chrome.height + layout.extent()),
         ScrollAxis::Horizontal => Size::new(chrome.width + layout.extent(), rect.height),
     }
+}
+
+/// Fits a detached tab to its contents, capped to `bounds` and to
+/// `FIT_AREA_LIMIT_PERCENT` of `bounds`'s usable area so a huge folder
+/// or large space detaches at a comfortable size and scrolls.
+pub fn detach_fit_size(
+    space: &Space,
+    metrics: ViewMetrics,
+    grouping: Option<Arc<Grouping>>,
+    grid: GridSpec,
+    bounds: Rect,
+) -> Size {
+    let desired = fit_size(space, metrics, grouping, grid, bounds);
+    let min = grid.min_space_size();
+    let max_w = bounds.width.max(min.width);
+    let max_h = bounds.height.max(min.height);
+    let mut width = desired.width.clamp(min.width, max_w);
+    let mut height = desired.height.clamp(min.height, max_h);
+    let work_area = i64::from(bounds.width.max(1)) * i64::from(bounds.height.max(1));
+    let max_area = work_area * FIT_AREA_LIMIT_PERCENT / 100;
+    if i64::from(width) * i64::from(height) > max_area {
+        if space.view().mode == crate::view::ViewMode::List {
+            height = height.min((bounds.height * 60 / 100).max(min.height));
+            width = ((max_area / i64::from(height.max(1))) as i32).clamp(min.width, width);
+        } else {
+            if space.view().places_by_order() {
+                width = width.min((bounds.width * 60 / 100).max(min.width));
+            }
+            height = ((max_area / i64::from(width.max(1))) as i32).clamp(min.height, height);
+        }
+    }
+    Size::new(width, height)
 }
 
 fn grid_size(space: &Space, spec: GridSpec) -> Size {
@@ -603,5 +638,51 @@ mod tests {
         ];
         resolve_collisions(&mut spaces, 10, bounds);
         assert!(!spaces[0].rect.intersects(spaces[1].rect));
+    }
+
+    #[test]
+    fn detach_fit_size_shrinks_oversized_spaces_and_caps_at_thirty_percent_area() {
+        let grid = GridSpec::default();
+        let bounds = Rect::new(0, 0, 1920, 1080);
+        let max_area =
+            i64::from(bounds.width) * i64::from(bounds.height) * FIT_AREA_LIMIT_PERCENT / 100;
+
+        // Oversized space with 1 item shrinks to fit its contents.
+        let mut small = space_with_items(1);
+        small.rect = Rect::new(0, 0, 900, 700);
+        let small_metrics = ViewMetrics::for_view(small.view(), grid, 1.0, 100);
+        let fitted = detach_fit_size(&small, small_metrics, None, grid, bounds);
+        assert!(fitted.width < 900 && fitted.height < 700);
+
+        // Huge icon grid space is capped to <= 30% of the monitor work area.
+        let huge = space_with_items(200);
+        let huge_metrics = ViewMetrics::for_view(huge.view(), grid, 1.0, 100);
+        let capped_grid = detach_fit_size(&huge, huge_metrics, None, grid, bounds);
+        assert!(i64::from(capped_grid.width) * i64::from(capped_grid.height) <= max_area);
+        assert!(capped_grid.width <= bounds.width && capped_grid.height <= bounds.height);
+
+        // Huge wide Details space caps both width and area cleanly.
+        let mut details = space_with_items(200);
+        details.rect = Rect::new(0, 0, 1800, 900);
+        details.view.mode = crate::view::ViewMode::Details;
+        let details_metrics = ViewMetrics::for_view(details.view(), grid, 1.0, 100);
+        let capped_details = detach_fit_size(&details, details_metrics, None, grid, bounds);
+        assert!(i64::from(capped_details.width) * i64::from(capped_details.height) <= max_area);
+        assert!(capped_details.width <= bounds.width * 60 / 100);
+
+        // Huge List space caps width/height to <= 30% area as well.
+        let mut list = space_with_items(200);
+        list.rect = Rect::new(0, 0, 400, 900);
+        list.view.mode = crate::view::ViewMode::List;
+        let list_metrics = ViewMetrics::for_view(list.view(), grid, 1.0, 100);
+        let capped_list = detach_fit_size(&list, list_metrics, None, grid, bounds);
+        assert!(i64::from(capped_list.width) * i64::from(capped_list.height) <= max_area);
+
+        // Empty space never shrinks below min_space_size.
+        let empty = Space::new(SpaceId(9), "Empty", Rect::new(0, 0, 500, 500));
+        let empty_metrics = ViewMetrics::for_view(empty.view(), grid, 1.0, 100);
+        let empty_fit = detach_fit_size(&empty, empty_metrics, None, grid, bounds);
+        let min = grid.min_space_size();
+        assert!(empty_fit.width >= min.width && empty_fit.height >= min.height);
     }
 }

@@ -1469,7 +1469,9 @@ A native, lightweight, offline Windows desktop organizer that:
     ellipsis to a minimum width, then the bar scrolls; the wheel over it
     switches tabs. Merge by dropping a space's title on another's title bar
     or with the menu's "Add to group"; a tab dragged along the bar reorders
-    and off it detaches. Each is one undo step; switching tabs is not.
+    and off it detaches, fitting the detached space to its contents up to
+    `FIT_AREA_LIMIT_PERCENT` (30% of the monitor's usable area per D23). Each is
+    one undo step; switching tabs is not.
     Phase 1's page strip stays, inside each member.
   - *Filter tabs (`F-102`, 2026-12-09, maintainer):* a filter tab is a lens
     on the same folder with Show only patterns, made from a lens's "New

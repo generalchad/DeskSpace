@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-use plinth_core::layout::fit_size;
+use plinth_core::layout::{FIT_AREA_LIMIT_PERCENT, fit_size};
 use plinth_core::typography::Typography;
 use plinth_core::{Item, Rect, Size};
 use plinth_platform::work_area_at;
@@ -18,7 +18,6 @@ use crate::app::effect::Effect;
 use crate::scene::details_columns;
 
 const FIT_LABEL: &str = "Fit to contents";
-const CONFIRM_PERCENT: i64 = 30;
 const ROWS_PER_BATCH: usize = 32;
 const MEASURE_BUDGET: Duration = Duration::from_millis(4);
 const FIT_INTERVAL_MS: u32 = 10;
@@ -26,7 +25,7 @@ const FIT_INTERVAL_MS: u32 = 10;
 fn fit_question(requested: Size, work: Size) -> Option<String> {
     let area = |size: Size| i64::from(size.width) * i64::from(size.height);
     let capped = requested.width > work.width || requested.height > work.height;
-    if !capped && area(requested) * 100 <= area(work) * CONFIRM_PERCENT {
+    if !capped && area(requested) * 100 <= area(work) * FIT_AREA_LIMIT_PERCENT {
         return None;
     }
     let width = requested.width.min(work.width);
@@ -34,7 +33,7 @@ fn fit_question(requested: Size, work: Size) -> Option<String> {
     let reason = if capped {
         "Some content will still need scrolling to keep the space on this screen.".to_owned()
     } else {
-        format!("This will use more than {CONFIRM_PERCENT}% of the available screen area.")
+        format!("This will use more than {FIT_AREA_LIMIT_PERCENT}% of the available screen area.")
     };
     Some(format!(
         "Resize this space to {width} × {height} pixels?\n\n{reason}"

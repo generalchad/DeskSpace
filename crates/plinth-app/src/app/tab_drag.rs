@@ -91,23 +91,58 @@ impl App {
         }
     }
 
-    /// Takes the dragged tab `id` out of its group under the pointer, held
-    /// where it was grabbed, and carries the drag on as a move of it.
+    /// Takes the dragged tab `id` out of its group under the pointer, sized to
+    /// fit its contents up to the screen area cap, and carries the drag on.
     fn detach_dragged_tab(&mut self, ui: &mut Ui, id: SpaceId, grab: Point, point: Point) {
-        let Some(size) = self
+        let effects = self.detach_dragged_tab_effects(id, grab, point);
+        self.run(ui, effects);
+    }
+
+    fn detach_dragged_tab_effects(
+        &mut self,
+        id: SpaceId,
+        grab: Point,
+        point: Point,
+    ) -> Vec<Effect> {
+        let Some(size) = self.detach_size(id, point) else {
+            return Vec::new();
+        };
+        let Some(title_height) = self
             .config
             .desktop
             .space(id)
-            .map(|space| space.rect().size())
+            .map(|space| space.title_height)
         else {
-            return;
+            return Vec::new();
         };
-        let rect = Rect::new(point.x - grab.x, point.y - grab.y, size.width, size.height);
+        let grab_x = if grab.x >= size.width {
+            size.width / 2
+        } else {
+            grab.x.max(0)
+        };
+        let grab_y = grab.y.clamp(0, (title_height - 1).max(0));
+        let new_grab = Point::new(grab_x, grab_y);
+        let rect = Rect::new(
+            point.x - new_grab.x,
+            point.y - new_grab.y,
+            size.width,
+            size.height,
+        );
         self.undo.begin_if_none("Detach tab");
         // A drag that reordered first is a detach all the same.
         self.undo.set_label("Detach tab");
-        if self.apply_tab_change(ui, Command::DetachTab { id, rect }, point) {
-            self.pointer.drag = Drag::Space { id, grab };
+        let touched = self
+            .config
+            .desktop
+            .touched_by(&Command::DetachTab { id, rect });
+        if self
+            .dispatch(Command::DetachTab { id, rect }, point)
+            .is_applied()
+        {
+            self.pointer.drag = Drag::Space { id, grab: new_grab };
+            vec![Effect::Refresh(touched)]
+        } else {
+            Vec::new()
         }
     }
 
@@ -403,5 +438,50 @@ mod tests {
             None,
             "the tab is under the pointer now"
         );
+    }
+
+    #[test]
+    fn dragging_a_small_tab_out_of_a_large_group_fits_its_contents_and_keeps_grab_in_title() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let a = create_space(
+            &mut app.config.desktop,
+            "Big",
+            Rect::new(100, 100, 900, 700),
+        );
+        let b = create_space(
+            &mut app.config.desktop,
+            "Small",
+            Rect::new(100, 100, 900, 700),
+        );
+        crate::fixtures::add_item(&mut app.config.desktop, b, "C:/missing/one.txt");
+        apply(
+            &mut app.config.desktop,
+            Command::MergeSpaces {
+                source: b,
+                target: a,
+                index: 1,
+            },
+        );
+        let grab = Point::new(750, 10);
+        let pointer = Point::new(850, 300);
+        app.pointer.drag = Drag::Tab {
+            id: b,
+            origin: Point::new(850, 110),
+            grab,
+            start: 1,
+            active: true,
+        };
+        let effects = app.detach_dragged_tab_effects(b, grab, pointer);
+        assert!(!effects.is_empty());
+        let detached = app.config.desktop.space(b).unwrap();
+        assert!(detached.tab().is_none());
+        assert!(detached.rect().width < 900 && detached.rect().height < 700);
+        let Drag::Space { id, grab: new_grab } = app.pointer.drag else {
+            panic!("expected Drag::Space");
+        };
+        assert_eq!(id, b);
+        assert!(new_grab.x >= 0 && new_grab.x < detached.rect().width);
+        assert!(new_grab.y >= 0 && new_grab.y < detached.title_height);
     }
 }
