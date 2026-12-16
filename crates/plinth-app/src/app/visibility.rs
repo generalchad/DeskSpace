@@ -162,6 +162,9 @@ impl App {
     }
 
     fn apply_space_visibility(&mut self, ui: &mut Ui, way: Way) {
+        if self.startup.take().is_some() {
+            Self::clear_timer(ui, super::Timer::StartupIcons);
+        }
         let plan = self.visibility_plan();
         let keep = self.keep_visible_ids(plan);
         ui.set_spaces_visible(plan.spaces_visible, &keep, self.play(Kind::Startup, way));

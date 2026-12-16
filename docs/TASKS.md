@@ -1973,6 +1973,7 @@ that has it.
 
 | Id | What to check |
 |----|---------------|
+| Startup icons | **[needs human]** Start with ordinary shortcuts, a Downloads lens and a slow lens. Check the first animated frame for generic icons, startup responsiveness, tab visibility and early Hide or Exit. |
 | Show Desktop restoration | **[needs human]** With two ordinary windows open press Win+D twice without clicking. Check the first transition and taskbar click for flicker, the second for restoration, and Alt+Enter for immediate placement above the space. Test with takeover on and off, including opening Settings during Show Desktop. |
 | Desktop menu transparency | **[needs human]** With takeover on in light and dark, compare the backgrounds and dark details of desktop menu icons with Explorer's classic menu. Check item menus and submenus too. |
 | Combined desktop menu (F-14, F-52) | **[needs human]** With the installed build and takeover on, right-click the desktop with spaces visible and then hidden. Check that New space, Plinth settings and Hide or Show spaces appear once each, work, and leave Explorer's submenus usable. With takeover off, confirm Explorer still offers Plinth's registered commands. |

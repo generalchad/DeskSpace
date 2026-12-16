@@ -328,8 +328,7 @@ impl IconCache {
         icon.or_else(|| self.generic_icon(GenericIcon::for_kind(kind), size))
     }
 
-    /// The requests the current scene still wants on `plinth-icons`. For
-    /// tests that check how many icons a caller asks for.
+    /// The current scene's missing first-pass icons, before end_scene submits them.
     pub fn wanted_len(&self) -> usize {
         self.wanted.len()
     }

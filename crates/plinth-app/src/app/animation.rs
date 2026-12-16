@@ -50,7 +50,40 @@ pub(super) enum Arrival {
     Startup,
 }
 
+/// Keep startup windows hidden while their initial scenes resolve on the
+/// workers. The timer bounds the whole group, preserving its stagger order.
+#[derive(Default)]
+pub(super) struct StartupReveal {
+    pub(super) plays: Vec<(SpaceId, Play)>,
+    pub(super) lenses: std::collections::HashSet<SpaceId>,
+    pub(super) icons: std::collections::HashSet<SpaceId>,
+}
+
+impl StartupReveal {
+    fn ready(&self, expired: bool) -> bool {
+        expired
+            || self
+                .plays
+                .iter()
+                .all(|(id, _)| !self.lenses.contains(id) && !self.icons.contains(id))
+    }
+}
+
 impl App {
+    pub(super) fn reveal_startup(&mut self, ui: &mut Ui, expired: bool) {
+        if self
+            .startup
+            .as_ref()
+            .is_some_and(|start| start.ready(expired))
+            && let Some(start) = self.startup.take()
+        {
+            Self::clear_timer(ui, super::Timer::StartupIcons);
+            for (id, play) in start.plays {
+                ui.show_space(id.0, play);
+            }
+        }
+    }
+
     /// What `kind` plays going `way` now.
     pub(super) fn play(&self, kind: Kind, way: Way) -> Play {
         play_for(
@@ -100,6 +133,8 @@ impl App {
     /// Exits gracefully (ROADMAP D13): the shown spaces play Startup's Out,
     /// in reverse reading order, then Plinth tears down as before.
     pub(super) fn exit(&mut self, ui: &mut Ui) {
+        self.startup = None;
+        Self::clear_timer(ui, super::Timer::StartupIcons);
         let effects = self.exit_effects();
         self.run(ui, effects);
     }
@@ -207,6 +242,23 @@ mod tests {
     use super::*;
     use crate::app::effect::Effect as AppEffect;
     use plinth_core::animation::{Edge, Effect, EffectChoice};
+
+    #[test]
+    fn startup_waits_for_visible_icons_and_lenses_only_until_the_deadline() {
+        let id = SpaceId(1);
+        let mut start = StartupReveal {
+            plays: vec![(id, Play::instant(Way::In))],
+            lenses: [id].into(),
+            icons: [SpaceId(2)].into(),
+        };
+        assert!(!start.ready(false));
+        start.lenses.remove(&id);
+        start.icons.insert(id);
+        assert!(!start.ready(false));
+        assert!(start.ready(true));
+        start.icons.remove(&id);
+        assert!(start.ready(false));
+    }
 
     #[test]
     fn an_effects_row_stretches_the_chosen_duration() {

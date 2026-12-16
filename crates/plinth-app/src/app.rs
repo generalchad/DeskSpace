@@ -233,6 +233,7 @@ pub struct App {
     pub(crate) store: ConfigStore,
     pub(crate) storage: ItemStore,
     icons: IconCache,
+    startup: Option<animation::StartupReveal>,
     /// Item facts the icon worker read again, waiting to be applied
     /// (`app/facts.rs`). Session-only.
     held_facts: Vec<FactBatch>,
@@ -327,6 +328,7 @@ impl App {
             store,
             icons: IconCache::new(),
             held_facts: Vec::new(),
+            startup: None,
             system: SystemLook::read(),
             // Read for real in `Started`, once OLE is initialized.
             selection: Selection::default(),
@@ -500,6 +502,7 @@ impl App {
             Timer::PrivacyMask => self.on_privacy_tick(ui, std::time::Instant::now()),
             Timer::SeasonalIcon => self.sync_seasonal_icon(ui),
             Timer::FitColumns => self.continue_fit(ui),
+            Timer::StartupIcons => self.reveal_startup(ui, true),
         }
     }
 
@@ -646,7 +649,12 @@ impl EventHandler for App {
                 key: WatchKey::Space(id),
                 folder,
                 listing,
-            } => self.on_lens_listing(ui, id, &folder, listing),
+            } => {
+                self.on_lens_listing(ui, id, &folder, listing);
+                if let Some(startup) = &mut self.startup {
+                    startup.lenses.remove(&id);
+                }
+            }
             Event::Hotkey { id } => self.on_hotkey(ui, id),
             Event::Tray(TrayEvent::Activated) => self.open_settings(ui),
             Event::Tray(TrayEvent::MenuRequested { x, y }) => {
@@ -721,6 +729,9 @@ impl EventHandler for App {
         // brought them or closed the undo entry they waited for.
         let effects = self.apply_item_facts();
         self.run(ui, effects);
+        if self.startup.is_some() {
+            self.reveal_startup(ui, false);
+        }
         // The keyboard hook is on only while it is needed: editing captures
         // keys, a selection or current space watches the item keys, and a
         // current lens shown below its own folder watches the keys that go

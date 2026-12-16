@@ -1425,6 +1425,8 @@ in `ui.rs`. What spans them:
 
 ## 8. Controls (current)
 
+- Startup prepares scenes in hidden windows. Icon and folder events release the group when ready, with one 150 ms deadline. Uncached thumbnails can still arrive later.
+
 - During Show Desktop, the pinned stack stays below taskbars while Explorer's raised desktop has focus. Foreground changes release the stack, including when opening Properties. A blocked shortcut times out.
 
 - The takeover desktop menu repairs opaque black borders on shell icons in temporary copies. File menus use the original bitmaps.

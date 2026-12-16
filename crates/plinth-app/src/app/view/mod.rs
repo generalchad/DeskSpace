@@ -51,6 +51,11 @@ impl App {
     /// `sync_windows` at startup, when every space appears in the startup
     /// order (ROADMAP D12).
     pub(super) fn sync_windows_at_startup(&mut self, ui: &mut Ui) {
+        const ICON_GRACE_MS: u32 = 150;
+        if self.spaces_visible() {
+            self.startup = Some(super::animation::StartupReveal::default());
+            Self::set_timer(ui, super::Timer::StartupIcons, ICON_GRACE_MS);
+        }
         let delete = self.play(Kind::Delete, Way::Out);
         self.sync_windows_as(ui, Arrival::Startup, delete);
     }
@@ -98,7 +103,16 @@ impl App {
             } else {
                 play
             };
-            ui.show_space(id.0, play);
+            if arrival == Arrival::Startup
+                && let Some(startup) = &mut self.startup
+            {
+                startup.plays.push((id, play));
+                if self.config.desktop.space(id).is_some_and(Space::is_lens) {
+                    startup.lenses.insert(id);
+                }
+            } else {
+                ui.show_space(id.0, play);
+            }
         }
         // After the new windows show, so a group is never left empty; a
         // hidden tab's window was never shown (`arrived` leaves it out).
@@ -413,6 +427,13 @@ impl App {
         let (mut scene, bars) =
             space_scene_with_details(space, look, view, row_cells, &mut self.icons, title_icon);
         self.view_cache.scroll_bars.insert(id, bars);
+        if let Some(startup) = &mut self.startup {
+            if self.icons.wanted_len() == 0 {
+                startup.icons.remove(&id);
+            } else {
+                startup.icons.insert(id);
+            }
+        }
         self.icons.end_scene();
         if let Some(tabs) = title_tabs {
             crate::scene::with_title_tabs(&mut scene, tabs);

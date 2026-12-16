@@ -52,10 +52,12 @@ pub(crate) enum Timer {
     SeasonalIcon = 19,
     /// Measuring another batch of a lens's Details rows.
     FitColumns = 20,
+    /// Reveal startup windows even if an icon or folder is slow.
+    StartupIcons = 21,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 20] = [
+    pub(crate) const ALL: [Self; 21] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -76,6 +78,7 @@ impl Timer {
         Self::PrivacyMask,
         Self::SeasonalIcon,
         Self::FitColumns,
+        Self::StartupIcons,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {
