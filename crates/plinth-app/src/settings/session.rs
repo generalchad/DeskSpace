@@ -24,7 +24,8 @@ pub struct SpaceSnapshot {
     /// The space's tab strip chrome settings.
     pub tabs: TabSettings,
     /// The space's fold open mode and compact folded bar settings.
-    pub fold: plinth_core::fold::FoldSettings,
+    pub fold: Option<plinth_core::fold::FoldSettings>,
+    pub animations: Option<Animations>,
     /// A lens's folder view; `None` for a normal space.
     pub folder: Option<FolderView>,
     /// The space's own Privacy mode (D34).
@@ -45,6 +46,7 @@ impl SpaceSnapshot {
             view: space.view().clone(),
             tabs: space.tabs().clone(),
             fold: space.fold(),
+            animations: space.animations(),
             folder: space.folder_view().cloned(),
             privacy: space.privacy(),
             exclude_capture: space.exclude_capture(),
@@ -74,6 +76,13 @@ impl SpaceSnapshot {
         Command::SetSpaceTabs {
             id: self.id,
             tabs: self.tabs.clone(),
+        }
+    }
+
+    pub fn restore_animations(&self) -> Command {
+        Command::SetSpaceAnimations {
+            id: self.id,
+            animations: self.animations,
         }
     }
 
@@ -260,6 +269,25 @@ impl Session {
     /// `self` (the committed baseline) in place, without copying `Desktop`'s
     /// spaces or items. Calling it twice restores both sides identically.
     pub fn swap_global(&mut self, config: &mut Config) {
+        // A normal save may run during preview. Swap only these overrides,
+        // leaving live geometry, items and independently committed edits alone.
+        for saved in &mut self.saved_spaces {
+            let Some(space) = config.desktop.space(saved.id) else {
+                continue;
+            };
+            let fold = space.fold();
+            let animations = space.animations();
+            if fold != saved.fold {
+                config.desktop.apply(saved.restore_fold(), Rect::default());
+                saved.fold = fold;
+            }
+            if animations != saved.animations {
+                config
+                    .desktop
+                    .apply(saved.restore_animations(), Rect::default());
+                saved.animations = animations;
+            }
+        }
         std::mem::swap(&mut self.saved_theme, &mut config.theme);
         std::mem::swap(&mut self.saved_window, &mut config.window);
         std::mem::swap(&mut self.saved_layout, &mut config.desktop.layout);
@@ -302,7 +330,14 @@ impl Session {
             .iter_mut()
             .find(|saved| saved.id == space.id)
         {
-            Some(saved) => *saved = snapshot,
+            Some(saved) => {
+                // Neither behavior is a menu edit. Keep both Cancel baselines.
+                *saved = SpaceSnapshot {
+                    fold: saved.fold,
+                    animations: saved.animations,
+                    ..snapshot
+                };
+            }
             None => self.saved_spaces.push(snapshot),
         }
     }
@@ -370,7 +405,9 @@ pub fn needs_relayout(saved: &Session, config: &Config) -> bool {
 pub fn needs_restyle(saved: &Session, config: &Config) -> bool {
     let mut saved_theme = saved.saved_theme.clone();
     saved_theme.ui_mode = config.theme.ui_mode;
-    saved_theme != config.theme || saved.saved_window.privacy != config.window.privacy
+    saved_theme != config.theme
+        || saved.saved_window.privacy != config.window.privacy
+        || saved.saved_window.new_space_fold != config.window.new_space_fold
 }
 
 #[cfg(test)]

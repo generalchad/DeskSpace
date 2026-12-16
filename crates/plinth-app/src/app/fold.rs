@@ -176,14 +176,19 @@ impl FoldRuntime {
 
     /// Seeds idle timestamps for any open space whose `idle_fold_secs > 0`
     /// lacks one yet, and drops stale entries for closed or removed spaces.
-    fn sync_idle_anchors(&mut self, desktop: &Desktop, now: Instant) {
+    fn sync_idle_anchors(
+        &mut self,
+        desktop: &Desktop,
+        shared: plinth_core::fold::FoldSettings,
+        now: Instant,
+    ) {
         let mut active = HashSet::new();
         for space in desktop.spaces() {
             if space.is_hidden_tab() {
                 continue;
             }
             let visually_open = !space.folded() || self.temp_unfolded.contains(&space.id);
-            if visually_open && space.fold().idle_fold_secs > 0 {
+            if visually_open && space.fold().unwrap_or(shared).idle_fold_secs > 0 {
                 active.insert(space.id);
                 self.last_activity.entry(space.id).or_insert(now);
             }
@@ -194,6 +199,7 @@ impl FoldRuntime {
     pub(super) fn next_deadline(
         &self,
         desktop: &Desktop,
+        shared: plinth_core::fold::FoldSettings,
         now: Instant,
         paused: impl Fn(SpaceId) -> bool,
     ) -> Option<Instant> {
@@ -221,7 +227,7 @@ impl FoldRuntime {
             }
             let visually_open = !space.folded() || self.temp_unfolded.contains(&space.id);
             if !visually_open
-                || space.fold().idle_fold_secs == 0
+                || space.fold().unwrap_or(shared).idle_fold_secs == 0
                 || self.menu_open
                 || self.pending_drag_open.is_some()
                 || paused(space.id)
@@ -229,7 +235,11 @@ impl FoldRuntime {
                 continue;
             }
             let base = self.last_activity.get(&space.id).copied().unwrap_or(now);
-            consider(base + Duration::from_secs(u64::from(space.fold().idle_fold_secs)));
+            consider(
+                base + Duration::from_secs(u64::from(
+                    space.fold().unwrap_or(shared).idle_fold_secs,
+                )),
+            );
         }
         earliest
     }
@@ -237,6 +247,7 @@ impl FoldRuntime {
     pub(super) fn due_actions(
         &mut self,
         desktop: &Desktop,
+        shared: plinth_core::fold::FoldSettings,
         now: Instant,
         paused: impl Fn(SpaceId) -> bool,
     ) -> FoldTickActions {
@@ -248,7 +259,7 @@ impl FoldRuntime {
             if let Some(space) = desktop.space(id)
                 && space.folded()
                 && !self.temp_unfolded.contains(&id)
-                && space.fold().open_mode == FoldOpenMode::Hover
+                && space.fold().unwrap_or(shared).open_mode == FoldOpenMode::Hover
             {
                 actions.to_temp_unfold.push(id);
             }
@@ -283,7 +294,7 @@ impl FoldRuntime {
         }
         for space in desktop.spaces() {
             if space.is_hidden_tab()
-                || space.fold().idle_fold_secs == 0
+                || space.fold().unwrap_or(shared).idle_fold_secs == 0
                 || self.menu_open
                 || self.pending_drag_open.is_some()
                 || paused(space.id)
@@ -298,7 +309,10 @@ impl FoldRuntime {
             let Some(&last) = self.last_activity.get(&space.id) else {
                 continue;
             };
-            if now >= last + Duration::from_secs(u64::from(space.fold().idle_fold_secs)) {
+            if now
+                >= last
+                    + Duration::from_secs(u64::from(space.fold().unwrap_or(shared).idle_fold_secs))
+            {
                 if is_temp {
                     if !actions.to_temp_refold.contains(&space.id) {
                         actions.to_temp_refold.push(space.id);
@@ -360,7 +374,13 @@ impl App {
         if !self.is_effectively_folded(space.id) {
             return space.rect();
         }
-        if !space.fold().compact || self.is_renaming_title(space.id) || space.tab().is_some() {
+        if !space
+            .fold()
+            .unwrap_or(self.config.window.new_space_fold)
+            .compact
+            || self.is_renaming_title(space.id)
+            || space.tab().is_some()
+        {
             return space.visible_rect();
         }
         let theme = space.theme(&self.config.theme);
@@ -379,7 +399,7 @@ impl App {
             theme.fold_button,
             space.locked(),
         );
-        space.folded_rect_for_width(Some(width))
+        space.folded_rect_for_width(Some(width), self.config.window.new_space_fold)
     }
 
     pub(super) fn effective_title_bar(&self, space: &Space) -> Rect {
@@ -388,13 +408,17 @@ impl App {
     }
 
     pub(super) fn arm_fold_timer(&mut self, ui: &mut Ui, now: Instant) {
-        self.fold.sync_idle_anchors(&self.config.desktop, now);
+        self.fold
+            .sync_idle_anchors(&self.config.desktop, self.config.window.new_space_fold, now);
         let edit = &self.edit;
         let filter = &self.filter;
         let pointer = &self.pointer;
-        let deadline = self.fold.next_deadline(&self.config.desktop, now, |id| {
-            non_fold_paused(edit, filter, pointer, id)
-        });
+        let deadline = self.fold.next_deadline(
+            &self.config.desktop,
+            self.config.window.new_space_fold,
+            now,
+            |id| non_fold_paused(edit, filter, pointer, id),
+        );
         match deadline {
             Some(at) => {
                 let wait_ms = at
@@ -409,12 +433,13 @@ impl App {
     }
 
     pub(super) fn record_fold_activity(&mut self, ui: &mut Ui, id: SpaceId) {
-        if self
-            .config
-            .desktop
-            .space(id)
-            .is_some_and(|space| space.fold().idle_fold_secs > 0)
-        {
+        if self.config.desktop.space(id).is_some_and(|space| {
+            space
+                .fold()
+                .unwrap_or(self.config.window.new_space_fold)
+                .idle_fold_secs
+                > 0
+        }) {
             let now = Instant::now();
             self.fold.touch_activity(id, now);
             self.arm_fold_timer(ui, now);
@@ -452,7 +477,7 @@ impl App {
         };
         let target = self.effective_visible_rect(space);
         let way = if open { Way::In } else { Way::Out };
-        let play = self.play(Kind::Fold, way);
+        let play = self.space_play(id, Kind::Fold, way);
         ui.fold_space(id.0, target, play);
         self.refresh_space(ui, id);
         self.arm_fold_timer(ui, now);
@@ -483,13 +508,17 @@ impl App {
     }
 
     pub(super) fn on_fold_tick(&mut self, ui: &mut Ui, now: Instant) {
-        self.fold.sync_idle_anchors(&self.config.desktop, now);
+        self.fold
+            .sync_idle_anchors(&self.config.desktop, self.config.window.new_space_fold, now);
         let edit = &self.edit;
         let filter = &self.filter;
         let pointer = &self.pointer;
-        let actions = self.fold.due_actions(&self.config.desktop, now, |id| {
-            non_fold_paused(edit, filter, pointer, id)
-        });
+        let actions = self.fold.due_actions(
+            &self.config.desktop,
+            self.config.window.new_space_fold,
+            now,
+            |id| non_fold_paused(edit, filter, pointer, id),
+        );
         if actions.is_empty() {
             self.arm_fold_timer(ui, now);
             return;
@@ -524,11 +553,11 @@ mod tests {
             &mut desktop,
             Command::SetSpaceFold {
                 id,
-                fold: FoldSettings {
+                fold: Some(FoldSettings {
                     open_mode: FoldOpenMode::Hover,
                     hover_delay_ms: 250,
                     ..FoldSettings::default()
-                },
+                }),
             },
         );
         let t0 = Instant::now();
@@ -536,10 +565,20 @@ mod tests {
         assert!(!runtime.schedule_hover(id, 250, t0));
         assert!(
             runtime
-                .due_actions(&desktop, t0 + Duration::from_millis(200), |_| false)
+                .due_actions(
+                    &desktop,
+                    FoldSettings::default(),
+                    t0 + Duration::from_millis(200),
+                    |_| false
+                )
                 .is_empty()
         );
-        let due = runtime.due_actions(&desktop, t0 + Duration::from_millis(250), |_| false);
+        let due = runtime.due_actions(
+            &desktop,
+            FoldSettings::default(),
+            t0 + Duration::from_millis(250),
+            |_| false,
+        );
         assert_eq!(due.to_temp_unfold, vec![id]);
     }
 
@@ -553,26 +592,51 @@ mod tests {
         runtime.schedule_drag_open(id, t0);
         assert!(
             runtime
-                .due_actions(&desktop, t0 + Duration::from_millis(300), |_| false)
+                .due_actions(
+                    &desktop,
+                    FoldSettings::default(),
+                    t0 + Duration::from_millis(300),
+                    |_| false
+                )
                 .is_empty()
         );
-        let due = runtime.due_actions(&desktop, t0 + Duration::from_millis(400), |_| false);
+        let due = runtime.due_actions(
+            &desktop,
+            FoldSettings::default(),
+            t0 + Duration::from_millis(400),
+            |_| false,
+        );
         assert_eq!(due.to_temp_unfold, vec![id]);
 
         runtime.temp_unfolded.insert(id);
         runtime.schedule_leave(id, t0 + Duration::from_millis(500));
         assert!(
             runtime
-                .due_actions(&desktop, t0 + Duration::from_millis(850), |_| false)
+                .due_actions(
+                    &desktop,
+                    FoldSettings::default(),
+                    t0 + Duration::from_millis(850),
+                    |_| false
+                )
                 .is_empty()
         );
         // Paused while menu/drag active: grace holds off cleanly.
         assert!(
             runtime
-                .due_actions(&desktop, t0 + Duration::from_millis(950), |_| true)
+                .due_actions(
+                    &desktop,
+                    FoldSettings::default(),
+                    t0 + Duration::from_millis(950),
+                    |_| true
+                )
                 .is_empty()
         );
-        let refold = runtime.due_actions(&desktop, t0 + Duration::from_millis(950), |_| false);
+        let refold = runtime.due_actions(
+            &desktop,
+            FoldSettings::default(),
+            t0 + Duration::from_millis(950),
+            |_| false,
+        );
         assert_eq!(refold.to_temp_refold, vec![id]);
     }
 
@@ -592,19 +656,41 @@ mod tests {
             idle_fold_secs: 30,
             ..FoldSettings::default()
         };
-        fixtures::apply(&mut desktop, Command::SetSpaceFold { id: open_id, fold });
-        fixtures::apply(&mut desktop, Command::SetSpaceFold { id: temp_id, fold });
+        fixtures::apply(
+            &mut desktop,
+            Command::SetSpaceFold {
+                id: open_id,
+                fold: Some(fold),
+            },
+        );
+        fixtures::apply(
+            &mut desktop,
+            Command::SetSpaceFold {
+                id: temp_id,
+                fold: Some(fold),
+            },
+        );
 
         let t0 = Instant::now();
         let mut runtime = FoldRuntime::default();
         runtime.temp_unfolded.insert(temp_id);
-        runtime.sync_idle_anchors(&desktop, t0);
+        runtime.sync_idle_anchors(&desktop, FoldSettings::default(), t0);
         assert!(
             runtime
-                .due_actions(&desktop, t0 + Duration::from_secs(29), |_| false)
+                .due_actions(
+                    &desktop,
+                    FoldSettings::default(),
+                    t0 + Duration::from_secs(29),
+                    |_| false
+                )
                 .is_empty()
         );
-        let due = runtime.due_actions(&desktop, t0 + Duration::from_secs(30), |_| false);
+        let due = runtime.due_actions(
+            &desktop,
+            FoldSettings::default(),
+            t0 + Duration::from_secs(30),
+            |_| false,
+        );
         assert_eq!(due.to_temp_refold, vec![temp_id]);
         assert_eq!(due.to_idle_fold, vec![open_id]);
     }
@@ -624,11 +710,11 @@ mod tests {
                 &mut app.config.desktop,
                 Command::SetSpaceFold {
                     id,
-                    fold: FoldSettings {
+                    fold: Some(FoldSettings {
                         compact: true,
                         anchor,
                         ..FoldSettings::default()
-                    },
+                    }),
                 },
             );
             let space = app.config.desktop.space(id).unwrap();
@@ -669,22 +755,22 @@ mod tests {
             &mut app.config.desktop,
             Command::SetSpaceFold {
                 id: b,
-                fold: FoldSettings {
+                fold: Some(FoldSettings {
                     compact: true,
                     idle_fold_secs: 20,
                     ..FoldSettings::default()
-                },
+                }),
             },
         );
         fixtures::apply(
             &mut app.config.desktop,
             Command::SetSpaceFold {
                 id: a,
-                fold: FoldSettings {
+                fold: Some(FoldSettings {
                     compact: true,
                     idle_fold_secs: 20,
                     ..FoldSettings::default()
-                },
+                }),
             },
         );
         fixtures::apply(
@@ -715,8 +801,13 @@ mod tests {
         );
         let t0 = Instant::now();
         let mut runtime = FoldRuntime::default();
-        runtime.sync_idle_anchors(&app.config.desktop, t0);
-        let due = runtime.due_actions(&app.config.desktop, t0 + Duration::from_secs(20), |_| false);
+        runtime.sync_idle_anchors(&app.config.desktop, app.config.window.new_space_fold, t0);
+        let due = runtime.due_actions(
+            &app.config.desktop,
+            app.config.window.new_space_fold,
+            t0 + Duration::from_secs(20),
+            |_| false,
+        );
         assert_eq!(
             due.to_idle_fold,
             vec![b],

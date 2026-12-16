@@ -82,7 +82,8 @@ pub struct WindowSettings {
     /// bar, and sort rule. The default is today's view, so nothing changes
     /// until the user changes it.
     pub new_space_view: SpaceView,
-    /// The fold policy and compact-bar options a new space starts with.
+    /// Folding for all spaces and lenses without an explicit override.
+    /// Keep the original configuration key for older profiles.
     pub new_space_fold: FoldSettings,
     /// Check for a newer release in the background, about once a day. Off by
     /// default: no network traffic happens unless the user turns this on or
@@ -781,6 +782,32 @@ mod tests {
         assert!(!written.contains("hide_show"), "{written}");
         let reread: Config = toml::from_str(&written).unwrap();
         assert_eq!(reread, parsed);
+    }
+
+    #[test]
+    fn absent_behavior_follows_shared_settings_and_explicit_values_survive_saves() {
+        let text = r#"
+            version = 2
+            [[desktop.spaces]]
+            id = 1
+            title = "Shared"
+            rect = { x = 0, y = 0, width = 100, height = 100 }
+            [[desktop.spaces]]
+            id = 2
+            title = "Custom"
+            rect = { x = 100, y = 0, width = 100, height = 100 }
+            fold = { compact = true }
+            [desktop.spaces.animations.fold]
+            duration_ms = 430
+        "#;
+        let parsed: Config = toml::from_str(text).unwrap();
+        let written = toml::to_string(&parsed).unwrap();
+        let reparsed: Config = toml::from_str(&written).unwrap();
+        let spaces = reparsed.desktop.spaces();
+        assert_eq!(spaces[0].fold(), None);
+        assert_eq!(spaces[0].animations(), None);
+        assert!(spaces[1].fold().unwrap().compact);
+        assert_eq!(spaces[1].animations().unwrap().fold.duration_ms, 430);
     }
 
     #[test]

@@ -362,6 +362,7 @@ impl App {
             return;
         }
         let group_peers = self.tab_group_peers(id);
+        let delete = self.space_play(id, plinth_core::animation::Kind::Delete, Way::Out);
         let steps = self.release_files(id, stored, None, |paths| {
             ui.delete_files(paths, false);
         });
@@ -383,7 +384,7 @@ impl App {
         }
         self.sync_watches(ui);
         if group_peers.is_empty() {
-            self.sync_windows(ui);
+            self.sync_windows_with_delete(ui, delete);
         } else {
             // Another tab of the group already holds this frame, so destroy the
             // deleted tab's window at once instead of animating over it.

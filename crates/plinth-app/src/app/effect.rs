@@ -111,7 +111,7 @@ impl App {
                         }
                         let way = if space.folded() { Way::Out } else { Way::In };
                         let target = self.effective_visible_rect(space);
-                        let play = self.play(Kind::Fold, way);
+                        let play = self.space_play(id, Kind::Fold, way);
                         ui.fold_space(id.0, target, play);
                     }
                     self.arm_fold_timer(ui, std::time::Instant::now());

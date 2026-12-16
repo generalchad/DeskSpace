@@ -35,7 +35,10 @@ and it opens exactly as you left it.
 ![Three spaces: Apps, Quick access, and a Projects folder in Details view. The Projects and Apps spaces roll up to their title bars and roll back down.](docs/media/fold.gif)
 
 A folded space can shrink to a compact pill that opens when you point at it or
-click it, and folds again when you move on.
+click it, and folds again when you move on. In **Settings → All spaces → Folding**,
+turn on **Compact when folded** and set **Open when folded** to **Hover**.
+To try this on just one space or lens, select it in Settings and choose
+**Folding → Customize**. Tab groups keep their full width.
 
 ![Three compact pills along the top of the desktop. Pointing at each one unfolds it to show apps, photo thumbnails, and recent documents, then it folds away.](docs/media/fold-hover.gif)
 
@@ -100,7 +103,9 @@ hotkey. A space can also hide from screen capture altogether.
 ### Animations
 
 Pick how spaces appear and disappear, how a deleted space leaves, and how a space
-folds. Set each in **Settings → Plinth → Animations**, with its own duration.
+folds. Set each in **Settings → All spaces → Animations**, with its own duration.
+To change the effects for one space or lens, select it and choose
+**Animations → Customize**. **Follow All spaces** restores the shared effects.
 Folding offers Roll, Scroll, and Magic lamp. When Windows' **Animation effects**
 setting is off, Plinth does not animate.
 
@@ -211,7 +216,7 @@ instead. The [changelog](CHANGELOG.md) lists what changed between releases.
 
 On a fresh install, Plinth also draws the desktop icons outside your spaces. To
 hand them back to Explorer, clear **Take over the desktop** in
-**Settings → Plinth → Desktop** and click **Apply**.
+**Settings → Plinth → Desktop integration** and click **Apply**.
 
 ### Build from source
 

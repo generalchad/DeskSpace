@@ -368,7 +368,14 @@ impl App {
                 let eff_folded = self.is_effectively_folded(id);
                 let title_bar = self.effective_title_bar(space);
                 let on_title = title_bar.contains(point);
-                if eff_folded && space.fold().open_mode == FoldOpenMode::Click && on_title {
+                if eff_folded
+                    && space
+                        .fold()
+                        .unwrap_or(self.config.window.new_space_fold)
+                        .open_mode
+                        == FoldOpenMode::Click
+                    && on_title
+                {
                     self.pointer.pending_fold_click = Some((id, point));
                 }
                 let edges = if eff_folded {

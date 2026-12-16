@@ -186,8 +186,13 @@ impl Ui {
     /// already running the other way turns around from where it is. When
     /// hiding, spaces in `keep_visible` stay shown (for Quick-hide's "Never
     /// hide" spaces). Hidden tabs always stay hidden.
-    pub fn set_spaces_visible(&mut self, visible: bool, keep_visible: &[u64], play: Play) {
-        let targets: Vec<(HWND, bool)> = with_runtime(|runtime| {
+    pub fn set_spaces_visible(
+        &mut self,
+        visible: bool,
+        keep_visible: &[u64],
+        play: impl Fn(u64) -> Play,
+    ) {
+        let targets: Vec<(u64, HWND, bool)> = with_runtime(|runtime| {
             runtime.spaces_visible = visible;
             runtime.kept_visible.clear();
             if !visible {
@@ -197,13 +202,13 @@ impl Ui {
                 .spaces
                 .iter()
                 .filter(|(id, _)| !runtime.hidden_tabs.contains(id))
-                .map(|(id, hwnd)| (*hwnd, runtime.is_space_shown(*id)))
+                .map(|(id, hwnd)| (*id, *hwnd, runtime.is_space_shown(*id)))
                 .collect()
         })
         .unwrap_or_default();
-        for (hwnd, show) in targets {
+        for (id, hwnd, show) in targets {
             let way = if show { Way::In } else { Way::Out };
-            let space_play = Play { way, ..play };
+            let space_play = Play { way, ..play(id) };
             // SAFETY: space windows are owned by this runtime, and no
             // runtime borrow is held.
             unsafe { space_animation::set_visible(hwnd, show, space_play) };

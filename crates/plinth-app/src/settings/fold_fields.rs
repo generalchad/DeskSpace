@@ -1,7 +1,4 @@
-//! The Fold card a space's View page and All spaces' New spaces page share
-//! (ROADMAP D36): rows over the `FoldSettings` each edits. A row is written
-//! once, as a `const fn` from its page's field id and effect, and each page's
-//! table names the rows it shows with its own ids.
+//! The shared and individual Folding pages use the same controls.
 
 use plinth_config::Config;
 use plinth_core::fold::{FOLD_HOVER_DELAY_RANGE, FOLD_IDLE_SECS_RANGE, FoldOpenMode, FoldSettings};
@@ -14,31 +11,30 @@ use super::setting::{self, Control, Env, Setting};
 use super::tables::{FOLD_ANCHORS, FOLD_OPEN_MODES};
 use super::{FieldEffect, index_of, labels, scope_space};
 
-/// The Fold card of a space's View page. A space folds as it is told at
+/// The Fold card of a space's Folding page. A space folds as it is told at
 /// once, so an edit restyles it.
 pub(super) const SPACE_FOLD_SETTINGS: &[Setting<FoldSettings>] = &[
-    open_mode(field::SPACE_FOLD_OPEN_MODE, FieldEffect::Appearance),
-    hover_delay(field::SPACE_FOLD_HOVER_DELAY, FieldEffect::Appearance),
-    idle_secs(field::SPACE_FOLD_IDLE_SECS, FieldEffect::Appearance),
-    compact(field::SPACE_FOLD_COMPACT, FieldEffect::Appearance),
-    anchor(field::SPACE_FOLD_ANCHOR, FieldEffect::Appearance),
+    open_mode(field::SPACE_FOLD_OPEN_MODE),
+    hover_delay(field::SPACE_FOLD_HOVER_DELAY),
+    idle_secs(field::SPACE_FOLD_IDLE_SECS),
+    compact(field::SPACE_FOLD_COMPACT),
+    anchor(field::SPACE_FOLD_ANCHOR),
 ];
 
-/// The Fold card of the New spaces page: the next new space's, so an edit
-/// waits for Apply.
+/// Shared edits preview on every space following All spaces.
 pub(super) const NEW_SPACE_FOLD_SETTINGS: &[Setting<FoldSettings>] = &[
-    open_mode(field::NEW_SPACE_FOLD_OPEN_MODE, FieldEffect::Pending),
-    hover_delay(field::NEW_SPACE_FOLD_HOVER_DELAY, FieldEffect::Pending),
-    idle_secs(field::NEW_SPACE_FOLD_IDLE_SECS, FieldEffect::Pending),
-    compact(field::NEW_SPACE_FOLD_COMPACT, FieldEffect::Pending),
-    anchor(field::NEW_SPACE_FOLD_ANCHOR, FieldEffect::Pending),
+    open_mode(field::NEW_SPACE_FOLD_OPEN_MODE),
+    hover_delay(field::NEW_SPACE_FOLD_HOVER_DELAY),
+    idle_secs(field::NEW_SPACE_FOLD_IDLE_SECS),
+    compact(field::NEW_SPACE_FOLD_COMPACT),
+    anchor(field::NEW_SPACE_FOLD_ANCHOR),
 ];
 
-const fn open_mode(id: u32, effect: FieldEffect) -> Setting<FoldSettings> {
+const fn open_mode(id: u32) -> Setting<FoldSettings> {
     Setting {
         id,
         label: "Open when folded",
-        effect,
+        effect: FieldEffect::Appearance,
         enabled: |_, _| true,
         control: Control::Choice {
             options: || labels(&FOLD_OPEN_MODES),
@@ -48,11 +44,11 @@ const fn open_mode(id: u32, effect: FieldEffect) -> Setting<FoldSettings> {
     }
 }
 
-const fn hover_delay(id: u32, effect: FieldEffect) -> Setting<FoldSettings> {
+const fn hover_delay(id: u32) -> Setting<FoldSettings> {
     Setting {
         id,
         label: "Hover delay",
-        effect,
+        effect: FieldEffect::Appearance,
         enabled: |fold, _| fold.open_mode == FoldOpenMode::Hover,
         control: Control::Range {
             range: (
@@ -68,11 +64,11 @@ const fn hover_delay(id: u32, effect: FieldEffect) -> Setting<FoldSettings> {
     }
 }
 
-const fn idle_secs(id: u32, effect: FieldEffect) -> Setting<FoldSettings> {
+const fn idle_secs(id: u32) -> Setting<FoldSettings> {
     Setting {
         id,
         label: "Auto-fold after idle (0 = off)",
-        effect,
+        effect: FieldEffect::Appearance,
         enabled: |_, _| true,
         control: Control::Range {
             range: (FOLD_IDLE_SECS_RANGE.0 as i32, FOLD_IDLE_SECS_RANGE.1 as i32),
@@ -85,11 +81,11 @@ const fn idle_secs(id: u32, effect: FieldEffect) -> Setting<FoldSettings> {
     }
 }
 
-const fn compact(id: u32, effect: FieldEffect) -> Setting<FoldSettings> {
+const fn compact(id: u32) -> Setting<FoldSettings> {
     Setting {
         id,
         label: "Compact when folded",
-        effect,
+        effect: FieldEffect::Appearance,
         enabled: |_, _| true,
         control: Control::Toggle {
             get: |fold, _| fold.compact,
@@ -98,17 +94,51 @@ const fn compact(id: u32, effect: FieldEffect) -> Setting<FoldSettings> {
     }
 }
 
-const fn anchor(id: u32, effect: FieldEffect) -> Setting<FoldSettings> {
+const fn anchor(id: u32) -> Setting<FoldSettings> {
     Setting {
         id,
         label: "Compact anchor",
-        effect,
+        effect: FieldEffect::Appearance,
         enabled: |fold, _| fold.compact,
         control: Control::Choice {
             options: || labels(&FOLD_ANCHORS),
             get: |fold, _| index_of(&FOLD_ANCHORS, fold.anchor),
             set: |fold, index, _| fold.anchor = FOLD_ANCHORS[index].0,
         },
+    }
+}
+
+pub(super) fn folding_page(
+    config: &Config,
+    space: Option<&plinth_core::Space>,
+    individual: bool,
+    env: &Env,
+) -> plinth_platform::SettingsPage {
+    let shared = config.window.new_space_fold;
+    let own = space.and_then(plinth_core::Space::fold);
+    let mut fields = if individual {
+        fold_fields(
+            field::SPACE_FOLD_HEADING,
+            SPACE_FOLD_SETTINGS,
+            &own.unwrap_or(shared),
+            env,
+        )
+    } else {
+        fold_fields(
+            field::NEW_SPACE_FOLD_HEADING,
+            NEW_SPACE_FOLD_SETTINGS,
+            &shared,
+            env,
+        )
+    };
+    if individual && own.is_none() {
+        for field in &mut fields {
+            field.enabled = false;
+        }
+    }
+    plinth_platform::SettingsPage {
+        title: "Folding".into(),
+        fields,
     }
 }
 
@@ -134,13 +164,16 @@ pub(super) fn fold_edit(
 ) -> Option<(SpaceId, Command, FieldEffect)> {
     let row = setting::find(SPACE_FOLD_SETTINGS, id)?;
     let space = scope_space(config, session)?;
-    let mut fold = space.fold();
+    let mut fold = space.fold()?;
     // The Fold rows read nothing from Windows.
     let effect = row.apply(&mut fold, value, &Env::default())?;
     session.dirty = true;
     Some((
         space.id,
-        Command::SetSpaceFold { id: space.id, fold },
+        Command::SetSpaceFold {
+            id: space.id,
+            fold: Some(fold),
+        },
         effect,
     ))
 }
@@ -174,14 +207,14 @@ mod tests {
     }
 
     #[test]
-    fn the_two_fold_cards_hold_the_same_rows_with_their_own_ids_and_effects() {
+    fn the_two_fold_cards_hold_the_same_rows_with_their_own_ids() {
         let pairs = SPACE_FOLD_SETTINGS.iter().zip(NEW_SPACE_FOLD_SETTINGS);
         assert_eq!(SPACE_FOLD_SETTINGS.len(), NEW_SPACE_FOLD_SETTINGS.len());
         for (space, new) in pairs {
             assert_eq!(space.label, new.label);
             assert_ne!(space.id, new.id);
             assert_eq!(space.effect, FieldEffect::Appearance);
-            assert_eq!(new.effect, FieldEffect::Pending);
+            assert_eq!(new.effect, FieldEffect::Appearance);
         }
     }
 

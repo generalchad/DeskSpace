@@ -537,7 +537,7 @@ impl App {
         self.hotkeys.register_all(ui, &self.config.window);
         // The spaces appear as their windows are created, below; this
         // only settles whether they start hidden.
-        ui.set_spaces_visible(self.spaces_visible(), &[], Play::instant(Way::In));
+        ui.set_spaces_visible(self.spaces_visible(), &[], |_| Play::instant(Way::In));
         self.sync_desktop_verbs();
         // Keep the stored Run path current after an install moves.
         if self.config.window.start_with_windows {

@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use plinth_config::NEW_SPACE_SIZE_RANGE;
+#[cfg(test)]
 use plinth_core::fold::FoldSettings;
 use plinth_core::geometry::{Point, Rect, Size};
 use plinth_core::placement::{DEFAULT_SPACE_GAP, drop_space_origin, new_space_origin};
@@ -130,17 +131,11 @@ impl App {
             title.to_string()
         };
         let command = new_space_command(window, origin, size, title);
-        let fold = window.new_space_fold;
         let id = self.config.desktop.next_space_id();
         self.undo.begin("New space");
         // Not `commit`: a new space needs a window (`sync_windows`), not a
         // repaint.
-        let mut applied = self.dispatch(command, origin).is_applied();
-        if applied && fold != FoldSettings::default() {
-            applied &= self
-                .dispatch(Command::SetSpaceFold { id, fold }, origin)
-                .is_applied();
-        }
+        let applied = self.dispatch(command, origin).is_applied();
         self.undo.finish(&self.config.desktop);
         applied.then_some(id)
     }
@@ -150,7 +145,6 @@ impl App {
     /// own path (`create_new_space`) because the undo tests build one without
     /// a `Ui`.
     fn show_new_space(&mut self, ui: &mut Ui, command: Command, origin: Point) -> Option<SpaceId> {
-        let fold = self.committed_window().new_space_fold;
         let id = self.config.desktop.next_space_id();
         let label = if matches!(command, Command::CreateLens { .. }) {
             "New lens"
@@ -161,9 +155,6 @@ impl App {
         // Not `commit`: a new space needs a window (`sync_windows`), not a
         // repaint.
         let applied = self.dispatch(command, origin).is_applied();
-        if applied && fold != FoldSettings::default() {
-            let _ = self.dispatch(Command::SetSpaceFold { id, fold }, origin);
-        }
         self.undo.finish(&self.config.desktop);
         if !applied {
             return None;
@@ -360,7 +351,8 @@ mod tests {
         let id = app
             .create_new_space(Point::new(20, 20), Size::new(240, 120))
             .expect("created");
-        assert_eq!(app.config.desktop.space(id).unwrap().fold(), expected);
+        assert_eq!(app.config.desktop.space(id).unwrap().fold(), None);
+        assert_eq!(app.config.window.new_space_fold, expected);
         assert_eq!(app.undo.undo_label(), Some("New space"));
     }
 

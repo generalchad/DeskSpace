@@ -404,10 +404,21 @@ impl Desktop {
     pub(super) fn apply_set_space_fold(
         &mut self,
         id: SpaceId,
-        fold: FoldSettings,
+        fold: Option<FoldSettings>,
     ) -> CommandOutcome {
         self.with_space(id, |space| {
-            space.fold = fold.clamped();
+            space.fold = fold.map(FoldSettings::clamped);
+            CommandOutcome::Applied
+        })
+    }
+
+    pub(super) fn apply_set_space_animations(
+        &mut self,
+        id: SpaceId,
+        animations: Option<crate::animation::Animations>,
+    ) -> CommandOutcome {
+        self.with_space(id, |space| {
+            space.animations = animations.map(crate::animation::Animations::clamped);
             CommandOutcome::Applied
         })
     }

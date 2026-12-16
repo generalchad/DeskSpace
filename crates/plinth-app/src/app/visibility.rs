@@ -167,7 +167,9 @@ impl App {
         }
         let plan = self.visibility_plan();
         let keep = self.keep_visible_ids(plan);
-        ui.set_spaces_visible(plan.spaces_visible, &keep, self.play(Kind::Startup, way));
+        ui.set_spaces_visible(plan.spaces_visible, &keep, |id| {
+            self.space_play(SpaceId(id), Kind::Startup, way)
+        });
     }
 
     fn is_surface_hidden(&self, surface: Surface) -> bool {

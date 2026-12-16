@@ -65,11 +65,6 @@ impl Default for FoldSettings {
 }
 
 impl FoldSettings {
-    /// Whether every field matches the default, so `PersistedSpace` can omit it.
-    pub fn is_default(&self) -> bool {
-        *self == Self::default()
-    }
-
     /// Returns a copy with numeric fields clamped to their valid ranges.
     pub fn clamped(self) -> Self {
         Self {
@@ -113,7 +108,7 @@ mod tests {
     #[test]
     fn default_and_clamping_keep_ranges_valid() {
         let def = FoldSettings::default();
-        assert!(def.is_default());
+        assert_eq!(def, def.clamped());
         assert_eq!(def.open_mode, FoldOpenMode::Manual);
         assert_eq!(def.hover_delay_ms, FOLD_HOVER_DELAY_DEFAULT);
         assert_eq!(def.idle_fold_secs, 0);

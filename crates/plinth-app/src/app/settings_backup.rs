@@ -1,4 +1,4 @@
-//! `App`'s settings backups (ROADMAP F-99, D50): the General page's Export
+//! `App`'s settings backups (ROADMAP F-99, D50): the Backup & reset page's Export
 //! settings…, Import settings…, and Reset to defaults, the
 //! `export-settings` and `import-settings` verbs (applied through
 //! `apply_without_window`), and what Apply does first when a backup was

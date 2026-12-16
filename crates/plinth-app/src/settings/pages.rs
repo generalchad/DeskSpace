@@ -3,10 +3,8 @@
 //! are `config_pages`.
 
 use plinth_core::UnavailableReason;
-use plinth_core::fold::FoldSettings;
 use plinth_core::source::FolderView;
 
-use super::fold_fields::{SPACE_FOLD_SETTINGS, fold_fields};
 use super::ids::field;
 use super::setting::{Control, Env, Setting};
 use super::tables::{
@@ -28,7 +26,7 @@ pub(super) const RESIZE_TO_FIT_NOTE: &str = "For icon views. When off, the lens 
 const LENS_LIMIT_NOTE: &str = "A limit keeps the first items in the lens's order. For the \
      newest, sort by Date modified with the newest first.";
 
-/// A space's View page: its view, sort rule, and fold settings, and Fit to
+/// A space's View page: its view and sort rule, and Fit to
 /// contents. Built for every scope so the form keeps its shape, but only a
 /// space lists it.
 pub(super) fn view_page(space: Option<&Space>, include_status: bool, env: &Env) -> SettingsPage {
@@ -39,20 +37,6 @@ pub(super) fn view_page(space: Option<&Space>, include_status: bool, env: &Env) 
         include_status,
         env,
     );
-    fields.extend(fold_fields(
-        field::SPACE_FOLD_HEADING,
-        SPACE_FOLD_SETTINGS,
-        &space.map_or_else(FoldSettings::default, Space::fold),
-        env,
-    ));
-    let privacy = space.map_or_else(PrivacyFlags::default, PrivacyFlags::of);
-    fields.push(Field::heading(field::PRIVACY_HEADING, "Privacy"));
-    fields.extend(
-        SPACE_PRIVACY_SETTINGS
-            .iter()
-            .map(|row| row.field(&privacy, env)),
-    );
-    fields.push(Field::note(field::PRIVACY_NOTE, PRIVACY_NOTE));
     let never_hide = space.is_some_and(Space::never_hide);
     fields.push(Field::heading(
         field::SPACE_QUICK_HIDE_HEADING,
@@ -84,8 +68,25 @@ pub(super) fn view_page(space: Option<&Space>, include_status: bool, env: &Env) 
     }
 }
 
+pub(super) fn space_privacy_page(space: Option<&Space>, env: &Env) -> SettingsPage {
+    let mut fields = Vec::new();
+    let privacy = space.map_or_else(PrivacyFlags::default, PrivacyFlags::of);
+    fields.push(Field::heading(field::PRIVACY_HEADING, "Privacy"));
+    fields.extend(
+        SPACE_PRIVACY_SETTINGS
+            .iter()
+            .map(|row| row.field(&privacy, env)),
+    );
+    fields.push(Field::note(field::PRIVACY_NOTE, PRIVACY_NOTE));
+
+    SettingsPage {
+        title: "Privacy".into(),
+        fields,
+    }
+}
+
 /// What the Privacy card's two switches do, and what they leave alone.
-const PRIVACY_NOTE: &str = "Privacy mode hides what Plinth's General page chooses: by \
+const PRIVACY_NOTE: &str = "Privacy mode hides what All spaces > Privacy chooses: by \
      default this space's icons and item names, until you point at it. Hidden from \
      screen capture, the space still shows on your screen but not in screenshots or \
      screen shares.";

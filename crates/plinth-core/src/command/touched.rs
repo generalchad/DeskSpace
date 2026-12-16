@@ -81,6 +81,7 @@ impl Desktop {
             | Command::ToggleFold { id }
             | Command::SetFolded { id, .. }
             | Command::SetSpaceFold { id, .. }
+            | Command::SetSpaceAnimations { id, .. }
             | Command::DetachTab { id, .. }
             | Command::SelectTab { id }
             | Command::ReorderTab { id, .. }

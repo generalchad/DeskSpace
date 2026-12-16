@@ -381,7 +381,7 @@ impl App {
         let text = format!(
             "Space icons come from {} by {}, {}. Plinth downloads that set once, from \
              Plinth's releases on GitHub, and asks nothing else of you: nothing about you \
-             or your files is sent.\n\nYou can change this later in Settings > General.",
+             or your files is sent.\n\nYou can change this later in Settings > All spaces > Space icons.",
             spec.label, spec.author, spec.license
         );
         let editing = self.edit.is_active();
@@ -516,7 +516,7 @@ impl App {
         self.refresh_settings(ui);
     }
 
-    /// The General page's "Suggest icons": asks once, then gives every space
+    /// The Space icons page's "Suggest icons": asks once, then gives every space
     /// with no icon the best match for its title, as one undo entry. A set
     /// that is not ready loads, asks, or downloads first, and the wake runs
     /// the suggestion once it arrives.
@@ -625,7 +625,7 @@ impl App {
             }
             Some(SetState::Missing) => Some(
                 if self.committed_window().icon_downloads == IconDownloads::Declined {
-                    "Icon downloads are off. Turn them on in Settings > General."
+                    "Icon downloads are off. Turn them on in Settings > All spaces > Space icons."
                 } else {
                     "The icons are not downloaded yet."
                 }
@@ -722,7 +722,7 @@ mod tests {
         app.config.window.icon_downloads = IconDownloads::Declined;
         assert!(
             app.icon_set_note(spec)
-                .is_some_and(|note| note.contains("Settings > General"))
+                .is_some_and(|note| note.contains("Settings > All spaces > Space icons"))
         );
         app.config.window.icon_downloads = IconDownloads::Ask;
         assert!(

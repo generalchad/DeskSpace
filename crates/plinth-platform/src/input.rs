@@ -430,7 +430,7 @@ pub enum Verb {
     /// spaces does, and keep it (ROADMAP F-58).
     ApplyTheme(PathBuf),
     /// Write Plinth's settings to a settings file, replacing it, as the
-    /// General page's Export settings… does (ROADMAP D50).
+    /// Backup & reset page's Export settings… does (ROADMAP D50).
     ExportSettings(PathBuf),
     /// Apply the settings in a settings file at once, as an import Apply
     /// would, but keeping Start with Windows and Take over the desktop

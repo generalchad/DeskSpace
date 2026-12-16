@@ -22,9 +22,11 @@ mod setting;
 mod tables;
 mod view_fields;
 
+#[cfg(test)]
+pub use apply::customize_space;
 pub use apply::{
     apply_animation_edit, apply_field, apply_shadow_edit, apply_space_theme, apply_theme_file,
-    copy_shared_look, customize_space, look_to_save, reset_appearance, space_edit,
+    copy_shared_look, look_to_save, reset_appearance, space_edit, toggle_override,
 };
 pub use backup::{
     Restore, backup_to_export, keep_system_settings, restored_system_changes, stage_backup,
@@ -228,10 +230,21 @@ const DELETE_TIP: &str = "Takes effect right away. Cancel does not bring the spa
 /// that changes it.
 fn banner(page: Page, kind: ScopeKind, space: Option<&Space>) -> SettingsBanner {
     if let Some(space) = space
-        && Page::LOOK.contains(&page)
+        && (Page::LOOK.contains(&page) || matches!(page, Page::SpaceFolding | Page::Animations))
     {
-        let (text, label) = if space.custom() {
-            ("This space has its own look.", "Follow All spaces")
+        let (custom, own) = match page {
+            Page::SpaceFolding => (
+                space.fold().is_some(),
+                "This space has its own folding settings.",
+            ),
+            Page::Animations => (
+                space.animations().is_some(),
+                "This space has its own animation effects.",
+            ),
+            _ => (space.custom(), "This space has its own look."),
+        };
+        let (text, label) = if custom {
+            (own, "Follow All spaces")
         } else {
             ("This space follows All spaces.", "Customize")
         };
@@ -246,6 +259,12 @@ fn banner(page: Page, kind: ScopeKind, space: Option<&Space>) -> SettingsBanner 
         (_, Page::NewSpaces) => "New spaces start with these. Existing spaces keep theirs.",
         (_, Page::NewLenses) => "New lenses start with these. Existing lenses keep theirs.",
         (_, Page::Fonts) => "Every space uses these fonts.",
+        (_, Page::Animations | Page::Folding) => {
+            "Applies unless a space or lens has its own settings."
+        }
+        (_, Page::Moving | Page::Zoom | Page::Privacy | Page::SpaceIcons) => {
+            "Applies to all spaces and lenses."
+        }
         (ScopeKind::App, _) => "These settings are for Plinth itself.",
         (ScopeKind::AllSpaces, _) => "Spaces follow this look unless you customize them.",
         (ScopeKind::Space, _) => "These settings are for this space only.",
@@ -307,9 +326,38 @@ pub fn build_form(
             Page::Fonts => fonts::font_page(config, &session.fonts),
             Page::NewSpaces => new_spaces_page(config, &env),
             Page::NewLenses => new_lenses_page(config, &env),
-            Page::General => general_page(config, session.global_privacy, &env),
+            Page::General => general_page(config, &env),
+            Page::Backup => config_pages::backup_page(),
+            Page::Moving => config_pages::moving_page(config, &env),
+            Page::Zoom => config_pages::zoom_page(config, &env),
+            Page::SpaceIcons => config_pages::space_icons_page(config, &env),
+            Page::Privacy => config_pages::privacy_page(config, session.global_privacy, &env),
+            Page::SpacePrivacy => pages::space_privacy_page(space, &env),
+            Page::Folding | Page::SpaceFolding => {
+                fold_fields::folding_page(config, space, page == Page::SpaceFolding, &env)
+            }
             Page::Desktop => desktop_page(config, &env),
-            Page::Animations => animations_page(&config.window.animations, &env),
+            Page::Animations => {
+                let own = space.and_then(Space::animations);
+                let mut shown = own.unwrap_or(config.window.animations);
+                shown.startup = config.window.animations.startup;
+                shown.stagger_ms = config.window.animations.stagger_ms;
+                let mut page = animations_page(&shown, &env);
+                if space.is_some() {
+                    for item in &mut page.fields {
+                        if item.id != field::ANIMATIONS_OPEN_WINDOWS
+                            && (own.is_none()
+                                || matches!(
+                                    item.id,
+                                    field::ANIM_STARTUP_ORDER | field::ANIM_STAGGER
+                                ))
+                        {
+                            item.enabled = false;
+                        }
+                    }
+                }
+                page
+            }
             Page::Hotkeys => hotkeys_page(session),
             Page::About => about_page(config, config_path, &env),
             Page::Folder => folder_page(space, lens_unavailable, is_onedrive, session, &env),
@@ -360,7 +408,7 @@ pub fn build_form(
                 .map(ScopeIcon::Image)
                 .or_else(|| session.glyphs.get(&space.id).cloned().map(ScopeIcon::Glyph)),
             indent: true,
-            marked: space.custom(),
+            marked: space.custom() || space.fold().is_some() || space.animations().is_some(),
         }
     }));
     let header = match space {
@@ -435,7 +483,7 @@ pub enum ButtonAction {
     FitToContents,
     /// The Updates & About page's "Check for updates now".
     CheckForUpdates,
-    /// The General page's "Suggest icons": give spaces without an icon the
+    /// The Space icons page's "Suggest icons": give spaces without an icon the
     /// best match for their names.
     SuggestIcons,
     /// The Folder page's "Open folder".
@@ -447,12 +495,12 @@ pub enum ButtonAction {
     OpenWindowsAnimationSettings,
     /// The Fonts page's "Reset to defaults".
     ResetFonts,
-    /// The General page's "Export settings…": write the settings to a file.
+    /// The Backup & reset page's "Export settings…": write the settings to a file.
     ExportSettings,
-    /// The General page's "Import settings…": open a settings file and
+    /// The Backup & reset page's "Import settings…": open a settings file and
     /// stage it.
     ImportSettings,
-    /// The General page's "Reset to defaults": stage every setting's default.
+    /// The Backup & reset page's "Reset to defaults": stage every setting's default.
     ResetSettings,
 }
 
@@ -771,49 +819,35 @@ mod tests {
             ("Background", vec!["Material", "Scroll bar", "Corners"]),
             ("Border & shadow", vec!["Border", "Shadow"]),
             ("Icons & labels", vec!["Icons", "Labels", "Corner badge"]),
-            (
-                "General",
-                vec![
-                    "Startup",
-                    "Settings and menus",
-                    "Space icons",
-                    "Privacy",
-                    "Backup and reset",
-                ],
-            ),
-            (
-                "Desktop",
-                vec![
-                    "Desktop icons",
-                    "Moving and resizing spaces",
-                    "Zoom",
-                    "Filtering",
-                ],
-            ),
+            ("General", vec!["Startup", "Settings and menus"]),
+            ("Space icons", vec!["Space icons"]),
+            ("Privacy", vec!["Privacy"]),
+            ("Backup & reset", vec!["Backup and reset"]),
+            ("Desktop integration", vec!["Desktop icons"]),
+            ("Moving & resizing", vec!["Moving and resizing spaces"]),
+            ("Zoom & filtering", vec!["Zoom", "Filtering"]),
+            ("Folding", vec!["Fold"]),
             (
                 "New spaces",
-                vec!["Defaults for new spaces", "View", "Sort", "Fold"],
+                vec!["Defaults for new spaces", "View", "Sort"],
             ),
-            (
-                "View",
-                vec!["View", "Sort", "Fold", "Privacy", "Quick-hide", "Size"],
-            ),
+            ("View", vec!["View", "Sort", "Quick-hide", "Size"]),
         ] {
             assert_eq!(headings(page_named(&built, page)), groups, "{page}");
         }
     }
 
     #[test]
-    fn general_shows_the_session_only_privacy_switch() {
+    fn privacy_shows_the_session_only_privacy_switch() {
         let (config, mut session) = setup();
         for on in [false, true] {
             session.global_privacy = on;
             let built = form(&config, &session);
-            let switch = page_named(&built, "General")
+            let switch = page_named(&built, "Privacy")
                 .fields
                 .iter()
                 .find(|candidate| candidate.id == field::GLOBAL_PRIVACY)
-                .expect("General lists the switch");
+                .expect("Privacy lists the switch");
             assert!(matches!(switch.kind, FieldKind::Toggle { on: shown } if shown == on));
         }
     }
@@ -826,6 +860,13 @@ mod tests {
             let index = page.fields.iter().position(|field| field.id == id).unwrap();
             page.fields[index + 1].id
         };
+        assert_eq!(
+            after(
+                &built.pages[Page::SpacePrivacy.index()],
+                field::PRIVACY_EXCLUDE_CAPTURE
+            ),
+            field::PRIVACY_NOTE
+        );
         for (page, row, note) in [
             ("Background", field::BACKDROP, field::COMPATIBILITY_NOTE),
             ("Icons & labels", field::PRESET, field::PRESET_NOTE),
@@ -836,20 +877,23 @@ mod tests {
             ),
             ("View", field::VIEW_KEEP_SORTED, field::KEEP_SORTED_NOTE),
             ("View", field::FIT_CONTENTS, field::FIT_NOTE),
-            ("View", field::PRIVACY_EXCLUDE_CAPTURE, field::PRIVACY_NOTE),
-            ("General", field::GLOBAL_PRIVACY, field::GLOBAL_PRIVACY_NOTE),
+            ("Privacy", field::GLOBAL_PRIVACY, field::GLOBAL_PRIVACY_NOTE),
             (
-                "General",
+                "Privacy",
                 field::PRIVACY_REVEAL_ON_HOVER,
                 field::PRIVACY_CHOICES_NOTE,
             ),
             ("Folder", field::LENS_CHANGE, field::LENS_CHANGE_NOTE),
             (
-                "Desktop",
+                "Zoom & filtering",
                 field::ZOOM_SWITCHES_VIEWS,
                 field::ZOOM_SWITCHES_VIEWS_NOTE,
             ),
-            ("Desktop", field::TYPE_TO_FILTER, field::TYPE_TO_FILTER_NOTE),
+            (
+                "Zoom & filtering",
+                field::TYPE_TO_FILTER,
+                field::TYPE_TO_FILTER_NOTE,
+            ),
         ] {
             assert_eq!(after(page_named(&built, page), row), note, "{page}");
         }
@@ -1099,16 +1143,27 @@ mod tests {
             group_labels(nav),
             [
                 (
-                    "Look",
+                    "Appearance",
                     vec![
                         "Theme & colors",
                         "Background",
                         "Border & shadow",
                         "Icons & labels",
-                        "Fonts"
+                        "Fonts",
+                        "Space icons"
                     ]
                 ),
-                ("New items", vec!["New spaces", "New lenses"]),
+                (
+                    "Behavior",
+                    vec![
+                        "Animations",
+                        "Folding",
+                        "Moving & resizing",
+                        "Zoom & filtering"
+                    ]
+                ),
+                ("Privacy", vec!["Privacy"]),
+                ("Defaults", vec!["New spaces", "New lenses"]),
             ]
         );
         let header = nav.header.as_ref().unwrap();
@@ -1141,9 +1196,9 @@ mod tests {
                 "",
                 vec![
                     "General",
-                    "Desktop",
-                    "Animations",
+                    "Desktop integration",
                     "Hotkeys",
+                    "Backup & reset",
                     "Updates & About"
                 ]
             )]
@@ -1347,8 +1402,11 @@ mod tests {
             labels,
             [
                 "View",
+                "Folding",
                 "Tabs",
                 "Items",
+                "Privacy",
+                "Animations",
                 "Theme & colors",
                 "Background",
                 "Border & shadow",
@@ -1533,7 +1591,7 @@ mod tests {
             .iter()
             .map(|group| group.title.as_str())
             .collect();
-        assert_eq!(titles, ["This space", "Look"]);
+        assert_eq!(titles, ["This space", "Appearance"]);
     }
 
     #[test]
@@ -1617,15 +1675,17 @@ mod tests {
         assert!(listed_pages(ScopeKind::Space).contains(&Page::Items));
         assert!(!listed_pages(ScopeKind::Space).contains(&Page::Folder));
 
-        // A space's first entry is its View page, then Tabs, then Items,
+        // A space's first entry is its View page, then Folding, then Tabs, then Items,
         // which stays selected while the space is, is always enabled,
         // and is left for the theme page when the scope becomes All spaces.
         session.select_scope(Scope::Space(id), ScopeKind::Space);
         session.select_entry(0);
         assert_eq!(session.page, Page::View);
         session.select_entry(1);
-        assert_eq!(session.page, Page::Tabs);
+        assert_eq!(session.page, Page::SpaceFolding);
         session.select_entry(2);
+        assert_eq!(session.page, Page::Tabs);
+        session.select_entry(3);
         assert_eq!(session.page, Page::Items);
         let form = build_form(
             &config,
@@ -1635,8 +1695,8 @@ mod tests {
             Path::new("x"),
             SpacePreview::default(),
         );
-        assert_eq!(form.nav.selected, 2);
-        assert_eq!(form.nav.page_of(2), Some(Page::Items.index()));
+        assert_eq!(form.nav.selected, 3);
+        assert_eq!(form.nav.page_of(3), Some(Page::Items.index()));
         assert!(form.field(field::SPACE_PREVIEW).unwrap().enabled);
         session.select_scope(Scope::AllSpaces, ScopeKind::AllSpaces);
         assert_eq!(session.page, Page::Theme);
@@ -2070,7 +2130,7 @@ mod tests {
         let (mut config, id) = config_with_space("Work");
         let mut session = Session::new(&config);
         session.select_scope(Scope::Space(id), ScopeKind::Space);
-        session.select_entry(1);
+        session.select_page(Page::Tabs);
         assert_eq!(session.page, Page::Tabs);
 
         let before = build_form(

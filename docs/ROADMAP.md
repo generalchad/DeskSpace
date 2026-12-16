@@ -1014,6 +1014,12 @@ A native, lightweight, offline Windows desktop organizer that:
   - Work items: `TASKS.md` P16.
 
 - **D26. Settings window polish (2026-11-04, maintainer).** Decides F-68.
+  - *Scope follows what changes (amended 2026-12-16, maintainer).*
+    Keep application and Windows integration in Plinth. Put shared space
+    and lens settings in All spaces. This supersedes the earlier placement
+    of space controls. Folding and animation effects can each follow All
+    spaces or be customized separately from appearance (D12, D36). Startup
+    order and spacing in time coordinate the whole desktop and stay shared.
   - *Wheel over a drop-down (amended 2026-12-16).* Settings and Debug keep
     the native Windows behavior so users can step one item per notch without
     opening the list. Sliders still pass the wheel to the page.
@@ -1316,8 +1322,9 @@ A native, lightweight, offline Windows desktop organizer that:
 
 - **D36. Fold open modes, compact folded bars, and title fold button (2026-12-09,
   maintainer).** Decides F-04 and F-78 (`C37`).
-  - *Per-space policy:* `FoldSettings` lives on `Space` (with new-space defaults
-    in `WindowSettings.new_space_fold`): `open_mode` (`Manual`, `Hover`, or
+  - *Per-space policy.* An explicit `FoldSettings` on `Space` overrides
+    `WindowSettings.new_space_fold` (D26). The controls cover
+    `open_mode` (`Manual`, `Hover`, or
     `Click`), `hover_delay_ms` (`0..=2000`, default `250`, where `0` is instant),
     `idle_fold_secs` (`0..=3600`, default `0` = off), `compact` (default
     `false`), and `anchor` (`Left` default, `Center`, or `Right`).

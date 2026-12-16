@@ -18,7 +18,7 @@ pub enum Page {
     Fonts,
     NewSpaces,
     NewLenses,
-    // Plinth's own pages.
+    // Existing page indices stay stable across category changes.
     General,
     Desktop,
     Animations,
@@ -29,10 +29,18 @@ pub enum Page {
     View,
     Tabs,
     Items,
+    Backup,
+    Moving,
+    Zoom,
+    SpaceIcons,
+    Privacy,
+    SpacePrivacy,
+    Folding,
+    SpaceFolding,
 }
 
 impl Page {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 24] = [
         Self::Theme,
         Self::Background,
         Self::Border,
@@ -49,6 +57,14 @@ impl Page {
         Self::View,
         Self::Tabs,
         Self::Items,
+        Self::Backup,
+        Self::Moving,
+        Self::Zoom,
+        Self::SpaceIcons,
+        Self::Privacy,
+        Self::SpacePrivacy,
+        Self::Folding,
+        Self::SpaceFolding,
     ];
 
     /// The look pages, which a space can override.
@@ -82,22 +98,45 @@ impl NavGroup {
 /// look; a lens's own pages start with its folder, which makes it that lens.
 pub(super) fn nav_groups(scope: ScopeKind) -> Vec<NavGroup> {
     use Page::{
-        About, Animations, Desktop, Folder, Fonts, General, Hotkeys, Items, NewLenses, NewSpaces,
-        Tabs, View,
+        About, Animations, Backup, Desktop, Folder, Folding, Fonts, General, Hotkeys, Items,
+        Moving, NewLenses, NewSpaces, Privacy, SpaceFolding, SpaceIcons, SpacePrivacy, Tabs, View,
+        Zoom,
     };
-    let look = NavGroup::new("Look", Page::LOOK);
+    let look = NavGroup::new("Appearance", Page::LOOK);
     match scope {
         ScopeKind::App => vec![NavGroup::new(
             "",
-            [General, Desktop, Animations, Hotkeys, About],
+            [General, Desktop, Hotkeys, Backup, About],
         )],
         ScopeKind::AllSpaces => vec![
-            NavGroup::new("Look", Page::LOOK.into_iter().chain([Fonts])),
-            NavGroup::new("New items", [NewSpaces, NewLenses]),
+            NavGroup::new(
+                "Appearance",
+                Page::LOOK.into_iter().chain([Fonts, SpaceIcons]),
+            ),
+            NavGroup::new("Behavior", [Animations, Folding, Moving, Zoom]),
+            NavGroup::new("Privacy", [Privacy]),
+            NavGroup::new("Defaults", [NewSpaces, NewLenses]),
         ],
-        ScopeKind::Space => vec![NavGroup::new("This space", [View, Tabs, Items]), look],
+        ScopeKind::Space => vec![
+            NavGroup::new(
+                "This space",
+                [View, SpaceFolding, Tabs, Items, SpacePrivacy, Animations],
+            ),
+            look,
+        ],
         ScopeKind::Lens => vec![
-            NavGroup::new("This space", [Folder, View, Tabs, Items]),
+            NavGroup::new(
+                "This space",
+                [
+                    Folder,
+                    View,
+                    SpaceFolding,
+                    Tabs,
+                    Items,
+                    SpacePrivacy,
+                    Animations,
+                ],
+            ),
             look,
         ],
     }

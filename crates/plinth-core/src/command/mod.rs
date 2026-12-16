@@ -242,7 +242,12 @@ pub enum Command {
     },
     SetSpaceFold {
         id: SpaceId,
-        fold: FoldSettings,
+        fold: Option<FoldSettings>,
+    },
+    /// Set a space’s animation overrides, or clear them to follow All spaces.
+    SetSpaceAnimations {
+        id: SpaceId,
+        animations: Option<crate::animation::Animations>,
     },
     /// Makes `source` a tab of `target`'s group (D45), at tab `index` among
     /// the target group's tabs (past the end appends), shown. A source that
@@ -391,6 +396,7 @@ impl Command {
             | Self::ToggleFold { .. }
             | Self::SetFolded { .. }
             | Self::SetSpaceFold { .. }
+            | Self::SetSpaceAnimations { .. }
             | Self::MergeSpaces { .. }
             | Self::DetachTab { .. }
             | Self::SelectTab { .. }
@@ -524,6 +530,9 @@ impl Desktop {
             Command::ToggleLock { id } => self.apply_toggle_lock(id),
             Command::ToggleFold { id } => self.apply_toggle_fold(id),
             Command::SetFolded { id, folded } => self.apply_set_folded(id, folded),
+            Command::SetSpaceAnimations { id, animations } => {
+                self.apply_set_space_animations(id, animations)
+            }
             Command::SetSpaceFold { id, fold } => self.apply_set_space_fold(id, fold),
             Command::MergeSpaces {
                 source,
@@ -1884,20 +1893,26 @@ mod tests {
             anchor: crate::fold::FoldAnchor::Center,
         };
         assert_eq!(
-            desktop.apply(Command::SetSpaceFold { id, fold }, bounds()),
+            desktop.apply(
+                Command::SetSpaceFold {
+                    id,
+                    fold: Some(fold)
+                },
+                bounds()
+            ),
             CommandOutcome::Applied
         );
         let space = desktop.space(id).unwrap();
         assert_eq!(
-            space.fold().hover_delay_ms,
+            space.fold().unwrap().hover_delay_ms,
             crate::fold::FOLD_HOVER_DELAY_RANGE.1
         );
         assert_eq!(
-            space.fold().idle_fold_secs,
+            space.fold().unwrap().idle_fold_secs,
             crate::fold::FOLD_IDLE_SECS_RANGE.1
         );
         assert_eq!(
-            space.folded_rect_for_width(Some(140)),
+            space.folded_rect_for_width(Some(140), FoldSettings::default()),
             Rect::new(130, 50, 140, space.title_height)
         );
     }

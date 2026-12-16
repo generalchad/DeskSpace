@@ -355,6 +355,7 @@ impl App {
                 value: FieldValue::Toggle(on),
             } => self.set_global_privacy(ui, on),
             SettingsEvent::Changed { field, value } => {
+                let old_fold = self.config.window.new_space_fold;
                 let effect = settings::apply_field(
                     &mut self.config,
                     session,
@@ -362,6 +363,9 @@ impl App {
                     value,
                     self.system.dark(),
                 );
+                if old_fold != self.config.window.new_space_fold {
+                    self.arm_fold_timer(ui, std::time::Instant::now());
+                }
                 if effect == FieldEffect::Appearance {
                     ui.set_ui_dark(self.ui_dark());
                     self.schedule_preview(ui, Preview::restyle_all());
@@ -381,12 +385,7 @@ impl App {
                 }
             }
             SettingsEvent::BannerButton => {
-                let on = session
-                    .scope
-                    .space()
-                    .and_then(|id| self.config.desktop.space(id))
-                    .is_some_and(|space| !space.custom());
-                let command = settings::customize_space(&self.config, session, on);
+                let command = settings::toggle_override(&self.config, session);
                 self.apply_space_setting(ui, command);
             }
             SettingsEvent::HeaderButton => {
@@ -576,6 +575,7 @@ impl App {
                     FieldEffect::Layout => self.schedule_preview(ui, Preview::relayout(id)),
                     FieldEffect::Look => self.schedule_preview(ui, Preview::look(id)),
                     FieldEffect::Lens => self.sync_watches(ui),
+                    FieldEffect::Pending => {}
                     _ => self.schedule_preview(ui, Preview::restyle(id)),
                 }
             }
@@ -695,7 +695,12 @@ impl App {
     /// button, "Copy from All spaces") and shows its result.
     fn apply_space_setting(&mut self, ui: &mut Ui, command: Option<Command>) {
         let id = match &command {
-            Some(Command::CustomizeSpace { id, .. } | Command::SetSpaceLook { id, .. }) => *id,
+            Some(
+                Command::CustomizeSpace { id, .. }
+                | Command::SetSpaceLook { id, .. }
+                | Command::SetSpaceFold { id, .. }
+                | Command::SetSpaceAnimations { id, .. },
+            ) => *id,
             _ => return self.refresh_settings(ui),
         };
         // Not `commit`: a new look needs a restyle and re-flow, not a repaint.
@@ -704,6 +709,7 @@ impl App {
         {
             self.restyle_space(ui, id);
             self.reflow_space(ui, id);
+            self.arm_fold_timer(ui, std::time::Instant::now());
         }
         self.refresh_settings(ui);
     }

@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize, Serializer};
 
+use crate::animation::Animations;
 use crate::fold::{FoldSettings, compact_title_rect};
 use crate::geometry::{Point, Rect};
 use crate::icon::SpaceIcon;
@@ -77,8 +78,11 @@ pub struct Space {
     #[serde(default, rename = "rolled_up")]
     pub(crate) folded: bool,
     /// Per-space fold open mode, idle fold, and compact folded bar options.
-    #[serde(default, skip_serializing_if = "FoldSettings::is_default")]
-    pub(crate) fold: FoldSettings,
+    #[serde(default)]
+    pub(crate) fold: Option<FoldSettings>,
+    /// None follows the shared effects independently of the space's look.
+    #[serde(default)]
+    pub(crate) animations: Option<Animations>,
     /// Whether the space uses its own `look` instead of the global settings.
     #[serde(default)]
     pub(crate) custom: bool,
@@ -166,8 +170,10 @@ struct PersistedSpace<'a> {
     locked: bool,
     #[serde(rename = "rolled_up")]
     folded: bool,
-    #[serde(skip_serializing_if = "FoldSettings::is_default")]
-    fold: FoldSettings,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fold: Option<FoldSettings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    animations: Option<Animations>,
     custom: bool,
     title_height: i32,
     user_sized: bool,
@@ -207,6 +213,7 @@ impl Serialize for Space {
             locked: self.locked,
             folded: self.folded,
             fold: self.fold,
+            animations: self.animations,
             custom: self.custom,
             title_height: self.title_height,
             user_sized: self.user_sized,
@@ -241,7 +248,8 @@ impl Space {
             locked: false,
             icon: SpaceIcon::None,
             folded: false,
-            fold: FoldSettings::default(),
+            fold: None,
+            animations: None,
             custom: false,
             look: None,
             legacy_opacity: default_opacity(),
@@ -340,6 +348,7 @@ impl Space {
             icon,
             folded,
             fold,
+            animations,
             custom,
             look,
             legacy_opacity,
@@ -367,6 +376,7 @@ impl Space {
             icon: other_icon,
             folded: other_folded,
             fold: other_fold,
+            animations: other_animations,
             custom: other_custom,
             look: other_look,
             legacy_opacity: other_legacy_opacity,
@@ -392,6 +402,7 @@ impl Space {
             && icon == other_icon
             && folded == other_folded
             && fold == other_fold
+            && animations == other_animations
             && custom == other_custom
             && look == other_look
             && legacy_opacity == other_legacy_opacity
@@ -428,6 +439,7 @@ impl Space {
             icon: self.icon.clone(),
             folded: self.folded,
             fold: self.fold,
+            animations: self.animations,
             custom: self.custom,
             look: self.look.clone(),
             legacy_opacity: self.legacy_opacity,
@@ -467,7 +479,11 @@ impl Space {
         self.folded
     }
 
-    pub fn fold(&self) -> FoldSettings {
+    pub fn animations(&self) -> Option<Animations> {
+        self.animations
+    }
+
+    pub fn fold(&self) -> Option<FoldSettings> {
         self.fold
     }
 
@@ -488,11 +504,12 @@ impl Space {
     }
 
     /// Returns the folded title-bar rectangle for `self`, shrinking horizontally
-    /// to `desired_width` when `self.fold.compact` is enabled and a width is given.
-    pub fn folded_rect_for_width(&self, desired_width: Option<i32>) -> Rect {
-        match (self.fold.compact, desired_width) {
+    /// to `desired_width` when `compact folding` is enabled and a width is given.
+    pub fn folded_rect_for_width(&self, desired_width: Option<i32>, shared: FoldSettings) -> Rect {
+        let fold = self.fold.unwrap_or(shared);
+        match (fold.compact, desired_width) {
             (true, Some(width)) => {
-                compact_title_rect(self.rect, self.title_height, width, self.fold.anchor)
+                compact_title_rect(self.rect, self.title_height, width, fold.anchor)
             }
             _ => self.title_bar(),
         }

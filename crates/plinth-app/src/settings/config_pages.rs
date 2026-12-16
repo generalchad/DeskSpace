@@ -1,10 +1,7 @@
-//! The pages built from the configuration itself rather than a space or a
-//! look: Plinth's own pages (General, Desktop, Animations, Hotkeys, and
-//! Updates & About) and All spaces' New spaces and New lenses.
+//! Application pages, shared space behavior and creation defaults.
 
 use plinth_config::ICON_SETS;
 
-use super::fold_fields::{NEW_SPACE_FOLD_SETTINGS, fold_fields};
 use super::ids::field;
 use super::pages::{RESIZE_TO_FIT, RESIZE_TO_FIT_NOTE};
 use super::setting::{Control, Env, Setting};
@@ -16,9 +13,7 @@ use super::view_fields::{new_lens_view_fields, new_space_view_fields};
 use super::*;
 use super::{index_of, labels};
 
-/// Plinth's General page. `global_privacy` is the session-only Privacy
-/// mode for every space, which the page shows but the config never holds.
-pub(super) fn general_page(config: &Config, global_privacy: bool, env: &Env) -> SettingsPage {
+pub(super) fn general_page(config: &Config, env: &Env) -> SettingsPage {
     SettingsPage {
         title: "General".into(),
         fields: vec![
@@ -27,11 +22,27 @@ pub(super) fn general_page(config: &Config, global_privacy: bool, env: &Env) -> 
             START_HIDDEN.field(config, env),
             Field::heading(field::LOOK_HEADING, "Settings and menus"),
             UI_MODE.field(config, env),
+        ],
+    }
+}
+
+pub(super) fn space_icons_page(config: &Config, env: &Env) -> SettingsPage {
+    SettingsPage {
+        title: "Space icons".into(),
+        fields: vec![
             Field::heading(field::SPACE_ICONS_HEADING, "Space icons"),
             ICON_DOWNLOADS.field(config, env),
             Field::note(field::ICON_DOWNLOADS_NOTE, icon_downloads_note()),
             Field::button(field::SUGGEST_ICONS, "", "Suggest icons")
                 .enabled(config.window.icon_downloads != IconDownloads::Declined),
+        ],
+    }
+}
+
+pub(super) fn privacy_page(config: &Config, global_privacy: bool, env: &Env) -> SettingsPage {
+    SettingsPage {
+        title: "Privacy".into(),
+        fields: vec![
             Field::heading(field::GLOBAL_PRIVACY_HEADING, "Privacy"),
             Field::toggle(
                 field::GLOBAL_PRIVACY,
@@ -52,6 +63,14 @@ pub(super) fn general_page(config: &Config, global_privacy: bool, env: &Env) -> 
                  the one for all spaces is on. Renaming or using the keyboard in a \
                  space always shows it.",
             ),
+        ],
+    }
+}
+
+pub(super) fn backup_page() -> SettingsPage {
+    SettingsPage {
+        title: "Backup & reset".into(),
+        fields: vec![
             Field::heading(field::BACKUP_HEADING, "Backup and reset"),
             Field::button(field::EXPORT_SETTINGS, "", "Export settings\u{2026}"),
             Field::button(field::IMPORT_SETTINGS, "", "Import settings\u{2026}"),
@@ -68,7 +87,7 @@ pub(super) fn general_page(config: &Config, global_privacy: bool, env: &Env) -> 
 
 pub(super) fn desktop_page(config: &Config, env: &Env) -> SettingsPage {
     SettingsPage {
-        title: "Desktop".into(),
+        title: "Desktop integration".into(),
         fields: vec![
             Field::heading(field::DESKTOP_HEADING, "Desktop icons"),
             TAKE_OVER_DESKTOP.field(config, env),
@@ -77,6 +96,14 @@ pub(super) fn desktop_page(config: &Config, env: &Env) -> SettingsPage {
                 field::KEEP_LOOSE_ICONS_NOTE,
                 "When on, Quick-hide hides only spaces and leaves your loose desktop icons visible.",
             ),
+        ],
+    }
+}
+
+pub(super) fn moving_page(config: &Config, env: &Env) -> SettingsPage {
+    SettingsPage {
+        title: "Moving & resizing".into(),
+        fields: vec![
             Field::heading(field::SNAP_HEADING, "Moving and resizing spaces"),
             SNAP.field(config, env),
             FIT_TO_GRID.field(config, env),
@@ -86,6 +113,14 @@ pub(super) fn desktop_page(config: &Config, env: &Env) -> SettingsPage {
                 field::SNAP_TO_SPACES_NOTE,
                 "Hold Alt while dragging or resizing to bypass snapping.",
             ),
+        ],
+    }
+}
+
+pub(super) fn zoom_page(config: &Config, env: &Env) -> SettingsPage {
+    SettingsPage {
+        title: "Zoom & filtering".into(),
+        fields: vec![
             Field::heading(field::ZOOM_HEADING, "Zoom"),
             ZOOM_SWITCHES_VIEWS.field(config, env),
             Field::note(
@@ -154,12 +189,6 @@ pub(super) fn new_spaces_page(config: &Config, env: &Env) -> SettingsPage {
         ]
         .into_iter()
         .chain(new_space_view_fields(&window.new_space_view, env))
-        .chain(fold_fields(
-            field::NEW_SPACE_FOLD_HEADING,
-            NEW_SPACE_FOLD_SETTINGS,
-            &window.new_space_fold,
-            env,
-        ))
         .collect(),
     }
 }
@@ -801,7 +830,11 @@ mod tests {
         let config = Config::new();
         let env = Env::default();
         let pages = [
-            general_page(&config, false, &env),
+            general_page(&config, &env),
+            privacy_page(&config, false, &env),
+            space_icons_page(&config, &env),
+            moving_page(&config, &env),
+            zoom_page(&config, &env),
             desktop_page(&config, &env),
             new_spaces_page(&config, &env),
             new_lenses_page(&config, &env),

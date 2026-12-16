@@ -156,8 +156,16 @@ impl App {
             }
             if let Some(space) = self.config.desktop.space(id) {
                 if self.is_effectively_folded(id) {
-                    if space.fold().open_mode == FoldOpenMode::Hover {
-                        let delay = space.fold().hover_delay_ms;
+                    if space
+                        .fold()
+                        .unwrap_or(self.config.window.new_space_fold)
+                        .open_mode
+                        == FoldOpenMode::Hover
+                    {
+                        let delay = space
+                            .fold()
+                            .unwrap_or(self.config.window.new_space_fold)
+                            .hover_delay_ms;
                         if self.fold.schedule_hover(id, delay, now) {
                             self.set_temp_unfolded(ui, id, true);
                         }

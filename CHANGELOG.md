@@ -9,6 +9,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Changed
 
+- Moved shared space and lens controls into **All spaces**. Choose **Folding** for compact bars and hover opening, or **Animations** for effects. Each space can customize either independently of its appearance. Saved folding choices carry over.
+
 - Standardized pack save/load dialogs: **Save theme…** and **Load theme…** now open in Plinth's `themes` folder (`%APPDATA%\Plinth\Plinth\config\themes`, or `themes` beside `--config`), **Export settings…** and **Import settings…** open in its `backups` folder, file-open dialogs for themes and backups use single-select, saving a theme immediately refreshes the **Theme** drop-down in Settings, and `--verb apply-theme` accepts saved user theme names and file stems in addition to built-in names and file paths.
 
 ### Fixed

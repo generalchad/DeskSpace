@@ -208,6 +208,7 @@ impl App {
         self.sync_typography(ui);
         if restyle {
             self.restyle_all(ui);
+            self.arm_fold_timer(ui, std::time::Instant::now());
         }
         if relayout {
             self.relayout_all(ui);
@@ -245,6 +246,7 @@ impl App {
             let look_restored = self.dispatch(snapshot.restore(), at).is_applied();
             let view_restored = self.dispatch(snapshot.restore_view(), at).is_applied();
             let tabs_restored = self.dispatch(snapshot.restore_tabs(), at).is_applied();
+            self.dispatch(snapshot.restore_animations(), at);
             let fold_restored = self.dispatch(snapshot.restore_fold(), at).is_applied();
             let folder_restored = snapshot
                 .restore_folder()

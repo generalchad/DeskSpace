@@ -95,6 +95,32 @@ impl App {
         )
     }
 
+    /// The effects for one surface. A preview becomes active only on Apply.
+    pub(super) fn space_play(&self, id: SpaceId, kind: Kind, way: Way) -> Play {
+        let own = match self
+            .settings_ui
+            .session()
+            .and_then(|s| s.saved_spaces.iter().find(|saved| saved.id == id))
+        {
+            Some(saved) => saved.animations,
+            None => self
+                .config
+                .desktop
+                .space(id)
+                .and_then(plinth_core::Space::animations),
+        };
+        match own {
+            Some(settings) => play_for(
+                &settings,
+                self.system.animations(),
+                self.animation_tweak,
+                kind,
+                way,
+            ),
+            None => self.play(kind, way),
+        }
+    }
+
     /// Whether Windows' "Animation effects" lets something animate, as
     /// `play_for` decides it (the debug tweak may ignore the switch).
     pub(super) fn animations_play(&self) -> bool {
@@ -114,7 +140,6 @@ impl App {
         spaces: &[(SpaceId, Rect)],
         arrival: Arrival,
     ) -> Vec<(SpaceId, Play)> {
-        let play = self.play(Kind::Startup, Way::In);
         let animations = &self.committed_window().animations;
         let delays = match arrival {
             Arrival::New => spaces.iter().map(|(id, _)| (*id, Duration::ZERO)).collect(),
@@ -124,7 +149,15 @@ impl App {
         };
         delays
             .into_iter()
-            .map(|(id, delay)| (id, Play { delay, ..play }))
+            .map(|(id, delay)| {
+                (
+                    id,
+                    Play {
+                        delay,
+                        ..self.space_play(id, Kind::Startup, Way::In)
+                    },
+                )
+            })
             .collect()
     }
 }
@@ -153,11 +186,23 @@ impl App {
         if spaces.is_empty() {
             return vec![Effect::QuitAfter(Vec::new())];
         }
-        let play = self.play(Kind::Startup, Way::Out);
+        let duration = spaces
+            .iter()
+            .map(|(id, _)| self.space_play(*id, Kind::Startup, Way::Out).duration)
+            .max()
+            .unwrap_or_default();
         let animations = &self.committed_window().animations;
-        let plays = exit_delays(&spaces, animations.startup, self.stagger(), play.duration)
+        let plays = exit_delays(&spaces, animations.startup, self.stagger(), duration)
             .into_iter()
-            .map(|(id, delay)| (id, Play { delay, ..play }))
+            .map(|(id, delay)| {
+                (
+                    id,
+                    Play {
+                        delay,
+                        ..self.space_play(id, Kind::Startup, Way::Out)
+                    },
+                )
+            })
             .collect();
         vec![Effect::QuitAfter(plays)]
     }

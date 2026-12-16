@@ -92,8 +92,7 @@ pub fn apply_field(
     effect
 }
 
-/// Applies an edit to the view and fold defaults on the New spaces and New
-/// lenses pages through their rows. `None` when `id` is not one of them.
+/// Applies an edit to the view defaults or the shared folding policy through their rows. `None` when `id` is not one of them.
 fn apply_new_item_field(
     window: &mut WindowSettings,
     id: u32,
@@ -299,6 +298,21 @@ pub fn space_edit(
     if let Some(edit) = view_edit(config, session, id, &value) {
         return Some(edit);
     }
+    if let Some(space) = scope_space(config, session)
+        && let Some(mut animations) = space.animations()
+        && animation_card_of(id).is_some()
+        && apply_animation_edit(&mut animations, id, value.clone())
+    {
+        session.dirty = true;
+        return Some((
+            space.id,
+            Command::SetSpaceAnimations {
+                id: space.id,
+                animations: Some(animations),
+            },
+            FieldEffect::Pending,
+        ));
+    }
     if let Some(edit) = fold_edit(config, session, id, &value) {
         return Some(edit);
     }
@@ -333,6 +347,34 @@ pub fn space_edit(
         look: Some(look),
     };
     Some((space.id, command, effect))
+}
+
+/// The banner controls only the family of settings being viewed.
+pub fn toggle_override(config: &Config, session: &mut Session) -> Option<Command> {
+    let space = scope_space(config, session)?;
+    let id = space.id;
+    let command = match session.page {
+        Page::SpaceFolding => Command::SetSpaceFold {
+            id,
+            fold: space
+                .fold()
+                .is_none()
+                .then_some(config.window.new_space_fold),
+        },
+        Page::Animations => Command::SetSpaceAnimations {
+            id,
+            animations: space
+                .animations()
+                .is_none()
+                .then_some(config.window.animations),
+        },
+        page if Page::LOOK.contains(&page) => {
+            return customize_space(config, session, !space.custom());
+        }
+        _ => return None,
+    };
+    session.dirty = true;
+    Some(command)
 }
 
 /// The command for the banner's button: customize the selected space, or let
@@ -1808,7 +1850,59 @@ mod tests {
     }
 
     #[test]
-    fn fold_settings_fields_update_theme_new_spaces_and_space_commands() {
+    fn behavior_overrides_are_independent_and_preview_saves_keep_the_baseline() {
+        let (mut config, id) = config_with_space("Work");
+        config.window.new_space_fold.compact = true;
+        let mut session = Session::new(&config);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
+        let toggle = |config: &mut Config, session: &mut Session, page| {
+            session.select_page(page);
+            let command = toggle_override(config, session).unwrap();
+            apply(&mut config.desktop, command);
+        };
+        toggle(&mut config, &mut session, Page::SpaceFolding);
+        config.window.new_space_fold.compact = false;
+        toggle(&mut config, &mut session, Page::Animations);
+        let (_, cmd, effect) = space_edit(
+            &config,
+            &mut session,
+            field::ANIM_FOLD_DURATION,
+            FieldValue::Slider(490),
+            true,
+            Path::new(""),
+        )
+        .unwrap();
+        assert_eq!(effect, FieldEffect::Pending);
+        apply(&mut config.desktop, cmd);
+        let original = config.desktop.space(id).unwrap().clone();
+        assert!(!original.custom());
+        assert!(original.fold().unwrap().compact);
+        assert_eq!(original.animations().unwrap().fold.duration_ms, 490);
+        assert_ne!(config.window.animations.fold.duration_ms, 490);
+        session.resnapshot(&original);
+        session.swap_global(&mut config);
+        let saved = config.desktop.space(id).unwrap();
+        assert_eq!(saved.animations(), None);
+        assert_eq!(saved.fold(), None);
+        session.swap_global(&mut config);
+        assert_eq!(config.desktop.space(id).unwrap(), &original);
+        session.commit(&config);
+        toggle(&mut config, &mut session, Page::SpaceFolding);
+        assert_eq!(config.desktop.space(id).unwrap().fold(), None);
+        assert_eq!(
+            config.desktop.space(id).unwrap().animations(),
+            original.animations()
+        );
+        toggle(&mut config, &mut session, Page::Animations);
+        assert_eq!(config.desktop.space(id).unwrap().animations(), None);
+        let saved = &session.saved_spaces[0];
+        apply(&mut config.desktop, saved.restore_fold());
+        apply(&mut config.desktop, saved.restore_animations());
+        assert_eq!(config.desktop.space(id).unwrap(), &original);
+    }
+
+    #[test]
+    fn fold_settings_fields_update_theme_and_shared_and_individual_behavior() {
         let (mut config, id) = config_with_space("Work");
         let mut session = Session::new(&config);
 
@@ -1832,7 +1926,7 @@ mod tests {
                 FieldValue::Choice(1),
                 true,
             ),
-            FieldEffect::Pending
+            FieldEffect::Appearance
         );
         assert_eq!(config.window.new_space_fold.open_mode, FoldOpenMode::Hover);
 
@@ -1844,11 +1938,18 @@ mod tests {
                 FieldValue::Toggle(true),
                 true,
             ),
-            FieldEffect::Pending
+            FieldEffect::Appearance
         );
         assert!(config.window.new_space_fold.compact);
 
         session.select_scope(Scope::Space(id), ScopeKind::Space);
+        apply(
+            &mut config.desktop,
+            Command::SetSpaceFold {
+                id,
+                fold: Some(Default::default()),
+            },
+        );
         let (target_id, cmd, effect) = space_edit(
             &config,
             &mut session,
@@ -1864,10 +1965,10 @@ mod tests {
             cmd,
             Command::SetSpaceFold {
                 id,
-                fold: plinth_core::fold::FoldSettings {
+                fold: Some(plinth_core::fold::FoldSettings {
                     anchor: FoldAnchor::Right,
                     ..Default::default()
-                },
+                }),
             }
         );
     }

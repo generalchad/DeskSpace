@@ -205,7 +205,7 @@ The app decides on every scene whether a space is masked (`App::is_masked`,
 unless the pointer is over it or left it less than 400 ms ago (while
 `PrivacyChoices::reveal_on_hover` allows), a rename is open in it, or the
 keyboard last acted on its selection. What a masked space hides is one global
-choice, `WindowSettings::privacy` (`PrivacyChoices`, on General): its icons,
+choice, `WindowSettings::privacy` (`PrivacyChoices`, on All spaces → Privacy): its icons,
 its names (labels, Details cells, tile and Content lines, group headers), and
 its titles (the title and the tab names), the last off by default. The scene
 carries it as `SpaceScene::masked` (`Masking`), and `scene/privacy.rs`
@@ -751,7 +751,7 @@ default in `Default`.
   `skipped_version`): `new` clears them, `load` drops any a file holds, and
   `apply_to` keeps the config's own. `load` clamps by passing the backup
   through `Config::migrate`, so a backup loads within the same bounds the
-  config does. The General page's Backup and reset card exports what the
+  config does. Backup & reset exports what the
   window shows (`settings::backup_to_export`, hotkeys as typed). Import and
   Reset to defaults stage a backup as edits (`settings::stage_backup`): the
   spaces preview it, a hotkey waits in its typed text for Apply to
@@ -783,7 +783,7 @@ default in `Default`.
   `Declined` never downloads. `window.new_space_icon` is `Automatic` (match
   the title) or `None`, and is what the New space path passes to
   `CreateSpace`; the seeded first space is always `None`, so a first launch
-  never asks. General's "Suggest icons" gives every space with no icon the
+  never asks. Space icons’ "Suggest icons" gives every space with no icon the
   default set's match for its title, as a saved name, in one undo entry; it
   asks once, and a set that is still missing goes through the same consent
   and download before the suggestion runs.
@@ -1208,14 +1208,14 @@ in `ui.rs`. What spans them:
   the window draws them through its own `GlyphCache` in its text color. The
   line under the header, the banner, says what the page applies to
   (`SettingsBanner`, one per categories entry, since the window switches pages
-  itself). On a space's look pages it says whether the space follows All
+  itself). On appearance, Folding and Animations it says whether the space follows All
   spaces and holds the button that changes it; the header's "Delete space"
   gives way to that button (`SettingsNav::header_button`), so the two are
   never side by side.
   The pages are `settings::Page`, and the categories pane lists each scope's
   in groups (`settings/nav_groups.rs`, the one source for the pane and
-  `listed_pages`): Plinth's without titles, All spaces' look and the
-  defaults for new items, and a space's own pages before its look, a lens's
+  `listed_pages`): Plinth's without titles, All spaces' shared behavior,
+  appearance and creation defaults, and a space's own pages before its look, a lens's
   starting with its Folder page. A scope that does not list the current page
   opens on its first one. A look page holds every setting of the thing it
   names (D26, amended 2026-11-30), so nothing about a border, say, is on two
@@ -1260,7 +1260,7 @@ in `ui.rs`. What spans them:
   (via `Ui::pick_save_path` and single-select `Ui::pick_file`), refreshing the
   open Theme dropdown right after a save; loading is a previewed edit that
   Cancel undoes, a load on a space customizes it, and a theme never changes
-  `ui_mode`. Similarly, General's Export/Import settings dialogs open
+  `ui_mode`. Similarly, Backup & reset’s Export/Import settings dialogs open
   `pack_dir(PackKind::Settings)`. The `apply-theme` verb loads one on All
   spaces: in the window when it is open, else applied and saved at once
   (`App::apply_without_window`).
@@ -1553,9 +1553,9 @@ exact steps, ranges, edge cases, and the code behind them.
   icons visible" keeps Quick-hide from hiding desktop icons. The tray's
   "Quick-hide" entry (beside "Hide spaces") and its hotkey toggle Quick-hide
   (`App::toggle_quick_hide`). The tray's
-  Privacy mode, its hotkey, and General's "Privacy mode for all spaces" flip
+  Privacy mode, its hotkey, and the Privacy page’s "Privacy mode for all spaces" flip
   the session-only switch for every space (`App::set_global_privacy`), which
-  Settings' Cancel leaves as it is (D34). Below it on General, four saved
+  Settings' Cancel leaves as it is (D34). Below it on Privacy, four saved
   switches choose what Privacy mode hides and whether pointing reveals a
   space; they show at once, Cancel puts them back, and Apply keeps them.
 - New space opens beside the monitor's top row, one typical gutter right
@@ -1606,9 +1606,12 @@ exact steps, ranges, edge cases, and the code behind them.
   80 %; 100 % matches Explorer).
 - The look's pages and fields are `settings/look_pages.rs`, the pages built
   from the configuration itself `settings/config_pages.rs`, and a space's
-  own `settings/pages.rs`. The View, Sort, and Fold cards that a space's
-  View page shares with the New spaces and New lenses pages are
-  `settings/view_fields.rs` and `settings/fold_fields.rs`. A field is a `Setting` row that applies its own
+  own `settings/pages.rs`. View and Sort reuse `settings/view_fields.rs`.
+  The two Folding pages reuse `settings/fold_fields.rs`. Spaces without a
+  saved fold or animation override follow the corresponding window policy
+  (`new_space_fold` and `animations`). Explicit values survive migration.
+  Folding previews live. Effects use the committed values until Apply.
+  A field is a `Setting` row that applies its own
   edits, or has a handler in `settings/apply.rs`; the uniqueness and
   coverage tests point at a missing one. Animations are one card per kind from `ANIMATION_CARDS` (D12);
   everything greys while Windows' "Animation effects" is off, which
