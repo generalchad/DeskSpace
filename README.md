@@ -134,6 +134,9 @@ setting is off, Plinth does not animate.
 
 ### Make it yours
 
+In Settings, press **Ctrl+F** to find a setting by name or choice. Try
+**hover** or **compact**, then select a result to jump to its control.
+
 Style every space at once from **All spaces**, or give one space its own look.
 Choose the backdrop (Acrylic, Blur, Mica, Clear glass, or Solid), tint, corners,
 border, shadow, icon size, labels, and a font for each kind of text. Save the

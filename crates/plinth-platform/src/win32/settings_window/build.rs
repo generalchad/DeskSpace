@@ -348,6 +348,7 @@ struct Panes {
     header_height: i32,
     list: Option<HWND>,
     scopes_list: Option<HWND>,
+    search: Option<nav::Search>,
     dividers: Vec<(i32, i32, i32)>,
     nav_rows: Vec<NavRow>,
 }
@@ -451,6 +452,7 @@ pub(super) unsafe fn build(hwnd: HWND, form: &SettingsForm) -> Result<(), Platfo
             state.scrolls = scrolls;
             state.list = panes.list;
             state.scopes_list = panes.scopes_list;
+            state.search = panes.search;
             state.header = header;
             state.header_layout = header_layout;
             state.dividers = panes.dividers;
@@ -550,12 +552,20 @@ unsafe fn build_panes(
         let header_height = builder.s(HEADER_HEIGHT + BANNER_HEIGHT);
         let panes_height = header_height + page_height;
         let rail = builder.s(NAV_WIDTH);
+        let search = if nav.search_pages.is_empty() {
+            None
+        } else {
+            nav::Search::create(builder, hwnd, margin, panes_height)
+        };
+        let offset = if search.is_some() { builder.s(36) } else { 0 };
+        let top = margin + offset;
+        let height = panes_height - offset;
         let mut scopes_list = None;
         let mut dividers = Vec::new();
         let mut x = margin;
         if !nav.scopes.is_empty() {
             let width = builder.s(SCOPE_WIDTH);
-            scopes_list = rail_list(builder, hwnd, (x, margin, width, panes_height), ID_SCOPES);
+            scopes_list = rail_list(builder, hwnd, (x, top, width, height), ID_SCOPES);
             if let Some(created) = scopes_list {
                 fill_list(created, nav.scopes.iter().map(|scope| scope.label.as_str()));
                 SendMessageW(
@@ -567,11 +577,11 @@ unsafe fn build_panes(
                 watch_scope_hover(created);
             }
             x += width + builder.s(6);
-            dividers.push((x - builder.s(3), margin, margin + panes_height));
+            dividers.push((x - builder.s(3), top, margin + panes_height));
         }
         // A new window opens with every group expanded.
         let nav_rows = nav_rows(nav, &[]);
-        let list = rail_list(builder, hwnd, (x, margin, rail, panes_height), ID_LIST);
+        let list = rail_list(builder, hwnd, (x, top, rail, height), ID_LIST);
         if let Some(created) = list {
             watch_title_clicks(created);
             fill_list(created, nav_rows.iter().map(NavRow::label));
@@ -589,6 +599,7 @@ unsafe fn build_panes(
             header_height,
             list,
             scopes_list,
+            search,
             dividers,
             nav_rows,
         }

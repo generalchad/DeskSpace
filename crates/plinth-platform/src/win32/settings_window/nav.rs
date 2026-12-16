@@ -503,8 +503,188 @@ pub(super) unsafe fn on_scope_changed(window: HWND) {
         if current >= 0 {
             settings_event(SettingsEvent::ScopeChanged {
                 scope: current as usize,
+                target: None,
             });
         }
+    }
+}
+
+/// A setting found by its label, section, scope or available choices.
+#[derive(Clone)]
+struct Hit {
+    label: String,
+    scope: usize,
+    page: usize,
+    field: u32,
+}
+
+fn matches(form: &SettingsForm, query: &str) -> Vec<Hit> {
+    let lower = query.to_lowercase();
+    let words: Vec<_> = lower.split_whitespace().collect();
+    let mut hits = Vec::new();
+    for &(scope, page) in &form.nav.search_pages {
+        let (Some(owner), Some(sheet)) = (form.nav.scopes.get(scope), form.pages.get(page)) else {
+            continue;
+        };
+        let mut heading = "";
+        for field in &sheet.fields {
+            let (label, options) = match &field.kind {
+                FieldKind::Heading => {
+                    heading = &field.label;
+                    continue;
+                }
+                FieldKind::Note | FieldKind::SpacePreview(_) => continue,
+                FieldKind::Button { caption } => (caption, String::new()),
+                FieldKind::Choice { options, .. } => (&field.label, options.join(" ")),
+                _ => (&field.label, String::new()),
+            };
+            let title = &sheet.title;
+            let terms =
+                format!("{label} {heading} {title} {options} {}", owner.label).to_lowercase();
+            if !words.iter().all(|word| terms.contains(word)) {
+                continue;
+            }
+            let context = if heading.is_empty() || heading == title {
+                title.as_str()
+            } else {
+                heading
+            };
+            hits.push(Hit {
+                label: format!("{label}  ·  {context}  ·  {}", owner.label),
+                scope,
+                page,
+                field: field.id,
+            });
+        }
+    }
+    hits.sort_by_key(|hit| !hit.label.to_lowercase().starts_with(lower.trim()));
+    hits
+}
+
+pub(super) struct Search {
+    pub(super) edit: HWND,
+    pub(super) results: HWND,
+    hits: Vec<Hit>,
+}
+
+impl Search {
+    pub(super) unsafe fn create(
+        builder: &Builder,
+        window: HWND,
+        margin: i32,
+        height: i32,
+    ) -> Option<Self> {
+        // SAFETY: both controls belong to this settings window. The cue is copied synchronously.
+        unsafe {
+            let width = builder.s(SCOPE_WIDTH) + builder.s(6) + builder.s(NAV_WIDTH);
+            let edit = builder.control(
+                window,
+                ControlSpec {
+                    class: WC_EDITW,
+                    text: "",
+                    style: ES_AUTOHSCROLL as u32 | WS_TABSTOP.0,
+                    ex_style: WS_EX_CLIENTEDGE,
+                    bounds: (margin, margin, width, builder.s(28)),
+                    id: ID_SEARCH,
+                },
+            )?;
+            SendMessageW(
+                edit,
+                windows::Win32::UI::Controls::EM_SETCUEBANNER,
+                Some(WPARAM(1)),
+                Some(LPARAM(w!("Search settings (Ctrl+F)").as_ptr() as isize)),
+            );
+            let offset = builder.s(36);
+            let bounds = (margin, margin + offset, width, height - offset);
+            let Some(results) = rail_list(builder, window, bounds, ID_RESULTS) else {
+                let _ = DestroyWindow(edit);
+                return None;
+            };
+            let _ = ShowWindow(results, SW_HIDE);
+            Some(Self {
+                edit,
+                results,
+                hits: Vec::new(),
+            })
+        }
+    }
+
+    pub(super) fn row(&self, index: usize) -> Option<NavRow> {
+        let label = if self.hits.is_empty() && index == 0 {
+            "No matching settings".to_owned()
+        } else {
+            self.hits.get(index)?.label.clone()
+        };
+        Some(NavRow::Entry {
+            label,
+            nested: false,
+            entry: index,
+        })
+    }
+}
+
+/// While typing, results take the place of both lists. Clearing the text
+/// restores the original lists with their selections and scroll positions.
+pub(super) unsafe fn filter(window: HWND) {
+    // SAFETY: borrow state only between messages to live controls.
+    unsafe {
+        let Some(Some(edit)) = with_state(window, |s| s.search.as_ref().map(|search| search.edit))
+        else {
+            return;
+        };
+        let query = commands::window_text(edit);
+        let active = !query.trim().is_empty();
+        let Some(Some((panes, results, labels))) = with_state(window, |s| {
+            let search = s.search.as_mut()?;
+            search.hits = if active {
+                matches(&s.form, &query)
+            } else {
+                Vec::new()
+            };
+            let labels: Vec<_> = (0..search.hits.len().max(1))
+                .filter_map(|index| search.row(index))
+                .collect();
+            Some(([s.scopes_list, s.list], search.results, labels))
+        }) else {
+            return;
+        };
+        if !active {
+            let _ = ShowWindow(results, SW_HIDE);
+        }
+        for pane in panes.into_iter().flatten() {
+            let _ = ShowWindow(pane, if active { SW_HIDE } else { SW_SHOW });
+        }
+        if active {
+            refill_list(results, labels.iter().map(NavRow::label), None, Some(0));
+            let _ = ShowWindow(results, SW_SHOW);
+        }
+    }
+}
+
+/// A click or Enter navigates without applying the form.
+pub(super) unsafe fn choose(window: HWND) {
+    // SAFETY: take a copy of the destination before clearing the edit,
+    // which synchronously sends EN_CHANGE and discards all results.
+    unsafe {
+        let Some(Some(list)) =
+            with_state(window, |s| s.search.as_ref().map(|search| search.results))
+        else {
+            return;
+        };
+        let index = SendMessageW(list, LB_GETCURSEL, None, None).0.max(0) as usize;
+        let Some(Some((edit, hit))) = with_state(window, |s| {
+            let search = s.search.as_ref()?;
+            let hit = search.hits.get(index)?.clone();
+            s.collapsed.clear();
+            Some((search.edit, hit))
+        }) else {
+            return;
+        };
+        let _ = SetWindowTextW(edit, w!(""));
+        settings_event(SettingsEvent::ScopeChanged {
+            scope: hit.scope,
+            target: Some((hit.page, hit.field)),
+        });
     }
 }
 
@@ -512,6 +692,47 @@ pub(super) unsafe fn on_scope_changed(window: HWND) {
 mod tests {
     use super::*;
     use crate::ui::{SettingsNavEntry, SettingsNavGroup};
+
+    #[test]
+    fn search_matches_labels_options_and_buttons_without_indexing_text_values() {
+        let form = SettingsForm {
+            title: "Settings".into(),
+            apply_enabled: false,
+            nav: SettingsNav {
+                scopes: vec![SettingsScope {
+                    label: "All spaces".into(),
+                    glyph: None,
+                    icon: None,
+                    indent: false,
+                    marked: false,
+                }],
+                search_pages: vec![(0, 0)],
+                ..Default::default()
+            },
+            pages: vec![crate::ui::SettingsPage {
+                title: "Folding".into(),
+                fields: vec![
+                    Field::heading(1, "Behavior"),
+                    Field::choice(2, "Open when folded", &["Manual", "Hover"], 0),
+                    Field::button(3, "", "Restore defaults"),
+                    Field::text(4, "Title", "Private"),
+                ],
+            }],
+        };
+        for (query, expected) in [
+            ("HOVER fold", 2),
+            ("restore behavior", 3),
+            ("spaces title", 4),
+        ] {
+            let hits = matches(&form, query);
+            assert_eq!(hits.len(), 1);
+            assert_eq!(
+                (hits[0].scope, hits[0].page, hits[0].field),
+                (0, 0, expected)
+            );
+        }
+        assert!(matches(&form, "Private").is_empty());
+    }
 
     fn group(title: &str, labels: &[&str]) -> SettingsNavGroup {
         SettingsNavGroup {

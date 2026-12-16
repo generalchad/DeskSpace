@@ -98,6 +98,8 @@ const ID_HEADER_ICON: usize = 9;
 const ID_HEADER_TITLE: usize = 10;
 const ID_HEADER_EDIT: usize = 11;
 const ID_BANNER: usize = 12;
+const ID_SEARCH: usize = 13;
+const ID_RESULTS: usize = 14;
 /// The header title's pause timer; the frames themselves use the frame
 /// clock's `messages::FRAME`.
 const TITLE_TIMER: usize = 1;
@@ -182,6 +184,7 @@ pub(super) struct SettingsState {
     collapsed: Vec<String>,
     /// The scopes pane, when the form had scopes at build time.
     scopes_list: Option<HWND>,
+    search: Option<nav::Search>,
     /// The scopes pane's rows, rebuilt when they change.
     scope_rows: Vec<SettingsScope>,
     /// The last scopes row the pointer hovered, so moving to another row pops
@@ -341,6 +344,7 @@ pub(crate) fn create(form: &SettingsForm, dark: bool) -> Result<HWND, PlatformEr
             nav_rows: Vec::new(),
             collapsed: Vec::new(),
             scopes_list: None,
+            search: None,
             scope_rows: Vec::new(),
             scope_tip_row: None,
             scope_tip_text: Vec::new(),
@@ -513,6 +517,8 @@ unsafe fn on_command(window: HWND, wparam: WPARAM, lparam: LPARAM) {
             ID_OK => settings_event(SettingsEvent::Ok),
             ID_CANCEL => settings_event(SettingsEvent::Cancel),
             ID_APPLY => settings_event(SettingsEvent::Apply),
+            ID_SEARCH if code == EN_CHANGE => nav::filter(window),
+            ID_RESULTS if code == LBN_SELCHANGE => nav::choose(window),
             ID_LIST if code == LBN_SELCHANGE => on_nav_changed(window),
             ID_SCOPES if code == LBN_SELCHANGE => on_scope_changed(window),
             ID_BANNER_BUTTON if code == BN_CLICKED => settings_event(SettingsEvent::BannerButton),
@@ -550,7 +556,12 @@ unsafe fn on_ctl_color(
                     state.body_brush,
                     state.command_bar_brush,
                     state.is_disabled_label(control),
-                    [state.list, state.scopes_list].contains(&Some(control)),
+                    [
+                        state.list,
+                        state.scopes_list,
+                        state.search.as_ref().map(|s| s.results),
+                    ]
+                    .contains(&Some(control)),
                     background,
                     secondary,
                 )
@@ -604,7 +615,7 @@ unsafe fn on_owner_draw(window: HWND, lparam: LPARAM) -> bool {
     unsafe {
         let item = &*item;
         match item.CtlID as usize {
-            ID_LIST => on_draw_item(window, item),
+            ID_LIST | ID_RESULTS => on_draw_item(window, item),
             ID_SCOPES => on_draw_scope(window, item),
             ID_HEADER_BUTTON => on_draw_header_button(window, item),
             ID_HEADER_ICON => header::on_draw_header_icon(window, item),

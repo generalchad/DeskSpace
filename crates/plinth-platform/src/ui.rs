@@ -217,6 +217,9 @@ impl MenuEntry {
 /// what each entry means.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SettingsNav {
+    /// Search destinations in preference order, as (scope index, page index).
+    /// A shared page has one destination even when many spaces can show it.
+    pub search_pages: Vec<(usize, usize)>,
     /// What the settings apply to, in a pane left of the categories (for
     /// example "All spaces", then each space indented under it). Empty leaves the
     /// pane out. Fixed when the window is built: a form that starts without

@@ -458,6 +458,7 @@ pub fn build_form(
         pages,
         apply_enabled: session.dirty,
         nav: SettingsNav {
+            search_pages: nav_groups::search_pages(config, scope_index(config, session)),
             scopes,
             selected_scope: scope_index(config, session),
             groups,
@@ -1224,6 +1225,45 @@ mod tests {
         ]
         .map(ScopeKind::glyph);
         assert_eq!(glyphs, ['\u{E713}', '\u{E81E}', '\u{F0E2}', '\u{E8B7}']);
+    }
+
+    #[test]
+    fn search_reaches_each_page_once_and_prefers_the_current_scope() {
+        let (mut config, id) = config_with_space("Work");
+        let mut session = Session::new(&config);
+        let initial = form(&config, &session);
+        assert!(
+            !initial
+                .nav
+                .search_pages
+                .iter()
+                .any(|&(_, page)| page == Page::Folder.index())
+        );
+        assert!(
+            initial
+                .nav
+                .search_pages
+                .contains(&(1, Page::Animations.index()))
+        );
+        create_lens(
+            &mut config.desktop,
+            "Downloads",
+            Rect::new(300, 0, 200, 200),
+            "C:/Temp/lens-test",
+        );
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
+        let routes = form(&config, &session).nav.search_pages;
+        for page in Page::ALL {
+            assert_eq!(routes.iter().filter(|(_, p)| *p == page.index()).count(), 1);
+        }
+        for (owner, page) in [
+            (0, Page::General),
+            (1, Page::Folding),
+            (2, Page::Animations),
+            (3, Page::Folder),
+        ] {
+            assert!(routes.contains(&(owner, page.index())));
+        }
     }
 
     #[test]

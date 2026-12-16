@@ -406,14 +406,22 @@ impl App {
                     self.pick_space_icon(ui, id);
                 }
             }
-            SettingsEvent::ScopeChanged { scope } => {
+            SettingsEvent::ScopeChanged { scope, target } => {
                 let scope = settings::scope_at(&self.config, scope);
                 if let Some(previous) = session.scope.space() {
                     self.icons
                         .forget_user(IconUser::SettingsPreview(previous.0));
                 }
                 session.select_scope(scope, scope.kind(&self.config));
+                if let Some((page, _)) = target
+                    && let Some(page) = Page::ALL.get(page)
+                {
+                    session.select_page(*page);
+                }
                 self.refresh_settings(ui);
+                if let Some((_, field)) = target {
+                    ui.focus_settings_field(field);
+                }
                 match scope.space() {
                     Some(id) => self.watch_highlight(ui, id),
                     None => self.clear_highlight(ui),

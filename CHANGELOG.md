@@ -7,6 +7,10 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Search Settings with **Ctrl+F**. Type a setting or choice, then click a result or use the arrow keys and Enter to jump to it.
+
 ### Changed
 
 - Moved shared space and lens controls into **All spaces**. Choose **Folding** for compact bars and hover opening, or **Animations** for effects. Each space can customize either independently of its appearance. Saved folding choices carry over.

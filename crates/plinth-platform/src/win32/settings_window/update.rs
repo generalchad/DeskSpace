@@ -79,12 +79,29 @@ pub(crate) fn update(hwnd: HWND, form: &SettingsForm) -> bool {
     };
     // SAFETY: every handle in the plan is a live control of this window.
     unsafe {
+        // An icon arriving or a renamed space can rebuild a hidden list.
+        // Keep search destinations and list visibility in sync with the form.
+        let rebuilt = plan
+            .rail
+            .as_ref()
+            .is_some_and(|(_, _, rebuild, _)| *rebuild)
+            || plan
+                .scopes
+                .as_ref()
+                .is_some_and(|(_, _, rebuild, _)| *rebuild);
         update_pages(plan.updates, plan.apply, form);
         update_panes(hwnd, plan.rail, plan.page, plan.pages, plan.scopes);
         if plan.header {
             sync_header(hwnd);
         }
         with_state(hwnd, |state| state.updating = false);
+        if rebuilt
+            && let Some(Some(edit)) =
+                with_state(hwnd, |s| s.search.as_ref().map(|search| search.edit))
+            && !commands::window_text(edit).trim().is_empty()
+        {
+            nav::filter(hwnd);
+        }
     }
     true
 }
@@ -449,6 +466,7 @@ mod tests {
             ],
             apply_enabled: false,
             nav: SettingsNav {
+                search_pages: vec![(0, 1), (1, 0)],
                 scopes,
                 selected_scope,
                 groups,
@@ -481,6 +499,7 @@ mod tests {
                 list: None,
                 nav_rows: Vec::new(),
                 collapsed: Vec::new(),
+                search: None,
                 scopes_list: None,
                 scope_rows: Vec::new(),
                 scope_tip_row: None,
@@ -537,6 +556,50 @@ mod tests {
             );
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             TestWindow(hwnd)
+        }
+    }
+
+    #[test]
+    fn search_replaces_both_lists_and_clearing_keeps_the_original_selection() {
+        use windows::Win32::UI::Input::KeyboardAndMouse::VK_DOWN;
+        use windows::Win32::UI::WindowsAndMessaging::{MSG, WM_KEYDOWN};
+
+        // SAFETY: the off-screen window and its child controls live on this thread.
+        unsafe {
+            let form = test_form(0);
+            let window = create_test_window(&form);
+            let (edit, results, scopes, rail) = with_state(window.0, |s| {
+                let search = s.search.as_ref().unwrap();
+                (
+                    search.edit,
+                    search.results,
+                    s.scopes_list.unwrap(),
+                    s.list.unwrap(),
+                )
+            })
+            .unwrap();
+            SetWindowTextW(edit, w!("COLORS spaces")).unwrap();
+            let mut refreshed = form.clone();
+            refreshed.nav.scopes[0].label = "Plinth app".into();
+            assert!(update(window.0, &refreshed));
+            assert!(IsWindowVisible(results).as_bool());
+            assert!(!IsWindowVisible(scopes).as_bool());
+            assert!(!IsWindowVisible(rail).as_bool());
+            assert_eq!(SendMessageW(results, LB_GETCOUNT, None, None).0, 1);
+            let down = MSG {
+                hwnd: edit,
+                message: WM_KEYDOWN,
+                wParam: WPARAM(VK_DOWN.0.into()),
+                ..Default::default()
+            };
+            assert!(on_page_key(window.0, &down));
+            assert_eq!(SendMessageW(results, LB_GETCURSEL, None, None).0, 0);
+            SetWindowTextW(edit, w!("")).unwrap();
+            assert!(!IsWindowVisible(results).as_bool());
+            for pane in [scopes, rail] {
+                assert!(IsWindowVisible(pane).as_bool());
+                assert_eq!(SendMessageW(pane, LB_GETCURSEL, None, None).0, 0);
+            }
         }
     }
 

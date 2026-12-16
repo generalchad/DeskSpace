@@ -260,6 +260,8 @@ pub enum SettingsEvent {
     /// The scopes pane moved to `scope`, an index into `SettingsNav::scopes`.
     ScopeChanged {
         scope: usize,
+        /// A search result also selects a page and reveals a field.
+        target: Option<(usize, u32)>,
     },
     /// The banner's button (`SettingsBanner::button`) was pressed.
     BannerButton,

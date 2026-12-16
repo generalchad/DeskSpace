@@ -150,6 +150,32 @@ pub fn listed_pages(scope: ScopeKind) -> Vec<Page> {
         .collect()
 }
 
+/// Search a page in the current scope first. For pages it lacks, prefer
+/// shared settings, then the first compatible space or lens.
+pub(super) fn search_pages(config: &super::Config, selected: usize) -> Vec<(usize, usize)> {
+    let mut routes = Vec::new();
+    let mut seen = [false; Page::ALL.len()];
+    let spaces = config.desktop.spaces();
+    let candidates = [
+        Some(selected),
+        Some(0),
+        Some(1),
+        (!spaces.is_empty()).then_some(super::FIRST_SPACE),
+        spaces
+            .iter()
+            .position(plinth_core::Space::is_lens)
+            .map(|i| super::FIRST_SPACE + i),
+    ];
+    for scope in candidates.into_iter().flatten() {
+        for page in listed_pages(super::scope_at(config, scope).kind(config)) {
+            if !std::mem::replace(&mut seen[page.index()], true) {
+                routes.push((scope, page.index()));
+            }
+        }
+    }
+    routes
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

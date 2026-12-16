@@ -1973,6 +1973,7 @@ that has it.
 
 | Id | What to check |
 |----|---------------|
+| Settings search (D26) | **[needs human]** At 100 % and 150 % in both themes, press Ctrl+F and try “hover”, “compact”, “export” and a lens setting. Use arrows and Enter or click a result. Check that the correct page opens and the field is in view, including a disabled inherited field. Esc in search clears the query and keeps pending edits. |
 | Startup icons | **[needs human]** Start with ordinary shortcuts, a Downloads lens and a slow lens. Check the first animated frame for generic icons, startup responsiveness, tab visibility and early Hide or Exit. |
 | Show Desktop restoration | **[needs human]** With two ordinary windows open press Win+D twice without clicking. Check the first transition and taskbar click for flicker, the second for restoration, and Alt+Enter for immediate placement above the space. Test with takeover on and off, including opening Settings during Show Desktop. |
 | Desktop menu transparency | **[needs human]** With takeover on in light and dark, compare the backgrounds and dark details of desktop menu icons with Explorer's classic menu. Check item menus and submenus too. |

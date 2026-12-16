@@ -1224,6 +1224,11 @@ in `ui.rs`. What spans them:
   across scope changes, and a page in a collapsed group shows with no rail row
   selected. The keyboard steps over titles and opens a collapsed group it
   moves into (`settings_window/nav.rs`).
+  Search uses the same navigation groups to reach each available page once.
+  It prefers the current scope, then shared settings, then the first compatible
+  space or lens. Typing filters the form’s labels, headings and choices.
+  Choosing a result selects the scope and page and reveals the field, even
+  if the field is disabled. Escape in the search box clears a nonempty query.
   Fonts (`settings/fonts.rs`) has a card per text role of the spaces, edits
   writing `Config::typography` and previewed through `App::sync_typography`.
   A space's look pages show its values (from All spaces until customized),

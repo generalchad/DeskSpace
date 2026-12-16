@@ -159,6 +159,56 @@ pub(super) unsafe fn on_wheel(settings: HWND, page: HWND, wparam: WPARAM) {
     }
 }
 
+/// Handle search before IsDialogMessage can turn Enter into OK or Esc into Cancel.
+fn search_key(window: HWND, message: &MSG) -> bool {
+    use super::{LB_GETCURSEL, LB_SETCURSEL, SetWindowTextW, commands, nav, w};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyState, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_F, VK_RETURN, VK_UP,
+    };
+    // SAFETY: these are live children of the settings window. End the state
+    // borrow before sending messages, changing focus or dispatching an event.
+    unsafe {
+        if !IsChild(window, message.hwnd).as_bool() {
+            return false;
+        }
+        let Some(Some((edit, list))) = with_state(window, |s| {
+            s.search
+                .as_ref()
+                .map(|search| (search.edit, search.results))
+        }) else {
+            return false;
+        };
+        let key = message.wParam.0 as u16;
+        if key == VK_F.0 && GetKeyState(VK_CONTROL.0.into()) < 0 {
+            let _ = SetFocus(Some(edit));
+            SendMessageW(edit, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
+            return true;
+        }
+        if ![edit, list].contains(&message.hwnd) {
+            return false;
+        }
+        if key == VK_ESCAPE.0 && !commands::window_text(edit).is_empty() {
+            let _ = SetFocus(Some(edit));
+            let _ = SetWindowTextW(edit, w!(""));
+        } else if key == VK_RETURN.0 {
+            nav::choose(window);
+        } else if (key == VK_DOWN.0 || key == VK_UP.0)
+            && !commands::window_text(edit).trim().is_empty()
+        {
+            let index = SendMessageW(list, LB_GETCURSEL, None, None).0;
+            let next = if key == VK_DOWN.0 {
+                index + 1
+            } else {
+                index - 1
+            };
+            SendMessageW(list, LB_SETCURSEL, Some(WPARAM(next.max(0) as usize)), None);
+        } else {
+            return false;
+        }
+        true
+    }
+}
+
 /// PageUp, PageDown, Home, or End pressed while a control on a settings page
 /// has the focus: scrolls that page and returns true, so the message loop
 /// drops the key. A drop-down, a text box, and a slider keep these keys,
@@ -166,6 +216,9 @@ pub(super) unsafe fn on_wheel(settings: HWND, page: HWND, wparam: WPARAM) {
 pub(crate) fn on_page_key(settings: HWND, message: &MSG) -> bool {
     if message.message != WM_KEYDOWN {
         return false;
+    }
+    if search_key(settings, message) {
+        return true;
     }
     let input = match message.wParam.0 as u16 {
         key if key == VK_PRIOR.0 => ScrollInput::PageUp,
@@ -252,12 +305,36 @@ pub(crate) fn focus_field(settings: HWND, id: u32) {
                 .fields
                 .iter()
                 .find(|(field, _)| field.id == id)
-                .and_then(|(_, controls)| controls.main)
+                .and_then(|(field, controls)| {
+                    let index = state.form.nav.page_of(state.form.nav.selected)?;
+                    Some((
+                        controls.main?,
+                        field.enabled,
+                        matches!(field.kind, FieldKind::Text { .. }),
+                        *state.pages.get(index)?,
+                        *state.scrolls.get(index)?,
+                        scaled(REVEAL_MARGIN, state.dpi),
+                    ))
+                })
         })
         .flatten();
-        if let Some(control) = control {
-            let _ = SetFocus(Some(control));
-            SendMessageW(control, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
+        if let Some((control, enabled, text, page, scroll, margin)) = control
+            && IsChild(page, control).as_bool()
+        {
+            let rect = super::commands::client_rect_of(page, control);
+            if let Some(to) = scroll.reveal(
+                rect.top + scroll.offset(),
+                rect.bottom + scroll.offset(),
+                margin,
+            ) {
+                scroll_page(settings, page, ScrollInput::To(to));
+            }
+            if enabled {
+                let _ = SetFocus(Some(control));
+                if text {
+                    SendMessageW(control, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
+                }
+            }
         }
     }
 }

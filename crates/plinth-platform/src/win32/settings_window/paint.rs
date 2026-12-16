@@ -233,7 +233,11 @@ pub(super) unsafe fn on_draw_item(window: HWND, item: &DRAWITEMSTRUCT) {
                     state.strong_font,
                     state.glyph_font,
                     state.dpi,
-                    state.nav_rows.get(item.itemID as usize).cloned(),
+                    if item.CtlID as usize == ID_RESULTS {
+                        state.search.as_ref()?.row(item.itemID as usize)
+                    } else {
+                        state.nav_rows.get(item.itemID as usize).cloned()
+                    },
                 ))
             })
             .flatten()
