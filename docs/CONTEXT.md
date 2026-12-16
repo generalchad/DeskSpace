@@ -1656,7 +1656,10 @@ exact steps, ranges, edge cases, and the code behind them.
   background menu offers "New space", "Plinth Settings", and, while spaces
   are hidden, "Show Plinth spaces"; each runs its flag (`--new-space`,
   `--settings`, `--show`), which signals the running instance instead of
-  starting a second.
+  starting a second. The takeover menu already offers these actions. When
+  combining it with Explorer's menu, Plinth removes a shell command only
+  when its label uniquely matches one registered by Plinth. Explorer's
+  own menu and item menus stay unchanged.
 - CLI flags are in README; the hidden `--debug` (D14) is not, and `cli.rs` is
   the source of truth for all of them.
 

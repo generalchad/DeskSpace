@@ -13,6 +13,7 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Fixed
 
+- With desktop takeover on, Plinth's desktop menu no longer repeats its commands in the Explorer section.
 - `--verb apply-theme` now preserves bare built-in and user theme names instead of resolving them against the caller's working directory.
 
 ## [0.4.2] - 2026-12-16

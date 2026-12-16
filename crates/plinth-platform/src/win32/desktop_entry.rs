@@ -11,8 +11,8 @@
 
 use windows::Win32::Foundation::{ERROR_SUCCESS, HWND};
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey,
-    RegCreateKeyExW, RegDeleteTreeW, RegSetValueExW,
+    HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_SZ,
+    RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegGetValueW, RegSetValueExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
 use windows::core::PCWSTR;
@@ -64,6 +64,40 @@ pub fn set_desktop_verbs(verbs: &[DesktopVerb]) -> Result<(), PlatformError> {
         }
         first_error.map_or(Ok(()), Err)
     }
+}
+
+/// The desktop view's cross-process GetCommandString can return just the
+/// first letter of a verb. Read the actual labels under our own keys so a
+/// scratch instance also recognises entries written by the installed build.
+pub(super) fn registered_verb_labels() -> Vec<Vec<u16>> {
+    KNOWN_VERBS
+        .into_iter()
+        .filter_map(registered_label)
+        .collect()
+}
+
+fn registered_label(key: &str) -> Option<Vec<u16>> {
+    let path = verb_path(key);
+    let mut label = [0u16; 256];
+    let mut bytes = std::mem::size_of_val(&label) as u32;
+    // SAFETY: path is NUL-terminated. The default value is read into
+    // a live buffer with its size in bytes, including the terminator.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            PCWSTR(path.as_ptr()),
+            None,
+            RRF_RT_REG_SZ,
+            None,
+            Some(label.as_mut_ptr().cast()),
+            Some(&mut bytes),
+        )
+    };
+    if status != ERROR_SUCCESS {
+        return None;
+    }
+    let len = label.iter().position(|&unit| unit == 0)?;
+    (len > 0).then(|| label[..len].to_vec())
 }
 
 /// The full registry path of the verb `key`.

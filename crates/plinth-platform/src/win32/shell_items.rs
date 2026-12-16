@@ -26,10 +26,10 @@ use windows::Win32::UI::Shell::{
     SVGIO_BACKGROUND, ShellExecuteExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    ASFW_ANY, AllowSetForegroundWindow, CreatePopupMenu, DestroyMenu, GetMenuItemCount, HMENU,
-    InsertMenuW, MF_BYPOSITION, MF_SEPARATOR, PostMessageW, SW_SHOWNORMAL, SetForegroundWindow,
-    TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenuEx, WM_DRAWITEM, WM_INITMENUPOPUP,
-    WM_MEASUREITEM, WM_MENUCHAR, WM_NULL,
+    ASFW_ANY, AllowSetForegroundWindow, CreatePopupMenu, DestroyMenu, GetMenuItemCount,
+    GetMenuItemID, GetMenuStringW, HMENU, InsertMenuW, MF_BYPOSITION, MF_SEPARATOR, PostMessageW,
+    RemoveMenu, SW_SHOWNORMAL, SetForegroundWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+    TrackPopupMenuEx, WM_DRAWITEM, WM_INITMENUPOPUP, WM_MEASUREITEM, WM_MENUCHAR, WM_NULL,
 };
 use windows::core::{Interface, PCSTR, PCWSTR};
 
@@ -200,7 +200,7 @@ pub(crate) fn track_item_menu(
 ) -> Option<ItemMenuChoice> {
     let selection = || (paths.len() > 1).then(|| items_menu(paths)).flatten();
     let pointed = || paths.first().and_then(|path| item_menu(path));
-    track_shell_menu(owner, &[&selection, &pointed], entries, at)
+    track_shell_menu(owner, &[&selection, &pointed], entries, &[], at)
 }
 
 /// One item's shell context menu.
@@ -252,6 +252,7 @@ pub(crate) fn track_desktop_menu(
         owner,
         &[&desktop_view_menu, &desktop_folder_menu],
         entries,
+        &crate::win32::desktop_entry::registered_verb_labels(),
         at,
     )
 }
@@ -295,17 +296,56 @@ fn desktop_folder_menu() -> Option<IContextMenu> {
 ///
 /// # Safety
 /// `menu` must be a live menu.
-unsafe fn fill_shell_menu(menu: HMENU, index: u32, shell_menu: &IContextMenu) -> bool {
+unsafe fn fill_shell_menu(
+    menu: HMENU,
+    index: u32,
+    shell_menu: &IContextMenu,
+    excluded: &[Vec<u16>],
+) -> bool {
     // SAFETY: `menu` is live per the caller; the shell only inserts into it.
     unsafe {
         let before = GetMenuItemCount(Some(menu));
         let result =
             shell_menu.QueryContextMenu(menu, index, SHELL_FIRST_ID, SHELL_LAST_ID, CMF_NORMAL);
-        let added = GetMenuItemCount(Some(menu)) > before;
-        if !added {
+        if GetMenuItemCount(Some(menu)) <= before {
             tracing::warn!(?result, "shell context menu added no entries");
+            return false;
         }
-        added
+        if excluded.is_empty() {
+            return true;
+        }
+        remove_registered_verbs(menu, index, excluded);
+        GetMenuItemCount(Some(menu)) > before
+    }
+}
+
+/// Only inspect top-level shell commands. Removing by position leaves the
+/// command offsets used by InvokeCommand intact.
+///
+/// # Safety
+/// The caller owns the live popup and has not started tracking it yet.
+unsafe fn remove_registered_verbs(menu: HMENU, first: u32, labels: &[Vec<u16>]) {
+    // SAFETY: the menu is live and positions are read afresh after each removal.
+    // Submenus (UINT_MAX) and separators (zero) have no shell command id.
+    unsafe {
+        for label in labels {
+            // Leave room for an extra character so a longer label cannot match by truncation.
+            let mut text = vec![0; label.len() + 2];
+            let mut matches = (first as i32..GetMenuItemCount(Some(menu))).filter(|&pos| {
+                let id = GetMenuItemID(menu, pos);
+                if !(SHELL_FIRST_ID..=SHELL_LAST_ID).contains(&id) {
+                    return false;
+                }
+                let len = GetMenuStringW(menu, pos as u32, Some(&mut text), MF_BYPOSITION) as usize;
+                label.as_slice() == &text[..len]
+            });
+            // Leave ambiguous entries alone if another extension uses the same label.
+            if let Some(pos) = matches.next()
+                && matches.next().is_none()
+            {
+                let _ = RemoveMenu(menu, pos as u32, MF_BYPOSITION);
+            }
+        }
     }
 }
 
@@ -319,6 +359,7 @@ fn track_shell_menu(
     owner: HWND,
     sources: &[MenuSource],
     entries: &[MenuEntry],
+    excluded: &[Vec<u16>],
     at: Point,
 ) -> Option<ItemMenuChoice> {
     // SAFETY: the menu is created, tracked, and destroyed within this call;
@@ -331,7 +372,7 @@ fn track_shell_menu(
         let shell_menu = sources
             .iter()
             .filter_map(|source| source())
-            .find(|candidate| fill_shell_menu(menu, app_count, candidate));
+            .find(|candidate| fill_shell_menu(menu, app_count, candidate, excluded));
         if shell_menu.is_some() && app_count > 0 {
             let _ = InsertMenuW(
                 menu,
@@ -682,6 +723,52 @@ fn drag_effect(effect: DROPEFFECT) -> DragEffect {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_menu_keeps_app_commands_and_shell_offsets() {
+        use windows::Win32::UI::WindowsAndMessaging::{AppendMenuW, MF_STRING};
+
+        let labels = ["New space", "Plinth Settings", "Show Plinth spaces"]
+            .map(|label| label.encode_utf16().collect());
+        // SAFETY: this test owns the untracked popup. Each string lives through
+        // its call and the popup is destroyed before the assertions.
+        let remaining = unsafe {
+            let menu = CreatePopupMenu().unwrap();
+            let shell = SHELL_FIRST_ID;
+            for (id, label) in [
+                (1, "New space"),
+                (2, "Plinth settings…"),
+                (3, "Show spaces"),
+                (shell, "New space"),
+                (shell + 1, "New space tools"),
+                (shell + 2, "Plinth Settings"),
+                (shell + 3, "Show Plinth spaces"),
+                (shell + 4, "Refresh"),
+                (shell + 5, "Refresh"),
+            ] {
+                AppendMenuW(menu, MF_STRING, id as usize, PCWSTR(wide(label).as_ptr())).unwrap();
+            }
+            remove_registered_verbs(menu, 3, &labels);
+            // A matching pair of third-party commands cannot be disambiguated.
+            remove_registered_verbs(menu, 3, &["Refresh".encode_utf16().collect()]);
+            let ids = (0..GetMenuItemCount(Some(menu)))
+                .map(|pos| GetMenuItemID(menu, pos))
+                .collect::<Vec<_>>();
+            DestroyMenu(menu).unwrap();
+            ids
+        };
+        assert_eq!(
+            remaining,
+            [
+                1,
+                2,
+                3,
+                SHELL_FIRST_ID + 1,
+                SHELL_FIRST_ID + 4,
+                SHELL_FIRST_ID + 5
+            ]
+        );
+    }
 
     fn points(bytes: &[u8]) -> Vec<(i32, i32)> {
         bytes
