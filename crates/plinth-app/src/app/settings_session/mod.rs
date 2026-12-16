@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use plinth_config::{PackKind, ThemeFile, WindowSettings};
 use plinth_core::geometry::Point;
-use plinth_core::{Command, ItemKind, Space, SpaceId, SpaceLook, UnavailableReason};
+use plinth_core::{Command, ItemKind, Space, SpaceId, UnavailableReason};
 use plinth_platform::{
     FieldValue, IconUser, PreviewItem, SettingsEvent, SpacePreview, ThumbnailMode, Ui,
     windows_build,
@@ -254,7 +254,9 @@ impl App {
         let fonts = self.fonts.installed();
         let session = self.settings_ui.session.get_or_insert_with(|| {
             let mut session = Session::new(config);
-            session.themes = ThemeFile::list(&self.store.pack_dir(PackKind::Theme));
+            let mut themes = ThemeFile::builtins();
+            themes.extend(ThemeFile::list(&self.store.pack_dir(PackKind::Theme)));
+            session.themes = themes;
             session.fonts = fonts.to_vec();
             session
         });
@@ -368,6 +370,7 @@ impl App {
                 } else if effect == FieldEffect::Layout {
                     self.schedule_preview(ui, Preview::relayout_all());
                 } else if effect == FieldEffect::Look {
+                    self.sync_typography(ui);
                     self.schedule_preview(ui, Preview::look_all());
                 } else if effect == FieldEffect::Fonts {
                     self.sync_typography(ui);
@@ -476,6 +479,7 @@ impl App {
             }
             (ButtonAction::ResetAppearance, None) => {
                 settings::reset_appearance(&mut self.config, session);
+                self.sync_typography(ui);
                 self.restyle_all(ui);
                 self.relayout_all(ui);
                 self.refresh_settings(ui);
@@ -629,14 +633,14 @@ impl App {
             return;
         };
         match ThemeFile::load(&path) {
-            Ok(theme) => self.use_theme(ui, theme.look),
+            Ok(theme) => self.use_theme_file(ui, theme),
             Err(error) => ui.alert("Plinth could not load the theme", &error.to_string()),
         }
     }
 
-    /// Previews `look` on the selected scope as any other settings edit, so
-    /// Cancel puts the previous look back.
-    fn use_theme(&mut self, ui: &mut Ui, look: SpaceLook) {
+    /// Previews `theme` on the selected scope as any other settings edit, so
+    /// Cancel puts the previous look, fonts, animations, and defaults back.
+    fn use_theme_file(&mut self, ui: &mut Ui, theme: ThemeFile) {
         let Some(scope) = self
             .settings_ui
             .session
@@ -648,12 +652,12 @@ impl App {
         match scope {
             Some(_) => {
                 let command = match self.settings_ui.session.as_mut() {
-                    Some(session) => settings::apply_space_theme(&self.config, session, look),
+                    Some(session) => settings::apply_space_theme(&self.config, session, theme.look),
                     None => None,
                 };
                 self.apply_space_setting(ui, command);
             }
-            None => self.stage_global_theme(ui, &look),
+            None => self.stage_theme_file(ui, &theme),
         }
     }
 

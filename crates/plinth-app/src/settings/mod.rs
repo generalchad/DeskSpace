@@ -23,7 +23,7 @@ mod tables;
 mod view_fields;
 
 pub use apply::{
-    apply_animation_edit, apply_field, apply_global_theme, apply_shadow_edit, apply_space_theme,
+    apply_animation_edit, apply_field, apply_shadow_edit, apply_space_theme, apply_theme_file,
     copy_shared_look, customize_space, look_to_save, reset_appearance, space_edit,
 };
 pub use backup::{
@@ -278,7 +278,13 @@ pub fn build_form(
     let shown_look = space
         .and_then(Space::active_look)
         .cloned()
-        .unwrap_or_else(|| SpaceLook::from_global(shared, &config.desktop.layout));
+        .unwrap_or_else(|| {
+            SpaceLook::from_global_with_typography(
+                shared,
+                &config.desktop.layout,
+                &config.typography,
+            )
+        });
     let env = setting::Env {
         system_dark,
         system_animations,
@@ -758,7 +764,10 @@ mod tests {
         let (config, session) = setup();
         let built = form(&config, &session);
         for (page, groups) in [
-            ("Theme & colors", vec!["Theme", "Colors", "Selection"]),
+            (
+                "Theme & colors",
+                vec!["Theme", "Colors", "Title bar", "Selection"],
+            ),
             ("Background", vec!["Material", "Scroll bar", "Corners"]),
             ("Border & shadow", vec!["Border", "Shadow"]),
             ("Icons & labels", vec!["Icons", "Labels", "Corner badge"]),

@@ -40,10 +40,10 @@ pub fn apply_field(
     system_dark: bool,
 ) -> FieldEffect {
     if let (field::THEMES, FieldValue::Choice(index)) = (id, &value) {
-        let Some(look) = session.theme_look(*index) else {
+        let Some(theme) = session.theme_file(*index).cloned() else {
             return FieldEffect::None;
         };
-        apply_global_theme(config, session, &look);
+        apply_theme_file(config, session, &theme);
         return FieldEffect::Look;
     }
     if let Some(effect) = fonts::apply_font_field(config, id, &value, &session.fonts) {
@@ -60,6 +60,7 @@ pub fn apply_field(
         config.theme = look.theme;
         config.desktop.layout.gap = look.gap;
         config.desktop.layout.padding = look.padding;
+        config.desktop.layout.title_height = look.title_height;
         effect
     } else if let Some(effect) = apply_new_item_field(&mut config.window, id, &value) {
         effect
@@ -375,15 +376,56 @@ pub fn look_to_save(config: &Config, scope: Option<SpaceId>) -> Option<SpaceLook
         Some(id) => {
             let space = config.desktop.space(id)?;
             Some(
-                space.active_look().cloned().unwrap_or_else(|| {
-                    SpaceLook::from_global(&config.theme, &config.desktop.layout)
-                }),
+                space
+                    .active_look()
+                    .cloned()
+                    .unwrap_or_else(|| global_look_for_save(config)),
             )
         }
-        None => Some(SpaceLook::from_global(
+        None => Some(global_look_for_save(config)),
+    }
+}
+
+fn global_look_for_save(config: &Config) -> SpaceLook {
+    if config.typography == plinth_core::typography::Typography::new() {
+        SpaceLook::from_global(&config.theme, &config.desktop.layout)
+    } else {
+        SpaceLook::from_global_with_typography(
             &config.theme,
             &config.desktop.layout,
-        )),
+            &config.typography,
+        )
+    }
+}
+
+/// Applies a whole `ThemeFile` to the global settings (look, space typography,
+/// optional animations, and optional new-space/lens defaults).
+pub fn apply_theme_file(
+    config: &mut Config,
+    session: &mut Session,
+    theme: &plinth_config::ThemeFile,
+) {
+    apply_global_theme(config, session, &theme.look);
+    if let Some(animations) = theme.animations {
+        config.window.animations = animations.clamped();
+    }
+    if let Some(defaults) = &theme.defaults {
+        if let Some(sb) = defaults.space_status_bar {
+            config.window.new_space_view.status_bar = sb;
+        }
+        if let Some(sb) = defaults.lens_status_bar {
+            config.window.new_lens.view.status_bar = sb;
+        }
+        if let Some(compact) = defaults.compact_view {
+            config.window.new_space_view.compact = compact;
+            config.window.new_lens.view.compact = compact;
+        }
+        if let Some(compact) = defaults.compact_fold {
+            config.window.new_space_fold.compact = compact;
+        }
+        if let Some(anchor) = defaults.fold_anchor {
+            config.window.new_space_fold.anchor = anchor;
+        }
     }
 }
 
@@ -396,6 +438,8 @@ pub fn apply_global_theme(config: &mut Config, session: &mut Session, look: &Spa
     config.theme = theme;
     config.desktop.layout.gap = look.gap;
     config.desktop.layout.padding = look.padding;
+    config.desktop.layout.title_height = look.title_height;
+    config.typography = look.typography.unwrap_or_default();
     session.dirty = true;
 }
 
@@ -1911,5 +1955,69 @@ mod tests {
             session.saved_spaces[0].restore_never_hide(),
         );
         assert!(!config.desktop.space(id).unwrap().never_hide());
+    }
+
+    #[test]
+    fn builtin_theme_picker_syncs_title_height_typography_defaults_and_reverts_on_cancel() {
+        use plinth_core::typography::Typography;
+
+        let (mut config, id) = config_with_space("Work");
+        let mut session = Session::new(&config);
+        session.themes = ThemeFile::builtins();
+
+        // Applying Windows 95-98 updates theme, layout.title_height, typography,
+        // and optional theme defaults/animations.
+        let mut win98 = ThemeFile::resolve(Path::new("Windows 95-98")).unwrap();
+        let custom_anim = plinth_core::animation::Animations {
+            stagger_ms: 42,
+            ..plinth_core::animation::Animations::default()
+        };
+        win98.animations = Some(custom_anim);
+        win98.defaults = Some(plinth_core::ThemeDefaults {
+            space_status_bar: Some(true),
+            lens_status_bar: Some(false),
+            compact_view: Some(true),
+            compact_fold: Some(true),
+            fold_anchor: Some(plinth_core::fold::FoldAnchor::Center),
+        });
+
+        apply_theme_file(&mut config, &mut session, &win98);
+        assert_eq!(config.desktop.layout.title_height, win98.look.title_height);
+        assert_eq!(Some(config.typography.clone()), win98.look.typography);
+        assert_eq!(config.window.animations.stagger_ms, 42);
+        assert!(config.window.new_space_view.status_bar);
+        assert!(!config.window.new_lens.view.status_bar);
+        assert!(config.window.new_space_view.compact);
+        assert!(config.window.new_space_fold.compact);
+        assert_eq!(
+            config.window.new_space_fold.anchor,
+            plinth_core::fold::FoldAnchor::Center
+        );
+        assert_ne!(config.typography, Typography::new());
+        assert_eq!(
+            look_to_save(&config, None).unwrap().typography,
+            Some(config.typography.clone())
+        );
+
+        // Cancel puts back every changed setting, leaving custom spaces untouched.
+        session.revert(&mut config);
+        assert_eq!(
+            config.desktop.layout.title_height,
+            plinth_core::space::DEFAULT_TITLE_HEIGHT
+        );
+        assert_eq!(config.typography, Typography::new());
+        assert_eq!(
+            config.window.animations,
+            plinth_core::animation::Animations::default()
+        );
+        assert!(!config.window.new_space_view.status_bar);
+
+        // Single-space theme leaves global settings alone.
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
+        let xp = ThemeFile::resolve(Path::new("Windows XP")).unwrap();
+        let cmd = apply_space_theme(&config, &mut session, xp.look.clone()).unwrap();
+        assert!(config.desktop.apply(cmd, Rect::default()).is_applied());
+        assert_eq!(config.typography, Typography::new());
+        assert_eq!(config.desktop.space(id).unwrap().look().unwrap(), &xp.look);
     }
 }

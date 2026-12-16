@@ -102,11 +102,19 @@ pub(super) const BORDER_SOURCES: [(BorderSource, &str); 3] = [
     (BorderSource::Custom, "Custom"),
 ];
 
-/// The scroll bar's thicknesses, ends, and color sources, in dropdown order.
-pub(super) const SCROLL_BAR_WIDTHS: [(ScrollBarWidth, &str); 3] = [
+/// The scroll bar's styles, thicknesses, ends, and color sources, in dropdown order.
+pub(super) const SCROLL_BAR_STYLES: [(plinth_core::ScrollBarStyle, &str); 5] = [
+    (plinth_core::ScrollBarStyle::Floating, "Floating pill"),
+    (plinth_core::ScrollBarStyle::FlatTracked, "Flat tracked"),
+    (plinth_core::ScrollBarStyle::Aero, "Aero glass"),
+    (plinth_core::ScrollBarStyle::Luna, "Luna (Windows XP)"),
+    (plinth_core::ScrollBarStyle::Classic3D, "Classic 3D"),
+];
+pub(super) const SCROLL_BAR_WIDTHS: [(ScrollBarWidth, &str); 4] = [
     (ScrollBarWidth::Thin, "Thin"),
     (ScrollBarWidth::Medium, "Medium"),
     (ScrollBarWidth::Wide, "Wide"),
+    (ScrollBarWidth::Classic, "Classic"),
 ];
 pub(super) const SCROLL_BAR_SHAPES: [(ScrollBarShape, &str); 2] = [
     (ScrollBarShape::Rounded, "Rounded"),
@@ -116,6 +124,65 @@ pub(super) const SCROLL_BAR_SOURCES: [(ScrollBarColor, &str); 3] = [
     (ScrollBarColor::Text, "Text color"),
     (ScrollBarColor::Accent, "Windows accent color"),
     (ScrollBarColor::Custom, "Custom"),
+];
+
+pub(super) const TITLE_BAR_STYLES: [(plinth_core::TitleBarStyle, &str); 5] = [
+    (plinth_core::TitleBarStyle::Shaded, "Shaded overlay"),
+    (plinth_core::TitleBarStyle::Solid, "Solid"),
+    (
+        plinth_core::TitleBarStyle::HorizontalGradient,
+        "Horizontal gradient",
+    ),
+    (
+        plinth_core::TitleBarStyle::VerticalGradient,
+        "Vertical gradient",
+    ),
+    (plinth_core::TitleBarStyle::AeroGlass, "Aero glass"),
+];
+pub(super) const TITLE_COLOR_SOURCES: [(plinth_core::TitleColorSource, &str); 3] = [
+    (plinth_core::TitleColorSource::Auto, "Automatic"),
+    (
+        plinth_core::TitleColorSource::Accent,
+        "Windows accent color",
+    ),
+    (plinth_core::TitleColorSource::Custom, "Custom"),
+];
+pub(super) const TITLE_TEXT_SOURCES: [(plinth_core::TitleTextSource, &str); 3] = [
+    (plinth_core::TitleTextSource::Body, "Body text color"),
+    (
+        plinth_core::TitleTextSource::AutoContrast,
+        "Automatic contrast",
+    ),
+    (plinth_core::TitleTextSource::Custom, "Custom"),
+];
+pub(super) const TITLE_ALIGNMENTS: [(plinth_core::TitleAlignment, &str); 2] = [
+    (plinth_core::TitleAlignment::Left, "Left"),
+    (plinth_core::TitleAlignment::Center, "Center"),
+];
+pub(super) const TITLE_TEXT_EFFECTS: [(plinth_core::TitleTextEffect, &str); 3] = [
+    (plinth_core::TitleTextEffect::None, "None"),
+    (plinth_core::TitleTextEffect::DropShadow, "Drop shadow"),
+    (plinth_core::TitleTextEffect::GlassGlow, "Glass glow"),
+];
+pub(super) const FRAME_STYLES: [(plinth_core::FrameStyle, &str); 4] = [
+    (plinth_core::FrameStyle::Flat, "Flat line"),
+    (plinth_core::FrameStyle::Bevel3D, "Classic 3D bevel"),
+    (plinth_core::FrameStyle::GlassBevel, "Aero glass bevel"),
+    (plinth_core::FrameStyle::Luna, "Luna blue frame"),
+];
+pub(super) const CORNER_ROUNDINGS: [(plinth_core::CornerRounding, &str); 2] = [
+    (plinth_core::CornerRounding::All, "All corners"),
+    (plinth_core::CornerRounding::TopOnly, "Top corners only"),
+];
+pub(super) const CONTROL_STYLES: [(plinth_core::ControlStyle, &str); 5] = [
+    (plinth_core::ControlStyle::Fluent, "Fluent (Windows 11)"),
+    (plinth_core::ControlStyle::Flat, "Flat (Windows 8 / 10)"),
+    (plinth_core::ControlStyle::Aero, "Aero (Windows Vista)"),
+    (plinth_core::ControlStyle::Luna, "Luna (Windows XP)"),
+    (
+        plinth_core::ControlStyle::Classic,
+        "Classic (Windows 95–98)",
+    ),
 ];
 
 /// The item-display presets the Icons & labels page offers, in dropdown order.

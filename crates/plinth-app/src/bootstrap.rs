@@ -133,7 +133,7 @@ fn check_verb(verb: &Verb) -> anyhow::Result<()> {
                 .map_err(|error| anyhow::anyhow!("cannot import the settings: {error}"))?;
         }
         Verb::ApplyTheme(file) => {
-            ThemeFile::load(file)
+            ThemeFile::resolve(file)
                 .map_err(|error| anyhow::anyhow!("cannot apply the theme: {error}"))?;
         }
         Verb::Show | Verb::Hide | Verb::NewSpace | Verb::Settings | Verb::ExportSettings(_) => {}
@@ -502,5 +502,12 @@ mod tests {
         };
         assert_eq!(space.title(), INITIAL_SPACE);
         assert!(space.items().is_empty());
+    }
+
+    #[test]
+    fn check_verb_accepts_builtin_os_theme_names() {
+        check_verb(&Verb::ApplyTheme(PathBuf::from("Windows 95-98"))).unwrap();
+        check_verb(&Verb::ApplyTheme(PathBuf::from("WINDOWS XP"))).unwrap();
+        assert!(check_verb(&Verb::ApplyTheme(PathBuf::from("no-such-theme-here.toml"))).is_err());
     }
 }

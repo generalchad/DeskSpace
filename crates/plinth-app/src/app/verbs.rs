@@ -7,7 +7,6 @@
 use std::path::Path;
 
 use plinth_config::{Config, ConfigStore, ThemeFile};
-use plinth_core::SpaceLook;
 use plinth_platform::{Ui, Verb, cursor_pos};
 
 use super::App;
@@ -31,30 +30,30 @@ impl App {
         }
     }
 
-    /// Gives All spaces the look in the theme file at `file`, as Load theme…
-    /// on All spaces does: in the window when it is open, for Apply or
-    /// Cancel, else applied and saved at once. A space with a look of its own
-    /// keeps it.
+    /// Gives All spaces the look, space fonts, animations, and defaults in
+    /// `file` (a file path or built-in theme name), as selecting a theme on All
+    /// spaces does. A space with a look of its own keeps it.
     fn apply_theme_from(&mut self, ui: &mut Ui, file: &Path) {
-        let look = match ThemeFile::load(file) {
-            Ok(theme) => theme.look,
+        let theme = match ThemeFile::resolve(file) {
+            Ok(theme) => theme,
             Err(error) => {
                 return ui.alert("Plinth could not load the theme", &error.to_string());
             }
         };
         if self.settings_ui.is_open() {
-            self.stage_global_theme(ui, &look);
-        } else if self.apply_without_window(ui, |app, ui| app.stage_global_theme(ui, &look)) {
-            tracing::info!(path = %file.display(), "applied a theme");
+            self.stage_theme_file(ui, &theme);
+        } else if self.apply_without_window(ui, |app, ui| app.stage_theme_file(ui, &theme)) {
+            tracing::info!(theme = %file.display(), "applied a theme");
         }
     }
 
-    /// Previews `look` on All spaces in the settings session, so Cancel puts
+    /// Previews `theme` on All spaces in the settings session, so Cancel puts
     /// the previous look back.
-    pub(super) fn stage_global_theme(&mut self, ui: &mut Ui, look: &SpaceLook) {
+    pub(super) fn stage_theme_file(&mut self, ui: &mut Ui, theme: &ThemeFile) {
         if let Some(session) = self.settings_ui.session_mut() {
-            settings::apply_global_theme(&mut self.config, session, look);
+            settings::apply_theme_file(&mut self.config, session, theme);
         }
+        self.sync_typography(ui);
         self.restyle_all(ui);
         self.relayout_all(ui);
         self.refresh_settings(ui);

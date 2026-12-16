@@ -189,13 +189,18 @@ fn saved_hotkey_texts(window: &WindowSettings) -> [String; HOTKEY_BINDINGS.len()
 }
 
 impl Session {
-    /// The look of the theme at `choice` in the theme page's list, where 0 is
-    /// the prompt.
-    pub fn theme_look(&self, choice: usize) -> Option<SpaceLook> {
+    /// The theme entry at `choice` in the theme page's list, where 0 is the
+    /// prompt.
+    pub fn theme_file(&self, choice: usize) -> Option<&ThemeFile> {
         choice
             .checked_sub(1)
             .and_then(|index| self.themes.get(index))
-            .map(|theme| theme.look.clone())
+    }
+
+    /// The look of the theme at `choice` in the theme page's list, where 0 is
+    /// the prompt.
+    pub fn theme_look(&self, choice: usize) -> Option<SpaceLook> {
+        self.theme_file(choice).map(|theme| theme.look.clone())
     }
 
     pub fn new(config: &Config) -> Self {

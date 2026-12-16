@@ -291,4 +291,25 @@ pub mod field {
     pub const SCROLL_BAR_SOURCE: u32 = 309;
     pub const SCROLL_BAR_COLOR: u32 = 310;
     pub const SCROLL_BAR_OPACITY: u32 = 311;
+
+    // Chrome, title bar, frame, and control theme primitives.
+    pub const TITLE_BAR_HEADING: u32 = 312;
+    pub const TITLE_BAR_STYLE: u32 = 313;
+    pub const TITLE_COLOR_SOURCE: u32 = 314;
+    pub const TITLE_FILL_COLOR: u32 = 315;
+    pub const TITLE_FILL_END: u32 = 316;
+    pub const TITLE_TEXT_SOURCE: u32 = 317;
+    pub const TITLE_TEXT_COLOR: u32 = 318;
+    pub const TITLE_ALIGNMENT: u32 = 319;
+    pub const TITLE_TEXT_EFFECT: u32 = 320;
+    pub const TITLE_DIVIDER: u32 = 321;
+    pub const TITLE_HEIGHT: u32 = 322;
+    pub const FRAME_STYLE: u32 = 323;
+    pub const CORNER_ROUNDING: u32 = 324;
+    pub const SURFACE_SHEEN: u32 = 325;
+    pub const CONTROL_STYLE: u32 = 326;
+    pub const ITEM_HIGHLIGHT_RADIUS: u32 = 327;
+    pub const SCROLL_BAR_STYLE: u32 = 328;
+    pub const SCROLL_BAR_ARROWS: u32 = 329;
+    pub const SCROLL_BAR_TRACK_COLOR: u32 = 330;
 }

@@ -49,6 +49,21 @@ impl SpaceLook {
         }
     }
 
+    /// A look that matches the global settings including space typography.
+    pub fn from_global_with_typography(
+        theme: &Theme,
+        layout: &GridSpec,
+        typography: &Typography,
+    ) -> Self {
+        Self {
+            theme: theme.clone(),
+            gap: layout.gap,
+            padding: layout.padding,
+            title_height: layout.title_height,
+            typography: Some(typography.clone()),
+        }
+    }
+
     /// `layout` with this look's spacing and title height.
     pub fn grid(&self, layout: GridSpec) -> GridSpec {
         GridSpec {

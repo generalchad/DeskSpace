@@ -2,6 +2,8 @@
 //! Border & shadow, and Icons & labels. Each holds every setting of the thing
 //! it names, so nothing about one thing is on two pages (ROADMAP D26).
 
+mod chrome_rows;
+
 use super::ids::field;
 use super::setting::{Control, Env, Setting};
 use super::tables::{
@@ -9,6 +11,12 @@ use super::tables::{
     LABEL_SHADOW_OPTIONS, MODES, PRESETS, SCROLL_BAR_SHAPES, SCROLL_BAR_SOURCES, SCROLL_BAR_WIDTHS,
 };
 use super::*;
+use chrome_rows::{
+    CONTROL_STYLE, CORNER_ROUNDING, FRAME_STYLE, ITEM_HIGHLIGHT_RADIUS, SCROLL_BAR_ARROWS,
+    SCROLL_BAR_STYLE, SCROLL_BAR_TRACK_COLOR, SURFACE_SHEEN, TITLE_ALIGNMENT, TITLE_BAR_STYLE,
+    TITLE_COLOR_SOURCE, TITLE_DIVIDER, TITLE_FILL_COLOR, TITLE_FILL_END, TITLE_HEIGHT,
+    TITLE_TEXT_COLOR, TITLE_TEXT_EFFECT, TITLE_TEXT_SOURCE,
+};
 
 /// The look the pages show, and what they offer to do with it.
 pub(super) struct LookView<'a> {
@@ -69,7 +77,7 @@ impl LookView<'_> {
                 Field::note(
                     field::THEMES_NOTE,
                     "A theme is a whole look: every setting on the pages under Look \
-                     but the fonts.",
+                     (including space fonts on All spaces).",
                 ),
                 Field::button(field::SAVE_THEME, "", "Save theme\u{2026}"),
                 Field::button(field::LOAD_THEME, "", "Load theme\u{2026}"),
@@ -79,7 +87,20 @@ impl LookView<'_> {
                 CUSTOM_COLORS.field(look, env),
                 TINT.field(look, env),
                 TEXT.field(look, env),
+                Field::heading(field::TITLE_BAR_HEADING, "Title bar"),
+                TITLE_BAR_STYLE.field(look, env),
+                TITLE_COLOR_SOURCE.field(look, env),
+                TITLE_FILL_COLOR.field(look, env),
+                TITLE_FILL_END.field(look, env),
+                TITLE_TEXT_SOURCE.field(look, env),
+                TITLE_TEXT_COLOR.field(look, env),
+                TITLE_ALIGNMENT.field(look, env),
+                TITLE_TEXT_EFFECT.field(look, env),
+                TITLE_DIVIDER.field(look, env),
+                TITLE_HEIGHT.field(look, env),
                 Field::heading(field::SELECTION_HEADING, "Selection"),
+                CONTROL_STYLE.field(look, env),
+                ITEM_HIGHLIGHT_RADIUS.field(look, env),
                 USE_ACCENT.field(look, env),
                 MARQUEE_COLOR.field(look, env),
                 MARQUEE_BORDER.field(look, env),
@@ -101,6 +122,7 @@ impl LookView<'_> {
                      Desktop-hosted spaces are drawn opaque.",
                 ),
                 TINT_OPACITY.field(look, env),
+                SURFACE_SHEEN.field(look, env),
                 TITLE_SHADING.field(look, env),
                 THEME_FOLD_BUTTON.field(look, env),
                 Field::heading(field::SCROLL_BAR_HEADING, "Scroll bar"),
@@ -110,13 +132,17 @@ impl LookView<'_> {
                     "An auto-hidden scroll bar shows while the pointer is over the \
                      space, or after a click in it until you click elsewhere.",
                 ),
+                SCROLL_BAR_STYLE.field(look, env),
                 SCROLL_BAR_WIDTH.field(look, env),
                 SCROLL_BAR_SHAPE.field(look, env),
+                SCROLL_BAR_ARROWS.field(look, env),
                 SCROLL_BAR_SOURCE.field(look, env),
                 SCROLL_BAR_COLOR.field(look, env),
+                SCROLL_BAR_TRACK_COLOR.field(look, env),
                 SCROLL_BAR_OPACITY.field(look, env),
                 Field::heading(field::CORNERS_HEADING, "Corners"),
                 CORNERS.field(look, env),
+                CORNER_ROUNDING.field(look, env),
                 Field::note(
                     field::CORNERS_NOTE,
                     "Acrylic and blur use Windows 11's own corners, up to 8 px; larger \
@@ -132,6 +158,7 @@ impl LookView<'_> {
             "Border & shadow",
             vec![
                 Field::heading(field::BORDER_HEADING, "Border"),
+                FRAME_STYLE.field(look, env),
                 BORDER.field(look, env),
                 BORDER_WIDTH.field(look, env),
                 BORDER_SOURCE.field(look, env),
@@ -213,6 +240,24 @@ pub(super) const LOOK_SETTINGS: &[Setting<SpaceLook>] = &[
     LABEL_SIZE,
     LABEL_SHADOW,
     OVERLAY_SIZE,
+    TITLE_BAR_STYLE,
+    TITLE_COLOR_SOURCE,
+    TITLE_FILL_COLOR,
+    TITLE_FILL_END,
+    TITLE_TEXT_SOURCE,
+    TITLE_TEXT_COLOR,
+    TITLE_ALIGNMENT,
+    TITLE_TEXT_EFFECT,
+    TITLE_DIVIDER,
+    TITLE_HEIGHT,
+    FRAME_STYLE,
+    CORNER_ROUNDING,
+    SURFACE_SHEEN,
+    CONTROL_STYLE,
+    ITEM_HIGHLIGHT_RADIUS,
+    SCROLL_BAR_STYLE,
+    SCROLL_BAR_ARROWS,
+    SCROLL_BAR_TRACK_COLOR,
 ];
 
 /// The shadow rows, which the debug window edits too (`apply_shadow_edit`).
@@ -271,7 +316,7 @@ const TEXT: Setting<SpaceLook> = Setting {
     effect: FieldEffect::Appearance,
     enabled: |look, _| look.theme.custom_colors,
     control: Control::Color {
-        get: |look, env| look.theme.palette(env.system_dark).title_text,
+        get: |look, env| look.theme.palette(env.system_dark).item_text,
         set: |look, color, _| look.theme.text = color.with_alpha(255),
     },
 };
@@ -719,13 +764,22 @@ fn is_theme_field(id: u32) -> bool {
 }
 
 /// Whether `entry` is the look shown now. `ui_mode` is ignored because a
-/// theme never changes Plinth's chrome.
+/// theme never changes Plinth's chrome. `typography: None` and the default
+/// `Typography::new()` are treated as equivalent so `"Windows 11"` matches the
+/// default state.
 fn is_current_look(entry: &ThemeFile, look: &SpaceLook) -> bool {
     let mut current = look.theme.clone();
     current.ui_mode = ThemeMode::System;
     let mut candidate = entry.look.theme.clone();
     candidate.ui_mode = ThemeMode::System;
-    current == candidate && entry.look.gap == look.gap && entry.look.padding == look.padding
+    let default_typo = plinth_core::typography::Typography::new();
+    let look_typo = look.typography.as_ref().unwrap_or(&default_typo);
+    let entry_typo = entry.look.typography.as_ref().unwrap_or(&default_typo);
+    current == candidate
+        && entry.look.gap == look.gap
+        && entry.look.padding == look.padding
+        && entry.look.title_height == look.title_height
+        && look_typo == entry_typo
 }
 
 #[cfg(test)]
@@ -744,6 +798,10 @@ mod tests {
             look.theme.show_border = true;
             look.theme.border_source = BorderSource::Custom;
             look.theme.scroll_bar_source = ScrollBarColor::Custom;
+            look.theme.scroll_bar_style = plinth_core::ScrollBarStyle::FlatTracked;
+            look.theme.title_bar_style = plinth_core::TitleBarStyle::HorizontalGradient;
+            look.theme.title_color_source = plinth_core::TitleColorSource::Custom;
+            look.theme.title_text_source = plinth_core::TitleTextSource::Custom;
             look.theme.backdrop = Backdrop::Acrylic;
             look.theme.show_shadow = true;
             look.theme.preset = Preset::Custom;
@@ -850,5 +908,13 @@ mod tests {
         for row in [&TINT, &TEXT, &MARQUEE_COLOR] {
             assert!(row.field(&look, &env).enabled, "{}", row.label);
         }
+    }
+
+    #[test]
+    fn default_look_matches_builtin_windows_11_entry() {
+        let builtins = ThemeFile::builtins();
+        assert_eq!(builtins[0].header.name, "Windows 11");
+        assert!(is_current_look(&builtins[0], &SpaceLook::default()));
+        assert!(!is_current_look(&builtins[5], &SpaceLook::default()));
     }
 }
