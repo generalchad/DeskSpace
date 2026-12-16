@@ -915,6 +915,10 @@ mod tests {
         let builtins = ThemeFile::builtins();
         assert_eq!(builtins[0].header.name, "Windows 11");
         assert!(is_current_look(&builtins[0], &SpaceLook::default()));
-        assert!(!is_current_look(&builtins[5], &SpaceLook::default()));
+        let win98 = builtins
+            .iter()
+            .find(|t| t.header.name == "Windows 95–98")
+            .unwrap();
+        assert!(!is_current_look(win98, &SpaceLook::default()));
     }
 }

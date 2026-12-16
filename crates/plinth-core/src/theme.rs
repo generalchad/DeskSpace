@@ -974,14 +974,18 @@ mod tests {
 
     #[test]
     fn builtin_themes_are_distinct_valid_and_lookup_ignores_case_and_dash() {
-        assert_eq!(BUILTIN_THEMES.len(), 6);
+        assert_eq!(BUILTIN_THEMES.len(), 9);
         assert_eq!(BUILTIN_THEMES[0].name, "Windows 11");
-        assert_eq!(BUILTIN_THEMES[5].name, "Windows 95–98");
+        assert_eq!(BUILTIN_THEMES[8].name, "Windows 95–98");
         assert_eq!(
             builtin_theme("windows 95-98").unwrap().name,
             "Windows 95–98"
         );
         assert_eq!(builtin_theme("  WINDOWS XP  ").unwrap().name, "Windows XP");
+        assert_eq!(
+            builtin_theme("Windows XP (Frutiger Aero)").unwrap().name,
+            "Windows XP (Frutiger Aero)"
+        );
         assert!(builtin_theme("BeOS").is_none());
 
         for entry in BUILTIN_THEMES {
@@ -1001,6 +1005,22 @@ mod tests {
                 .title_text,
             Color::rgb(0xFF, 0xFF, 0xFF)
         );
+
+        // Non-accent OS variants, Vista, and XP Frutiger Aero ignore Windows accent colors.
+        let green = Color::rgb(0x00, 0xFF, 0x00);
+        for name in [
+            "Windows 10 (non-accent)",
+            "Windows 8 (non-accent)",
+            "Windows Vista",
+            "Windows XP (Frutiger Aero)",
+        ] {
+            let theme = builtin_theme(name).unwrap().look().theme;
+            assert_eq!(
+                theme.palette_with_accent(false, Some(green)),
+                theme.palette(false),
+                "{name} should ignore the Windows accent color"
+            );
+        }
 
         // Windows 95-98 uses opaque classic selection and inverted white text.
         let win9x = builtin_theme("Windows 95-98").unwrap().look().theme;

@@ -129,9 +129,9 @@ fn resolve_title_fills(theme: &Theme, dark: bool, tint: Color, shade: Color) -> 
             };
             let start = theme.title_fill_color.with_alpha(alpha);
             let end = match theme.title_bar_style {
-                TitleBarStyle::HorizontalGradient | TitleBarStyle::VerticalGradient => {
-                    theme.title_fill_end.with_alpha(alpha)
-                }
+                TitleBarStyle::HorizontalGradient
+                | TitleBarStyle::VerticalGradient
+                | TitleBarStyle::AeroGlass => theme.title_fill_end.with_alpha(alpha),
                 _ => start,
             };
             (start, end)

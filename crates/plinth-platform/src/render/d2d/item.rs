@@ -164,12 +164,16 @@ pub(super) unsafe fn draw_item(
             } else {
                 target.FillRectangle(&layout.frame, brush);
             }
-            if matches!(
-                scene.style.control_style,
-                ControlStyle::Luna | ControlStyle::Aero
-            ) && item.state == ItemState::Selected
-            {
-                brush.SetColor(&color_f(scene.check_fill.with_alpha(150)));
+            let aero_or_luna_border = match (scene.style.control_style, item.state) {
+                (ControlStyle::Aero, ItemState::Selected) => Some(scene.check_fill.with_alpha(190)),
+                (ControlStyle::Aero, ItemState::Hovered) => {
+                    Some(Color::rgba(0x70, 0xB8, 0xF0, 140))
+                }
+                (ControlStyle::Luna, ItemState::Selected) => Some(scene.check_fill.with_alpha(150)),
+                _ => None,
+            };
+            if let Some(border) = aero_or_luna_border {
+                brush.SetColor(&color_f(border));
                 target.DrawRoundedRectangle(
                     &D2D1_ROUNDED_RECT {
                         rect: super::geometry::inset(layout.frame, 0.5),

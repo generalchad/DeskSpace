@@ -21,7 +21,7 @@ const BEVEL_MID_LIGHT: Color = Color::rgb(0xDF, 0xDF, 0xDF);
 const BEVEL_SHADOW: Color = Color::rgb(0x80, 0x80, 0x80);
 const BEVEL_DARK_SHADOW: Color = Color::rgb(0x40, 0x40, 0x40);
 const LUNA_INNER_HIGHLIGHT: Color = Color::rgba(0x7A, 0xA9, 0xFA, 210);
-const AERO_INNER_SPECULAR: Color = Color::rgba(0xFF, 0xFF, 0xFF, 110);
+const AERO_INNER_SPECULAR: Color = Color::rgba(0xFF, 0xFF, 0xFF, 185);
 const WELL_INSET_BORDER: Color = Color::rgba(0xAC, 0xA8, 0x99, 230);
 
 /// Fills `rect` with `color`, respecting `All` vs `TopOnly` corner rounding.
@@ -425,6 +425,59 @@ pub(super) unsafe fn stroke_frame_shape(
             );
             target.DrawRectangle(&stroked, brush, stroke_width, None);
             target.PopAxisAlignedClip();
+        }
+    }
+}
+
+/// Paints a translucent Windows Vista / Frutiger Aero glass title bar band
+/// with a horizon reflection and crisp top specular edge.
+///
+/// # Safety
+/// Call between `BeginDraw` and `EndDraw` on `target`.
+pub(super) unsafe fn draw_aero_glass_title(
+    target: &ID2D1RenderTarget,
+    brush: &ID2D1SolidColorBrush,
+    bar_rect: D2D_RECT_F,
+    title_fill: Color,
+    title_fill_end: Color,
+) {
+    let start = Vector2::new(bar_rect.left, bar_rect.top);
+    let end = Vector2::new(bar_rect.left, bar_rect.bottom);
+    // SAFETY: caller guarantees `BeginDraw`/`EndDraw`.
+    unsafe {
+        fill_linear_gradient(
+            target,
+            brush,
+            start,
+            end,
+            &[(0.0, title_fill), (1.0, title_fill_end)],
+            bar_rect,
+        );
+        fill_linear_gradient(
+            target,
+            brush,
+            start,
+            end,
+            &[
+                (0.0, Color::rgba(255, 255, 255, 195)),
+                (0.10, Color::rgba(255, 255, 255, 145)),
+                (0.47, Color::rgba(255, 255, 255, 70)),
+                (0.50, Color::rgba(255, 255, 255, 10)),
+                (0.86, Color::rgba(255, 255, 255, 28)),
+                (1.0, Color::rgba(230, 246, 255, 82)),
+            ],
+            bar_rect,
+        );
+        let y = bar_rect.top + 1.5;
+        if y < bar_rect.bottom {
+            brush.SetColor(&color_f(Color::rgba(255, 255, 255, 175)));
+            target.DrawLine(
+                Vector2::new(bar_rect.left, y),
+                Vector2::new(bar_rect.right, y),
+                brush,
+                1.0,
+                None,
+            );
         }
     }
 }

@@ -18,7 +18,7 @@ use windows::Win32::Graphics::DirectWrite::{
 use windows_numerics::Vector2;
 
 use super::edit::draw_edit_title;
-use super::frame::{draw_bevel_3d, fill_body_shape, fill_linear_gradient};
+use super::frame::{draw_aero_glass_title, draw_bevel_3d, fill_body_shape, fill_linear_gradient};
 use super::geometry::{color_f, draw_text, fill_rounded, inset, rect_f, to_rect_f};
 use super::privacy::draw_name;
 use super::{DrawContext, Painter, PreparedScene};
@@ -304,21 +304,12 @@ pub(super) unsafe fn draw_title_background(
                 );
             }
             TitleBarStyle::AeroGlass => {
-                let gloss_top = Color::rgba(255, 255, 255, 115);
-                let gloss_mid = Color::rgba(255, 255, 255, 38);
-                let lower = scene.title_fill_end;
-                fill_linear_gradient(
+                draw_aero_glass_title(
                     target,
                     brush,
-                    Vector2::new(bar_rect.left, bar_rect.top),
-                    Vector2::new(bar_rect.left, bar_rect.bottom),
-                    &[
-                        (0.0, gloss_top),
-                        (0.47, gloss_mid),
-                        (0.49, scene.title_fill),
-                        (1.0, lower),
-                    ],
                     bar_rect,
+                    scene.title_fill,
+                    scene.title_fill_end,
                 );
             }
         }
@@ -460,7 +451,24 @@ pub(super) unsafe fn draw_title(
                     );
                 }
                 TitleTextEffect::GlassGlow => {
-                    let glow = Color::rgba(255, 255, 255, 110);
+                    let outer = Color::rgba(255, 255, 255, 48);
+                    for (dx, dy) in [(-2.0, -1.0), (2.0, -1.0), (-2.0, 1.0), (2.0, 1.0)] {
+                        draw_text(
+                            target,
+                            brush,
+                            title,
+                            title_format,
+                            rect_f(
+                                text.left + dx,
+                                text.top + dy,
+                                text.right + dx,
+                                text.bottom + dy,
+                            ),
+                            outer,
+                            None,
+                        );
+                    }
+                    let inner = Color::rgba(255, 255, 255, 115);
                     for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
                         draw_text(
                             target,
@@ -473,7 +481,7 @@ pub(super) unsafe fn draw_title(
                                 text.right + dx,
                                 text.bottom + dy,
                             ),
-                            glow,
+                            inner,
                             None,
                         );
                     }

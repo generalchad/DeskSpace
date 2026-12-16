@@ -1,7 +1,7 @@
 //! Details column headers, group headers, and the status bar.
 
 use plinth_core::TabOrientation;
-use plinth_core::theme::{ControlStyle, EditColors, content_well_insets};
+use plinth_core::theme::{Color, ControlStyle, EditColors, content_well_insets};
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ANTIALIAS_MODE_ALIASED, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ROUNDED_RECT,
 };
@@ -13,7 +13,7 @@ use windows_numerics::Vector2;
 use crate::render::scene::{FilterBarVisual, StatusBar, TabStripVisual};
 
 use super::edit::{draw_edit_text, horizontal_scroll, utf16_index};
-use super::frame::draw_bevel_3d;
+use super::frame::{draw_bevel_3d, fill_linear_gradient};
 use super::geometry::{color_f, draw_text, fill_rounded, inset, rect_f, to_rect_f};
 use super::prepared::PreparedScene;
 use super::privacy::draw_name;
@@ -101,6 +101,43 @@ impl Painter {
                     }
                 }
                 target.PopAxisAlignedClip();
+            } else if control == ControlStyle::Aero {
+                fill_linear_gradient(
+                    target,
+                    brush,
+                    Vector2::new(hdr_rect.left, hdr_rect.top),
+                    Vector2::new(hdr_rect.left, bottom),
+                    &[
+                        (0.0, Color::rgba(255, 255, 255, 110)),
+                        (1.0, Color::rgba(215, 236, 255, 65)),
+                    ],
+                    hdr_rect,
+                );
+                brush.SetColor(&color_f(Color::rgba(0x48, 0x78, 0xA8, 85)));
+                for column in details
+                    .columns
+                    .iter()
+                    .take(details.columns.len().saturating_sub(1))
+                {
+                    let x = content_left + column.rect.right() as f32 - 0.5;
+                    if x > hdr_rect.left && x < hdr_rect.right {
+                        target.DrawLine(
+                            Vector2::new(x, hdr_rect.top + 2.0),
+                            Vector2::new(x, bottom - 2.0),
+                            brush,
+                            1.0,
+                            None,
+                        );
+                    }
+                }
+                brush.SetColor(&color_f(Color::rgba(0x48, 0x78, 0xA8, 110)));
+                target.DrawLine(
+                    Vector2::new(hdr_rect.left, bottom - 0.5),
+                    Vector2::new(hdr_rect.right, bottom - 0.5),
+                    brush,
+                    1.0,
+                    None,
+                );
             } else {
                 brush.SetColor(&color_f(scene.item_text.fade(80)));
                 target.DrawLine(
@@ -379,6 +416,34 @@ impl Painter {
                         (rect.bottom - 4.0).max(rect.top + 2.0),
                     ),
                     true,
+                );
+            } else if control == ControlStyle::Aero {
+                fill_linear_gradient(
+                    target,
+                    brush,
+                    Vector2::new(rect.left, rect.top),
+                    Vector2::new(rect.left, rect.bottom),
+                    &[
+                        (0.0, Color::rgba(255, 255, 255, 70)),
+                        (1.0, Color::rgba(205, 232, 255, 85)),
+                    ],
+                    rect,
+                );
+                brush.SetColor(&color_f(scene.item_text.fade(60)));
+                target.DrawLine(
+                    Vector2::new(rect.left, rect.top + 0.5),
+                    Vector2::new(rect.right, rect.top + 0.5),
+                    brush,
+                    1.0,
+                    None,
+                );
+                brush.SetColor(&color_f(Color::rgba(255, 255, 255, 145)));
+                target.DrawLine(
+                    Vector2::new(rect.left, rect.top + 1.5),
+                    Vector2::new(rect.right, rect.top + 1.5),
+                    brush,
+                    1.0,
+                    None,
                 );
             } else {
                 brush.SetColor(&color_f(scene.item_text.fade(60)));

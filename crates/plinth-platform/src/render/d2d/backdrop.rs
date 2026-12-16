@@ -334,7 +334,7 @@ unsafe fn draw_aero_sheen(
     whole: D2D_RECT_F,
     sheen: u8,
 ) {
-    let alpha_peak = ((f32::from(sheen.min(100)) / 100.0) * 58.0).round() as u8;
+    let alpha_peak = ((f32::from(sheen.min(100)) / 100.0) * 115.0).round() as u8;
     if alpha_peak == 0 {
         return;
     }
@@ -343,7 +343,7 @@ unsafe fn draw_aero_sheen(
     if width <= 0.0 || height <= 0.0 {
         return;
     }
-    // Diagonal Vista Aero glass shimmer across the space surface.
+    // Soft skylight wash plus diagonal Vista Aero glass reflections.
     let end = Vector2::new(whole.left + width * 0.72, whole.top + height * 0.65);
     // SAFETY: caller guarantees `BeginDraw`/`EndDraw`.
     unsafe {
@@ -352,10 +352,21 @@ unsafe fn draw_aero_sheen(
             target,
             brush,
             Vector2::new(whole.left, whole.top),
+            Vector2::new(whole.left, whole.top + height * 0.45),
+            &[
+                (0.0, Color::rgba(255, 255, 255, alpha_peak / 3)),
+                (1.0, Color::rgba(255, 255, 255, 0)),
+            ],
+            whole,
+        );
+        fill_linear_gradient(
+            target,
+            brush,
+            Vector2::new(whole.left, whole.top),
             end,
             &[
                 (0.0, Color::rgba(255, 255, 255, alpha_peak / 2)),
-                (0.28, Color::rgba(255, 255, 255, alpha_peak)),
+                (0.26, Color::rgba(255, 255, 255, alpha_peak)),
                 (0.42, Color::rgba(255, 255, 255, 0)),
                 (0.58, Color::rgba(255, 255, 255, (alpha_peak * 2) / 3)),
                 (0.75, Color::rgba(255, 255, 255, 0)),

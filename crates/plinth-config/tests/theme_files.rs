@@ -127,13 +127,17 @@ fn a_wrong_type_is_an_error_and_does_not_panic() {
 #[test]
 fn builtin_themes_resolve_and_have_unique_names() {
     let builtins = ThemeFile::builtins();
-    assert_eq!(builtins.len(), 6);
+    assert_eq!(builtins.len(), 9);
     assert_eq!(builtins[0].header.name, "Windows 11");
-    assert_eq!(builtins[5].header.name, "Windows 95–98");
+    assert_eq!(builtins[8].header.name, "Windows 95–98");
     let resolved = ThemeFile::resolve(Path::new("windows 95-98")).unwrap();
     assert_eq!(resolved.header.name, "Windows 95–98");
     let xp = ThemeFile::resolve(Path::new("WINDOWS XP")).unwrap();
     assert_eq!(xp.header.name, "Windows XP");
+    let frutiger = ThemeFile::resolve(Path::new("windows xp (frutiger aero)")).unwrap();
+    assert_eq!(frutiger.header.name, "Windows XP (Frutiger Aero)");
+    let win10_na = ThemeFile::resolve(Path::new("Windows 10 (non-accent)")).unwrap();
+    assert!(!win10_na.look.theme.use_accent);
 }
 
 #[test]

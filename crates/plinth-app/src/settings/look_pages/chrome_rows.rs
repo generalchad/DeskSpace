@@ -71,7 +71,9 @@ pub(super) const TITLE_FILL_END: Setting<SpaceLook> = Setting {
         look.theme.title_color_source == TitleColorSource::Custom
             && matches!(
                 look.theme.title_bar_style,
-                TitleBarStyle::HorizontalGradient | TitleBarStyle::VerticalGradient
+                TitleBarStyle::HorizontalGradient
+                    | TitleBarStyle::VerticalGradient
+                    | TitleBarStyle::AeroGlass
             )
     },
     control: Control::Color {

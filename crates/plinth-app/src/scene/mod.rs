@@ -2748,7 +2748,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn space_style_maps_all_six_builtin_os_themes() {
+    fn space_style_maps_all_builtin_os_themes() {
         use plinth_core::{
             BUILTIN_THEMES, ControlStyle, CornerRounding, FrameStyle, ScrollBarStyle,
             TitleAlignment, TitleBarStyle, TitleTextEffect,
@@ -2774,10 +2774,19 @@ pub(crate) mod tests {
         assert_eq!(s10.frame_style, FrameStyle::Flat);
         assert_eq!(s10.control_style, ControlStyle::Flat);
 
+        let (sb10_na, s10_na) = style_for("Windows 10 (non-accent)");
+        assert_eq!(sb10_na, ScrollBarStyle::FlatTracked);
+        assert_eq!(s10_na.frame_style, FrameStyle::Flat);
+        assert_eq!(s10_na.control_style, ControlStyle::Flat);
+
         let (sb8, s8) = style_for("Windows 8");
         assert_eq!(sb8, ScrollBarStyle::FlatTracked);
         assert_eq!(s8.title_alignment, TitleAlignment::Center);
         assert_eq!(s8.control_style, ControlStyle::Flat);
+
+        let (sb8_na, s8_na) = style_for("Windows 8 (non-accent)");
+        assert_eq!(sb8_na, ScrollBarStyle::FlatTracked);
+        assert_eq!(s8_na.title_alignment, TitleAlignment::Center);
 
         let (sb_v, s_v) = style_for("Windows Vista");
         assert_eq!(sb_v, ScrollBarStyle::Aero);
@@ -2792,6 +2801,14 @@ pub(crate) mod tests {
         assert_eq!(s_xp.title_bar_style, TitleBarStyle::VerticalGradient);
         assert_eq!(s_xp.title_text_effect, TitleTextEffect::DropShadow);
         assert!(!s_xp.dwm_draws_frame());
+
+        let (sb_xp_aero, s_xp_aero) = style_for("Windows XP (Frutiger Aero)");
+        assert_eq!(sb_xp_aero, ScrollBarStyle::Aero);
+        assert_eq!(s_xp_aero.corner_rounding, CornerRounding::TopOnly);
+        assert_eq!(s_xp_aero.frame_style, FrameStyle::GlassBevel);
+        assert_eq!(s_xp_aero.title_bar_style, TitleBarStyle::AeroGlass);
+        assert_eq!(s_xp_aero.title_text_effect, TitleTextEffect::DropShadow);
+        assert!(!s_xp_aero.dwm_draws_frame());
 
         let (sb98, s98) = style_for("Windows 95–98");
         assert_eq!(sb98, ScrollBarStyle::Classic3D);

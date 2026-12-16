@@ -25,8 +25,8 @@ impl BuiltinTheme {
     }
 }
 
-/// The six bespoke Windows OS themes, newest to classic.
-pub const BUILTIN_THEMES: [BuiltinTheme; 6] = [
+/// Compiled-in Windows OS-era themes, newest to classic.
+pub const BUILTIN_THEMES: &[BuiltinTheme] = &[
     BuiltinTheme {
         name: "Windows 11",
         build: windows_11,
@@ -36,8 +36,16 @@ pub const BUILTIN_THEMES: [BuiltinTheme; 6] = [
         build: windows_10,
     },
     BuiltinTheme {
+        name: "Windows 10 (non-accent)",
+        build: windows_10_non_accent,
+    },
+    BuiltinTheme {
         name: "Windows 8",
         build: windows_8,
+    },
+    BuiltinTheme {
+        name: "Windows 8 (non-accent)",
+        build: windows_8_non_accent,
     },
     BuiltinTheme {
         name: "Windows Vista",
@@ -46,6 +54,10 @@ pub const BUILTIN_THEMES: [BuiltinTheme; 6] = [
     BuiltinTheme {
         name: "Windows XP",
         build: windows_xp,
+    },
+    BuiltinTheme {
+        name: "Windows XP (Frutiger Aero)",
+        build: windows_xp_frutiger_aero,
     },
     BuiltinTheme {
         name: "Windows 95–98",
@@ -132,6 +144,17 @@ fn windows_10() -> SpaceLook {
     }
 }
 
+fn windows_10_non_accent() -> SpaceLook {
+    let mut look = windows_10();
+    look.theme.use_accent = false;
+    look.theme.border_source = BorderSource::Custom;
+    look.theme.border_color = Color::rgb(0x00, 0x78, 0xD7);
+    look.theme.marquee_color = Color::rgb(0x00, 0x78, 0xD7);
+    look.theme.selected_fill_color = Some(Color::rgba(0x00, 0x78, 0xD7, 0x48));
+    look.theme.check_box_color = Some(Color::rgb(0x00, 0x78, 0xD7));
+    look
+}
+
 fn windows_8() -> SpaceLook {
     SpaceLook {
         theme: Theme {
@@ -174,43 +197,62 @@ fn windows_8() -> SpaceLook {
     }
 }
 
+fn windows_8_non_accent() -> SpaceLook {
+    let mut look = windows_8();
+    look.theme.use_accent = false;
+    look.theme.border_source = BorderSource::Custom;
+    look.theme.border_color = Color::rgb(0x6A, 0xB0, 0xEB);
+    look.theme.title_color_source = TitleColorSource::Custom;
+    look.theme.title_fill_color = Color::rgb(0x6A, 0xB0, 0xEB);
+    look.theme.marquee_color = Color::rgb(0x33, 0x99, 0xFF);
+    look.theme.selected_fill_color = Some(Color::rgba(0x33, 0x99, 0xFF, 0x48));
+    look.theme.check_box_color = Some(Color::rgb(0x1B, 0xA1, 0xE2));
+    look
+}
+
 fn windows_vista() -> SpaceLook {
     SpaceLook {
         theme: Theme {
             mode: ThemeMode::Light,
             backdrop: Backdrop::Blur,
             corner_radius: 8,
-            tint_opacity: 42,
-            title_shading: 38,
+            tint_opacity: 48,
+            title_shading: 52,
             show_border: true,
             border_width: 1,
             border_source: BorderSource::Custom,
-            border_color: Color::rgb(0x1E, 0x39, 0x5B),
-            border_opacity: 80,
+            border_color: Color::rgb(0x38, 0x6B, 0x9E),
+            border_opacity: 72,
             show_shadow: true,
-            shadow_size: 22,
-            shadow_opacity: 45,
+            shadow_size: 24,
+            shadow_opacity: 42,
             custom_colors: true,
-            tint: Color::rgb(0xD8, 0xE8, 0xF5),
-            text: Color::rgb(0x10, 0x10, 0x10),
-            use_accent: true,
+            tint: Color::rgb(0xF0, 0xF8, 0xFF),
+            text: Color::rgb(0x0C, 0x16, 0x24),
+            marquee_color: Color::rgb(0x33, 0x99, 0xFF),
+            use_accent: false,
             title_bar_style: TitleBarStyle::AeroGlass,
-            title_color_source: TitleColorSource::Accent,
-            title_fill_color: Color::rgb(0x45, 0x80, 0xC4),
+            title_color_source: TitleColorSource::Custom,
+            title_fill_color: Color::rgb(0x78, 0xBE, 0xF4),
+            title_fill_end: Color::rgb(0xA8, 0xDC, 0xFF),
             title_text_source: TitleTextSource::Custom,
             title_text_color: Color::rgb(0x00, 0x00, 0x00),
             title_text_effect: TitleTextEffect::GlassGlow,
+            title_divider: true,
             frame_style: FrameStyle::GlassBevel,
-            surface_sheen: 45,
+            surface_sheen: 78,
             scroll_bar_style: ScrollBarStyle::Aero,
             scroll_bar_width: ScrollBarWidth::Classic,
             scroll_bar_shape: ScrollBarShape::Rounded,
             scroll_bar_source: ScrollBarColor::Custom,
-            scroll_bar_color: Color::rgb(0xC2, 0xD6, 0xEB),
-            scroll_bar_opacity: 92,
-            scroll_bar_track_color: Some(Color::rgba(0xEC, 0xF2, 0xF8, 0xDC)),
+            scroll_bar_color: Color::rgb(0xB8, 0xDA, 0xF8),
+            scroll_bar_opacity: 84,
+            scroll_bar_track_color: Some(Color::rgba(0xF0, 0xF8, 0xFF, 0x8C)),
             scroll_bar_arrows: true,
             control_style: ControlStyle::Aero,
+            hover_fill_color: Some(Color::rgba(0xCE, 0xE9, 0xFF, 0x85)),
+            selected_fill_color: Some(Color::rgba(0x8E, 0xCC, 0xFC, 0xA8)),
+            check_box_color: Some(Color::rgb(0x28, 0x8F, 0xE6)),
             ..Theme::default()
         },
         gap: 10,
@@ -278,6 +320,55 @@ fn windows_xp() -> SpaceLook {
             700,
         )),
     }
+}
+
+fn windows_xp_frutiger_aero() -> SpaceLook {
+    let mut look = windows_xp();
+    look.theme = Theme {
+        mode: ThemeMode::Light,
+        backdrop: Backdrop::Blur,
+        corner_radius: 8,
+        tint_opacity: 54,
+        title_shading: 78,
+        show_border: true,
+        border_width: 2,
+        border_source: BorderSource::Custom,
+        border_color: Color::rgb(0x14, 0x7C, 0xE2),
+        border_opacity: 84,
+        show_shadow: true,
+        shadow_size: 20,
+        shadow_opacity: 38,
+        custom_colors: true,
+        tint: Color::rgb(0xE6, 0xF6, 0xFF),
+        text: Color::rgb(0x0B, 0x1D, 0x33),
+        marquee_color: Color::rgb(0x18, 0xA0, 0xF0),
+        use_accent: false,
+        title_bar_style: TitleBarStyle::AeroGlass,
+        title_color_source: TitleColorSource::Custom,
+        title_fill_color: Color::rgb(0x12, 0x7C, 0xE8),
+        title_fill_end: Color::rgb(0x2E, 0xC4, 0xFF),
+        title_text_source: TitleTextSource::Custom,
+        title_text_color: Color::rgb(0xFF, 0xFF, 0xFF),
+        title_text_effect: TitleTextEffect::DropShadow,
+        title_divider: true,
+        frame_style: FrameStyle::GlassBevel,
+        corner_rounding: CornerRounding::TopOnly,
+        surface_sheen: 72,
+        scroll_bar_style: ScrollBarStyle::Aero,
+        scroll_bar_width: ScrollBarWidth::Classic,
+        scroll_bar_shape: ScrollBarShape::Rounded,
+        scroll_bar_source: ScrollBarColor::Custom,
+        scroll_bar_color: Color::rgb(0x96, 0xD8, 0xFF),
+        scroll_bar_opacity: 86,
+        scroll_bar_track_color: Some(Color::rgba(0xE6, 0xF7, 0xFF, 0x98)),
+        scroll_bar_arrows: true,
+        control_style: ControlStyle::Aero,
+        hover_fill_color: Some(Color::rgba(0xB8, 0xEA, 0xFF, 0x82)),
+        selected_fill_color: Some(Color::rgba(0x64, 0xC8, 0xFF, 0xA0)),
+        check_box_color: Some(Color::rgb(0x32, 0xB8, 0x28)),
+        ..Theme::default()
+    };
+    look
 }
 
 fn windows_95_98() -> SpaceLook {

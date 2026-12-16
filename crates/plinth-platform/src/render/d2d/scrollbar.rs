@@ -2,7 +2,7 @@
 //! `FlatTracked`, `Aero`, `Luna`, and `Classic3D`).
 
 use plinth_core::Rect;
-use plinth_core::theme::{Color, ScrollBarShape, ScrollBarStyle};
+use plinth_core::theme::{Color, ScrollBarShape, ScrollBarStyle, percent_to_alpha};
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows_numerics::Vector2;
 
@@ -21,9 +21,9 @@ const LUNA_THUMB_HOVER: Color = Color::rgb(0xD2, 0xE2, 0xFB);
 const LUNA_GRIP: Color = Color::rgb(0x5B, 0x82, 0xB8);
 const LUNA_ARROW: Color = Color::rgb(0x2F, 0x4E, 0x7A);
 const AERO_TRACK_TOP: Color = Color::rgba(0xF5, 0xF7, 0xFA, 210);
-const AERO_THUMB_BORDER: Color = Color::rgba(0x3C, 0x7F, 0xB1, 215);
-const AERO_THUMB_TOP: Color = Color::rgb(0xE8, 0xF2, 0xFC);
-const AERO_THUMB_MID: Color = Color::rgb(0xC4, 0xDB, 0xF2);
+const AERO_THUMB_BORDER: Color = Color::rgba(0x3C, 0x7F, 0xB1, 185);
+const AERO_THUMB_TOP: Color = Color::rgb(0xEC, 0xF5, 0xFF);
+const AERO_THUMB_MID: Color = Color::rgb(0xC2, 0xDC, 0xF4);
 const AERO_ARROW: Color = Color::rgb(0x2E, 0x44, 0x5E);
 const FLAT_HOVER_BOOST: u8 = 45;
 const FLAT_PRESS_BOOST: u8 = 85;
@@ -150,22 +150,46 @@ unsafe fn draw_flat_tracked(ctx: DrawContext, bar: &ScrollBarVisual) {
 unsafe fn draw_aero(ctx: DrawContext, bar: &ScrollBarVisual) {
     let full = full_bar_rect(bar);
     let thumb = inset(to_rect_f(bar.thumb), 1.0);
+    let thumb_alpha = percent_to_alpha(bar.opacity).max(160);
     // SAFETY: caller guarantees `BeginDraw`/`EndDraw`.
     unsafe {
         ctx.brush.SetColor(&color_f(
-            bar.track_color.mix_rgb(AERO_TRACK_TOP, 96).with_alpha(225),
+            bar.track_color
+                .mix_rgb(AERO_TRACK_TOP, 72)
+                .with_alpha(bar.track_color.a),
         ));
         ctx.target.FillRectangle(&full, ctx.brush);
+        ctx.brush
+            .SetColor(&color_f(Color::rgba(255, 255, 255, 145)));
+        if bar.vertical {
+            ctx.target.DrawLine(
+                Vector2::new(full.left + 0.5, full.top),
+                Vector2::new(full.left + 0.5, full.bottom),
+                ctx.brush,
+                1.0,
+                None,
+            );
+        } else {
+            ctx.target.DrawLine(
+                Vector2::new(full.left, full.top + 0.5),
+                Vector2::new(full.right, full.top + 0.5),
+                ctx.brush,
+                1.0,
+                None,
+            );
+        }
         let (g_start, g_end) = gradient_axis(thumb, !bar.vertical);
         let top = if bar.hover_thumb || bar.pressed_thumb {
-            Color::rgb(255, 255, 255)
+            Color::rgba(255, 255, 255, thumb_alpha)
         } else {
-            AERO_THUMB_TOP
+            AERO_THUMB_TOP.with_alpha(thumb_alpha)
         };
         let bottom = if bar.pressed_thumb {
-            AERO_THUMB_MID.mix_rgb(AERO_THUMB_BORDER, 70)
-        } else {
             AERO_THUMB_MID
+                .mix_rgb(AERO_THUMB_BORDER, 70)
+                .with_alpha(thumb_alpha)
+        } else {
+            AERO_THUMB_MID.with_alpha(thumb_alpha)
         };
         fill_linear_gradient(
             ctx.target,
@@ -192,9 +216,9 @@ unsafe fn draw_aero(ctx: DrawContext, bar: &ScrollBarVisual) {
             let rf = to_rect_f(rect);
             if hovered || pressed {
                 let glow = if pressed {
-                    AERO_THUMB_MID
+                    AERO_THUMB_MID.with_alpha(thumb_alpha)
                 } else {
-                    AERO_THUMB_TOP
+                    AERO_THUMB_TOP.with_alpha(thumb_alpha)
                 };
                 ctx.brush.SetColor(&color_f(glow));
                 ctx.target.FillRectangle(&rf, ctx.brush);
