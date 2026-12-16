@@ -9,6 +9,11 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- **Standardized theming engine and Windows OS-era themes (D55)**:
+  - Exposed orthogonal look primitives across title bars, outer frames, top-only vs all-corner rounding, surface sheen, control styles, selection highlight rounding, and tracked/classic scroll bars (`Theme` and `.plinth-theme.toml`, with Settings controls under Theme & colors, Background, and Border & shadow).
+  - Added six built-in Windows OS-era themes listed first in Settings > Look > Theme and accepted by `--verb apply-theme`: **Windows 11**, **Windows 10**, **Windows 8**, **Windows Vista**, **Windows XP** (Luna Blue), and **Windows 95–98**.
+  - Added classic and tracked scroll bar styles with clickable end arrow buttons and a **Classic** width preset.
+  - Added `title_height` and optional per-space `Typography` to `SpaceLook` so spaces with different era themes render simultaneously with their own title bar heights and fonts, and extended `.plinth-theme.toml` with optional `animations` and workspace `defaults`.
 - Drag a space's vertical or horizontal scroll bar, or click along its
   track to move one page without selecting the item underneath.
 - **Auto-hide scroll bar**: a new toggle under Settings > Look > Background >

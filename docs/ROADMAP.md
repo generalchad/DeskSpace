@@ -1764,6 +1764,28 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Scope.* Each request covers the reviewed items once. It never enables
     incoming-file rules (D41) or shared-device cleanup (D48).
 
+- **D55. Standardized theming engine and Windows OS-era presets (2026-12-16, maintainer)** (`F-24`, `F-58`, M3).
+  - *Composable primitives.* Every visual aspect of a space is expressed as
+    orthogonal `#[serde(default)]` primitives on `Theme` (`theme/chrome.rs`:
+    title bar fill/alignment/effect/divider, outer frame style, corner
+    rounding including `CornerRounding::TopOnly`, surface sheen, scroll bar
+    style/arrows/track, and control style for item highlights, checkboxes,
+    inline edits, tabs, and headers). Direct2D paints them cleanly without
+    special-case theme-name checks (`d2d/frame.rs`, `d2d/scrollbar.rs`), and
+    `ZoomBar` follows the active space or global theme while Settings, Debug,
+    and menus stay native to `ui_mode`.
+  - *Per-space look & fonts.* `SpaceLook` carries `title_height` (synced with
+    `GridSpec::title_height` on All spaces) and optional per-space
+    `Typography` so spaces styled from different OS eras render simultaneously
+    with their own title, label, Details, and zoom fonts (`text_for`).
+  - *Built-in OS themes and theme packs.* Six compiled-in presets in
+    `BUILTIN_THEMES` (`theme/presets.rs`) cover Windows 11, Windows 10,
+    Windows 8, Windows Vista, Windows XP (Luna Blue), and Windows 95–98.
+    `ThemeFile` adds optional `animations` and `ThemeDefaults` (applied on All
+    spaces and reverted on Cancel), lists `ThemeFile::builtins()` before user
+    files in Settings, and resolves built-in names alongside paths via
+    `ThemeFile::resolve` for `--verb apply-theme`.
+
 ## 3. Guiding principles
 
 - **Keep the domain pure.** All new behavior is a `Command` variant in
@@ -2353,7 +2375,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-21 | Event-driven auto-consolidate rules for incoming desktop icons | M7 | Open; decided in D41 (`TASKS.md` C29) |
 | F-22 | Exclude rules / filters | M7 | Partial: lens filters are done, check pending (`TASKS.md` V: W35); rules for normal spaces are open; decided in D18 |
 | F-23 | Keyboard navigation | M7 | Partial: within one space (`TASKS.md` G1, G3; check pending); between spaces open |
-| F-24 | Appearance: color, translucency, blur | M1, M3 | Done, globally and per space (a customized space has its own copy of every look setting); border thickness and color and drawn shadows (D15) built 2026-10-19, check pending (`TASKS.md` section V, "Border settings", "Drawn shadows") |
+| F-24 | Appearance: color, translucency, blur, OS-era chrome | M1, M3 | Done, globally and per space (a customized space has its own copy of every look setting, including chrome primitives, title height, classic/tracked scroll bars, and optional space fonts, D55); border thickness and color and drawn shadows (D15) built 2026-10-19, checks pending (`TASKS.md` section V, "Border settings", "Drawn shadows", "Windows OS-era themes (D55)") |
 | F-25 | Icon size | M3 | Done (50-200 %, jumbo icons, per-monitor DPI, per-space 16–256 px; Ctrl+wheel per D9 and D52 / F-101); check pending (`TASKS.md` V: F13, Display, C59) |
 | F-26 | Grid density | M3 | Done (icon spacing and edge padding) |
 | F-27 | Label style | M3 | Done (lines, size, shadow mode) |
@@ -2387,7 +2409,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-55 | "Add files…": pick files to add to a space | M3 | Done; check pending (`TASKS.md` V: L6) |
 | F-56 | Explorer "Send to" / "Add to a Plinth space" entry | M3, M8 | Deferred; needs an instance hand-off and, for the Windows 11 menu, M8 item 4 |
 | F-57 | Zoom pop-up: icon percentage or view name with zoom out, zoom in, and Reset (space-anchored for spaces, top-center for desktop) | M3 | Built (space-anchored update per D52 / F-101); check pending (`TASKS.md` V: C59) |
-| F-58 | Theme files: save, load, and share a look | M3 | Done: the `.plinth-theme.toml` format, the save/load dialogs, and the Colors page's Save theme, Load theme, and Themes list; check pending (`TASKS.md` section V: C10c) |
+| F-58 | Theme files: save, load, and share a look | M3 | Done: the `.plinth-theme.toml` format (with optional space fonts, animations, and `ThemeDefaults`, D55), save/load dialogs, 6 compiled-in OS themes listed in Settings, and `ThemeFile::resolve` for `--verb apply-theme`; checks pending (`TASKS.md` section V: C10c, "Windows OS-era themes (D55)") |
 | F-59 | Scripting verbs for the running instance (out-of-process extension point) | M7 | Partial: `--verb` over `WM_COPYDATA` with `show`, `hide`, `new-space`, and `settings`, which `--show`, `--new-space`, and `--settings` now use, `apply-theme` (F-58), and the settings backup verbs (F-99); checks pending (`TASKS.md` V: N5c, N5d hide, N5d settings, N5d apply-theme, C57c); README's Scripting section shows them; decided in D46 (R16) |
 | F-60 | Translation: the UI follows the Windows display language, with a Language override | M9 | Open; format decided in D20, the rest of the design is `TASKS.md` R18 |
 | F-61 | Debug window (`--debug`): live log console, test-space tools, diagnostics, and simulations | Tooling | Built; awaiting on-screen check (`TASKS.md` section V, X4-X20 and extras) |

@@ -170,13 +170,14 @@ area**, so moving a space never touches its items.
 A space stores a reference to its icon (`SpaceIcon`, `icon.rs`), not the
 picture; it is resolved when the space is drawn (S7).
 
-A space follows the global `Theme` and grid spacing until it is customized.
-`SpaceLook` is its own copy of every look setting: the whole theme (its
-`ui_mode` unused) plus the grid's icon spacing and edge padding. It is seeded
-from the global settings (`SpaceLook::from_global`) the first time and kept
-when customization is turned off, so turning it back on restores it.
-`active_look()`, `theme(global)`, and `grid(global)` resolve what a space is
-drawn with.
+A space follows the global `Theme`, grid spacing, and typography until it is
+customized. `SpaceLook` is its own copy of every look setting: the whole theme
+(`ui_mode` unused, with composable chrome primitives in `theme/chrome.rs` and
+compiled-in presets in `theme/presets.rs`) plus icon spacing, edge padding,
+`title_height`, and optional per-space `Typography`. It is seeded from the
+global settings (`SpaceLook::from_global`) the first time and kept when
+customization is turned off, so turning it back on restores it. `active_look()`,
+`theme(global)`, and `grid(global)` resolve what a space is drawn with.
 
 Files from before `look` stored per-space `opacity`, `tint`, `text`, and
 `icon_size`. They are still read (private, never written), and
@@ -722,12 +723,15 @@ default in `Default`.
   `pack::list` reads only headers, sorted by name, and skips a file that does
   not read. `pack_dir(kind)` is a folder beside the config, so a scratch
   `--config` has its own.
-- `ThemeFile` (`theme_file.rs`, F-58) is the shared-look pack: the header
-  and a `[look]` table holding a `SpaceLook`. Missing fields default,
-  out-of-range values clamp on load, and unknown keys are ignored. The theme
-  page uses the file dialogs (C10b) to save and load one, and lists the
-  folder's files when the window opens (C10c). A word this build does not know in an enum field, in a theme file or
-  the config, loads as that field's default through
+- `ThemeFile` (`theme_file.rs`, F-58, D55) is the shared-look pack: the header,
+  a `[look]` table holding a `SpaceLook` (including `title_height` and optional
+  per-space `typography`), and optional `animations` and `ThemeDefaults`
+  applied on All spaces. Missing fields default, out-of-range values clamp on
+  load, and unknown keys are ignored. Settings prepends `ThemeFile::builtins()`
+  ahead of user theme files, uses file dialogs (C10b) to save and load packs,
+  and `--verb apply-theme` accepts built-in names or paths through
+  `ThemeFile::resolve`. A word this build does not know in an enum field, in a
+  theme file or the config, loads as that field's default through
   `plinth_core::lenient::known_or_default`, so a file from a newer build
   still opens; a value of the wrong type still fails the file.
 - `SettingsBackup` (`settings_backup.rs`, F-99, D50) is the settings pack:
