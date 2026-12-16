@@ -1695,7 +1695,10 @@ section numbers stable.
   every entry whose `modified` changed. Nothing watches the files in spaces,
   so one whose icon changed in place outside Plinth keeps the old one.
 - **The scroll indicators are display-only.** A Details space whose columns
-  pass its edge has a second one along the bottom (`scroll_thumb_x`). Spaces
+  pass its edge has a second one along the bottom (`scroll_thumb_x`). Each
+  keeps the same gap at both ends of its track (`thumb_track_margin`), and
+  the rows' one starts below the Details header, so it sits evenly between
+  the header's line and the bottom or the status bar's line. Spaces
   scroll with the wheel, Home/End/PageUp/PageDown, and by keeping a
   keyboard-selected item in view, but the indicators cannot be dragged, and
   wheel events need Windows' "scroll inactive windows" setting.

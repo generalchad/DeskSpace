@@ -298,8 +298,10 @@ pub(crate) fn title_tip(
     })
 }
 
-/// Keeps the scroll indicator's far end clear of the rounded corner.
-pub(super) fn thumb_end_margin(corner_radius: i32) -> i32 {
+/// The gap at each end of a scroll indicator's track: enough to clear the
+/// rounded corner at its far end, and the same at its near end, so the bar
+/// sits evenly between the lines or edges it runs between.
+pub(super) fn thumb_track_margin(corner_radius: i32) -> i32 {
     SCROLL_THUMB_MARGIN + corner_radius / 2
 }
 
@@ -324,14 +326,15 @@ pub(super) fn scroll_thumb(
         return None;
     }
     let extent = layout.extent();
-    let end_margin = thumb_end_margin(corner_radius);
-    // The bar starts below the title bar (and any open filter bar) and stops at
-    // the content's bottom, which the status bar may raise.
+    let margin = thumb_track_margin(corner_radius);
+    // The bar starts below the title bar (and any open filter bar) and the
+    // Details header, and stops at the content's bottom, which the status bar
+    // may raise.
     let content_bottom = content.bottom() - space.rect().y;
     match layout.axis() {
         ScrollAxis::Vertical => {
-            let track_top = (content.y - space.rect().y) + SCROLL_THUMB_MARGIN;
-            let track_height = content_bottom - end_margin - track_top;
+            let track_top = (content.y - space.rect().y) + layout.header_height() + margin;
+            let track_height = content_bottom - margin - track_top;
             if track_height <= 0 {
                 return None;
             }
@@ -345,14 +348,14 @@ pub(super) fn scroll_thumb(
             ))
         }
         ScrollAxis::Horizontal => {
-            let track_width = viewport - SCROLL_THUMB_MARGIN - end_margin;
+            let track_width = viewport - margin * 2;
             if track_width <= 0 {
                 return None;
             }
             let (offset, thumb_width) =
                 thumb_span(track_width, viewport, extent, scroll, max_scroll);
             Some(Rect::new(
-                (content.x - space.rect().x) + SCROLL_THUMB_MARGIN + offset,
+                (content.x - space.rect().x) + margin + offset,
                 content_bottom - SCROLL_THUMB_MARGIN - SCROLL_THUMB_WIDTH,
                 thumb_width,
                 SCROLL_THUMB_WIDTH,

@@ -13,6 +13,9 @@ Notable changes to Plinth, newest first. The format follows
   edges, as Explorer's do: in Details the first row sits right under the
   column header, and the files start at the left edge. The icon views keep
   the **Edge padding** setting.
+- A space's scroll bar keeps the same gap at both ends. In Details it starts
+  below the column header instead of running across it, and sits as far
+  below the header's line as above the bottom or the status bar's line.
 
 ## [0.4.2] - 2026-12-14
 

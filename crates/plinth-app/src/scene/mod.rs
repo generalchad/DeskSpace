@@ -602,7 +602,7 @@ fn contrast_shadow(text: Color) -> Color {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::chrome::{
-        BACK_BUTTON_GAP, SCROLL_THUMB_MARGIN, SCROLL_THUMB_WIDTH, thumb_end_margin,
+        BACK_BUTTON_GAP, SCROLL_THUMB_MARGIN, SCROLL_THUMB_WIDTH, thumb_track_margin,
         title_icon_rect_after,
     };
     use super::details::tests::two_column_details;
@@ -1022,6 +1022,11 @@ pub(crate) mod tests {
             space.rect().height - SCROLL_THUMB_MARGIN - SCROLL_THUMB_WIDTH
         );
         assert!(thumb.width > thumb.height);
+        assert_eq!(
+            thumb.x,
+            thumb_track_margin(theme.effective_corner_radius() as i32),
+            "as far from the left edge as its far end is from the right"
+        );
     }
 
     #[test]
@@ -1978,11 +1983,13 @@ pub(crate) mod tests {
             .scroll_thumb
             .unwrap()
         };
+        let margin = thumb_track_margin(theme.effective_corner_radius() as i32);
         let (start, end) = (thumb(0), thumb(max));
-        assert_eq!(start.y, tall.title_height + SCROLL_THUMB_MARGIN);
+        assert_eq!(start.y - tall.title_height, margin, "below the title bar");
         assert_eq!(
-            end.bottom(),
-            tall.rect().height - thumb_end_margin(theme.effective_corner_radius() as i32)
+            tall.rect().height - end.bottom(),
+            margin,
+            "as far above the bottom"
         );
         assert_eq!(start.right(), tall.rect().width - SCROLL_THUMB_MARGIN);
 
@@ -2072,14 +2079,12 @@ pub(crate) mod tests {
         let wide = details_space_of(360, Some(300));
         let start = thumb_x(&wide, 0).expect("the columns pass the edge");
         let end = thumb_x(&wide, i32::MAX).expect("clamped, not hidden");
+        let margin = thumb_track_margin(theme.effective_corner_radius() as i32);
         assert_eq!(start.height, SCROLL_THUMB_WIDTH);
-        assert_eq!(start.x, SCROLL_THUMB_MARGIN);
+        assert_eq!(start.x, margin);
         assert!(end.x > start.x);
         assert_eq!(start.width, end.width);
-        assert_eq!(
-            end.right(),
-            wide.content_rect().width - thumb_end_margin(theme.effective_corner_radius() as i32),
-        );
+        assert_eq!(end.right(), wide.content_rect().width - margin);
         assert_eq!(
             start.y,
             wide.content_rect().bottom() - wide.rect().y - SCROLL_THUMB_MARGIN - SCROLL_THUMB_WIDTH
@@ -2091,6 +2096,50 @@ pub(crate) mod tests {
             "the columns fit"
         );
         assert_eq!(thumb_x(&list_space(), 0), None, "not a Details view");
+    }
+
+    #[test]
+    fn the_rows_thumb_sits_as_far_below_the_details_header_as_above_the_status_bar() {
+        let theme = Theme::default();
+        let mut desktop = Desktop::new();
+        let id = crate::fixtures::create_space(&mut desktop, "Rows", Rect::new(0, 0, 360, 200));
+        crate::fixtures::apply(&mut desktop, Command::KeepSize { id });
+        for index in 0..20 {
+            crate::fixtures::add_item(&mut desktop, id, &format!("C:/missing/{index}.txt"));
+        }
+        let view = SpaceView {
+            status_bar: true,
+            ..SpaceView::default().with_mode(ViewMode::Details)
+        };
+        crate::fixtures::apply(&mut desktop, Command::SetSpaceView { id, view });
+        let space = desktop.space(id).unwrap().clone();
+        let scene = |scroll| {
+            space_scene(
+                &space,
+                surface_look(&theme, &theme.palette(true)),
+                ViewState {
+                    scroll,
+                    ..ViewState::default()
+                },
+                &mut IconCache::new(),
+            )
+        };
+        let top = scene(0);
+        // The header's line is its last row and the status bar's its first,
+        // so the clear rows are counted from the header's bottom and up from
+        // the content's bottom.
+        let header_bottom = space.title_height + top.details.as_ref().unwrap().header_height;
+        let content_bottom = space.content_rect().bottom() - space.rect().y;
+        assert!(space.status_bar_height() > 0);
+        let margin = thumb_track_margin(theme.effective_corner_radius() as i32);
+        let start = top.scroll_thumb.expect("the rows pass the bottom");
+        let end = scene(100_000).scroll_thumb.expect("clamped, not hidden");
+        assert_eq!(start.y - header_bottom, margin, "below the header's line");
+        assert_eq!(
+            content_bottom - end.bottom(),
+            margin,
+            "as far above the status bar's line"
+        );
     }
 
     #[test]
