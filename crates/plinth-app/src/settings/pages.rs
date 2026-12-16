@@ -91,8 +91,7 @@ const PRIVACY_NOTE: &str = "Privacy mode hides what All spaces > Privacy chooses
      screen capture, the space still shows on your screen but not in screenshots or \
      screen shares.";
 
-/// A space's two Privacy switches (D34), which its View page's Privacy card
-/// edits.
+/// The two switches on a space’s Privacy page.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct PrivacyFlags {
     pub(super) privacy: bool,
@@ -108,8 +107,7 @@ impl PrivacyFlags {
     }
 }
 
-/// The Privacy card of a space's View page. A space masks as it is told at
-/// once, so an edit restyles it.
+/// A change on the Privacy page restyles the selected space at once.
 pub(super) const SPACE_PRIVACY_SETTINGS: &[Setting<PrivacyFlags>] = &[
     Setting {
         id: field::PRIVACY_MODE,

@@ -167,7 +167,7 @@ pub struct Session {
     /// is enabled on the Folder page only for them.
     pub onedrive_lenses: HashSet<SpaceId>,
     /// Privacy mode for every space, the app's session-only switch (D34),
-    /// synced before each form build so General shows it.
+    /// synced before each form build for All spaces → Privacy.
     pub global_privacy: bool,
     pub dirty: bool,
     /// The scope being edited.
