@@ -615,7 +615,9 @@ beside it.
   paints a 1/4-scale Gaussian-blurred slice of the monitor wallpaper
   (`win32/wallpaper.rs`, `render/wallpaper.rs`) with luminosity stabilization
   and the space's tint, falling back to solid tint when Windows' Transparency
-  effects are off.
+  effects are off. The painter prepares Mica before opening the composition
+  surface. A wallpaper query can dispatch another space's paint, and the
+  shared composition device allows only one active draw at a time.
 - Enums serialize snake_case. Old spellings still load: `Backdrop::Blur`
   accepts `"mica"`, `corner_radius` reads `corners = "round" | "small" |
   "square"` ("round" and unknown strings load as 8 px, `corner::WINDOWS`), and

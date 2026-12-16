@@ -79,19 +79,32 @@ pub(crate) fn snapshot() -> Option<Rc<WallpaperCache>> {
     if transparency_enabled() == Some(false) {
         return None;
     }
-    if let Some(existing) = CACHE.with(|cell| cell.borrow().clone()) {
-        return Some(existing);
+    snapshot_with(read_wallpaper).unwrap_or_else(|error| {
+        tracing::debug!(%error, "wallpaper blur bake unavailable; falling back to tint");
+        None
+    })
+}
+
+fn snapshot_with(
+    read: impl FnOnce() -> Result<WallpaperSource, PlatformError>,
+) -> Result<Option<Rc<WallpaperCache>>, PlatformError> {
+    let cached = || CACHE.with(|cell| cell.borrow().clone());
+    if let Some(existing) = cached() {
+        return Ok(Some(existing));
     }
     let generation = GENERATION.with(Cell::get);
-    let baked = match bake_all(generation) {
-        Ok(cache) => Rc::new(cache),
-        Err(error) => {
-            tracing::debug!(%error, "wallpaper blur bake unavailable; falling back to tint");
-            return None;
-        }
-    };
+    let source = read();
+    // The shell can pump WM_PAINT during the read. Reuse a nested paint's
+    // bake and never publish a snapshot invalidated during the call.
+    if let Some(existing) = cached() {
+        return Ok(Some(existing));
+    }
+    if generation != GENERATION.with(Cell::get) {
+        return Ok(None);
+    }
+    let baked = Rc::new(bake_all(source?, generation)?);
     CACHE.with(|cell| *cell.borrow_mut() = Some(baked.clone()));
-    Some(baked)
+    Ok(Some(baked))
 }
 
 /// Drops the cached wallpaper buffers and advances the generation so the next
@@ -101,10 +114,16 @@ pub(crate) fn invalidate() {
     GENERATION.with(|generation| generation.set(generation.get().wrapping_add(1).max(1)));
 }
 
-fn bake_all(generation: u64) -> Result<WallpaperCache, PlatformError> {
+struct WallpaperSource {
+    position: WallpaperPosition,
+    bg_color: Color,
+    monitors: Vec<(Rect, u32, String)>,
+}
+
+fn read_wallpaper() -> Result<WallpaperSource, PlatformError> {
     // SAFETY: `IDesktopWallpaper` and `GetDpiForMonitor` run on the UI STA
     // thread; every returned `PWSTR` is freed immediately via `take_pwstr`.
-    let (position, bg_color, raw) = unsafe {
+    unsafe {
         let dw: IDesktopWallpaper = CoCreateInstance(&DesktopWallpaper, None, CLSCTX_ALL)?;
         let position = match dw.GetPosition().unwrap_or(DWPOS_FILL) {
             DWPOS_CENTER => WallpaperPosition::Center,
@@ -154,9 +173,20 @@ fn bake_all(generation: u64) -> Result<WallpaperCache, PlatformError> {
             };
             raw.push((rect, dpi, path));
         }
-        (position, colorref_to_color(bg), raw)
-    };
+        Ok(WallpaperSource {
+            position,
+            bg_color: colorref_to_color(bg),
+            monitors: raw,
+        })
+    }
+}
 
+fn bake_all(source: WallpaperSource, generation: u64) -> Result<WallpaperCache, PlatformError> {
+    let WallpaperSource {
+        position,
+        bg_color,
+        monitors: raw,
+    } = source;
     let has_image = raw.iter().any(|(_, _, path)| !path.is_empty());
     if !has_image {
         return Ok(WallpaperCache {
@@ -409,6 +439,40 @@ fn take_pwstr(ptr: PWSTR) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn solid_wallpaper() -> WallpaperSource {
+        WallpaperSource {
+            position: WallpaperPosition::Fill,
+            bg_color: Color::rgb(12, 34, 56),
+            monitors: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn nested_mica_paints_share_one_bake() {
+        invalidate();
+        let mut nested = None;
+        let outer = snapshot_with(|| {
+            nested = snapshot_with(|| Ok(solid_wallpaper()))?;
+            Ok(solid_wallpaper())
+        })
+        .unwrap()
+        .unwrap();
+        assert!(Rc::ptr_eq(&outer, &nested.unwrap()));
+        invalidate();
+    }
+
+    #[test]
+    fn invalidation_during_a_shell_read_discards_the_stale_wallpaper() {
+        invalidate();
+        let stale = snapshot_with(|| {
+            invalidate();
+            Ok(solid_wallpaper())
+        })
+        .unwrap();
+        assert!(stale.is_none());
+        assert!(CACHE.with(|cell| cell.borrow().is_none()));
+    }
 
     #[test]
     fn invalidate_clears_cache_and_advances_generation() {

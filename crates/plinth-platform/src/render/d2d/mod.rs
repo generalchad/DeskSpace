@@ -298,6 +298,7 @@ impl Painter {
     ) -> Result<(), PlatformError> {
         let graphics = graphics()?;
         let (resources, brush) = self.canvas.ensure(&graphics, hwnd)?;
+        self.backdrop.prepare(&resources, frame.backdrop);
         let text = graphics.text_for(
             prepared.scene.metrics.text_dpi,
             prepared.scene.typography.as_ref(),

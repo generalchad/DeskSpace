@@ -63,6 +63,7 @@ pub(crate) fn render_snapshot(
             brush: &brush,
         };
         let mut scratch = Painter::new();
+        scratch.backdrop.prepare(&target, frame.backdrop);
         scratch.mask_icons(&target, prepared);
 
         target.BeginDraw();

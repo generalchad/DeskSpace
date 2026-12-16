@@ -15,7 +15,7 @@ use windows::Win32::Graphics::Direct2D::{
 use windows_numerics::{Matrix3x2, Vector2};
 
 use crate::render::wallpaper::slice_rects;
-use crate::win32::wallpaper::WallpaperCache;
+use crate::win32::wallpaper;
 
 use super::frame::{fill_body_shape, fill_linear_gradient};
 use super::geometry::{bitmap_properties, color_f, fill_rounded, rect_f};
@@ -36,17 +36,20 @@ const MICA_LIGHT_VEIL: Color = Color::rgba(0xF3, 0xF3, 0xF3, 165);
 #[derive(Default)]
 pub(super) struct BackdropCache {
     noise: Option<ID2D1BitmapBrush>,
+    mica: Option<Mica>,
+}
+
+struct Mica {
     layer: Option<ID2D1Layer>,
-    wallpaper_gen: u64,
+    generation: u64,
+    bg_color: Color,
     wallpapers: Vec<(Rect, (u32, u32), ID2D1Bitmap)>,
 }
 
 impl BackdropCache {
     pub(super) fn release(&mut self) {
         self.noise = None;
-        self.layer = None;
-        self.wallpaper_gen = 0;
-        self.wallpapers.clear();
+        self.mica = None;
     }
 
     fn noise_brush(&mut self, target: &ID2D1RenderTarget) -> Option<ID2D1BitmapBrush> {
@@ -88,21 +91,26 @@ impl BackdropCache {
         Some(brush)
     }
 
-    fn layer(&mut self, target: &ID2D1RenderTarget) -> Option<ID2D1Layer> {
-        if let Some(layer) = &self.layer {
-            return Some(layer.clone());
-        }
-        // SAFETY: `target` is a live Direct2D render target on this thread.
-        let layer = unsafe { target.CreateLayer(None) }.ok()?;
-        self.layer = Some(layer.clone());
-        Some(layer)
-    }
-
-    fn sync_wallpapers(&mut self, target: &ID2D1RenderTarget, cache: &WallpaperCache) {
-        if self.wallpaper_gen == cache.generation {
+    /// Query the shell before BeginDraw. Creating IDesktopWallpaper can dispatch
+    /// another space's WM_PAINT, and two active draws on one composition
+    /// graphics device fail with 0x80131509.
+    /// https://learn.microsoft.com/en-us/windows/apps/develop/composition/composition-native-interop
+    pub(super) fn prepare(&mut self, target: &ID2D1RenderTarget, backdrop: Backdrop) {
+        if backdrop != Backdrop::Wallpaper {
             return;
         }
-        self.wallpapers.clear();
+        let Some(cache) = wallpaper::snapshot() else {
+            self.mica = None;
+            return;
+        };
+        if self
+            .mica
+            .as_ref()
+            .is_some_and(|mica| mica.generation == cache.generation)
+        {
+            return;
+        }
+        let mut wallpapers = Vec::with_capacity(cache.monitors.len());
         for mon in &cache.monitors {
             if mon.width == 0 || mon.height == 0 || mon.pixels.is_empty() {
                 continue;
@@ -121,11 +129,15 @@ impl BackdropCache {
                 )
             };
             if let Ok(bitmap) = bitmap {
-                self.wallpapers
-                    .push((mon.rect, (mon.width, mon.height), bitmap));
+                wallpapers.push((mon.rect, (mon.width, mon.height), bitmap));
             }
         }
-        self.wallpaper_gen = cache.generation;
+        self.mica = Some(Mica {
+            layer: None,
+            generation: cache.generation,
+            bg_color: cache.bg_color,
+            wallpapers,
+        });
     }
 }
 
@@ -174,8 +186,8 @@ impl Painter {
                     }
                 }
                 Backdrop::Wallpaper => {
-                    if let Some(cache) = crate::win32::wallpaper::snapshot() {
-                        self.draw_mica(ctx, frame, tint, radius, size, &cache);
+                    if let Some(mica) = &mut self.backdrop.mica {
+                        mica.draw(ctx, frame, tint, radius, size);
                     } else if !frame.opaque {
                         fill_body_shape(
                             target,
@@ -198,17 +210,26 @@ impl Painter {
             }
         }
     }
+}
+
+impl Mica {
+    fn layer(&mut self, target: &ID2D1RenderTarget) -> Option<&ID2D1Layer> {
+        if self.layer.is_none() {
+            // SAFETY: `target` is a live Direct2D render target on this thread.
+            self.layer = unsafe { target.CreateLayer(None) }.ok();
+        }
+        self.layer.as_ref()
+    }
 
     /// # Safety
     /// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
-    unsafe fn draw_mica(
+    unsafe fn draw(
         &mut self,
         ctx: DrawContext,
         frame: PaintFrame,
         tint: Color,
         radius: f32,
         (width, height): (f32, f32),
-        cache: &WallpaperCache,
     ) {
         let DrawContext {
             graphics,
@@ -217,7 +238,6 @@ impl Painter {
             ..
         } = ctx;
         let whole = rect_f(0.0, 0.0, width, height);
-        self.backdrop.sync_wallpapers(target, cache);
         let win_rect = Rect::new(
             frame.screen_origin.x,
             frame.screen_origin.y,
@@ -228,7 +248,7 @@ impl Painter {
         // SAFETY: caller is inside BeginDraw/EndDraw on `target`.
         unsafe {
             let pushed = if radius > 0.0
-                && let Some(layer) = self.backdrop.layer(target)
+                && let Some(layer) = self.layer(target)
                 && let Ok(geom) = graphics
                     .d2d
                     .CreateRoundedRectangleGeometry(&D2D1_ROUNDED_RECT {
@@ -245,7 +265,7 @@ impl Painter {
                     opacityBrush: ManuallyDrop::new(None),
                     layerOptions: D2D1_LAYER_OPTIONS_NONE,
                 };
-                target.PushLayer(&params, &layer);
+                target.PushLayer(&params, layer);
                 drop(ManuallyDrop::into_inner(params.geometricMask));
                 drop(ManuallyDrop::into_inner(params.opacityBrush));
                 true
@@ -253,9 +273,9 @@ impl Painter {
                 false
             };
 
-            brush.SetColor(&color_f(cache.bg_color));
+            brush.SetColor(&color_f(self.bg_color));
             target.FillRectangle(&whole, brush);
-            for (mon_rect, bmp_size, bmp) in &self.backdrop.wallpapers {
+            for (mon_rect, bmp_size, bmp) in &self.wallpapers {
                 let Some((dst, src)) = slice_rects(win_rect, *mon_rect, *bmp_size) else {
                     continue;
                 };

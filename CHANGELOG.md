@@ -44,6 +44,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Fixed
 
+- Switching multiple spaces to a Mica theme such as Adwaita Dark or Paper
+  Light could skip a repaint and log `space paint failed` (`0x80131509`).
 - **Fit to contents** no longer reserves empty icon columns; auto-sized icon
   spaces grow and shrink as items are added or removed.
 - Right-clicking the title or status bar of a scrolled lens or space opens
