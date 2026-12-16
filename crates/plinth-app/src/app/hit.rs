@@ -473,6 +473,7 @@ mod tests {
         let mut app = App::new(Config::new(), store, false);
         let id =
             fixtures::create_space(&mut app.config.desktop, "S", Rect::new(100, 100, 240, 200));
+        fixtures::apply(&mut app.config.desktop, Command::KeepSize { id });
         let item = fixtures::add_item(&mut app.config.desktop, id, "C:/missing/a.txt");
         fixtures::apply(
             &mut app.config.desktop,
@@ -524,7 +525,7 @@ mod tests {
                 view: plinth_core::SpaceView::default().with_mode(plinth_core::ViewMode::List),
             },
         );
-        let items: Vec<ItemId> = (0..7)
+        let items: Vec<ItemId> = (0..8)
             .map(|index| {
                 fixtures::add_item(
                     &mut app.config.desktop,
@@ -534,21 +535,21 @@ mod tests {
             })
             .collect();
         let content = app.config.desktop.space(id).unwrap().content_rect();
-        // Six rows fit the content height, so the seventh item starts the
+        // Seven rows fit the content height, so the eighth item starts the
         // second column, one column step (200 + 2 px) to the right.
-        let second = Point::new(content.x + 214 + 5, content.y + 12 + 5);
+        let second = Point::new(content.x + 202 + 5, content.y + 5);
         assert_eq!(
             app.surface_item_at(Surface::Space(id), second),
-            Some(items[6])
+            Some(items[7])
         );
         let layout = app.view_layout(id).unwrap();
         let max = layout.max_scroll(content.size());
         app.view_cache.set_scroll(id, max);
-        let cell = layout.scrolled(6, max);
+        let cell = layout.scrolled(7, max);
         let scrolled = Point::new(content.x + cell.x + 5, content.y + cell.y + 5);
         assert_eq!(
             app.surface_item_at(Surface::Space(id), scrolled),
-            Some(items[6]),
+            Some(items[7]),
             "scrolling sideways moves the column under the point"
         );
     }

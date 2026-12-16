@@ -259,7 +259,10 @@ the space goes back to an icon view. Tiles (W21) wraps 48 px icons with three
 lines beside each (name, type, size), and Content (W22) puts one item on each
 full-width row with its labelled date and size on the right and a separator
 between rows. `SpaceView.compact` (W33) switches these views' cells to
-`COMPACT_CELLS`; the icon views keep the look's spacing.
+`COMPACT_CELLS`; the icon views keep the look's spacing. The lists (List,
+Details, Tiles, Content) run to the content's edges, as Explorer's do, so
+Details' first row sits right under its header; only the icon views keep the
+look's edge padding (`ViewMode::edge_padding`).
 `SpaceView.group` groups the items in any view (D18). The stored order stays
 as it is: `App::sync_grouping` derives a `Grouping` (display order and groups,
 with the names from `crate::grouping`), cached behind `GroupingKey`
@@ -1414,7 +1417,7 @@ exact steps, ranges, edge cases, and the code behind them.
   second offset (D24). A row stays as wide as the space; its check box, icon,
   and name move with Name's column (`DetailsView::row_contents`, which the
   painter and the check-box hit test share), and rows and header are clipped
-  at the padding. Starting a rename scrolls back to the first column.
+  at the content's edges. Starting a rename scrolls back to the first column.
 - Ctrl+wheel / `Ctrl++` / `Ctrl+-` / `Ctrl+0`: a focused (last-interacted,
   unfolded) space takes priority over a hovered space or desktop, and clicking the
   empty desktop returns focus there; empty-desktop zoom keeps D9's global

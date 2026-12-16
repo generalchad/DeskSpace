@@ -485,6 +485,20 @@ impl ViewMode {
     pub fn rows_fill_width(self) -> bool {
         matches!(self, Self::Details | Self::Content)
     }
+
+    /// How much of the look's edge `padding` the view keeps around its items:
+    /// none in the lists, which run to the content's edges as Explorer's do,
+    /// and all of it in the icon views.
+    pub fn edge_padding(self, padding: i32) -> i32 {
+        match self {
+            Self::List | Self::Details | Self::Tiles | Self::Content => 0,
+            Self::Icons
+            | Self::ExtraLargeIcons
+            | Self::LargeIcons
+            | Self::MediumIcons
+            | Self::SmallIcons => padding,
+        }
+    }
 }
 
 /// Explorer's fixed icon sizes at 96 DPI (D17). `SmallIcons` is the one an

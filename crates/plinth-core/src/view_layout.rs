@@ -201,7 +201,7 @@ impl ViewMetrics {
         Self {
             cell: Size::new(scaled(cell.0), scaled(cell.1)),
             gap: if gap == 0 { 0 } else { scaled(gap) },
-            padding: grid.padding,
+            padding: view.mode.edge_padding(grid.padding),
             header: if header == 0 { 0 } else { scaled(header) },
             group_header: scaled(cells.group_header),
         }
@@ -1339,11 +1339,9 @@ mod tests {
 
     #[test]
     fn details_rows_run_full_width_under_a_fixed_header() {
-        let grid = GridSpec::default();
-        let padding = grid.padding;
         let metrics = ViewMetrics::for_view(
             &SpaceView::default().with_mode(ViewMode::Details),
-            grid,
+            GridSpec::default(),
             1.0,
             100,
         );
@@ -1356,20 +1354,43 @@ mod tests {
         assert_eq!(
             row,
             Rect::new(
-                padding,
-                NORMAL_CELLS.details_header + padding,
-                360 - padding * 2,
+                0,
+                NORMAL_CELLS.details_header,
+                360,
                 NORMAL_CELLS.details_row
-            )
+            ),
+            "edge to edge, right under the header"
         );
         assert_eq!(layout.rect(1).y, row.y + NORMAL_CELLS.details_row);
         assert_eq!(
             layout.extent(),
-            NORMAL_CELLS.details_header + padding * 2 + 5 * NORMAL_CELLS.details_row
+            NORMAL_CELLS.details_header + 5 * NORMAL_CELLS.details_row
         );
         // The header row itself holds no item.
         assert_eq!(layout.index_at(Point::new(row.center().x, 5)), None);
         assert_eq!(layout.index_at(layout.rect(2).center()), Some(2));
+    }
+
+    #[test]
+    fn the_lists_run_to_the_edges_and_the_icon_views_keep_the_looks_padding() {
+        let grid = GridSpec {
+            padding: 20,
+            ..GridSpec::default()
+        };
+        let padding = |mode| {
+            ViewMetrics::for_view(&SpaceView::default().with_mode(mode), grid, 1.5, 100).padding
+        };
+        for mode in [
+            ViewMode::List,
+            ViewMode::Details,
+            ViewMode::Tiles,
+            ViewMode::Content,
+        ] {
+            assert_eq!(padding(mode), 0, "{mode:?}");
+        }
+        for mode in [ViewMode::Icons, ViewMode::MediumIcons, ViewMode::SmallIcons] {
+            assert_eq!(padding(mode), 20, "{mode:?}");
+        }
     }
 
     #[test]
@@ -1401,12 +1422,12 @@ mod tests {
         let layout = ViewLayout::new(ViewMode::Details, Size::new(360, 200), 20, metrics);
         assert_eq!(
             layout.visible(0, Size::new(360, 100)),
-            0..3,
+            0..4,
             "rows from under the header"
         );
         let scrolled = layout.visible(100, Size::new(360, 100));
         assert!(scrolled.start > 0);
-        assert_eq!(scrolled.start, 2);
+        assert_eq!(scrolled.start, 3);
         assert!(scrolled.end > scrolled.start);
     }
 
@@ -1423,9 +1444,9 @@ mod tests {
         assert_eq!(layout.axis(), ScrollAxis::Vertical);
         assert_eq!(layout.cross_count(), 2);
         assert_eq!(layout.rect(0).width, 210);
-        assert_eq!(layout.rect(1).x, 12 + 212);
-        assert_eq!(layout.rect(2).y, 12 + 62);
-        assert_eq!(layout.extent(), 12 * 2 + 3 * 60 + 2 * 2);
+        assert_eq!(layout.rect(1).x, 212);
+        assert_eq!(layout.rect(2).y, 62);
+        assert_eq!(layout.extent(), 3 * 60 + 2 * 2);
     }
 
     #[test]
@@ -1439,9 +1460,9 @@ mod tests {
         let layout = ViewLayout::new(ViewMode::Content, Size::new(360, 200), 3, metrics);
         assert_eq!(layout.header_height(), 0);
         assert_eq!(layout.cross_count(), 1);
-        assert_eq!(layout.rect(0), Rect::new(12, 12, 336, 32));
-        assert_eq!(layout.rect(1).y, 44);
-        assert_eq!(layout.extent(), 12 * 2 + 3 * 32);
+        assert_eq!(layout.rect(0), Rect::new(0, 0, 360, 32));
+        assert_eq!(layout.rect(1).y, 32);
+        assert_eq!(layout.extent(), 3 * 32);
     }
 
     #[test]

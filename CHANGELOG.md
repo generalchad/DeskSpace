@@ -7,6 +7,13 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The list views (List, Details, Tiles, and Content) now run to a space's
+  edges, as Explorer's do: in Details the first row sits right under the
+  column header, and the files start at the left edge. The icon views keep
+  the **Edge padding** setting.
+
 ## [0.4.2] - 2026-12-14
 
 ### Known issues

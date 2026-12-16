@@ -332,7 +332,7 @@ pub(crate) mod tests {
             &space,
             &layout,
             space.content_rect().width,
-            GridSpec::default().padding,
+            0,
             1.0,
             0,
             false,
@@ -578,16 +578,8 @@ pub(crate) mod tests {
                 100,
             ),
         );
-        let view = details_view(
-            space,
-            &layout,
-            space.content_rect().width,
-            GridSpec::default().padding,
-            1.0,
-            0,
-            false,
-        )
-        .unwrap();
+        let view =
+            details_view(space, &layout, space.content_rect().width, 0, 1.0, 0, false).unwrap();
         assert_eq!(view.sorted, Some((3, false)), "Size, pointing down");
     }
 
@@ -631,16 +623,7 @@ pub(crate) mod tests {
             ViewMetrics::for_view(space.view(), GridSpec::default(), 1.0, 100),
         );
         let content = space.content_rect();
-        let details = details_view(
-            space,
-            &layout,
-            content.width,
-            GridSpec::default().padding,
-            1.0,
-            0,
-            true,
-        )
-        .unwrap();
+        let details = details_view(space, &layout, content.width, 0, 1.0, 0, true).unwrap();
         assert_eq!(details.columns[1].kind, DetailsColumnKind::CloudStatus);
 
         let row0 = layout.scrolled(0, 0);

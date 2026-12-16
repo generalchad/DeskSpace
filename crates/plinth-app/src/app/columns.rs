@@ -254,7 +254,7 @@ impl App {
             space,
             &layout,
             space.content_rect().width,
-            self.layout_for(id).padding,
+            self.metrics_of(id).padding,
             space_dpi(id.0),
             self.view_cache.scroll_x_of(id),
             self.is_onedrive_lens(id),
@@ -274,7 +274,7 @@ impl App {
             return 0;
         }
         let width = space.content_rect().width;
-        let padding = self.layout_for(id).padding;
+        let padding = self.metrics_of(id).padding;
         let columns = crate::scene::details_columns(
             space.view(),
             width,

@@ -248,11 +248,12 @@ pub fn space_scene_with_details(
     let raw_local = Rect::new(raw.x - origin.x, raw.y - origin.y, raw.width, raw.height);
     let (content_top, content_area) = (raw_local.y, raw_local);
     let content = content_area;
+    let view_metrics = ViewMetrics::for_view(space.view(), layout, scale, theme.label_size);
     let view_layout = ViewLayout::new(
         space.view().mode,
         content.size(),
         space.items().len(),
-        ViewMetrics::for_view(space.view(), layout, scale, theme.label_size),
+        view_metrics,
     )
     .with_filter(view.filter.clone())
     .with_grouping(view.grouping.clone());
@@ -415,7 +416,7 @@ pub fn space_scene_with_details(
             space,
             &view_layout,
             content.width,
-            layout.padding,
+            view_metrics.padding,
             scale,
             view.scroll_x,
             view.is_onedrive,
@@ -461,7 +462,7 @@ pub fn space_scene_with_details(
                 details_scroll_thumb(
                     space,
                     content.width,
-                    layout.padding,
+                    view_metrics.padding,
                     scale,
                     view.scroll_x,
                     theme.effective_corner_radius() as i32,
@@ -911,11 +912,12 @@ pub(crate) mod tests {
             scene.items[0].cells,
             ["10/24/2026", "Text Document", "1 KB"]
         );
-        // The first row sits under the header.
+        // The first row sits right under the header, at the left edge.
         assert_eq!(
             scene.items[0].rect.y,
-            subject.title_height + details.header_height + GridSpec::default().padding
+            subject.title_height + details.header_height
         );
+        assert_eq!(scene.items[0].rect.x, 0);
         // No other view carries a header.
         let plain = space_scene(
             &space(),
@@ -980,14 +982,16 @@ pub(crate) mod tests {
         };
         let top = build(0);
         assert_eq!(top.item_layout, ItemLayout::Inline);
-        assert_eq!(
-            top.items[0].rect,
-            Rect::new(12, space.title_height + 12, 200, 22)
-        );
-        assert_eq!(top.items[6].rect.x, 214, "the second column");
-        assert_eq!(top.items[6].rect.y, space.title_height + 12);
+        // 172 px of content holds 7 rows of 22 with 2 px gaps.
+        assert_eq!(top.items[0].rect, Rect::new(0, space.title_height, 200, 22));
+        assert_eq!(top.items[7].rect.x, 202, "the second column");
+        assert_eq!(top.items[7].rect.y, space.title_height);
         let scrolled = build(202);
-        assert_eq!(scrolled.items[6].rect.x, 12, "one column to the left");
+        assert_eq!(
+            scrolled.items[0].id, top.items[7].id,
+            "the first column is gone"
+        );
+        assert_eq!(scrolled.items[0].rect.x, 0, "one column to the left");
     }
 
     #[test]
@@ -1411,10 +1415,7 @@ pub(crate) mod tests {
             None,
         );
         assert_eq!(scene.item_layout, ItemLayout::Content);
-        assert_eq!(
-            scene.items[0].rect.width,
-            space.content_rect().width - GridSpec::default().padding * 2
-        );
+        assert_eq!(scene.items[0].rect.width, space.content_rect().width);
         assert!(scene.items[0].cells[0].starts_with("Date modified: "));
         assert!(scene.items[0].cells[1].starts_with("Size: "));
     }
@@ -2012,7 +2013,6 @@ pub(crate) mod tests {
     #[test]
     fn a_details_header_reports_its_clamped_scroll_and_where_its_columns_show() {
         let theme = Theme::default();
-        let padding = GridSpec::default().padding;
         let scene_at = |scroll_x| {
             space_scene(
                 &details_space_of(360, Some(300)),
@@ -2027,7 +2027,7 @@ pub(crate) mod tests {
         let still = scene_at(0);
         let details = still.details.as_ref().unwrap();
         assert_eq!(details.scroll_x, 0);
-        assert_eq!(details.visible, (padding, 360 - padding));
+        assert_eq!(details.visible, (0, 360), "edge to edge");
         assert_eq!(
             details.columns[0].rect.x, still.items[0].rect.x,
             "unscrolled, a row's contents start where they always did"
@@ -2050,7 +2050,7 @@ pub(crate) mod tests {
 
         let clamped = scene_at(i32::MAX);
         let details = clamped.details.as_ref().unwrap();
-        assert_eq!(details.columns.last().unwrap().rect.right(), 360 - padding);
+        assert_eq!(details.columns.last().unwrap().rect.right(), 360);
         assert_eq!(details.row_contents(row).x, details.columns[0].rect.x);
     }
 

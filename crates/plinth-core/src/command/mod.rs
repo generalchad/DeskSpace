@@ -1210,7 +1210,7 @@ mod tests {
         let space = desktop.space(id).unwrap();
         assert_eq!(
             space.rect,
-            Rect::new(0, 0, 496, 385),
+            Rect::new(0, 0, 496, 383),
             "the width keeps the 16 px snap; the height holds whole Details rows"
         );
         assert_ne!(
@@ -1342,14 +1342,16 @@ mod tests {
         );
         assert_eq!(
             desktop.space(id).unwrap().rect,
-            Rect::new(0, 0, 426, 386),
+            Rect::new(0, 0, 402, 386),
             "whole 200 x 22 List cells, not 96 px icon cells"
         );
     }
 
     #[test]
     fn a_fitted_resize_stays_inside_the_work_area() {
-        let (mut desktop, id) = space_in_view(ViewMode::List, Rect::new(0, 0, 200, 300), 20);
+        // The right edge stays at 150 and one List column is 200 wide, so the
+        // fit would start the space left of the screen.
+        let (mut desktop, id) = space_in_view(ViewMode::List, Rect::new(0, 0, 150, 300), 20);
         let metrics = ViewMetrics::for_view(
             &SpaceView::default().with_mode(ViewMode::List),
             desktop.layout,
@@ -1376,7 +1378,7 @@ mod tests {
         let rect = desktop.space(id).unwrap().rect;
         assert_eq!(
             rect,
-            Rect::new(0, 0, 224, 300),
+            Rect::new(0, 0, 200, 300),
             "the fit does not leave the screen"
         );
     }
@@ -1425,7 +1427,7 @@ mod tests {
         let space = desktop.space(id).unwrap();
         assert_eq!(space.status_bar_height(), 24);
         assert_eq!(
-            space.rect.height, 387,
+            space.rect.height, 385,
             "the bar and the header come off before the rows are fitted"
         );
         assert_ne!(
