@@ -189,19 +189,6 @@ impl App {
         )
     }
 
-    pub(super) fn fit_space_to_contents(
-        &mut self,
-        id: SpaceId,
-        at: Point,
-    ) -> Vec<super::effect::Effect> {
-        let effects = self.record_effects("Fit to contents", self.fit_command(id), at, Vec::new());
-        if !effects.is_empty() {
-            self.view_cache.set_scroll(id, 0);
-            self.view_cache.set_scroll_x(id, 0);
-        }
-        effects
-    }
-
     pub(super) fn toggle_space_lock(
         &mut self,
         id: SpaceId,
@@ -341,11 +328,8 @@ impl App {
             Some(ItemMenuChoice::App(choice)) => match MenuId::from_id(choice) {
                 Some(MenuId::RenameItem) => self.begin_item_rename(ui, surface, item),
                 Some(MenuId::Fit) => {
-                    if let Surface::Space(id) = surface
-                        && self.config.desktop.space(id).is_some()
-                    {
-                        let effects = self.fit_space_to_contents(id, at);
-                        self.run(ui, effects);
+                    if let Surface::Space(id) = surface {
+                        self.fit_space_to_contents(ui, id);
                     }
                 }
                 _ => {}

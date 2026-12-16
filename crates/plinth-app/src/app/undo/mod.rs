@@ -435,7 +435,7 @@ mod tests {
         assert_eq!(app.config.desktop.space(id).unwrap().rect(), resized_rect);
 
         // Fit to contents records one entry and undoes/redoes.
-        app.fit_space_to_contents(id, resized_rect.center());
+        app.record_fit(id, app.fit_command(id), |_| true);
         assert_eq!(app.undo.undo_label(), Some("Fit to contents"));
         let fitted_rect = app.config.desktop.space(id).unwrap().rect();
         assert!(!app.config.desktop.space(id).unwrap().user_sized());

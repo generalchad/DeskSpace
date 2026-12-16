@@ -27,7 +27,7 @@ use crate::sort::SortRule;
 use crate::source::{FolderView, LensTitle};
 use crate::space::{ResizeEdges, Space, SpaceLook};
 use crate::tabs::TabSettings;
-use crate::view::SpaceView;
+use crate::view::{ColumnSpec, SpaceView};
 use crate::view_layout::ViewMetrics;
 
 pub use crate::item::SortKey;
@@ -161,7 +161,7 @@ pub enum Command {
         to: Point,
         metrics: ViewMetrics,
     },
-    /// Drops a user size so the space grows to fit its items again. A view
+    /// Fits a normal space to its items within the work area. A view
     /// that places items by order sizes the space once, from `metrics`: the
     /// cells the space is drawn with, which only the app can work out.
     /// `grouping` is the space's group order and folded groups, so the fit
@@ -171,11 +171,23 @@ pub enum Command {
         metrics: ViewMetrics,
         grouping: Option<Arc<Grouping>>,
     },
+    /// Fits a Details lens to the measured columns in one step. The app
+    /// measures the content width in display pixels, excluding tab chrome.
+    FitLensColumns {
+        id: SpaceId,
+        columns: Vec<ColumnSpec>,
+        content_width: i32,
+    },
     /// Keeps a space at its current size from now on, as if the user had sized
     /// it, so later re-flows change its columns rather than its rect. An
     /// icon-size change uses it, so spaces keep their size as an Explorer
     /// window does.
     KeepSize {
+        id: SpaceId,
+    },
+    /// Releases the size held during a cancelled zoom preview. This restores
+    /// automatic layout even for lenses whose manual Fit is unavailable.
+    ResumeAutoSize {
         id: SpaceId,
     },
     /// Re-lays out a space for the current (scaled) grid. A locked space keeps
@@ -369,7 +381,9 @@ impl Command {
             | Self::PlaceSpace { .. }
             | Self::ResizeSpace { .. }
             | Self::FitToContents { .. }
+            | Self::FitLensColumns { .. }
             | Self::KeepSize { .. }
+            | Self::ResumeAutoSize { .. }
             | Self::Reflow { .. }
             | Self::CustomizeSpace { .. }
             | Self::SetSpaceLook { .. }
@@ -493,7 +507,13 @@ impl Desktop {
                 metrics,
                 grouping,
             } => self.apply_fit_to_contents(id, metrics, grouping, layout, bounds),
+            Command::FitLensColumns {
+                id,
+                columns,
+                content_width,
+            } => self.apply_fit_lens_columns(id, columns, content_width, bounds),
             Command::KeepSize { id } => self.apply_keep_size(id),
+            Command::ResumeAutoSize { id } => self.apply_resume_auto_size(id, layout, bounds),
             Command::Reflow { id } => self.apply_reflow(id, layout),
             Command::SortSpace { id, rule } => self.apply_sort_space(id, rule, layout),
             Command::CustomizeSpace { id, on, seed } => self.apply_customize_space(id, on, seed),
@@ -931,6 +951,34 @@ mod tests {
     }
 
     #[test]
+    fn fitting_wraps_to_the_current_monitor_before_counting_lines() {
+        let work = Rect::new(-1000, 42, 960, 720);
+        for mode in [ViewMode::Tiles, ViewMode::List] {
+            let (mut desktop, id) = space_in_view(mode, Rect::new(-200, 600, 4000, 4000), 12);
+            let metrics =
+                ViewMetrics::for_view(desktop.space(id).unwrap().view(), desktop.layout, 1.0, 100);
+            desktop.apply(
+                Command::FitToContents {
+                    id,
+                    metrics,
+                    grouping: None,
+                },
+                work,
+            );
+            let space = desktop.space(id).unwrap();
+            assert!(work.contains(space.rect.origin()));
+            assert!(space.rect.right() <= work.right());
+            assert!(space.rect.bottom() <= work.bottom());
+            let layout = ViewLayout::for_space(space, metrics);
+            assert_eq!(
+                layout.max_scroll(space.content_rect().size()),
+                0,
+                "{mode:?}"
+            );
+        }
+    }
+
+    #[test]
     fn fitting_list_keeps_the_height_and_hugs_the_columns() {
         let wide = Rect::new(10, 10, 900, 200);
         let (mut desktop, id) = space_in_view(ViewMode::List, wide, 3);
@@ -1064,6 +1112,24 @@ mod tests {
     }
 
     #[test]
+    fn resuming_auto_size_requires_an_existing_unlocked_space() {
+        let mut desktop = Desktop::new();
+        let id = desktop.next_space_id();
+        assert_eq!(
+            desktop.apply(Command::ResumeAutoSize { id }, bounds()),
+            CommandOutcome::NotFound
+        );
+        desktop.add_space("Work", Rect::new(0, 0, 300, 200));
+        desktop.apply(Command::KeepSize { id }, bounds());
+        desktop.apply(Command::ToggleLock { id }, bounds());
+        assert_eq!(
+            desktop.apply(Command::ResumeAutoSize { id }, bounds()),
+            CommandOutcome::Rejected
+        );
+        assert!(desktop.space(id).unwrap().user_sized());
+    }
+
+    #[test]
     fn a_resized_space_has_equal_side_padding() {
         let mut desktop = Desktop::new();
         let id = desktop.add_space("A", Rect::new(100, 0, 300, 300));
@@ -1177,6 +1243,8 @@ mod tests {
         );
         assert!(small.contains(Point::new(rect.right() - 1, rect.bottom() - 1)));
         assert!(!small.contains(Point::new(rect.right(), rect.bottom())));
+        desktop.apply(Command::Reflow { id }, small);
+        assert_eq!(desktop.space(id).unwrap().rect(), rect);
     }
 
     #[test]

@@ -12,7 +12,7 @@ use crate::icon::SpaceIcon;
 use crate::id::SpaceId;
 use crate::item::Item;
 use crate::layout::{
-    GridSpec, arrange_space, clamp_to_bounds, fit_to_items, position_items, resize_rect,
+    GridSpec, arrange_space, clamp_to_bounds, fit_size, position_items, resize_rect,
     resolve_collisions, snap_rect,
 };
 use crate::sort::SortRule;
@@ -20,7 +20,7 @@ use crate::source::{LensTitle, SpaceSource};
 use crate::space::{ResizeEdges, Space, SpaceLook};
 use crate::tabs::TabSettings;
 use crate::view::SpaceView;
-use crate::view_layout::{ViewMetrics, fit_size};
+use crate::view_layout::ViewMetrics;
 
 impl Desktop {
     pub(super) fn apply_create_space(
@@ -281,26 +281,39 @@ impl Desktop {
         bounds: Rect,
     ) -> CommandOutcome {
         self.with_space(id, |space| {
+            if space.locked || space.is_lens() {
+                return CommandOutcome::Rejected;
+            }
+            space.title_height = layout.title_height;
+            let size = fit_size(space, metrics, grouping, layout, bounds);
+            space.rect.width = size.width.min(bounds.width);
+            space.rect.height = size.height.min(bounds.height);
+            space.rect = clamp_to_bounds(space.rect, bounds);
+            // A later reflow would otherwise restore the configured column
+            // count or grow the window past the work area again.
+            space.user_sized = !space.view.places_by_order()
+                && (size.height > bounds.height
+                    || space.rect.width
+                        < layout.width_for_columns(layout.columns)
+                            + space.unfolded_tab_chrome_width());
+            position_items(space, layout);
+            CommandOutcome::Applied
+        })
+    }
+
+    pub(super) fn apply_resume_auto_size(
+        &mut self,
+        id: SpaceId,
+        layout: GridSpec,
+        bounds: Rect,
+    ) -> CommandOutcome {
+        self.with_space(id, |space| {
             if space.locked {
                 return CommandOutcome::Rejected;
             }
             space.user_sized = false;
-            space.title_height = layout.title_height;
-            if space.view.places_by_order() {
-                let size = fit_size(space, metrics, grouping);
-                space.rect.width = size.width;
-                space.rect.height = size.height;
-            } else {
-                // Fit an icon grid into a narrower work area with whole
-                // columns, then let it scroll down (D23).
-                let columns = layout.columns.min(layout.columns_for(bounds.width));
-                fit_to_items(space, GridSpec { columns, ..layout });
-            }
-            // No fitted space is larger than its work area; items beyond it
-            // scroll (D23).
-            space.rect.width = space.rect.width.min(bounds.width);
-            space.rect.height = space.rect.height.min(bounds.height);
-            space.rect = clamp_to_bounds(space.rect, bounds);
+            arrange_space(space, layout);
+            cap_to_bounds(space, layout, bounds);
             CommandOutcome::Applied
         })
     }

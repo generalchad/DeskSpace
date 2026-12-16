@@ -10,7 +10,7 @@ use crate::source::SpaceSource;
 pub use crate::space_look::SpaceLook;
 use crate::tabs::{TabMembership, TabSettings};
 use crate::theme::{Color, Theme};
-use crate::view::SpaceView;
+use crate::view::{SpaceView, ViewMode};
 
 pub const DEFAULT_TITLE_HEIGHT: i32 = 28;
 /// Explorer's status bar height at 100 %, in pixels. Provisional until the
@@ -517,11 +517,16 @@ impl Space {
         self.user_sized || self.folder_view().is_some_and(|view| !view.resize_to_fit)
     }
 
-    /// Whether Fit to contents would do anything: an icon view already fits a
-    /// space that does not keep its size, while a view that places items by
-    /// order fits only when asked, so it can always be asked again.
+    /// A folder can grow without limit. Only Details has columns to fit
+    /// independently of the folder's row count.
     pub fn can_fit(&self) -> bool {
-        !self.locked && (self.keeps_size() || self.view.places_by_order())
+        if self.locked {
+            return false;
+        }
+        match self.source {
+            SpaceSource::Folder(_) => self.view.mode == ViewMode::Details,
+            SpaceSource::Items => self.keeps_size() || self.view.places_by_order(),
+        }
     }
 
     /// Whether dragging may not rearrange the items: the space holds its sort,

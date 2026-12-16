@@ -2,8 +2,8 @@
 //! previewed.
 
 use plinth_config::{Config, ConfigStore, IconDownloads, WindowSettings};
-use plinth_core::SpaceId;
 use plinth_core::geometry::Rect;
+use plinth_core::{Command, SpaceId};
 use plinth_platform::Ui;
 
 use crate::settings::{self, HOTKEY_BINDINGS, Restore, SpaceSnapshot};
@@ -225,7 +225,7 @@ impl App {
                 .space(*id)
                 .is_some_and(|space| space.user_sized() && space.rect() == *rect);
             if still_pinned {
-                self.commit(ui, self.fit_command(*id), rect.center());
+                self.commit(ui, Command::ResumeAutoSize { id: *id }, rect.center());
             }
         }
     }

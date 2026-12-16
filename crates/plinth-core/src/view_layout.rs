@@ -268,28 +268,6 @@ impl ViewMetrics {
     }
 }
 
-/// The size that shows all of `space`'s items in a view that places them by
-/// order: rows keep the width and take the height they need, and List's columns
-/// keep the height and take the width. `grouping` adds its headers and leaves
-/// folded items out, so a grouped space fits what it shows. An empty space keeps
-/// room for one line. It reads the space's rect rather than its content area,
-/// which a fold empties.
-pub fn fit_size(space: &Space, metrics: ViewMetrics, grouping: Option<Arc<Grouping>>) -> Size {
-    let rect = space.rect();
-    let chrome = space.unfolded_chrome();
-    let content = Size::new(
-        (rect.width - chrome.width).max(0),
-        (rect.height - chrome.height).max(0),
-    );
-    let mode = space.view().mode;
-    let layout =
-        ViewLayout::new(mode, content, space.items().len().max(1), metrics).with_grouping(grouping);
-    match layout.axis() {
-        ScrollAxis::Vertical => Size::new(rect.width, chrome.height + layout.extent()),
-        ScrollAxis::Horizontal => Size::new(chrome.width + layout.extent(), rect.height),
-    }
-}
-
 /// The placement of `count` items in a space's content area.
 ///
 /// Indices are the items' stored indices, in a grouped space as in any other;

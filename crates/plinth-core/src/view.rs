@@ -94,8 +94,20 @@ impl Column {
     ];
 }
 
-/// The widths a column can be given, in pixels at 96 DPI.
-pub const COLUMN_WIDTH_RANGE: (u16, u16) = (40, 2000);
+/// The widths a column can be given, in pixels at 96 DPI. A long file
+/// name in wide glyphs can easily exceed 2,000 pixels.
+pub const COLUMN_WIDTH_RANGE: (u16, u16) = (40, 4096);
+
+fn fitted_name_width<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u16>, D::Error> {
+    let value = Lenient::<Option<i64>>::deserialize(deserializer)?;
+    Ok(match value {
+        Lenient::Valid(Some(width)) => Some(width.clamp(
+            i64::from(COLUMN_WIDTH_RANGE.0),
+            i64::from(COLUMN_WIDTH_RANGE.1),
+        ) as u16),
+        _ => None,
+    })
+}
 
 /// The icon sizes a per-space view override can hold, in logical 96-DPI pixels (D52).
 pub const SPACE_ICON_SIZE_RANGE: (u16, u16) = (16, 256);
@@ -254,6 +266,13 @@ pub struct SpaceView {
         deserialize_with = "lenient_columns"
     )]
     pub columns: Vec<ColumnSpec>,
+    /// A manual fit can leave Name wider than the screen. Keep its measured
+    /// width across restarts separately from a divider drag's temporary hold.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "fitted_name_width"
+    )]
+    pub fitted_name_width: Option<u16>,
 }
 
 impl Default for SpaceView {
@@ -269,6 +288,7 @@ impl Default for SpaceView {
             compact: false,
             group: None,
             columns: default_columns(),
+            fitted_name_width: None,
         }
     }
 }
@@ -287,6 +307,9 @@ impl SpaceView {
             .icon_size
             .map(|px| px.clamp(SPACE_ICON_SIZE_RANGE.0, SPACE_ICON_SIZE_RANGE.1));
         self.columns = ColumnSpec::sanitize(self.columns);
+        self.fitted_name_width = self
+            .fitted_name_width
+            .map(|width| width.clamp(COLUMN_WIDTH_RANGE.0, COLUMN_WIDTH_RANGE.1));
         self
     }
 
@@ -413,6 +436,7 @@ impl SpaceView {
     pub fn with_name_held(&self, width: Option<u16>) -> Self {
         let mut view = self.clone();
         view.columns[0].width = width;
+        view.fitted_name_width = None;
         view
     }
 
@@ -762,6 +786,25 @@ mod tests {
     }
 
     #[test]
+    fn a_fitted_name_survives_reload_and_a_divider_drag_releases_it() {
+        let view = SpaceView {
+            fitted_name_width: Some(3100),
+            ..SpaceView::default()
+        };
+        let saved = toml::to_string(&view).unwrap();
+        assert_eq!(toml::from_str::<SpaceView>(&saved).unwrap(), view);
+        assert_eq!(view.with_name_held(None).fitted_name_width, None);
+        for (input, width) in [
+            ("999999", Some(COLUMN_WIDTH_RANGE.1)),
+            ("-1", Some(COLUMN_WIDTH_RANGE.0)),
+            ("'bad'", None),
+        ] {
+            let view: SpaceView = toml::from_str(&format!("fitted_name_width = {input}")).unwrap();
+            assert_eq!(view.fitted_name_width, width);
+        }
+    }
+
+    #[test]
     fn a_file_never_brings_back_a_width_for_name() {
         assert_eq!(
             loaded("columns = [{ id = 'name', width = 300 }, { id = 'size', width = 90 }]"),
@@ -905,6 +948,7 @@ mod tests {
                 descending: true,
             }),
             columns: vec![ColumnSpec::new(Column::Name)],
+            fitted_name_width: Some(200),
         };
         let next = view.with_mode(ViewMode::Details);
         assert_eq!(next.mode, ViewMode::Details);

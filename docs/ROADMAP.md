@@ -969,6 +969,11 @@ A native, lightweight, offline Windows desktop organizer that:
   - Fit to contents never makes a space larger than the work area of its
     monitor; an icon view that is capped scrolls. This closes the gap where
     only the order-placed views were capped.
+  - Amended 2026-12-15. All entry points use the monitor containing the
+    space's center. Ask before the fit would occupy more than 30% of its
+    usable area or overflow either dimension. Cancel is the default.
+    Continue shifts the space inward as needed and caps it to the work
+    area. Overflow scrolls. A lens follows D29.
   - Work items: `TASKS.md` C12.
 
 - **D24. Details scrolls sideways (2026-11-02, maintainer).** Columns past a
@@ -1139,10 +1144,14 @@ A native, lightweight, offline Windows desktop organizer that:
   - *"Resize to fit when contents change"* turns the old behavior on. It is
     per lens, on the Folder page, with a default on New lenses, and is off in
     both. It applies from the folder's next change. As before, a lens the
-    user sized keeps that size until Fit to contents.
-  - *A new lens* opens at the New spaces page's size. Fit to contents sizes a
-    lens once, and it then keeps that size.
-  - A normal space is unchanged.
+    user sized keeps that size.
+  - *A new lens* opens at the New spaces page's size.
+  - Amended 2026-12-15. Manual Fit is available on an unlocked lens only in
+    Details. A folder can have arbitrarily many rows, so keep the height
+    and fit the columns and window width together, shrinking or growing.
+    Measure headers and the entire current listing in batches, including
+    offscreen rows. The header menu's separate command still uses D25's
+    sample. Leave the automatic resize preference alone.
 - **D30. Smart lenses (2026-12-02, maintainer).** Decides F-72, from idea
   Y2. A lens can be a query: "Show at most" N entries and "Modified" in the
   last N days, two dropdowns in the Folder page's Filter, both off by

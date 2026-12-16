@@ -22,8 +22,8 @@ const RIGHT_AWAY: &str = "Takes effect right away.";
 
 /// A lens's choice on its Folder page, and its default on New lenses.
 pub(super) const RESIZE_TO_FIT: &str = "Resize to fit when contents change";
-pub(super) const RESIZE_TO_FIT_NOTE: &str = "For the icon views. Off, a lens keeps its size and \
-     scrolls. A lens you resize keeps its size until you choose Fit to contents.";
+pub(super) const RESIZE_TO_FIT_NOTE: &str = "For icon views. When off, the lens keeps its size and \
+     scrolls. A lens you resize manually keeps its size either way.";
 /// How "Show at most" picks: the first items in the lens's order.
 const LENS_LIMIT_NOTE: &str = "A limit keeps the first items in the lens's order. For the \
      newest, sort by Date modified with the newest first.";
@@ -67,13 +67,16 @@ pub(super) fn view_page(space: Option<&Space>, include_status: bool, env: &Env) 
         field::SPACE_NEVER_HIDE_NOTE,
         "Stays on screen when Quick-hide hides your spaces and desktop icons.",
     ));
-    // Fitting is geometry, not a look, so it does not wait for the space to be
-    // customized. It applies only where `Space::can_fit` says.
+    let fit_note = if space.is_some_and(Space::is_lens) {
+        "In Details, fits the columns and lens width right away. The height stays the same."
+    } else {
+        RIGHT_AWAY
+    };
     fields.extend([
         Field::heading(field::VIEW_SIZE_HEADING, "Size"),
         Field::button(field::FIT_CONTENTS, "", "Fit to contents")
             .enabled(space.is_some_and(Space::can_fit)),
-        Field::note(field::FIT_NOTE, RIGHT_AWAY),
+        Field::note(field::FIT_NOTE, fit_note),
     ]);
     SettingsPage {
         title: "View".into(),

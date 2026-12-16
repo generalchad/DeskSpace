@@ -505,14 +505,18 @@ ones a variant's doc cannot show.
   `SnapAll` skips locked spaces.
 - `ResizeSpace` also rejects folded spaces and an empty edge set, marks
   the space user-sized, and (with `fit_to_grid`) fits to whole cells of the
-  `ViewMetrics` it carries. `FitToContents` clears the user size and sizes
-  the space to its items, never past its work area (a lens that does not
-  resize to fit then keeps that size); an icon view that
-  is capped reflows into whole columns and scrolls (D23). A view that places
-  items by order keeps its size otherwise, so the command sizes it once from
-  the `ViewMetrics` it carries and the space's grouping, so headers count and
-  folded items do not (`fit_size`), and `Space::can_fit` keeps the choice on
-  offer. `KeepSize` sets it without moving the rect. The app sends
+  `ViewMetrics` it carries. A normal space uses `fit_size` for both the
+  confirmation and the resize. It wraps within the current monitor's work
+  area, counting group headers and skipping folded items. A capped icon
+  grid keeps its fitted size on reflow (D23).
+- A Details lens fits horizontally (D29). `app/columns/fit.rs` measures
+  batches of the current listing with the same formatting as the scene.
+  A change of listing, view, size or font invalidates unfinished work.
+  `FitLensColumns` applies the widths and rect in one undo step. The fitted
+  Name width survives restart, even when the columns scroll sideways.
+  Dragging a divider releases it. The Settings snapshot keeps the widths
+  without committing other previews.
+- `KeepSize` pins the size without moving the rect. The app sends
   `KeepSize` before re-flowing a self-sizing space whose icon factor changed
   (`App::keep_size_on_zoom`: a zoom, the icon-size setting, a preset, or
   Explorer's own size, never a DPI move), so an icon-size change keeps every
@@ -1259,7 +1263,7 @@ in `ui.rs`. What spans them:
     shortcut choices (`App::offer_new_shortcut`);
   - a space header's "Delete space" button runs the same delete as the menu
     (with its confirmation), then falls back to All spaces;
-  - the View page's "Fit to contents" button (grey unless `Space::can_fit`) runs the menu's `FitToContents`.
+  - the View page's "Fit to contents" button (grey unless `Space::can_fit`) runs the same action as the menu.
 - **Dark mode.** The app calls `Ui::set_ui_dark` with `Theme.ui_mode`
   resolved against Windows on start, on `SystemThemeChanged`, and while the
   choice is edited. The spaces follow their own `mode`. The selection bar,
@@ -1503,8 +1507,8 @@ exact steps, ranges, edge cases, and the code behind them.
 
 - The space and tray menus are listed in README and built in `app/menus/`.
   Rules README leaves out: Undo and Redo are named for the top entry and
-  greyed when empty; Fit to contents is offered only on an unlocked space
-  that keeps its size or is in an order-placed view; Delete space asks first unless
+  greyed when empty; `Space::can_fit` governs Fit to contents on both menus.
+  Delete space asks first unless
   the space is empty, and when it holds stored files its prompt chooses
   where they go (`STORED_FILES_CHOICES`, `app/files/delete.rs`; ROADMAP D3); a lens's Change folder… refuses a folder
   `ItemStore::allows_lens` rejects with a message, a browsed lens adds "Go to lens folder" above "Open folder" to jump straight back to its own folder, and its Sort by… and Show

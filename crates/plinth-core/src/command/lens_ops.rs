@@ -9,7 +9,7 @@ use crate::id::SpaceId;
 use crate::item::Item;
 use crate::layout::{GridSpec, arrange_space, clamp_to_bounds, position_items};
 use crate::source::{FolderView, LensTitle, SpaceSource};
-use crate::view::SpaceView;
+use crate::view::{ColumnSpec, SpaceView};
 
 impl Desktop {
     pub(super) fn apply_create_lens(
@@ -83,6 +83,36 @@ impl Desktop {
         })
     }
 
+    pub(super) fn apply_fit_lens_columns(
+        &mut self,
+        id: SpaceId,
+        columns: Vec<ColumnSpec>,
+        content_width: i32,
+        bounds: Rect,
+    ) -> CommandOutcome {
+        self.with_space(id, |space| {
+            if !space.is_lens()
+                || !space.can_fit()
+                || content_width <= 0
+                || !columns.iter().map(|spec| spec.id).eq(space
+                    .view
+                    .columns
+                    .iter()
+                    .map(|spec| spec.id))
+            {
+                return CommandOutcome::Rejected;
+            }
+            space.view.columns = ColumnSpec::sanitize(columns);
+            space.view.fitted_name_width = space.view.columns[0].width.take();
+            space.rect.width = content_width
+                .saturating_add(space.unfolded_tab_chrome_width())
+                .min(bounds.width);
+            space.rect.height = space.rect.height.min(bounds.height);
+            space.rect = clamp_to_bounds(space.rect, bounds);
+            CommandOutcome::Applied
+        })
+    }
+
     /// Swaps in `items`, a list a `LensBuilder` finished, and lays them out.
     /// This runs on the UI thread, so it does nothing that grows with the list
     /// but place it. A locked lens keeps its size, and its items still need
@@ -129,6 +159,7 @@ mod tests {
     use crate::lens_build::{LensBuilder, LensRules};
     use crate::sort::SortRule;
     use crate::source::FolderEntry;
+    use crate::view::ViewMode;
     use crate::view_layout::ViewMetrics;
 
     fn bounds() -> Rect {
@@ -535,24 +566,80 @@ mod tests {
     }
 
     #[test]
-    fn fitting_a_lens_once_does_not_make_it_follow_its_contents() {
+    fn only_details_offers_a_lens_fit_and_row_fitting_is_rejected() {
         let mut desktop = Desktop::new();
         let id = lens(&mut desktop, "C:/folder");
-        sync(&mut desktop, id, files(6));
+        sync(&mut desktop, id, files(200));
         let before = desktop.space(id).unwrap().rect();
-        assert!(desktop.space(id).unwrap().can_fit());
-        let metrics = ViewMetrics::for_grid(desktop.layout);
-        desktop.apply(
-            Command::FitToContents {
-                id,
-                metrics,
-                grouping: None,
-            },
-            bounds(),
+        for mode in [
+            ViewMode::Icons,
+            ViewMode::Tiles,
+            ViewMode::List,
+            ViewMode::Details,
+        ] {
+            desktop.apply(
+                Command::SetSpaceView {
+                    id,
+                    view: SpaceView::default().with_mode(mode),
+                },
+                bounds(),
+            );
+            assert_eq!(
+                desktop.space(id).unwrap().can_fit(),
+                mode == ViewMode::Details
+            );
+            assert_eq!(
+                desktop.apply(
+                    Command::FitToContents {
+                        id,
+                        metrics: ViewMetrics::for_grid(desktop.layout),
+                        grouping: None
+                    },
+                    bounds()
+                ),
+                CommandOutcome::Rejected
+            );
+            assert_eq!(desktop.space(id).unwrap().rect(), before);
+        }
+    }
+
+    #[test]
+    fn a_lens_fits_columns_in_both_directions_and_never_fits_rows() {
+        let mut desktop = Desktop::new();
+        let id = lens(&mut desktop, "C:/folder");
+        let view = SpaceView::default().with_mode(ViewMode::Details);
+        let columns = view.with_column_width(crate::Column::Name, 360).columns;
+        let fit = |id, content_width| Command::FitLensColumns {
+            id,
+            columns: columns.clone(),
+            content_width,
+        };
+        assert_eq!(
+            desktop.apply(fit(SpaceId(999), 500), bounds()),
+            CommandOutcome::NotFound
         );
+        assert_eq!(
+            desktop.apply(fit(id, 500), bounds()),
+            CommandOutcome::Rejected
+        );
+        desktop.apply(Command::SetSpaceView { id, view }, bounds());
+        sync(&mut desktop, id, files(2_000));
+        let work = Rect::new(-1200, 40, 1000, 700);
+        for width in [750, 500, 3000] {
+            assert_eq!(desktop.apply(fit(id, width), work), CommandOutcome::Applied);
+            let space = desktop.space(id).unwrap();
+            assert_eq!(space.rect().size(), Size::new(width.min(work.width), 120));
+            assert!(space.rect().right() <= work.right());
+            assert!(space.rect().x >= work.x);
+            assert_eq!(space.rect().y, work.y);
+            assert_eq!(space.view().fitted_name_width, Some(360));
+            assert_eq!(space.view().columns[1..], columns[1..]);
+        }
         let fitted = desktop.space(id).unwrap().rect();
-        assert!(fitted.width > before.width, "four columns");
-        sync(&mut desktop, id, files(40));
+        sync(&mut desktop, id, files(1));
+        desktop.apply(Command::ToggleLock { id }, work);
+        assert!(!desktop.space(id).unwrap().can_fit());
+        assert_eq!(desktop.apply(fit(id, 600), work), CommandOutcome::Rejected);
         assert_eq!(desktop.space(id).unwrap().rect(), fitted);
     }
 
@@ -584,6 +671,13 @@ mod tests {
         let rect = desktop.space(id).unwrap().rect();
         sync(&mut desktop, id, files(40));
         assert_eq!(desktop.space(id).unwrap().rect(), rect);
+        sync(&mut desktop, id, files(6));
+        assert_eq!(
+            desktop.apply(Command::ResumeAutoSize { id }, bounds()),
+            CommandOutcome::Applied
+        );
+        assert!(!desktop.space(id).unwrap().user_sized());
+        assert!(desktop.space(id).unwrap().rect().height > rect.height);
     }
 
     #[test]

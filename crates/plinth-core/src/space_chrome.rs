@@ -68,7 +68,7 @@ impl Space {
         scaled_strip_size(&self.tabs, self.title_height, DEFAULT_TITLE_HEIGHT)
     }
 
-    pub(crate) fn unfolded_tab_chrome_width(&self) -> i32 {
+    pub fn unfolded_tab_chrome_width(&self) -> i32 {
         if self.tabs.orientation.is_vertical() {
             self.unfolded_tab_strip_size()
         } else {

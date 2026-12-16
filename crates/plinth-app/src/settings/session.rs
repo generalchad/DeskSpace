@@ -264,6 +264,29 @@ impl Session {
         }
     }
 
+    /// Fit takes effect immediately. Cancel must still roll back unrelated
+    /// previews, including changes to which columns are shown.
+    pub(crate) fn keep_column_widths(&mut self, space: &Space) {
+        let Some(saved) = self
+            .saved_spaces
+            .iter_mut()
+            .find(|saved| saved.id == space.id)
+        else {
+            return;
+        };
+        saved.view.fitted_name_width = space.view().fitted_name_width;
+        for spec in &mut saved.view.columns {
+            if let Some(fitted) = space
+                .view()
+                .columns
+                .iter()
+                .find(|fitted| fitted.id == spec.id)
+            {
+                spec.width = fitted.width;
+            }
+        }
+    }
+
     /// Takes a change made outside the window (the space's context menu,
     /// which commits at once) into the space's Cancel snapshot, so Cancel
     /// does not undo it.

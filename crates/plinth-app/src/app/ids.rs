@@ -50,10 +50,12 @@ pub(crate) enum Timer {
     PrivacyMask = 18,
     /// Checking whether a seasonal app icon started or ended (`app/seasonal.rs`).
     SeasonalIcon = 19,
+    /// Measuring another batch of a lens's Details rows.
+    FitColumns = 20,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 19] = [
+    pub(crate) const ALL: [Self; 20] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -73,6 +75,7 @@ impl Timer {
         Self::FoldTick,
         Self::PrivacyMask,
         Self::SeasonalIcon,
+        Self::FitColumns,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {

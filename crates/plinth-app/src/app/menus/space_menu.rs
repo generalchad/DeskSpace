@@ -45,8 +45,8 @@ impl App {
             menu_item(MenuId::NeverHide, "Never hide").checked(space.never_hide()),
             privacy_menu(space),
         ]);
-        if space.can_fit() {
-            entries.push(menu_item(MenuId::Fit, "Fit to contents"));
+        if space.is_lens() || space.can_fit() {
+            entries.push(menu_item(MenuId::Fit, "Fit to contents").enabled(space.can_fit()));
         }
         entries.push(MenuEntry::Separator);
         if space.is_lens() {
@@ -167,10 +167,7 @@ impl App {
             Some(MenuId::Rename) => self.begin_rename(ui, id),
             Some(MenuId::FilterItems) => self.open_filter_bar(ui, id),
             Some(MenuId::Delete) => self.delete_space(ui, id),
-            Some(MenuId::Fit) => {
-                let effects = self.fit_space_to_contents(id, at);
-                self.run(ui, effects);
-            }
+            Some(MenuId::Fit) => self.fit_space_to_contents(ui, id),
             Some(MenuId::Lock) => {
                 let effects = self.toggle_space_lock(id, at);
                 self.run(ui, effects);
@@ -274,6 +271,30 @@ mod tests {
 
     use plinth_config::{Config, ConfigStore};
     use plinth_core::{ItemId, Rect};
+
+    #[test]
+    fn a_lens_menu_enables_fit_only_in_details() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let id = fixtures::create_lens(
+            &mut app.config.desktop,
+            "Docs",
+            Rect::new(0, 0, 240, 200),
+            "C:/Docs",
+        );
+        for (mode, expected) in [
+            (plinth_core::ViewMode::Icons, false),
+            (plinth_core::ViewMode::Details, true),
+        ] {
+            let view = SpaceView::default().with_mode(mode);
+            fixtures::apply(&mut app.config.desktop, Command::SetSpaceView { id, view });
+            let entries = app.space_menu_entries(id, false).unwrap();
+            assert!(entries.iter().any(|entry| matches!(
+                entry, MenuEntry::Item { id, enabled, .. }
+                if MenuId::from_id(*id) == Some(MenuId::Fit) && *enabled == expected
+            )));
+        }
+    }
 
     #[test]
     fn go_to_lens_folder_is_listed_only_while_browsed() {

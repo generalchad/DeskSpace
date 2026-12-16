@@ -1,7 +1,11 @@
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::{Point, Rect, Size};
+use crate::grouping::Grouping;
 use crate::space::{DEFAULT_TITLE_HEIGHT, ResizeEdges, Space};
+use crate::view_layout::{ScrollAxis, ViewLayout, ViewMetrics};
 
 /// The bounds grid `gap` and `padding` are clamped to, in logical pixels.
 pub const GAP_RANGE: (i32, i32) = (0, 24);
@@ -258,28 +262,54 @@ pub fn arrange_space(space: &mut Space, spec: GridSpec) {
     if space.keeps_size() {
         position_items(space, spec);
     } else {
-        fit_to_items(space, spec);
+        let size = grid_size(space, spec);
+        space.rect.width = size.width;
+        space.rect.height = size.height;
+        place_in_columns(space, spec, spec.columns);
     }
 }
 
-/// Sizes an icon-view space to fit its items and lays them out, whether or not
-/// it keeps its size from then on.
-pub(crate) fn fit_to_items(space: &mut Space, spec: GridSpec) {
+/// The requested size before capping the scrolling axis, shared by the
+/// confirmation and the command. Wrap at the monitor's available width (or
+/// height for List), even for a space that came from a larger display.
+pub fn fit_size(
+    space: &Space,
+    metrics: ViewMetrics,
+    grouping: Option<Arc<Grouping>>,
+    grid: GridSpec,
+    bounds: Rect,
+) -> Size {
+    let chrome = space.unfolded_chrome();
+    if !space.view().places_by_order() {
+        let columns = grid
+            .columns
+            .min(grid.columns_for(bounds.width - chrome.width));
+        return grid_size(space, GridSpec { columns, ..grid });
+    }
+    let mut rect = space.rect();
+    rect.width = rect.width.min(bounds.width);
+    rect.height = rect.height.min(bounds.height);
+    let content = Size::new(
+        (rect.width - chrome.width).max(0),
+        (rect.height - chrome.height).max(0),
+    );
+    let mode = space.view().mode;
+    let layout =
+        ViewLayout::new(mode, content, space.items().len().max(1), metrics).with_grouping(grouping);
+    match layout.axis() {
+        ScrollAxis::Vertical => Size::new(rect.width, chrome.height + layout.extent()),
+        ScrollAxis::Horizontal => Size::new(chrome.width + layout.extent(), rect.height),
+    }
+}
+
+fn grid_size(space: &Space, spec: GridSpec) -> Size {
     let columns = spec.columns.max(1) as usize;
     let rows = space.items.len().div_ceil(columns).max(1) as i32;
     let chrome = space.unfolded_chrome();
-    let width = chrome.width
-        + spec.padding * 2
-        + spec.columns.max(1) * spec.cell_width
-        + (spec.columns.max(1) - 1) * spec.gap;
-    let height = spec.title_height
-        + (chrome.height - space.title_height)
-        + spec.padding * 2
-        + rows * spec.cell_height
-        + (rows - 1) * spec.gap;
-    space.rect.width = width;
-    space.rect.height = height;
-    place_in_columns(space, spec, spec.columns);
+    Size::new(
+        chrome.width + spec.width_for_columns(spec.columns),
+        chrome.height - space.title_height + spec.height_for_rows(rows),
+    )
 }
 
 /// Places items on the grid. Positions are relative to the space's content

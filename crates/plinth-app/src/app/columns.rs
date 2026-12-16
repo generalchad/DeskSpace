@@ -8,6 +8,9 @@
 //! on release (D18). The divider right of Name resizes the next column
 //! instead, since Name has no width of its own to set.
 
+mod fit;
+pub(super) use fit::LensFit;
+
 use plinth_core::geometry::Point;
 use plinth_core::label::longest_by_chars;
 use plinth_core::{Column, ColumnSpec, Command, Space, SpaceId, SpaceView, ViewMode};
@@ -178,7 +181,7 @@ fn logical(pixels: i32, scale: f32) -> u16 {
 
 /// Non-text measurements needed to turn measured Details text widths into
 /// saved 96-DPI column widths (D25).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct FitColumnGeometry {
     /// Non-text width in Name's column: check box, icon, gaps, and right pad,
     /// in physical pixels.
@@ -241,11 +244,30 @@ fn fit_columns_view(
         .collect();
     SpaceView {
         columns: ColumnSpec::sanitize(columns),
+        fitted_name_width: None,
         ..view.clone()
     }
 }
 
 impl App {
+    fn fit_column_geometry(&self, id: SpaceId, scale: f32, header: i32) -> FitColumnGeometry {
+        let metrics = self.metrics_for(id);
+        let cell_pad = (DETAILS_CELL_PAD as f32 * scale).round().max(1.0) as i32;
+        let sort_arrow = (header as f32 * SORT_ARROW_HEIGHT_RATIO).ceil() as i32;
+        FitColumnGeometry {
+            name_overhead: metrics.inline_inset
+                + metrics.check_box_size
+                + metrics.inline_gap
+                + metrics.icon_size
+                + metrics.inline_gap
+                + cell_pad,
+            cell_overhead: cell_pad * 2,
+            header_overhead: cell_pad * 2 + sort_arrow,
+            slack: (FIT_SLACK as f32 * scale).round().max(1.0) as i32,
+            scale,
+        }
+    }
+
     /// The Details header drawn in space `id`, when it shows one.
     pub(super) fn details_header(&self, id: SpaceId) -> Option<DetailsView> {
         let space = self.config.desktop.space(id)?;
@@ -561,7 +583,6 @@ impl App {
         let view = space.view().clone();
         let show_extensions = self.shows_extensions(Surface::Space(id));
         let label_size = self.theme_for(id).label_size;
-        let metrics = self.metrics_for(id);
         let scale = space_dpi(id.0).max(0.1);
         let dpi = (scale * BASE_DPI).round().max(1.0) as u32;
         let scroll = self.view_cache.scroll_of(id);
@@ -625,20 +646,7 @@ impl App {
             cell_widths.push(max);
         }
 
-        let cell_pad = (DETAILS_CELL_PAD as f32 * scale).round().max(1.0) as i32;
-        let sort_arrow = (layout.header_height() as f32 * SORT_ARROW_HEIGHT_RATIO).ceil() as i32;
-        let geometry = FitColumnGeometry {
-            name_overhead: metrics.inline_inset
-                + metrics.check_box_size
-                + metrics.inline_gap
-                + metrics.icon_size
-                + metrics.inline_gap
-                + cell_pad,
-            cell_overhead: cell_pad * 2,
-            header_overhead: cell_pad * 2 + sort_arrow,
-            slack: (FIT_SLACK as f32 * scale).round().max(1.0) as i32,
-            scale,
-        };
+        let geometry = self.fit_column_geometry(id, scale, layout.header_height());
         let next = fit_columns_view(&view, is_onedrive, header_widths, &cell_widths, geometry);
         if next != view {
             self.set_space_view_labelled(ui, id, next, at, "Size all columns to fit");

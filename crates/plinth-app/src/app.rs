@@ -259,6 +259,7 @@ pub struct App {
     autosave: Autosave,
     /// Per-space view state that is not persisted: scroll and icon factor.
     view_cache: ViewCache,
+    pending_fits: std::collections::VecDeque<columns::LensFit>,
     /// Lens folders the watch worker could not read, with why (their spaces
     /// draw a placeholder and a reason-specific icon). Session-only.
     unavailable_lenses: HashMap<SpaceId, UnavailableReason>,
@@ -337,6 +338,7 @@ impl App {
             zoom_target: None,
             autosave: Autosave::default(),
             view_cache: ViewCache::default(),
+            pending_fits: Default::default(),
             unavailable_lenses: HashMap::new(),
             browsed: HashMap::new(),
             listed: HashMap::new(),
@@ -493,6 +495,7 @@ impl App {
             Timer::FoldTick => self.on_fold_tick(ui, std::time::Instant::now()),
             Timer::PrivacyMask => self.on_privacy_tick(ui, std::time::Instant::now()),
             Timer::SeasonalIcon => self.sync_seasonal_icon(ui),
+            Timer::FitColumns => self.continue_fit(ui),
         }
     }
 

@@ -70,7 +70,9 @@ impl Desktop {
             | Command::PlaceSpace { id, .. }
             | Command::ResizeSpace { id, .. }
             | Command::FitToContents { id, .. }
+            | Command::FitLensColumns { id, .. }
             | Command::KeepSize { id }
+            | Command::ResumeAutoSize { id }
             | Command::Reflow { id }
             | Command::SortSpace { id, .. }
             | Command::CustomizeSpace { id, .. }

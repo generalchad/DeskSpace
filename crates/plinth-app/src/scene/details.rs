@@ -109,6 +109,7 @@ fn scrolled_details_columns(
         .columns
         .first()
         .and_then(|name| name.width)
+        .or(view.fitted_name_width)
         .map_or(rest, |held| scaled(i32::from(held)));
     let mut x = padding;
     let mut columns: Vec<DetailsColumnVisual> = shown_details_columns(view, include_status)
