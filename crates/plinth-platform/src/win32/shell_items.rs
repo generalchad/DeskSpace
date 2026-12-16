@@ -200,7 +200,7 @@ pub(crate) fn track_item_menu(
 ) -> Option<ItemMenuChoice> {
     let selection = || (paths.len() > 1).then(|| items_menu(paths)).flatten();
     let pointed = || paths.first().and_then(|path| item_menu(path));
-    track_shell_menu(owner, &[&selection, &pointed], entries, &[], at)
+    track_shell_menu(owner, &[&selection, &pointed], entries, None, at)
 }
 
 /// One item's shell context menu.
@@ -252,7 +252,7 @@ pub(crate) fn track_desktop_menu(
         owner,
         &[&desktop_view_menu, &desktop_folder_menu],
         entries,
-        &crate::win32::desktop_entry::registered_verb_labels(),
+        Some(&crate::win32::desktop_entry::registered_verb_labels()),
         at,
     )
 }
@@ -359,7 +359,7 @@ fn track_shell_menu(
     owner: HWND,
     sources: &[MenuSource],
     entries: &[MenuEntry],
-    excluded: &[Vec<u16>],
+    desktop_labels: Option<&[Vec<u16>]>,
     at: Point,
 ) -> Option<ItemMenuChoice> {
     // SAFETY: the menu is created, tracked, and destroyed within this call;
@@ -372,7 +372,19 @@ fn track_shell_menu(
         let shell_menu = sources
             .iter()
             .filter_map(|source| source())
-            .find(|candidate| fill_shell_menu(menu, app_count, candidate, excluded));
+            .find(|candidate| {
+                fill_shell_menu(
+                    menu,
+                    app_count,
+                    candidate,
+                    desktop_labels.unwrap_or_default(),
+                )
+            });
+        // These copies must live until after DestroyMenu. File menus already
+        // carry the original shell bitmaps, including their alpha channels.
+        let _icons = desktop_labels
+            .and(shell_menu.as_ref())
+            .map(|_| crate::win32::menu::desktop_icons(menu, app_count));
         if shell_menu.is_some() && app_count > 0 {
             let _ = InsertMenuW(
                 menu,

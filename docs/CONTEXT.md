@@ -1425,6 +1425,8 @@ in `ui.rs`. What spans them:
 
 ## 8. Controls (current)
 
+- The takeover desktop menu repairs opaque black borders on shell icons in temporary copies. File menus use the original bitmaps.
+
 `README.md` "Controls" is the user's list, and `ENGINEERING.md`'s Keys table
 owns when each key is watched. This section keeps only what those leave out:
 exact steps, ranges, edge cases, and the code behind them.
