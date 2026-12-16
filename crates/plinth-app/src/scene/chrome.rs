@@ -304,9 +304,9 @@ pub(super) fn thumb_end_margin(corner_radius: i32) -> i32 {
 }
 
 /// A thin bar along the content's far edge, on the scroll axis: the right edge
-/// for a vertical view (below Details' column header), the bottom for a
-/// horizontal one. Its length and position show which part of the content is
-/// visible. `None` when everything fits.
+/// for a vertical view, the bottom for a horizontal one. Its length and
+/// position show which part of the content is visible. `None` when everything
+/// fits.
 pub(super) fn scroll_thumb(
     space: &Space,
     folded: bool,
@@ -325,22 +325,12 @@ pub(super) fn scroll_thumb(
     }
     let extent = layout.extent();
     let end_margin = thumb_end_margin(corner_radius);
-    // The bar starts below the title bar and Details' fixed column header, and
-    // stops at the content's bottom, which the status bar may raise.
+    // The bar starts below the title bar (and any open filter bar) and stops at
+    // the content's bottom, which the status bar may raise.
     let content_bottom = content.bottom() - space.rect().y;
     match layout.axis() {
         ScrollAxis::Vertical => {
-            // Below a Details header the bar keeps the same gap from the
-            // header's rule as its far end keeps from the bottom, so it sits
-            // evenly between the two lines; a bare title bar needs only the
-            // small margin.
-            let header = layout.header_height();
-            let start_margin = if header > 0 {
-                end_margin
-            } else {
-                SCROLL_THUMB_MARGIN
-            };
-            let track_top = (content.y - space.rect().y) + header + start_margin;
+            let track_top = (content.y - space.rect().y) + SCROLL_THUMB_MARGIN;
             let track_height = content_bottom - end_margin - track_top;
             if track_height <= 0 {
                 return None;

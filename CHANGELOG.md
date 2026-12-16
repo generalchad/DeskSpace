@@ -7,12 +7,6 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
-### Fixed
-
-- In Details view, a space's scroll bar now starts below the column headers,
-  as far from their line as it ends from the bottom, instead of running
-  across them and the line beneath them.
-
 ## [0.4.2] - 2026-12-14
 
 ### Known issues

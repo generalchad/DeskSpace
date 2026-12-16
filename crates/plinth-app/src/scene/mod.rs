@@ -2123,45 +2123,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_rows_thumb_sits_as_far_below_the_details_header_as_above_the_bottom() {
-        let theme = Theme::default();
-        let mut desktop = Desktop::new();
-        let id = crate::fixtures::create_space(&mut desktop, "Rows", Rect::new(0, 0, 360, 120));
-        crate::fixtures::apply(&mut desktop, Command::KeepSize { id });
-        for index in 0..20 {
-            crate::fixtures::add_item(&mut desktop, id, &format!("C:/missing/{index}.txt"));
-        }
-        let view = SpaceView::default().with_mode(ViewMode::Details);
-        crate::fixtures::apply(&mut desktop, Command::SetSpaceView { id, view });
-        let space = desktop.space(id).unwrap().clone();
-        let max = ViewLayout::for_space(
-            &space,
-            ViewMetrics::for_view(space.view(), GridSpec::default(), 1.0, theme.label_size),
-        )
-        .max_scroll(space.content_rect().size());
-        assert!(max > 0, "the rows overflow");
-        let scene_at = |scroll| {
-            space_scene(
-                &space,
-                surface_look(&theme, &theme.palette(true)),
-                ViewState {
-                    scroll,
-                    ..ViewState::default()
-                },
-                &mut IconCache::new(),
-            )
-        };
-        let top = scene_at(0);
-        let header = top.details.as_ref().unwrap().header_height;
-        let header_bottom = space.content_rect().y - space.rect().y + header;
-        let content_bottom = space.content_rect().bottom() - space.rect().y;
-        let gap_above = top.scroll_thumb.unwrap().y - header_bottom;
-        let gap_below = content_bottom - scene_at(max).scroll_thumb.unwrap().bottom();
-        assert!(gap_above > 0, "clear of the header's rule");
-        assert_eq!(gap_above, gap_below, "as far from the header as the bottom");
-    }
-
-    #[test]
     fn nearly_transparent_spaces_shadow_their_text() {
         let clear = Theme {
             backdrop: plinth_core::Backdrop::Clear,
