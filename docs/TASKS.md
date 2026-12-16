@@ -1523,10 +1523,6 @@ Logs, tooling, readability, docs, and checks that may close a task.
   edge for content lagging or a frame with no title. If nothing shows, delete P26
   in a commit saying so. Otherwise record which effect shows it under P26.
 
-- [ ] **P16d. Measure Explorer's List column (no code).** **[needs human]** Part of
-  P16. Measure Explorer's limit on a List column's width, and whether a change
-  re-flows. Record it in P16e, with the date.
-
 ### Seniors only
 
 Each part lands alone. Paths starting with `app/` or `settings/` are
@@ -1638,13 +1634,21 @@ relative to `crates/plinth-app/src/`.
   - **[needs human]** check: the three combinations show no cue, Alt+Tab and
     Alt+F4 still work, and a rename still cancels on Alt.
 
-- [ ] **P16. Measure labels.** Two Explorer behaviors wait for this: the Details
-  header menu's "Size all columns to fit" (W30) and List columns sized to the longest
-  label (W17 uses a fixed 200 px and an ellipsis). The design is ROADMAP D25. P16d
-  is in the junior list, so this is the part that remains:
+- [ ] **P16. Measure labels.** List still uses a fixed 200 px and an ellipsis.
+  The design is ROADMAP D25.
   - [ ] **P16e.** After: P16a, P16b, P16d. List's cell width follows the longest
     label: where it is stored, and when it is measured again. A `SyncLens` is the
     likely trigger, and no scene or wheel notch may measure.
+    - Explorer measurement from P16d (2026-12-16, Windows 11 build
+      26300.10253, 96 DPI, 16 px icons, UI Automation). Item bounds for
+      11, 27, 47 and 67 character names were 129, 325, 545 and 765 px wide.
+      The longer samples used repeated W characters. At 87, 127 and 187
+      characters the width held at 791 px with a 10 px gap to the next
+      column. Narrowing the window from 1432 to 1000 px left the limit
+      unchanged. Treat this as a measurement for that display and font.
+    - Each column grew or shrank independently after add, rename or removal.
+      Columns to its right moved immediately. A new file was appended
+      before refresh sorted it.
 
 - [ ] **P17. Keyboard support for the Shortcuts preview (accessibility, M7).**
   The Items page's preview (`win32/settings_window/preview.rs`) is not a Tab
