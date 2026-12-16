@@ -151,6 +151,9 @@ pub struct ViewState {
     /// Where a title dragged over this space's title bar would put its tab
     /// (`SpaceScene::title_drop`).
     pub title_drop: Option<i32>,
+    /// The pointer is over the space, or a click gave it focus: an
+    /// auto-hidden scroll bar shows (`Theme::auto_hide_scroll_bar`).
+    pub hovered_or_focused: bool,
 }
 
 /// What a lens whose filters hide every entry shows in place of items.
@@ -242,6 +245,7 @@ pub fn space_scene_with_details(
         scale,
     } = look;
     let folded = space.folded() && !view.temp_unfolded;
+    let hide_scroll_bars = theme.auto_hide_scroll_bar && !view.hovered_or_focused;
     let bar_width = view.bar_width.unwrap_or(space.rect().width);
     let raw = space.content_rect_when(folded);
     let origin = space.rect().origin();
@@ -446,7 +450,7 @@ pub fn space_scene_with_details(
         marquee: view.marquee,
         scroll_thumb: scroll_thumb(
             space,
-            folded,
+            folded || hide_scroll_bars,
             Rect::new(
                 space.rect().x + content_area.x,
                 space.rect().y + content_area.y,
@@ -457,7 +461,7 @@ pub fn space_scene_with_details(
             view.scroll,
             theme.effective_corner_radius() as i32,
         ),
-        scroll_thumb_x: (!folded)
+        scroll_thumb_x: (!folded && !hide_scroll_bars)
             .then(|| {
                 details_scroll_thumb(
                     space,
@@ -2142,9 +2146,9 @@ pub(crate) mod tests {
         );
     }
 
-    #[test]
-    fn the_sideways_thumb_stays_clear_of_the_rows_thumb() {
-        let theme = Theme::default();
+    /// A Details space with more rows than fit and columns past its edge, so
+    /// it shows both scroll bars.
+    fn two_bar_space() -> Space {
         let mut desktop = Desktop::new();
         let id = crate::fixtures::create_space(&mut desktop, "Both", Rect::new(0, 0, 360, 120));
         crate::fixtures::apply(&mut desktop, Command::KeepSize { id });
@@ -2156,7 +2160,41 @@ pub(crate) mod tests {
             ..two_column_details().with_name_held(Some(300))
         };
         crate::fixtures::apply(&mut desktop, Command::SetSpaceView { id, view });
-        let space = desktop.space(id).unwrap().clone();
+        desktop.space(id).unwrap().clone()
+    }
+
+    #[test]
+    fn an_auto_hidden_scroll_bar_shows_only_while_the_space_is_hovered_or_focused() {
+        let space = two_bar_space();
+        let bars = |theme: &Theme, hovered_or_focused| {
+            let scene = space_scene(
+                &space,
+                surface_look(theme, &theme.palette(true)),
+                ViewState {
+                    hovered_or_focused,
+                    ..ViewState::default()
+                },
+                &mut IconCache::new(),
+            );
+            (scene.scroll_thumb.is_some(), scene.scroll_thumb_x.is_some())
+        };
+        let auto_hide = Theme {
+            auto_hide_scroll_bar: true,
+            ..Theme::default()
+        };
+        assert_eq!(bars(&auto_hide, false), (false, false), "both hide");
+        assert_eq!(bars(&auto_hide, true), (true, true), "both show");
+        assert_eq!(
+            bars(&Theme::default(), false),
+            (true, true),
+            "without auto-hide they always show"
+        );
+    }
+
+    #[test]
+    fn the_sideways_thumb_stays_clear_of_the_rows_thumb() {
+        let theme = Theme::default();
+        let space = two_bar_space();
         let scene = space_scene(
             &space,
             surface_look(&theme, &theme.palette(true)),

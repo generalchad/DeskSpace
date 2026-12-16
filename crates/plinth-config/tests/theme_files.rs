@@ -70,6 +70,7 @@ fn full_loads_with_exactly_the_values_written() {
                 preset: Preset::Custom,
                 use_accent: true,
                 fold_button: FoldButtonVisibility::OnHover,
+                auto_hide_scroll_bar: false,
             },
             gap: 4,
             padding: 20,

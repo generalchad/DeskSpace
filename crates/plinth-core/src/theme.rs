@@ -367,6 +367,9 @@ pub struct Theme {
     /// When the title bar draws the fold/unfold chevron button.
     #[serde(deserialize_with = "known_or_default")]
     pub fold_button: FoldButtonVisibility,
+    /// Hide the scroll bar until the pointer is over the space or a click
+    /// gives the space focus.
+    pub auto_hide_scroll_bar: bool,
 }
 
 impl Default for Theme {
@@ -399,6 +402,7 @@ impl Default for Theme {
             preset: Preset::MatchExplorer,
             use_accent: false,
             fold_button: FoldButtonVisibility::OnHover,
+            auto_hide_scroll_bar: false,
         }
     }
 }

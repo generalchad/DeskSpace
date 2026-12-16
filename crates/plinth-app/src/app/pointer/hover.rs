@@ -111,8 +111,27 @@ impl App {
         ui.set_space_cursor(id.0, cursor);
     }
 
+    /// Records the space the pointer is over. The space it left is
+    /// repainted when its scroll bar auto-hides; returns whether `surface`
+    /// needs a repaint for the same reason.
+    fn note_pointer_over(&mut self, ui: &mut Ui, surface: Surface) -> bool {
+        let over = match surface {
+            Surface::Space(id) => Some(id),
+            Surface::Desktop => None,
+        };
+        let left = std::mem::replace(&mut self.pointer.over, over);
+        if left == over {
+            return false;
+        }
+        if let Some(left) = left.filter(|id| self.theme_for(*id).auto_hide_scroll_bar) {
+            self.refresh_surface(ui, Surface::Space(left));
+        }
+        over.is_some_and(|id| self.theme_for(id).auto_hide_scroll_bar)
+    }
+
     pub(super) fn update_hover(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
         self.update_filter_hover(ui, surface, point);
+        let over_repaint = self.note_pointer_over(ui, surface);
         let now = Instant::now();
         let mut fold_repaint = false;
         let previous_fold_title = self.fold.title_hovered;
@@ -220,6 +239,7 @@ impl App {
             _ => None,
         };
         if !fold_repaint
+            && !over_repaint
             && hovered == self.pointer.hovered
             && status_cell_hover == self.pointer.status_cell_hover
             && status_hover == self.pointer.status_hover
@@ -301,6 +321,10 @@ impl App {
             self.pointer.status_cell_hover = None;
         }
         if let Surface::Space(id) = surface {
+            if self.pointer.over == Some(id) {
+                self.pointer.over = None;
+                repaint |= self.theme_for(id).auto_hide_scroll_bar;
+            }
             if self.filter.clear_hover_for(id) {
                 repaint = true;
             }

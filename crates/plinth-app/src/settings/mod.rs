@@ -758,7 +758,7 @@ mod tests {
         let built = form(&config, &session);
         for (page, groups) in [
             ("Theme & colors", vec!["Theme", "Colors", "Selection"]),
-            ("Background", vec!["Material", "Corners"]),
+            ("Background", vec!["Material", "Scroll bar", "Corners"]),
             ("Border & shadow", vec!["Border", "Shadow"]),
             ("Icons & labels", vec!["Icons", "Labels", "Corner badge"]),
             (

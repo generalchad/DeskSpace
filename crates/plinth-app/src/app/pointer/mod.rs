@@ -77,6 +77,9 @@ pub(super) struct PointerState {
     /// consumed by the shell's drag loop, so Plinth must not also open its
     /// own menu on the next right release.
     pub(super) right_dragged: bool,
+    /// The space the pointer is over, which shows its scroll bar while it
+    /// auto-hides.
+    pub(super) over: Option<SpaceId>,
     pub(super) hovered: Option<(Surface, ItemId)>,
     /// The status-bar view button the pointer is over, and its surface.
     pub(super) status_hover: Option<(Surface, usize)>,

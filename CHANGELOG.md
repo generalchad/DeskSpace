@@ -7,6 +7,13 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Auto-hide scroll bar**: a new toggle under Settings > Look > Background >
+  Scroll bar hides a space's scroll bar until the pointer is over the space,
+  or a click gives the space focus. It is off by default, a space can
+  override it, and themes save it.
+
 ### Changed
 
 - The list views (List, Details, Tiles, and Content) now run to a space's

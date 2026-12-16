@@ -224,6 +224,8 @@ impl App {
                 .title_drop
                 .filter(|drop| Surface::Space(drop.target) == surface)
                 .map(|drop| drop.mark),
+            hovered_or_focused: self.selection.surface == Some(surface)
+                || matches!(surface, Surface::Space(id) if self.pointer.over == Some(id)),
         }
     }
 
@@ -807,6 +809,25 @@ mod tests {
             .map(|(_, rect)| rect)
             .unwrap();
         assert_eq!(app.surface_item_at(surface, cell.center()), Some(zebra));
+    }
+
+    #[test]
+    fn a_space_is_hovered_or_focused_while_the_pointer_is_over_it_or_it_has_focus() {
+        let (mut app, id, _) = grouped_app();
+        let surface = Surface::Space(id);
+        assert!(!app.view_for(surface).hovered_or_focused);
+
+        app.pointer.over = Some(id);
+        assert!(app.view_for(surface).hovered_or_focused, "pointed at");
+        app.pointer.over = Some(SpaceId(id.0 + 1));
+        assert!(!app.view_for(surface).hovered_or_focused, "another space");
+
+        app.selection.enter(surface);
+        assert!(app.view_for(surface).hovered_or_focused, "clicked");
+        assert!(
+            !app.view_for(Surface::Desktop).hovered_or_focused,
+            "the desktop is neither"
+        );
     }
 
     #[test]

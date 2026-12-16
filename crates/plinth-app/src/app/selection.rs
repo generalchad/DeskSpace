@@ -196,10 +196,16 @@ impl Selection {
 
 impl App {
     /// Clears the item selection, as clicking elsewhere does in Explorer.
-    /// Returns the space that showed it, which needs a new scene.
+    /// The space that showed it needs a new scene, and so does a space that
+    /// only had focus when its scroll bar auto-hides with it.
     pub(super) fn clear_selection(&mut self, ui: &mut Ui) {
+        let focused = self.selection.surface;
         if let Some(surface) = self.selection.take() {
             self.refresh_surface(ui, surface);
+        } else if let Some(Surface::Space(id)) = focused
+            && self.theme_for(id).auto_hide_scroll_bar
+        {
+            self.refresh_surface(ui, Surface::Space(id));
         }
     }
 

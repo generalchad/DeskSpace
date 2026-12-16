@@ -836,6 +836,18 @@ mod tests {
     }
 
     #[test]
+    fn the_scroll_bar_shows_by_default_and_auto_hides_when_set() {
+        let parsed: Config = toml::from_str("version = 2\n[theme]\n").unwrap();
+        assert!(!parsed.theme.auto_hide_scroll_bar);
+        let parsed: Config =
+            toml::from_str("version = 2\n[theme]\nauto_hide_scroll_bar = true\n").unwrap();
+        assert!(parsed.theme.auto_hide_scroll_bar);
+        let saved = toml::to_string(&parsed).unwrap();
+        let reloaded: Config = toml::from_str(&saved).unwrap();
+        assert!(reloaded.theme.auto_hide_scroll_bar, "{saved}");
+    }
+
+    #[test]
     fn preset_defaults_to_match_explorer_and_reads_the_legacy_flag() {
         let parsed: Config = toml::from_str("version = 2\n[theme]\n").unwrap();
         assert_eq!(parsed.theme.preset, plinth_core::Preset::MatchExplorer);

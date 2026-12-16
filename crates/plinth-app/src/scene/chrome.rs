@@ -308,16 +308,16 @@ pub(super) fn thumb_track_margin(corner_radius: i32) -> i32 {
 /// A thin bar along the content's far edge, on the scroll axis: the right edge
 /// for a vertical view, the bottom for a horizontal one. Its length and
 /// position show which part of the content is visible. `None` when everything
-/// fits.
+/// fits, and while `hidden`: folded, or auto-hidden.
 pub(super) fn scroll_thumb(
     space: &Space,
-    folded: bool,
+    hidden: bool,
     content: Rect,
     layout: &ViewLayout,
     scroll: i32,
     corner_radius: i32,
 ) -> Option<Rect> {
-    if folded {
+    if hidden {
         return None;
     }
     let viewport = layout.viewport(content.size());

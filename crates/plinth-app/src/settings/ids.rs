@@ -281,4 +281,9 @@ pub mod field {
     pub const FILTER_HEADING: u32 = 301;
     pub const TYPE_TO_FILTER: u32 = 302;
     pub const TYPE_TO_FILTER_NOTE: u32 = 303;
+
+    // The scroll bar card on Background.
+    pub const SCROLL_BAR_HEADING: u32 = 304;
+    pub const AUTO_HIDE_SCROLL_BAR: u32 = 305;
+    pub const AUTO_HIDE_SCROLL_BAR_NOTE: u32 = 306;
 }

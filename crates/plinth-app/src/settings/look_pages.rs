@@ -103,6 +103,13 @@ impl LookView<'_> {
                 TINT_OPACITY.field(look, env),
                 TITLE_SHADING.field(look, env),
                 THEME_FOLD_BUTTON.field(look, env),
+                Field::heading(field::SCROLL_BAR_HEADING, "Scroll bar"),
+                AUTO_HIDE_SCROLL_BAR.field(look, env),
+                Field::note(
+                    field::AUTO_HIDE_SCROLL_BAR_NOTE,
+                    "An auto-hidden scroll bar shows while the pointer is over the \
+                     space, or after a click in it until you click elsewhere.",
+                ),
                 Field::heading(field::CORNERS_HEADING, "Corners"),
                 CORNERS.field(look, env),
                 Field::note(
@@ -178,6 +185,7 @@ pub(super) const LOOK_SETTINGS: &[Setting<SpaceLook>] = &[
     TINT_OPACITY,
     TITLE_SHADING,
     THEME_FOLD_BUTTON,
+    AUTO_HIDE_SCROLL_BAR,
     CORNERS,
     BORDER,
     BORDER_WIDTH,
@@ -344,6 +352,17 @@ const THEME_FOLD_BUTTON: Setting<SpaceLook> = Setting {
         options: || labels(&FOLD_BUTTON_VISIBILITIES),
         get: |look, _| index_of(&FOLD_BUTTON_VISIBILITIES, look.theme.fold_button),
         set: |look, index, _| look.theme.fold_button = FOLD_BUTTON_VISIBILITIES[index].0,
+    },
+};
+
+const AUTO_HIDE_SCROLL_BAR: Setting<SpaceLook> = Setting {
+    id: field::AUTO_HIDE_SCROLL_BAR,
+    label: "Auto-hide scroll bar",
+    effect: FieldEffect::Appearance,
+    enabled: |_, _| true,
+    control: Control::Toggle {
+        get: |look, _| look.theme.auto_hide_scroll_bar,
+        set: |look, on, _| look.theme.auto_hide_scroll_bar = on,
     },
 };
 
