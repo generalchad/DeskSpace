@@ -1,4 +1,6 @@
-//! Compiled-in Windows OS-era themes (`Windows 11` through `Windows 95–98`).
+//! Compiled-in Windows OS-era and modern themes.
+
+mod modern;
 
 use crate::layout::GridSpec;
 use crate::space::DEFAULT_TITLE_HEIGHT;
@@ -62,6 +64,30 @@ pub const BUILTIN_THEMES: &[BuiltinTheme] = &[
     BuiltinTheme {
         name: "Windows 95–98",
         build: windows_95_98,
+    },
+    BuiltinTheme {
+        name: "Obsidian Glass",
+        build: modern::obsidian_glass,
+    },
+    BuiltinTheme {
+        name: "Nord Frost",
+        build: modern::nord_frost,
+    },
+    BuiltinTheme {
+        name: "Catppuccin Mocha",
+        build: modern::catppuccin_mocha,
+    },
+    BuiltinTheme {
+        name: "Adwaita Dark",
+        build: modern::adwaita_dark,
+    },
+    BuiltinTheme {
+        name: "Paper Light",
+        build: modern::paper_light,
+    },
+    BuiltinTheme {
+        name: "Matcha Mist",
+        build: modern::matcha_mist,
     },
 ];
 

@@ -127,7 +127,7 @@ fn a_wrong_type_is_an_error_and_does_not_panic() {
 #[test]
 fn builtin_themes_resolve_and_have_unique_names() {
     let builtins = ThemeFile::builtins();
-    assert_eq!(builtins.len(), 9);
+    assert_eq!(builtins.len(), 15);
     assert_eq!(builtins[0].header.name, "Windows 11");
     assert_eq!(builtins[8].header.name, "Windows 95–98");
     let resolved = ThemeFile::resolve(Path::new("windows 95-98")).unwrap();
@@ -138,6 +138,11 @@ fn builtin_themes_resolve_and_have_unique_names() {
     assert_eq!(frutiger.header.name, "Windows XP (Frutiger Aero)");
     let win10_na = ThemeFile::resolve(Path::new("Windows 10 (non-accent)")).unwrap();
     assert!(!win10_na.look.theme.use_accent);
+    let nord = ThemeFile::resolve(Path::new("nord frost")).unwrap();
+    assert_eq!(nord.header.name, "Nord Frost");
+    let unique: std::collections::HashSet<&str> =
+        builtins.iter().map(|t| t.header.name.as_str()).collect();
+    assert_eq!(unique.len(), builtins.len());
 }
 
 #[test]

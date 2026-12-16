@@ -1778,13 +1778,16 @@ A native, lightweight, offline Windows desktop organizer that:
     `GridSpec::title_height` on All spaces) and optional per-space
     `Typography` so spaces styled from different OS eras render simultaneously
     with their own title, label, Details, and zoom fonts (`text_for`).
-  - *Built-in OS themes and theme packs.* Six compiled-in presets in
-    `BUILTIN_THEMES` (`theme/presets.rs`) cover Windows 11, Windows 10,
-    Windows 8, Windows Vista, Windows XP (Luna Blue), and Windows 95–98.
-    `ThemeFile` adds optional `animations` and `ThemeDefaults` (applied on All
-    spaces and reverted on Cancel), lists `ThemeFile::builtins()` before user
-    files in Settings, and resolves built-in names alongside paths via
-    `ThemeFile::resolve` for `--verb apply-theme`.
+  - *Built-in OS and modern themes (`BUILTIN_THEMES`, `theme/presets.rs`).*
+    Compiled-in presets listed in Settings ahead of user theme files cover
+    Windows 11, Windows 10 (with and without accent), Windows 8 (with and
+    without accent), non-accent 2007 Aero Glass Windows Vista, Windows XP
+    (Luna Blue and Frutiger Aero), Windows 95–98, plus modern Win11/Linux-style
+    presets (`Obsidian Glass`, `Nord Frost`, `Catppuccin Mocha`, `Adwaita Dark`,
+    `Paper Light`, `Matcha Mist`). `ThemeFile` adds optional `animations` and
+    `ThemeDefaults` (applied on All spaces and reverted on Cancel), lists
+    `ThemeFile::builtins()` before user files in Settings, and resolves built-in
+    names alongside paths via `ThemeFile::resolve` for `--verb apply-theme`.
 
 ## 3. Guiding principles
 
@@ -2409,7 +2412,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-55 | "Add files…": pick files to add to a space | M3 | Done; check pending (`TASKS.md` V: L6) |
 | F-56 | Explorer "Send to" / "Add to a Plinth space" entry | M3, M8 | Deferred; needs an instance hand-off and, for the Windows 11 menu, M8 item 4 |
 | F-57 | Zoom pop-up: icon percentage or view name with zoom out, zoom in, and Reset (space-anchored for spaces, top-center for desktop) | M3 | Built (space-anchored update per D52 / F-101); check pending (`TASKS.md` V: C59) |
-| F-58 | Theme files: save, load, and share a look | M3 | Done: the `.plinth-theme.toml` format (with optional space fonts, animations, and `ThemeDefaults`, D55), save/load dialogs, 6 compiled-in OS themes listed in Settings, and `ThemeFile::resolve` for `--verb apply-theme`; checks pending (`TASKS.md` section V: C10c, "Windows OS-era themes (D55)") |
+| F-58 | Theme files: save, load, and share a look | M3 | Done: the `.plinth-theme.toml` format (with optional space fonts, animations, and `ThemeDefaults`, D55), save/load dialogs, built-in OS and modern themes (`BUILTIN_THEMES`) listed in Settings, and `ThemeFile::resolve` for `--verb apply-theme`; checks pending (`TASKS.md` section V: C10c, "Windows OS-era themes (D55)") |
 | F-59 | Scripting verbs for the running instance (out-of-process extension point) | M7 | Partial: `--verb` over `WM_COPYDATA` with `show`, `hide`, `new-space`, and `settings`, which `--show`, `--new-space`, and `--settings` now use, `apply-theme` (F-58), and the settings backup verbs (F-99); checks pending (`TASKS.md` V: N5c, N5d hide, N5d settings, N5d apply-theme, C57c); README's Scripting section shows them; decided in D46 (R16) |
 | F-60 | Translation: the UI follows the Windows display language, with a Language override | M9 | Open; format decided in D20, the rest of the design is `TASKS.md` R18 |
 | F-61 | Debug window (`--debug`): live log console, test-space tools, diagnostics, and simulations | Tooling | Built; awaiting on-screen check (`TASKS.md` section V, X4-X20 and extras) |

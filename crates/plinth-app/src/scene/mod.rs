@@ -2815,5 +2815,26 @@ pub(crate) mod tests {
         assert_eq!(s98.frame_style, FrameStyle::Bevel3D);
         assert_eq!(s98.title_bar_style, TitleBarStyle::HorizontalGradient);
         assert_eq!(s98.control_style, ControlStyle::Classic);
+
+        for modern in [
+            "Obsidian Glass",
+            "Nord Frost",
+            "Catppuccin Mocha",
+            "Adwaita Dark",
+            "Paper Light",
+            "Matcha Mist",
+        ] {
+            let (sb, style) = style_for(modern);
+            assert_eq!(sb, ScrollBarStyle::Floating, "{modern}");
+            assert_eq!(style.control_style, ControlStyle::Fluent, "{modern}");
+        }
+        assert_eq!(
+            style_for("Obsidian Glass").1.frame_style,
+            FrameStyle::GlassBevel
+        );
+        assert_eq!(
+            style_for("Adwaita Dark").1.title_alignment,
+            TitleAlignment::Center
+        );
     }
 }
