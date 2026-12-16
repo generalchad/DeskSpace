@@ -1159,9 +1159,9 @@ in `ui.rs`. What spans them:
   shown starts at its top. Tab and Shift+Tab bring the newly focused control
   into view (`PageScroll::reveal`), and PageUp, PageDown, Home, and End scroll
   it from the message loop, except while a drop-down, text box, or slider has
-  the focus. Drop-downs and sliders in the settings and debug windows hand the
-  mouse wheel to their page (`win32/wheel_to_page.rs`), so a scroll past
-  one never changes it.
+  the focus. In Settings and Debug, each wheel notch over a closed drop-down
+  steps its selection by one. An open list scrolls itself. Sliders pass the
+  wheel to the page (`win32/wheel_to_page.rs`).
 - **Modal windows.** The color picker, the installed-apps picker, the icon
   picker, the custom shortcut dialog, and `message_dialog` (`Ui::confirm`,
   `Ui::alert`, `Ui::choose`, standalone `alert`, and the Debug window's log-save
@@ -1300,9 +1300,7 @@ in `ui.rs`. What spans them:
   ask first (`debug_confirm`) when destructive. A control can sit in a
   titled box (`DebugControl::group`), which the page draws as it erases,
   and a choice can be greyed rather than removed, so the panel keeps its
-  shape (a shape change rebuilds the window). A closed drop-down passes
-  the mouse wheel to the page, which scrolls, rather than stepping its
-  value. The
+  shape (a shape change rebuilds the window). The
   only state it adds outside `DebugTools` is the session-only
   `AnimationTweak` and the takeover override in `LayerState`.
 

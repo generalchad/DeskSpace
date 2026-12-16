@@ -25,7 +25,6 @@ use super::{CONTROL_BASE, ControlHandles, ID_PANE, ID_RAIL, PANE_CLASS, SectionC
 use crate::ui::{DebugControl, DebugControlKind, DebugPanel};
 use crate::win32::dark_mode::UiColors;
 use crate::win32::system::wide;
-use crate::win32::wheel_to_page::{WheelControl, pass_wheel_to_page};
 use crate::win32::{dialog, dialog_controls};
 
 /// SS_NOPREFIX | SS_CENTERIMAGE for labels (WinUser.h).
@@ -215,21 +214,15 @@ unsafe fn build_control(
                 id,
                 font,
             ),
-            DebugControlKind::Choice { .. } => {
-                let choice = control(
-                    page,
-                    WC_COMBOBOXW,
-                    "",
-                    CBS_DROPDOWNLIST as u32 | WS_VSCROLL.0 | tab,
-                    WINDOW_EX_STYLE(0),
-                    id,
-                    font,
-                );
-                if let Some(choice) = choice {
-                    pass_wheel_to_page(choice, WheelControl::DropDown);
-                }
-                choice
-            }
+            DebugControlKind::Choice { .. } => control(
+                page,
+                WC_COMBOBOXW,
+                "",
+                CBS_DROPDOWNLIST as u32 | WS_VSCROLL.0 | tab,
+                WINDOW_EX_STYLE(0),
+                id,
+                font,
+            ),
             DebugControlKind::Readout { .. } => control(
                 page,
                 WC_EDITW,

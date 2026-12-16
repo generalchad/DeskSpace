@@ -1014,6 +1014,9 @@ A native, lightweight, offline Windows desktop organizer that:
   - Work items: `TASKS.md` P16.
 
 - **D26. Settings window polish (2026-11-04, maintainer).** Decides F-68.
+  - *Wheel over a drop-down (amended 2026-12-16).* Settings and Debug keep
+    the native Windows behavior so users can step one item per notch without
+    opening the list. Sliders still pass the wheel to the page.
   - *The highlight fades.* The outline that marks the space selected in the
     settings window fades in (150 ms) and out (250 ms) rather than switching.
     It still holds for the same time. The platform plays the fade, so the app

@@ -541,6 +541,28 @@ mod tests {
     }
 
     #[test]
+    fn wheel_steps_a_closed_choice_one_item_per_notch_without_focus() {
+        use windows::Win32::UI::WindowsAndMessaging::WHEEL_DELTA;
+
+        let mut form = test_form(1);
+        form.pages[0].fields = vec![Field::choice(1, "Theme", &["A", "B", "C"], 1)];
+        // SAFETY: the test window owns the combo on this thread. Release the
+        // state borrow before sending messages that can notify its parent.
+        unsafe {
+            let window = create_test_window(&form);
+            let combo = with_state(window.0, |state| state.fields[0].1.main)
+                .flatten()
+                .expect("choice control");
+            let up = WHEEL_DELTA as i16;
+            for (delta, expected) in [(-up, 2), (-up, 2), (up, 1), (up, 0), (up, 0)] {
+                let wheel = WPARAM((delta as u16 as usize) << 16);
+                SendMessageW(combo, WM_MOUSEWHEEL, Some(wheel), None);
+                assert_eq!(SendMessageW(combo, CB_GETCURSEL, None, None).0, expected);
+            }
+        }
+    }
+
+    #[test]
     fn scope_switch_repaints_categories_rail_and_header_title() {
         let initial = test_form(1);
         let plinth = test_form(0);

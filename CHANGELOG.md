@@ -27,6 +27,9 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Changed
 
+- In Settings and Debug, rolling the wheel over a closed drop-down now
+  selects the previous or next item one notch at a time.
+
 - Detaching a tab from a tab group (by dragging it off the bar or via **Detach tab**) now fits the standalone space to its contents up to 30 % of the monitor's usable work area.
 - **Fit to contents** fits a Details lens and its columns horizontally,
   keeping the height fixed. Other lens views leave Fit unavailable. Both
