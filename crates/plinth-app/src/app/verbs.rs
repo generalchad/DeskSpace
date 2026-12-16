@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use plinth_config::{Config, ConfigStore, ThemeFile};
+use plinth_config::{Config, ConfigStore, PackKind, ThemeFile};
 use plinth_platform::{Ui, Verb, cursor_pos};
 
 use super::App;
@@ -31,10 +31,11 @@ impl App {
     }
 
     /// Gives All spaces the look, space fonts, animations, and defaults in
-    /// `file` (a file path or built-in theme name), as selecting a theme on All
-    /// spaces does. A space with a look of its own keeps it.
+    /// `file` (a file path, built-in theme name, or user theme name/stem in
+    /// the themes folder), as selecting a theme on All spaces does. A space
+    /// with a look of its own keeps it.
     fn apply_theme_from(&mut self, ui: &mut Ui, file: &Path) {
-        let theme = match ThemeFile::resolve(file) {
+        let theme = match ThemeFile::resolve_in(file, &self.store.pack_dir(PackKind::Theme)) {
             Ok(theme) => theme,
             Err(error) => {
                 return ui.alert("Plinth could not load the theme", &error.to_string());

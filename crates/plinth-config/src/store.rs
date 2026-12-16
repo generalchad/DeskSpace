@@ -89,6 +89,14 @@ impl ConfigStore {
             .join(kind.folder())
     }
 
+    /// Creates and returns `pack_dir(kind)` so pack file dialogs can open in
+    /// the folder directly.
+    pub fn ensure_pack_dir(&self, kind: PackKind) -> Result<PathBuf, ConfigError> {
+        let dir = self.pack_dir(kind);
+        std::fs::create_dir_all(&dir).map_err(|source| ConfigError::io(dir.clone(), source))?;
+        Ok(dir)
+    }
+
     pub fn exists(&self) -> bool {
         self.path.is_file()
     }
@@ -267,6 +275,18 @@ mod tests {
             store.pack_dir(PackKind::Theme),
             Path::new("C:/scratch/themes")
         );
+    }
+
+    #[test]
+    fn ensure_pack_dir_creates_theme_and_backup_folders_beside_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::with_path(dir.path().join("plinth.toml"));
+        let themes = store.ensure_pack_dir(PackKind::Theme).unwrap();
+        let backups = store.ensure_pack_dir(PackKind::Settings).unwrap();
+        assert_eq!(themes, dir.path().join("themes"));
+        assert_eq!(backups, dir.path().join("backups"));
+        assert!(themes.is_dir());
+        assert!(backups.is_dir());
     }
 
     #[test]

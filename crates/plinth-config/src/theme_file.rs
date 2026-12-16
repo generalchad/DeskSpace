@@ -6,10 +6,10 @@
 //! default, out-of-range values clamp on load, and unknown keys are ignored.
 //! A newer `format` still loads, with a warning, as the configuration does.
 
-use std::path::Path;
+use std::path::{Component, Path};
 
 use plinth_core::animation::Animations;
-use plinth_core::{BUILTIN_THEMES, SpaceLook, ThemeDefaults, builtin_theme};
+use plinth_core::{BUILTIN_THEMES, BuiltinTheme, SpaceLook, ThemeDefaults, builtin_theme};
 use serde::{Deserialize, Serialize};
 
 use crate::error::ConfigError;
@@ -61,14 +61,7 @@ impl ThemeFile {
 
     /// Compiled-in Windows OS-era themes, ordered from Windows 11 to 95–98.
     pub fn builtins() -> Vec<Self> {
-        BUILTIN_THEMES
-            .iter()
-            .map(|entry| {
-                let mut theme = Self::new(entry.name, entry.look());
-                theme.header.author = Some("Plinth".to_owned());
-                theme
-            })
-            .collect()
+        BUILTIN_THEMES.iter().map(Self::from_builtin).collect()
     }
 
     /// Resolves either a compiled-in theme name (e.g. `"Windows XP"` or
@@ -78,11 +71,46 @@ impl ThemeFile {
             && let Some(text) = spec.to_str()
             && let Some(entry) = builtin_theme(text)
         {
-            let mut theme = Self::new(entry.name, entry.look());
-            theme.header.author = Some("Plinth".to_owned());
-            return Ok(theme);
+            return Ok(Self::from_builtin(entry));
         }
         Self::load(spec)
+    }
+
+    /// Resolves a theme file path, a compiled-in theme name, or a bare user
+    /// theme name / file stem inside `themes_dir`.
+    pub fn resolve_in(spec: &Path, themes_dir: &Path) -> Result<Self, ConfigError> {
+        if spec.is_file() {
+            return Self::load(spec);
+        }
+        if let Some(text) = spec.to_str() {
+            if let Some(entry) = builtin_theme(text) {
+                return Ok(Self::from_builtin(entry));
+            }
+            if is_bare_name(spec) {
+                let direct = themes_dir.join(spec);
+                if direct.is_file() {
+                    return Self::load(&direct);
+                }
+                let with_ext = PackKind::Theme.with_extension(&direct);
+                if with_ext.is_file() {
+                    return Self::load(&with_ext);
+                }
+                let needle = text.to_lowercase();
+                if let Some(listed) = pack::list(themes_dir, PackKind::Theme)
+                    .into_iter()
+                    .find(|listed| listed.header.name.to_lowercase() == needle)
+                {
+                    return Self::load(&listed.path);
+                }
+            }
+        }
+        Self::load(spec)
+    }
+
+    fn from_builtin(entry: &BuiltinTheme) -> Self {
+        let mut theme = Self::new(entry.name, entry.look());
+        theme.header.author = Some("Plinth".to_owned());
+        theme
     }
 
     /// Reads and clamps the theme at `path`. A newer format loads with a
@@ -127,6 +155,11 @@ impl ThemeFile {
             })
             .collect()
     }
+}
+
+fn is_bare_name(path: &Path) -> bool {
+    let mut components = path.components();
+    matches!(components.next(), Some(Component::Normal(_))) && components.next().is_none()
 }
 
 #[cfg(test)]
@@ -282,5 +315,98 @@ mod tests {
         let path = dir.path().join("nested/themes/sunset.plinth-theme.toml");
         ThemeFile::default().save(&path).unwrap();
         assert!(path.is_file());
+    }
+
+    #[test]
+    fn resolve_in_finds_builtins_user_themes_and_explicit_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let themes_dir = dir.path().join("themes");
+        std::fs::create_dir_all(&themes_dir).unwrap();
+
+        let mut sunset = named("My Sunset");
+        sunset.look.gap = 14;
+        sunset
+            .save(&themes_dir.join("sunset.plinth-theme.toml"))
+            .unwrap();
+
+        let mut legacy = named("Autumn Breeze");
+        legacy.look.gap = 18;
+        legacy
+            .save(&themes_dir.join("autumn-file.deskspace-theme.toml"))
+            .unwrap();
+
+        let external_dir = dir.path().join("external");
+        std::fs::create_dir_all(&external_dir).unwrap();
+        let external_path = external_dir.join("outside.plinth-theme.toml");
+        let mut outside = named("Outside");
+        outside.look.gap = 22;
+        outside.save(&external_path).unwrap();
+
+        std::fs::write(
+            themes_dir.join("broken.plinth-theme.toml"),
+            "[look]\ngap = \"wide\"\n",
+        )
+        .unwrap();
+
+        // Built-in name (case-insensitive).
+        assert_eq!(
+            ThemeFile::resolve_in(Path::new("windows xp"), &themes_dir)
+                .unwrap()
+                .header
+                .name,
+            "Windows XP"
+        );
+
+        // Bare stem in themes_dir.
+        assert_eq!(
+            ThemeFile::resolve_in(Path::new("sunset"), &themes_dir)
+                .unwrap()
+                .look
+                .gap,
+            14
+        );
+
+        // Exact file name in themes_dir.
+        assert_eq!(
+            ThemeFile::resolve_in(Path::new("sunset.plinth-theme.toml"), &themes_dir)
+                .unwrap()
+                .look
+                .gap,
+            14
+        );
+
+        // Header display name differing from file name, including legacy extension.
+        assert_eq!(
+            ThemeFile::resolve_in(Path::new("autumn breeze"), &themes_dir)
+                .unwrap()
+                .look
+                .gap,
+            18
+        );
+
+        // Explicit path outside themes_dir.
+        assert_eq!(
+            ThemeFile::resolve_in(&external_path, &themes_dir)
+                .unwrap()
+                .look
+                .gap,
+            22
+        );
+
+        // Malformed theme file in themes_dir surfaces its parse error.
+        let broken_err = ThemeFile::resolve_in(Path::new("broken"), &themes_dir).unwrap_err();
+        assert!(
+            matches!(broken_err, ConfigError::Pack { .. }),
+            "{broken_err}"
+        );
+
+        // Relative path with a separator does not search themes_dir.
+        let sub_err = ThemeFile::resolve_in(Path::new("sub/sunset.plinth-theme.toml"), &themes_dir)
+            .unwrap_err();
+        assert!(matches!(sub_err, ConfigError::Io { .. }), "{sub_err}");
+
+        // Unknown name reports an error naming the spec.
+        let missing = ThemeFile::resolve_in(Path::new("No Such Theme"), &themes_dir).unwrap_err();
+        assert!(missing.to_string().contains("No Such Theme"), "{missing}");
     }
 }

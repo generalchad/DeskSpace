@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
-use plinth_config::{Config, ConfigError, ConfigStore, SettingsBackup, ThemeFile};
+use plinth_config::{Config, ConfigError, ConfigStore, PackKind, SettingsBackup, ThemeFile};
 use plinth_core::{Command, Desktop, ItemFacts, Rect, app_icon_for_date};
 use plinth_platform::{
     Placement, RunOptions, Verb, VerbDelivery, claim_instance, enumerate_desktop_items,
@@ -124,7 +124,7 @@ const HAND_OFF_RETRY: Duration = Duration::from_millis(100);
 /// Refuses a verb this launch can already tell would fail. The running
 /// instance answers a verb before it acts on it, so a script would
 /// otherwise learn of the failure only from an alert on screen.
-fn check_verb(verb: &Verb) -> anyhow::Result<()> {
+fn check_verb(verb: &Verb, store: &ConfigStore) -> anyhow::Result<()> {
     match verb {
         Verb::ImportSettings(file) => {
             // The error names the file; a context would hide it, since the
@@ -133,7 +133,7 @@ fn check_verb(verb: &Verb) -> anyhow::Result<()> {
                 .map_err(|error| anyhow::anyhow!("cannot import the settings: {error}"))?;
         }
         Verb::ApplyTheme(file) => {
-            ThemeFile::resolve(file)
+            ThemeFile::resolve_in(file, &store.pack_dir(PackKind::Theme))
                 .map_err(|error| anyhow::anyhow!("cannot apply the theme: {error}"))?;
         }
         Verb::Show | Verb::Hide | Verb::NewSpace | Verb::Settings | Verb::ExportSettings(_) => {}
@@ -213,7 +213,7 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
     // no instance running this process starts and does them itself.
     let verbs = cli.verbs()?;
     for verb in &verbs {
-        check_verb(verb)?;
+        check_verb(verb, &store)?;
     }
     if !verbs.is_empty() && send_verbs(&key, &verbs)? {
         return Ok(());
@@ -366,6 +366,7 @@ mod tests {
 
     #[test]
     fn an_import_or_theme_whose_file_does_not_load_fails_the_launch() {
+        let store = ConfigStore::with_path(std::env::temp_dir().join("plinth-bootstrap.toml"));
         let missing = std::env::temp_dir().join(format!(
             "plinth-bootstrap-no-such-{}.toml",
             std::process::id()
@@ -374,17 +375,18 @@ mod tests {
             Verb::ImportSettings(missing.clone()),
             Verb::ApplyTheme(missing.clone()),
         ] {
-            let error = check_verb(&verb).unwrap_err();
+            let error = check_verb(&verb, &store).unwrap_err();
             assert!(
                 error.to_string().contains(&missing.display().to_string()),
                 "{error:#}"
             );
         }
-        assert!(check_verb(&Verb::ExportSettings(missing)).is_ok());
+        assert!(check_verb(&Verb::ExportSettings(missing), &store).is_ok());
     }
 
     #[test]
     fn a_theme_whose_file_loads_goes_ahead() {
+        let store = ConfigStore::with_path(std::env::temp_dir().join("plinth-bootstrap.toml"));
         let file = std::env::temp_dir().join(format!(
             "plinth-bootstrap-good-{}.plinth-theme.toml",
             std::process::id()
@@ -392,13 +394,14 @@ mod tests {
         ThemeFile::new("Good", plinth_core::SpaceLook::default())
             .save(&file)
             .unwrap();
-        let checked = check_verb(&Verb::ApplyTheme(file.clone()));
+        let checked = check_verb(&Verb::ApplyTheme(file.clone()), &store);
         let _ = std::fs::remove_file(&file);
         checked.unwrap();
     }
 
     #[test]
     fn an_import_whose_file_loads_goes_ahead() {
+        let store = ConfigStore::with_path(std::env::temp_dir().join("plinth-bootstrap.toml"));
         let file = std::env::temp_dir().join(format!(
             "plinth-bootstrap-good-{}.plinth-settings.toml",
             std::process::id()
@@ -406,7 +409,7 @@ mod tests {
         SettingsBackup::new("Good", &Config::new())
             .save(&file)
             .unwrap();
-        let checked = check_verb(&Verb::ImportSettings(file.clone()));
+        let checked = check_verb(&Verb::ImportSettings(file.clone()), &store);
         let _ = std::fs::remove_file(&file);
         checked.unwrap();
     }
@@ -506,8 +509,38 @@ mod tests {
 
     #[test]
     fn check_verb_accepts_builtin_os_theme_names() {
-        check_verb(&Verb::ApplyTheme(PathBuf::from("Windows 95-98"))).unwrap();
-        check_verb(&Verb::ApplyTheme(PathBuf::from("WINDOWS XP"))).unwrap();
-        assert!(check_verb(&Verb::ApplyTheme(PathBuf::from("no-such-theme-here.toml"))).is_err());
+        let store = ConfigStore::with_path(std::env::temp_dir().join("plinth-bootstrap.toml"));
+        check_verb(&Verb::ApplyTheme(PathBuf::from("Windows 95-98")), &store).unwrap();
+        check_verb(&Verb::ApplyTheme(PathBuf::from("WINDOWS XP")), &store).unwrap();
+        assert!(
+            check_verb(
+                &Verb::ApplyTheme(PathBuf::from("no-such-theme-here.toml")),
+                &store
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn check_verb_accepts_parsed_builtin_and_user_themes_from_store() {
+        let root = std::env::temp_dir().join(format!(
+            "plinth-bootstrap-user-themes-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+
+        let store = ConfigStore::with_path(root.join("plinth.toml"));
+        let themes_dir = store.ensure_pack_dir(PackKind::Theme).unwrap();
+        ThemeFile::new("My Sunset", plinth_core::SpaceLook::default())
+            .save(&themes_dir.join("sunset.plinth-theme.toml"))
+            .unwrap();
+
+        let builtin = Verb::parse(&["apply-theme".to_owned(), "Windows 95-98".to_owned()]).unwrap();
+        check_verb(&builtin, &store).unwrap();
+
+        let user = Verb::parse(&["apply-theme".to_owned(), "My Sunset".to_owned()]).unwrap();
+        check_verb(&user, &store).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

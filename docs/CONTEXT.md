@@ -726,19 +726,24 @@ default in `Default`.
   or `author` is cut to 100 characters, a newer `format` loads with a
   warning, and saves share the config's atomic temp-write-and-rename.
   `pack::list` reads only headers, sorted by name, and skips a file that does
-  not read. `pack_dir(kind)` is a folder beside the config, so a scratch
-  `--config` has its own.
+  not read. `pack_dir(kind)` is a folder beside the config
+  (`%APPDATA%\Plinth\Plinth\config\themes` and `backups`, or beside `--config`),
+  and `ConfigStore::ensure_pack_dir` creates it on demand when pack dialogs
+  open.
 - `ThemeFile` (`theme_file.rs`, F-58, D55) is the shared-look pack: the header,
   a `[look]` table holding a `SpaceLook` (including `title_height` and optional
   per-space `typography`), and optional `animations` and `ThemeDefaults`
   applied on All spaces. Missing fields default, out-of-range values clamp on
   load, and unknown keys are ignored. Settings prepends `ThemeFile::builtins()`
-  ahead of user theme files, uses file dialogs (C10b) to save and load packs,
-  and `--verb apply-theme` accepts built-in names or paths through
-  `ThemeFile::resolve`. A word this build does not know in an enum field, in a
-  theme file or the config, loads as that field's default through
-  `plinth_core::lenient::known_or_default`, so a file from a newer build
-  still opens; a value of the wrong type still fails the file.
+  ahead of user theme files, uses single-select file dialogs starting in
+  `pack_dir(PackKind::Theme)` to save and load packs (refreshing the open
+  Theme list after saving), and `--verb apply-theme` accepts built-in names,
+  user theme names or file stems in `pack_dir(PackKind::Theme)`, or file paths
+  through `ThemeFile::resolve_in` (alongside `ThemeFile::resolve`). A word this
+  build does not know in an enum field, in a theme file or the config, loads
+  as that field's default through `plinth_core::lenient::known_or_default`, so a
+  file from a newer build still opens; a value of the wrong type still fails
+  the file.
 - `SettingsBackup` (`settings_backup.rs`, F-99, D50) is the settings pack:
   the header and the config's settings tables, with the grid
   (`desktop.layout`) as `[layout]`, and never a space. It leaves out the
@@ -1251,10 +1256,13 @@ in `ui.rs`. What spans them:
   `SpaceSnapshot` (its look, its view, a lens's folder view, and its title); a space menu edit
   made while the window is open goes into that snapshot, because the menu
   commits at once. The theme page also saves the selected look to a theme file
-  and loads one from a file or the `themes` folder; loading is a previewed
-  edit that Cancel undoes, a load on a space customizes it, and a theme never
-  changes `ui_mode`. The `apply-theme` verb loads one on All spaces: in the
-  window when it is open, else applied and saved at once
+  and loads one from a file, both dialogs opening `pack_dir(PackKind::Theme)`
+  (via `Ui::pick_save_path` and single-select `Ui::pick_file`), refreshing the
+  open Theme dropdown right after a save; loading is a previewed edit that
+  Cancel undoes, a load on a space customizes it, and a theme never changes
+  `ui_mode`. Similarly, General's Export/Import settings dialogs open
+  `pack_dir(PackKind::Settings)`. The `apply-theme` verb loads one on All
+  spaces: in the window when it is open, else applied and saved at once
   (`App::apply_without_window`).
   These also commit at once, so Cancel does not undo them, and a note beside
   each says so:

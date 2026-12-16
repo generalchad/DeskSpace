@@ -7,6 +7,14 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Standardized pack save/load dialogs: **Save theme…** and **Load theme…** now open in Plinth's `themes` folder (`%APPDATA%\Plinth\Plinth\config\themes`, or `themes` beside `--config`), **Export settings…** and **Import settings…** open in its `backups` folder, file-open dialogs for themes and backups use single-select, saving a theme immediately refreshes the **Theme** drop-down in Settings, and `--verb apply-theme` accepts saved user theme names and file stems in addition to built-in names and file paths.
+
+### Fixed
+
+- `--verb apply-theme` now preserves bare built-in and user theme names instead of resolving them against the caller's working directory.
+
 ## [0.4.2] - 2026-12-16
 
 ### Known issues

@@ -7,7 +7,7 @@
 //! (`dark_mode`). Each dialog owns its state; the window points at it through
 //! `GWLP_USERDATA` only while it exists.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use plinth_core::geometry::Point;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -25,7 +25,7 @@ use windows::Win32::UI::Shell::{
     Common::COMDLG_FILTERSPEC, FILEOPENDIALOGOPTIONS, FOLDERID_Desktop, FOS_ALLOWMULTISELECT,
     FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PICKFOLDERS, FileOpenDialog,
     FileSaveDialog, IFileOpenDialog, IFileSaveDialog, IShellItem, KF_FLAG_DEFAULT,
-    SHGetKnownFolderItem, SIGDN_FILESYSPATH,
+    SHCreateItemFromParsingName, SHGetKnownFolderItem, SIGDN_FILESYSPATH,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, DispatchMessageW, GetClassNameW, GetCursorPos, GetMessageW,
@@ -416,6 +416,22 @@ pub(crate) unsafe fn window_text(control: HWND) -> String {
     }
 }
 
+/// Opens the Open dialog over `owner` and returns the single file the user
+/// picked, or `None` when they cancelled. Starts in `initial_dir` when given
+/// and resolvable, else on the Desktop folder.
+/// https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-ifileopendialog
+pub(crate) unsafe fn pick_file(
+    owner: HWND,
+    title: &str,
+    filter: &[(&str, &str)],
+    initial_dir: Option<&Path>,
+) -> Option<PathBuf> {
+    // SAFETY: as `open_dialog` requires.
+    unsafe { open_dialog(owner, title, FOS_FILEMUSTEXIST, filter, initial_dir) }
+        .into_iter()
+        .next()
+}
+
 /// Opens the standard file Open dialog over `owner` and returns the files the
 /// user picked, or an empty list when they cancelled. Multi-select is on and
 /// the dialog starts on the Desktop folder; only existing filesystem items are
@@ -432,6 +448,7 @@ pub(crate) unsafe fn pick_files(owner: HWND, title: &str, filter: &[(&str, &str)
             title,
             FOS_FILEMUSTEXIST | FOS_ALLOWMULTISELECT,
             filter,
+            None,
         )
     }
 }
@@ -441,21 +458,31 @@ pub(crate) unsafe fn pick_files(owner: HWND, title: &str, filter: &[(&str, &str)
 /// folders are offered, so a library or "This PC" cannot be picked.
 pub(crate) unsafe fn pick_folder(owner: HWND, title: &str) -> Option<PathBuf> {
     // SAFETY: as `open_dialog` requires.
-    unsafe { open_dialog(owner, title, FOS_PICKFOLDERS, &[]) }
+    unsafe { open_dialog(owner, title, FOS_PICKFOLDERS, &[], None) }
         .into_iter()
         .next()
 }
 
+fn folder_shell_item(dir: &Path) -> Option<IShellItem> {
+    let abs = std::path::absolute(dir).ok()?;
+    let path = crate::win32::shell_items::shell_path(&abs);
+    // SAFETY: OLE is initialized on the UI thread, and `path` is NUL-terminated
+    // for the duration of the call.
+    unsafe { SHCreateItemFromParsingName(PCWSTR(path.as_ptr()), None).ok() }
+}
+
 /// The Open dialog over `owner`, titled `title`, with `options` added to its
-/// defaults and `FOS_FORCEFILESYSTEM`, starting on the Desktop. `filter` lists
-/// (name, pattern) pairs such as `("Theme files", "*.plinth-theme.toml")`;
-/// the first is selected. Returns the picked paths, empty when cancelled.
+/// defaults and `FOS_FORCEFILESYSTEM`, starting in `initial_dir` when given
+/// and resolvable, else on the Desktop. `filter` lists (name, pattern) pairs
+/// such as `("Theme files", "*.plinth-theme.toml")`; the first is selected.
+/// Returns the picked paths, empty when cancelled.
 /// `owner` must be a live window of this thread, with OLE initialized.
 unsafe fn open_dialog(
     owner: HWND,
     title: &str,
     options: FILEOPENDIALOGOPTIONS,
     filter: &[(&str, &str)],
+    initial_dir: Option<&Path>,
 ) -> Vec<PathBuf> {
     let names: Vec<(Vec<u16>, Vec<u16>)> = filter
         .iter()
@@ -490,7 +517,9 @@ unsafe fn open_dialog(
         if !specs.is_empty() {
             let _ = picker.SetFileTypes(&specs);
         }
-        if let Ok(desktop) =
+        if let Some(folder) = initial_dir.and_then(folder_shell_item) {
+            let _ = picker.SetFolder(&folder);
+        } else if let Ok(desktop) =
             SHGetKnownFolderItem::<IShellItem>(&FOLDERID_Desktop, KF_FLAG_DEFAULT, None)
         {
             let _ = picker.SetFolder(&desktop);
@@ -533,6 +562,7 @@ pub(crate) unsafe fn pick_save_path(
     title: &str,
     default_name: &str,
     filter: &[(&str, &str)],
+    initial_dir: Option<&Path>,
 ) -> Option<PathBuf> {
     let names: Vec<(Vec<u16>, Vec<u16>)> = filter
         .iter()
@@ -568,6 +598,10 @@ pub(crate) unsafe fn pick_save_path(
         if let Some(extension) = &extension {
             let _ = picker.SetDefaultExtension(PCWSTR(extension.as_ptr()));
         }
+        if let Some(folder) = initial_dir.and_then(folder_shell_item) {
+            let _ = picker.SetFolder(&folder);
+        }
+        let _ = SetForegroundWindow(owner);
         // Cancel comes back as an error (HRESULT_FROM_WIN32(ERROR_CANCELLED)).
         picker.Show(Some(owner)).ok()?;
         let item = picker.GetResult().ok()?;

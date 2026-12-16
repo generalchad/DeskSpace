@@ -369,6 +369,7 @@ unsafe fn save_log(window: HWND) {
             "Save the Plinth log",
             "plinth-log.txt",
             &[("Text files", "*.txt"), ("All files", "*.*")],
+            None,
         ) else {
             return;
         };

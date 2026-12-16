@@ -8,7 +8,7 @@ pub(super) use apply_cancel::{ApplyHost, PostApply};
 
 use std::path::PathBuf;
 
-use plinth_config::{PackKind, ThemeFile, WindowSettings};
+use plinth_config::{ConfigStore, PackKind, ThemeFile, WindowSettings};
 use plinth_core::geometry::Point;
 use plinth_core::{Command, ItemKind, Space, SpaceId, UnavailableReason};
 use plinth_platform::{
@@ -254,9 +254,7 @@ impl App {
         let fonts = self.fonts.installed();
         let session = self.settings_ui.session.get_or_insert_with(|| {
             let mut session = Session::new(config);
-            let mut themes = ThemeFile::builtins();
-            themes.extend(ThemeFile::list(&self.store.pack_dir(PackKind::Theme)));
-            session.themes = themes;
+            session.themes = Self::theme_list(&self.store);
             session.fonts = fonts.to_vec();
             session
         });
@@ -585,12 +583,40 @@ impl App {
         self.refresh_settings(ui);
     }
 
+    fn theme_list(store: &ConfigStore) -> Vec<ThemeFile> {
+        let mut themes = ThemeFile::builtins();
+        themes.extend(ThemeFile::list(&store.pack_dir(PackKind::Theme)));
+        themes
+    }
+
+    pub(super) fn pack_dialog_dir(&self, kind: PackKind) -> Option<PathBuf> {
+        match self.store.ensure_pack_dir(kind) {
+            Ok(dir) => Some(dir),
+            Err(error) => {
+                tracing::warn!(%error, kind = kind.noun(), "could not prepare pack folder");
+                let dir = self.store.pack_dir(kind);
+                dir.is_dir().then_some(dir)
+            }
+        }
+    }
+
+    fn reload_session_themes(&mut self) {
+        if let Some(session) = self.settings_ui.session.as_mut() {
+            session.themes = Self::theme_list(&self.store);
+        }
+    }
+
     /// Writes the selected scope's look to a theme file. The theme's name is
-    /// the file's, and the folder defaults to the one Windows offers.
+    /// the file's, and the folder defaults to `PackKind::Theme`'s pack folder
+    /// (`themes` beside the configuration).
     fn save_theme(&mut self, ui: &mut Ui) {
-        let Some(chosen) =
-            ui.pick_save_path("Save theme", "theme.plinth-theme.toml", THEME_SAVE_FILTER)
-        else {
+        let dir = self.pack_dialog_dir(PackKind::Theme);
+        let Some(chosen) = ui.pick_save_path(
+            "Save theme",
+            "theme.plinth-theme.toml",
+            THEME_SAVE_FILTER,
+            dir.as_deref(),
+        ) else {
             return;
         };
         let path = PackKind::Theme.with_extension(&chosen);
@@ -618,22 +644,26 @@ impl App {
         };
         let theme = ThemeFile::new(PackKind::Theme.name_from_path(&path), look);
         match theme.save(&path) {
-            Ok(()) => tracing::info!(path = %path.display(), "saved a theme"),
+            Ok(()) => {
+                tracing::info!(path = %path.display(), "saved a theme");
+                self.reload_session_themes();
+                self.refresh_settings(ui);
+            }
             Err(error) => ui.alert("Plinth could not save the theme", &error.to_string()),
         }
     }
 
     /// Opens a theme file and previews its look on the selected scope.
     fn load_theme(&mut self, ui: &mut Ui) {
-        let Some(path) = ui
-            .pick_files("Load theme", THEME_OPEN_FILTER)
-            .into_iter()
-            .next()
-        else {
+        let dir = self.pack_dialog_dir(PackKind::Theme);
+        let Some(path) = ui.pick_file("Load theme", THEME_OPEN_FILTER, dir.as_deref()) else {
             return;
         };
         match ThemeFile::load(&path) {
-            Ok(theme) => self.use_theme_file(ui, theme),
+            Ok(theme) => {
+                self.reload_session_themes();
+                self.use_theme_file(ui, theme);
+            }
             Err(error) => ui.alert("Plinth could not load the theme", &error.to_string()),
         }
     }
@@ -831,5 +861,84 @@ mod tests {
             form.nav.header.as_ref().and_then(|h| h.icon.as_ref()),
             Some(plinth_platform::HeaderIcon::Image(_))
         ));
+    }
+
+    fn scratch(test: &str) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "plinth-settings-session-{test}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    #[test]
+    fn pack_dialog_dir_creates_theme_and_backup_folders_beside_config() {
+        let root = scratch("pack-dir");
+        let store = ConfigStore::with_path(root.join("plinth.toml"));
+        let app = App::new(Config::new(), store, false);
+
+        let themes = app.pack_dialog_dir(PackKind::Theme).unwrap();
+        let backups = app.pack_dialog_dir(PackKind::Settings).unwrap();
+        assert_eq!(themes, root.join("themes"));
+        assert_eq!(backups, root.join("backups"));
+        assert!(themes.is_dir());
+        assert!(backups.is_dir());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn saving_a_theme_refreshes_session_themes_and_the_settings_dropdown() {
+        let root = scratch("refresh-themes");
+        let store = ConfigStore::with_path(root.join("plinth.toml"));
+        let mut app = App::new(Config::new(), store, false);
+        let mut session = Session::new(&app.config);
+        session.themes = App::theme_list(&app.store);
+        app.settings_ui.set_windowless(Some(session));
+
+        let themes_dir = app.pack_dialog_dir(PackKind::Theme).unwrap();
+        let mut look = settings::look_to_save(&app.config, None).unwrap();
+        look.gap = 19;
+        app.config.desktop.layout.gap = 19;
+        ThemeFile::new("Saved Sunset", look)
+            .save(&themes_dir.join("saved-sunset.plinth-theme.toml"))
+            .unwrap();
+
+        app.reload_session_themes();
+
+        let preview = app.space_preview(None);
+        let session = app.settings_ui.session().unwrap();
+        assert!(
+            session
+                .themes
+                .iter()
+                .any(|theme| theme.header.name == "Saved Sunset")
+        );
+        let form = settings::build_form(
+            &app.config,
+            session,
+            app.system.dark(),
+            app.system.animations(),
+            app.store.path(),
+            preview,
+        );
+        let theme_page = form
+            .pages
+            .iter()
+            .find(|page| page.title == "Theme & colors")
+            .expect("Theme & colors page");
+        let theme_field = theme_page
+            .fields
+            .iter()
+            .find(|field| field.id == settings::field::THEMES)
+            .expect("Theme field");
+        assert!(matches!(
+            &theme_field.kind,
+            plinth_platform::FieldKind::Choice { options, selected }
+                if options.iter().any(|opt| opt == "Saved Sunset")
+                    && options[*selected] == "Saved Sunset"
+        ));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

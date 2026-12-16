@@ -25,10 +25,12 @@ impl App {
     /// Writes the settings the window shows to a file the user picks, named
     /// after the file.
     pub(super) fn export_settings(&mut self, ui: &mut Ui) {
+        let dir = self.pack_dialog_dir(PackKind::Settings);
         let Some(chosen) = ui.pick_save_path(
             "Export settings",
             "settings.plinth-settings.toml",
             SETTINGS_SAVE_FILTER,
+            dir.as_deref(),
         ) else {
             return;
         };
@@ -71,10 +73,8 @@ impl App {
 
     /// Opens a settings file and stages it, so the spaces preview it.
     pub(super) fn import_settings(&mut self, ui: &mut Ui) {
-        let Some(path) = ui
-            .pick_files("Import settings", SETTINGS_OPEN_FILTER)
-            .into_iter()
-            .next()
+        let dir = self.pack_dialog_dir(PackKind::Settings);
+        let Some(path) = ui.pick_file("Import settings", SETTINGS_OPEN_FILTER, dir.as_deref())
         else {
             return;
         };

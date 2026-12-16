@@ -152,6 +152,23 @@ impl Ui {
         unsafe { crate::win32::shortcut_dialog::custom_shortcut(owner, title, dark) }
     }
 
+    /// Opens the standard file Open dialog titled `title` and returns the single
+    /// file the user picked, or `None` when they cancelled. Starts in
+    /// `initial_dir` when given and resolvable, else on the Desktop folder;
+    /// `filter` lists (name, pattern) pairs and selects the first. Blocks in a
+    /// modal loop; other events are queued meanwhile.
+    pub fn pick_file(
+        &mut self,
+        title: &str,
+        filter: &[(&str, &str)],
+        initial_dir: Option<&std::path::Path>,
+    ) -> Option<std::path::PathBuf> {
+        let owner = with_runtime(|runtime| runtime.settings.unwrap_or(runtime.controller))?;
+        // SAFETY: `owner` is a live window owned by this thread, and the dialog
+        // is modal for the duration of the call.
+        unsafe { crate::win32::dialog::pick_file(owner, title, filter, initial_dir) }
+    }
+
     /// Opens the standard file Open dialog titled `title` and returns the files
     /// the user picked, or an empty list when they cancelled. Multi-select is
     /// on and the dialog starts on the Desktop folder; `filter` lists (name,
@@ -168,20 +185,23 @@ impl Ui {
     }
 
     /// Opens the standard Save dialog titled `title` and returns the path the
-    /// user chose, or `None` when they cancelled. `filter` lists (name,
-    /// pattern) pairs and selects the first; `default_name`'s extension is
-    /// added to a name typed without one. Blocks in a modal loop; other events
-    /// are queued meanwhile.
+    /// user chose, or `None` when they cancelled. Starts in `initial_dir` when
+    /// given and resolvable. `filter` lists (name, pattern) pairs and selects
+    /// the first; `default_name`'s extension is added to a name typed without
+    /// one. Blocks in a modal loop; other events are queued meanwhile.
     pub fn pick_save_path(
         &mut self,
         title: &str,
         default_name: &str,
         filter: &[(&str, &str)],
+        initial_dir: Option<&std::path::Path>,
     ) -> Option<std::path::PathBuf> {
         let owner = with_runtime(|runtime| runtime.settings.unwrap_or(runtime.controller))?;
         // SAFETY: `owner` is a live window owned by this thread, and the dialog
         // is modal for the duration of the call.
-        unsafe { crate::win32::dialog::pick_save_path(owner, title, default_name, filter) }
+        unsafe {
+            crate::win32::dialog::pick_save_path(owner, title, default_name, filter, initial_dir)
+        }
     }
 
     /// Opens the standard "Select folder" dialog titled `title` and returns the

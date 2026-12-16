@@ -492,8 +492,8 @@ const SETTINGS: VerbSpec = VerbSpec {
 const APPLY_THEME: VerbSpec = VerbSpec {
     name: "apply-theme",
     args: &["file"],
-    help: "Give All spaces the look in a theme file; a space with its own look keeps it.",
-    build: |args| Verb::ApplyTheme(absolute(&args[0])),
+    help: "Give All spaces the look in a theme name or file; a space with its own look keeps it.",
+    build: |args| Verb::ApplyTheme(theme_arg(&args[0])),
 };
 
 const EXPORT_SETTINGS: VerbSpec = VerbSpec {
@@ -529,6 +529,18 @@ pub const VERBS: &[VerbSpec] = &[
 /// instance reads the path back absolute, unchanged.
 fn absolute(arg: &str) -> PathBuf {
     std::path::absolute(arg).unwrap_or_else(|_| PathBuf::from(arg))
+}
+
+/// Keeps bare theme names (such as `"Windows 95-98"` or `"Sunset"`) bare so
+/// the running instance resolves them against built-ins and its themes folder,
+/// while resolving explicit paths and existing files in the caller's cwd.
+fn theme_arg(arg: &str) -> PathBuf {
+    let path = Path::new(arg);
+    if path.is_absolute() || path.is_file() || arg.contains('\\') || arg.contains('/') {
+        absolute(arg)
+    } else {
+        PathBuf::from(arg)
+    }
 }
 
 /// Why a command line is not a verb.
@@ -740,5 +752,31 @@ mod tests {
             assert_eq!(verb.to_args()[1], file.to_string_lossy());
             assert_eq!(Verb::parse(&verb.to_args()), Ok(verb));
         }
+    }
+
+    #[test]
+    fn apply_theme_keeps_bare_names_and_resolves_explicit_paths() {
+        let Ok(Verb::ApplyTheme(name)) = Verb::parse(&strings(&["apply-theme", "Windows 95-98"]))
+        else {
+            panic!("not apply-theme");
+        };
+        assert_eq!(name, PathBuf::from("Windows 95-98"));
+        assert_eq!(
+            Verb::parse(&Verb::ApplyTheme(name.clone()).to_args()),
+            Ok(Verb::ApplyTheme(name))
+        );
+
+        let Ok(Verb::ApplyTheme(path)) =
+            Verb::parse(&strings(&["apply-theme", r".\sunset.plinth-theme.toml"]))
+        else {
+            panic!("not apply-theme");
+        };
+        assert!(path.is_absolute(), "{}", path.display());
+        assert_eq!(
+            path,
+            std::env::current_dir()
+                .unwrap()
+                .join("sunset.plinth-theme.toml")
+        );
     }
 }
