@@ -26,8 +26,8 @@ pub use render::{
     CheckBoxAnchor, ColumnAlign, Content, DetailsColumnKind, DetailsColumnVisual, DetailsView,
     DropInto, FilterBarVisual, FoldButton, Geometry, GroupHeaderVisual, GuidesVisual,
     ITEM_ICON_SIZE, Icon, ItemLayout, ItemMetrics, ItemState, ItemVisual, Mask, Masking, Play,
-    ShadowStyle, Side, SpaceScene, SpaceStyle, StatusBar, StatusButtonVisual, TabStripVisual,
-    TabVisual, TitleEdit, TitleIcon, TitlePicture, TitleTab, TitleTabs, Transition,
+    ScrollThumbStyle, ShadowStyle, Side, SpaceScene, SpaceStyle, StatusBar, StatusButtonVisual,
+    TabStripVisual, TabVisual, TitleEdit, TitleIcon, TitlePicture, TitleTab, TitleTabs, Transition,
     TransitionFrame, Way, ZoomBar, item_check_box, item_check_box_hit,
 };
 pub use startup::{millis as startup_millis, start as start_startup_clock};

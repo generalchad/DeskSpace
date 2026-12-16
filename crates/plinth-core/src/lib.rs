@@ -66,8 +66,8 @@ pub use tabs::{
     page_count, page_grouping, page_items, page_labels, page_projection, page_range,
 };
 pub use theme::{
-    Backdrop, BorderSource, Color, FoldButtonVisibility, LabelShadow, Palette, Preset, Theme,
-    ThemeMode,
+    Backdrop, BorderSource, Color, FoldButtonVisibility, LabelShadow, Palette, Preset,
+    ScrollBarColor, ScrollBarShape, ScrollBarWidth, Theme, ThemeMode,
 };
 pub mod grouping;
 pub use view::{

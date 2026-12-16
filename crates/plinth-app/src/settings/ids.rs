@@ -286,4 +286,9 @@ pub mod field {
     pub const SCROLL_BAR_HEADING: u32 = 304;
     pub const AUTO_HIDE_SCROLL_BAR: u32 = 305;
     pub const AUTO_HIDE_SCROLL_BAR_NOTE: u32 = 306;
+    pub const SCROLL_BAR_WIDTH: u32 = 307;
+    pub const SCROLL_BAR_SHAPE: u32 = 308;
+    pub const SCROLL_BAR_SOURCE: u32 = 309;
+    pub const SCROLL_BAR_COLOR: u32 = 310;
+    pub const SCROLL_BAR_OPACITY: u32 = 311;
 }

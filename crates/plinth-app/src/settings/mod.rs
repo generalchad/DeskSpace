@@ -53,13 +53,14 @@ use plinth_core::fold::{FoldAnchor, FoldOpenMode};
 use plinth_core::layout::{GAP_RANGE, SNAP_RANGE};
 use plinth_core::theme::{
     BORDER_OPACITY_RANGE, BORDER_WIDTH_RANGE, ICON_SIZE_RANGE, LABEL_SIZE_RANGE,
-    OVERLAY_SIZE_DEFAULT, OVERLAY_SIZE_RANGE, SHADOW_OPACITY_RANGE, SHADOW_SIZE_RANGE,
-    TINT_OPACITY_RANGE, TITLE_SHADING_RANGE, corner,
+    OVERLAY_SIZE_DEFAULT, OVERLAY_SIZE_RANGE, SCROLL_BAR_OPACITY_RANGE, SHADOW_OPACITY_RANGE,
+    SHADOW_SIZE_RANGE, TINT_OPACITY_RANGE, TITLE_SHADING_RANGE, corner,
 };
 use plinth_core::{
     Backdrop, BorderSource, Color, Column, Command, Extensions, FoldButtonVisibility, GridSpec,
-    GroupBy, LabelShadow, LensTitle, Paginate, Palette, Preset, SortKey, Space, SpaceId, SpaceLook,
-    SpaceView, TAB_SIZE_RANGE, TabOrientation, TabSettings, Theme, ThemeMode, Thumbnails, ViewMode,
+    GroupBy, LabelShadow, LensTitle, Paginate, Palette, Preset, ScrollBarColor, ScrollBarShape,
+    ScrollBarWidth, SortKey, Space, SpaceId, SpaceLook, SpaceView, TAB_SIZE_RANGE, TabOrientation,
+    TabSettings, Theme, ThemeMode, Thumbnails, ViewMode,
 };
 use plinth_platform::{
     ColumnAlign, Field, FieldValue, HeaderIcon, ScopeIcon, SettingsBanner, SettingsButton,

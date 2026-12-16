@@ -15,15 +15,15 @@ use plinth_core::theme::LABEL_SIZE_RANGE;
 use plinth_core::view_layout::{ViewLayout, ViewMetrics};
 use plinth_core::{
     Backdrop, CloudStatus, Color, FilterProjection, GridSpec, Item, ItemId, LabelShadow, Palette,
-    Rect, Space, SpaceView, Theme, UnavailableReason, ViewMode,
+    Rect, ScrollBarShape, Space, SpaceView, Theme, UnavailableReason, ViewMode,
 };
 use plinth_platform::{
     DropInto, FilterBarVisual, Icon, IconCache, ItemLayout, ItemMetrics, ItemState, ItemVisual,
-    Masking, ShadowStyle, SpaceScene, SpaceStyle, TabStripVisual, TitleIcon, format_date,
-    format_kb, type_name,
+    Masking, ScrollThumbStyle, ShadowStyle, SpaceScene, SpaceStyle, TabStripVisual, TitleIcon,
+    format_date, format_kb, type_name,
 };
 
-use chrome::{fold_button_for, group_headers, scroll_thumb, title_icon_request};
+use chrome::{ThumbMetrics, fold_button_for, group_headers, scroll_thumb, title_icon_request};
 pub(crate) use chrome::{title_icon_rect_after, title_picture, title_right_limit};
 use details::details_scroll_thumb;
 pub use layer::{desktop_layer_drag_scene, desktop_layer_scene, drag_scene};
@@ -459,7 +459,7 @@ pub fn space_scene_with_details(
             ),
             &view_layout,
             view.scroll,
-            theme.effective_corner_radius() as i32,
+            ThumbMetrics::of(theme),
         ),
         scroll_thumb_x: (!folded && !hide_scroll_bars)
             .then(|| {
@@ -469,11 +469,15 @@ pub fn space_scene_with_details(
                     view_metrics.padding,
                     scale,
                     view.scroll_x,
-                    theme.effective_corner_radius() as i32,
+                    ThumbMetrics::of(theme),
                     view.is_onedrive,
                 )
             })
             .flatten(),
+        scroll_thumb_style: ScrollThumbStyle {
+            color: palette.scroll_bar,
+            rounded: theme.scroll_bar_shape == ScrollBarShape::Rounded,
+        },
     };
     privacy::mask(&mut scene, masked);
     scene
@@ -605,15 +609,13 @@ fn contrast_shadow(text: Color) -> Color {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::chrome::{
-        BACK_BUTTON_GAP, SCROLL_THUMB_MARGIN, SCROLL_THUMB_WIDTH, thumb_track_margin,
-        title_icon_rect_after,
-    };
+    use super::chrome::{BACK_BUTTON_GAP, SCROLL_THUMB_MARGIN, title_icon_rect_after};
     use super::details::tests::two_column_details;
     use super::*;
     use crate::fixtures::apply;
     use plinth_core::ItemFacts;
     use plinth_core::{Command, Desktop, DesktopLayer, Item, Point, Size, SpaceId, SpaceLook};
+    use plinth_core::{ScrollBarColor, ScrollBarWidth};
 
     /// A one-item "Work" space built the way the app builds one, through
     /// `Command`s, with `change` applied last.
@@ -1020,15 +1022,15 @@ pub(crate) mod tests {
         let thumb = scene
             .scroll_thumb
             .expect("the content is wider than the space");
-        assert_eq!(thumb.height, SCROLL_THUMB_WIDTH);
+        assert_eq!(thumb.height, ThumbMetrics::of(&theme).thickness);
         assert_eq!(
             thumb.y,
-            space.rect().height - SCROLL_THUMB_MARGIN - SCROLL_THUMB_WIDTH
+            space.rect().height - SCROLL_THUMB_MARGIN - ThumbMetrics::of(&theme).thickness
         );
         assert!(thumb.width > thumb.height);
         assert_eq!(
             thumb.x,
-            thumb_track_margin(theme.effective_corner_radius() as i32),
+            ThumbMetrics::of(&theme).track_margin(),
             "as far from the left edge as its far end is from the right"
         );
     }
@@ -1987,7 +1989,7 @@ pub(crate) mod tests {
             .scroll_thumb
             .unwrap()
         };
-        let margin = thumb_track_margin(theme.effective_corner_radius() as i32);
+        let margin = ThumbMetrics::of(&theme).track_margin();
         let (start, end) = (thumb(0), thumb(max));
         assert_eq!(start.y - tall.title_height, margin, "below the title bar");
         assert_eq!(
@@ -2083,15 +2085,18 @@ pub(crate) mod tests {
         let wide = details_space_of(360, Some(300));
         let start = thumb_x(&wide, 0).expect("the columns pass the edge");
         let end = thumb_x(&wide, i32::MAX).expect("clamped, not hidden");
-        let margin = thumb_track_margin(theme.effective_corner_radius() as i32);
-        assert_eq!(start.height, SCROLL_THUMB_WIDTH);
+        let margin = ThumbMetrics::of(&theme).track_margin();
+        assert_eq!(start.height, ThumbMetrics::of(&theme).thickness);
         assert_eq!(start.x, margin);
         assert!(end.x > start.x);
         assert_eq!(start.width, end.width);
         assert_eq!(end.right(), wide.content_rect().width - margin);
         assert_eq!(
             start.y,
-            wide.content_rect().bottom() - wide.rect().y - SCROLL_THUMB_MARGIN - SCROLL_THUMB_WIDTH
+            wide.content_rect().bottom()
+                - wide.rect().y
+                - SCROLL_THUMB_MARGIN
+                - ThumbMetrics::of(&theme).thickness
         );
 
         assert_eq!(
@@ -2135,7 +2140,7 @@ pub(crate) mod tests {
         let header_bottom = space.title_height + top.details.as_ref().unwrap().header_height;
         let content_bottom = space.content_rect().bottom() - space.rect().y;
         assert!(space.status_bar_height() > 0);
-        let margin = thumb_track_margin(theme.effective_corner_radius() as i32);
+        let margin = ThumbMetrics::of(&theme).track_margin();
         let start = top.scroll_thumb.expect("the rows pass the bottom");
         let end = scene(100_000).scroll_thumb.expect("clamped, not hidden");
         assert_eq!(start.y - header_bottom, margin, "below the header's line");
@@ -2193,19 +2198,77 @@ pub(crate) mod tests {
 
     #[test]
     fn the_sideways_thumb_stays_clear_of_the_rows_thumb() {
-        let theme = Theme::default();
         let space = two_bar_space();
-        let scene = space_scene(
-            &space,
-            surface_look(&theme, &theme.palette(true)),
-            ViewState::default(),
-            &mut IconCache::new(),
+        let widths = [
+            ScrollBarWidth::Thin,
+            ScrollBarWidth::Medium,
+            ScrollBarWidth::Wide,
+        ];
+        let radii = [
+            plinth_core::theme::corner::SQUARE,
+            plinth_core::theme::corner::SMALL,
+            plinth_core::theme::corner::WINDOWS,
+            plinth_core::theme::corner::MAX,
+        ];
+        for (scroll_bar_width, corner_radius) in widths
+            .into_iter()
+            .flat_map(|width| radii.map(|radius| (width, radius)))
+        {
+            let theme = Theme {
+                scroll_bar_width,
+                corner_radius,
+                backdrop: Backdrop::Solid,
+                ..Theme::default()
+            };
+            let scene = space_scene(
+                &space,
+                surface_look(&theme, &theme.palette(true)),
+                ViewState::default(),
+                &mut IconCache::new(),
+            );
+            let (rows, columns) = (scene.scroll_thumb.unwrap(), scene.scroll_thumb_x.unwrap());
+            let case = format!("{scroll_bar_width:?} at radius {corner_radius}");
+            assert_eq!(rows.width, scroll_bar_width.px(), "{case}");
+            assert_eq!(columns.height, scroll_bar_width.px(), "{case}");
+            assert!(rows.bottom() <= columns.y, "{case}: rows' bar ends above");
+            assert!(columns.right() <= rows.x, "{case}: columns' bar ends left");
+        }
+    }
+
+    #[test]
+    fn the_scroll_bars_style_reaches_the_scene() {
+        let space = two_bar_space();
+        let style = |theme: &Theme| {
+            space_scene(
+                &space,
+                surface_look(theme, &theme.palette(true)),
+                ViewState::default(),
+                &mut IconCache::new(),
+            )
+            .scroll_thumb_style
+        };
+        let default = Theme::default();
+        assert_eq!(
+            style(&default),
+            ScrollThumbStyle {
+                color: default.palette(true).item_text.with_alpha(110),
+                rounded: true,
+            },
+            "the text color at its old alpha, with round ends"
         );
-        let (rows, columns) = (scene.scroll_thumb.unwrap(), scene.scroll_thumb_x.unwrap());
-        assert!(rows.bottom() <= columns.y, "the rows' bar ends above");
-        assert!(
-            columns.right() <= rows.x,
-            "the columns' bar ends left of it"
+        let custom = Theme {
+            scroll_bar_source: ScrollBarColor::Custom,
+            scroll_bar_color: Color::rgb(200, 30, 40),
+            scroll_bar_opacity: 100,
+            scroll_bar_shape: ScrollBarShape::Square,
+            ..Theme::default()
+        };
+        assert_eq!(
+            style(&custom),
+            ScrollThumbStyle {
+                color: Color::rgb(200, 30, 40),
+                rounded: false,
+            }
         );
     }
 

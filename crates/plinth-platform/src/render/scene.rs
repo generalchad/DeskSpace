@@ -248,6 +248,17 @@ pub struct SpaceScene {
     pub scroll_thumb: Option<Rect>,
     /// The sideways indicator of a Details space whose columns pass its edge.
     pub scroll_thumb_x: Option<Rect>,
+    /// How both indicators are filled.
+    pub scroll_thumb_style: ScrollThumbStyle,
+}
+
+/// How a space's scroll indicators are filled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScrollThumbStyle {
+    /// The fill, its opacity included.
+    pub color: Color,
+    /// Round ends; square ones otherwise.
+    pub rounded: bool,
 }
 
 /// How an item cell places its icon and label.

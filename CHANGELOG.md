@@ -13,6 +13,10 @@ Notable changes to Plinth, newest first. The format follows
   Scroll bar hides a space's scroll bar until the pointer is over the space,
   or a click gives the space focus. It is off by default, a space can
   override it, and themes save it.
+- **Scroll bar style**: the same Scroll bar card sets the bar's width (Thin,
+  Medium, or Wide), its ends (Rounded or Square), its color (the text color,
+  the Windows accent color, or a custom color), and its opacity. The defaults
+  keep today's thin, rounded bar in the text color.
 
 ### Changed
 

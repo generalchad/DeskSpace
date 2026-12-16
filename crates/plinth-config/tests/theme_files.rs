@@ -10,12 +10,12 @@ use plinth_config::ThemeFile;
 use plinth_core::layout::GAP_RANGE;
 use plinth_core::theme::{
     BORDER_OPACITY_RANGE, BORDER_WIDTH_RANGE, ICON_SIZE_RANGE, LABEL_SIZE_RANGE,
-    OVERLAY_SIZE_RANGE, SHADOW_OPACITY_RANGE, SHADOW_SIZE_RANGE, TINT_OPACITY_RANGE,
-    TITLE_SHADING_RANGE, corner,
+    OVERLAY_SIZE_RANGE, SCROLL_BAR_OPACITY_DEFAULT, SHADOW_OPACITY_RANGE, SHADOW_SIZE_RANGE,
+    TINT_OPACITY_RANGE, TITLE_SHADING_RANGE, corner,
 };
 use plinth_core::{
-    Backdrop, BorderSource, Color, FoldButtonVisibility, LabelShadow, Preset, SpaceLook, Theme,
-    ThemeMode,
+    Backdrop, BorderSource, Color, FoldButtonVisibility, LabelShadow, Preset, ScrollBarColor,
+    ScrollBarShape, ScrollBarWidth, SpaceLook, Theme, ThemeMode,
 };
 
 fn reference(name: &str) -> PathBuf {
@@ -71,6 +71,11 @@ fn full_loads_with_exactly_the_values_written() {
                 use_accent: true,
                 fold_button: FoldButtonVisibility::OnHover,
                 auto_hide_scroll_bar: false,
+                scroll_bar_width: ScrollBarWidth::Thin,
+                scroll_bar_shape: ScrollBarShape::Rounded,
+                scroll_bar_source: ScrollBarColor::Text,
+                scroll_bar_color: Theme::default().scroll_bar_color,
+                scroll_bar_opacity: SCROLL_BAR_OPACITY_DEFAULT,
             },
             gap: 4,
             padding: 20,

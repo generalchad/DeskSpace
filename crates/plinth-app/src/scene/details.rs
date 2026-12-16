@@ -11,7 +11,7 @@ use plinth_platform::{
 
 use crate::settings::{NAME_MIN_WIDTH, shown_details_columns};
 
-use super::chrome::{SCROLL_THUMB_MARGIN, SCROLL_THUMB_WIDTH, thumb_span, thumb_track_margin};
+use super::chrome::{SCROLL_THUMB_MARGIN, ThumbMetrics, thumb_span};
 
 /// The gap between a Details column's text and its divider, at 96 DPI.
 pub(crate) const DETAILS_CELL_PAD: i32 = 6;
@@ -268,14 +268,14 @@ pub(crate) fn status_cell_at(
 /// The bar along the bottom of a Details space whose columns pass its right
 /// edge, showing how far they are scrolled sideways. `None` when the columns
 /// fit, in any other view, and while folded. Both bars stop short of each end
-/// by `thumb_track_margin`, so the rows' bar and this one never touch.
+/// by `ThumbMetrics::track_margin`, so the rows' bar and this one never touch.
 pub(super) fn details_scroll_thumb(
     space: &Space,
     content_width: i32,
     padding: i32,
     scale: f32,
     scroll_x: i32,
-    corner_radius: i32,
+    metrics: ThumbMetrics,
     include_status: bool,
 ) -> Option<Rect> {
     if space.view().mode != ViewMode::Details {
@@ -291,7 +291,7 @@ pub(super) fn details_scroll_thumb(
         include_status,
     );
     let max_scroll = details_max_scroll(&columns, content_width, padding);
-    let margin = thumb_track_margin(corner_radius);
+    let (margin, thickness) = (metrics.track_margin(), metrics.thickness);
     let track_width = content_width - margin * 2;
     if max_scroll == 0 || track_width <= 0 {
         return None;
@@ -303,9 +303,9 @@ pub(super) fn details_scroll_thumb(
     let content_bottom = space.content_rect().bottom() - space.rect().y;
     Some(Rect::new(
         content_left + margin + offset,
-        content_bottom - SCROLL_THUMB_MARGIN - SCROLL_THUMB_WIDTH,
+        content_bottom - SCROLL_THUMB_MARGIN - thickness,
         thumb_width,
-        SCROLL_THUMB_WIDTH,
+        thickness,
     ))
 }
 

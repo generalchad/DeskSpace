@@ -1696,13 +1696,17 @@ section numbers stable.
   so one whose icon changed in place outside Plinth keeps the old one.
 - **The scroll indicators are display-only.** A Details space whose columns
   pass its edge has a second one along the bottom (`scroll_thumb_x`). Each
-  keeps the same gap at both ends of its track (`thumb_track_margin`), and
-  the rows' one starts below the Details header, so it sits evenly between
-  the header's line and the bottom or the status bar's line. With the
-  look's "Auto-hide scroll bar" on (`Theme::auto_hide_scroll_bar`), both show
-  only while the pointer is over the space (`PointerState::over`) or the space
-  has focus (`Selection::surface`); `ViewState::hovered_or_focused` carries
-  that to the scene. Spaces
+  keeps the same gap at both ends of its track (`ThumbMetrics::track_margin`,
+  which grows with the bar's width so the two bars never meet), and the
+  rows' one starts below the Details header, so it sits evenly between the
+  header's line and the bottom or the status bar's line. With the look's
+  "Auto-hide scroll bar" on (`Theme::auto_hide_scroll_bar`), both show only
+  while the pointer is over the space (`PointerState::over`) or the space has
+  focus (`Selection::surface`); `ViewState::hovered_or_focused` carries that
+  to the scene. The look also sets the bars' width, ends, color, and opacity
+  (`Theme::scroll_bar_width` and the fields after it); the color resolves to
+  `Palette::scroll_bar` and reaches the painter as `ScrollThumbStyle`. The
+  widths are fixed pixels, not scaled with DPI. Spaces
   scroll with the wheel, Home/End/PageUp/PageDown, and by keeping a
   keyboard-selected item in view, but the indicators cannot be dragged, and
   wheel events need Windows' "scroll inactive windows" setting.

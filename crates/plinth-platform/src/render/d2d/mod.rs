@@ -115,7 +115,6 @@ use item::{ItemText, draw_item, draw_marquee};
 use label_lines::LabelLines;
 use text_formats::TextFormats;
 
-const SCROLL_THUMB_ALPHA: u8 = 110;
 /// The placeholder text's alpha factor: about 60 % of the label color.
 const PLACEHOLDER_ALPHA: u8 = 153;
 /// Space kept between the placeholder text and the item area's edges.
@@ -592,20 +591,18 @@ impl Painter {
                     );
                 }
                 if scene.chrome {
+                    let style = scene.scroll_thumb_style;
                     for thumb in [scene.scroll_thumb, scene.scroll_thumb_x]
                         .into_iter()
                         .flatten()
                     {
                         let thumb = to_rect_f(thumb);
-                        let thumb_radius =
-                            (thumb.right - thumb.left).min(thumb.bottom - thumb.top) / 2.0;
-                        fill_rounded(
-                            target,
-                            brush,
-                            thumb,
-                            thumb_radius,
-                            scene.item_text.fade(SCROLL_THUMB_ALPHA),
-                        );
+                        let thumb_radius = if style.rounded {
+                            (thumb.right - thumb.left).min(thumb.bottom - thumb.top) / 2.0
+                        } else {
+                            0.0
+                        };
+                        fill_rounded(target, brush, thumb, thumb_radius, style.color);
                     }
                 }
             }
@@ -805,7 +802,7 @@ mod tests {
 
     use super::*;
     use crate::render::ItemMetrics;
-    use crate::render::scene::{DropInto, ItemLayout, Masking};
+    use crate::render::scene::{DropInto, ItemLayout, Masking, ScrollThumbStyle};
 
     /// `D2DERR_WRONG_FACTORY`: an object from another Direct2D factory was
     /// passed to this target.
@@ -890,6 +887,10 @@ mod tests {
             marquee: None,
             scroll_thumb: None,
             scroll_thumb_x: None,
+            scroll_thumb_style: ScrollThumbStyle {
+                color: Color::TRANSPARENT,
+                rounded: true,
+            },
         };
         PreparedScene::new(scene)
     }

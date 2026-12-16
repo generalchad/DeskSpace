@@ -6,7 +6,7 @@ use super::ids::field;
 use super::setting::{Control, Env, Setting};
 use super::tables::{
     BACKDROPS, BORDER_SOURCES, CORNER_MARKS, FOLD_BUTTON_VISIBILITIES, LABEL_LINES_OPTIONS,
-    LABEL_SHADOW_OPTIONS, MODES, PRESETS,
+    LABEL_SHADOW_OPTIONS, MODES, PRESETS, SCROLL_BAR_SHAPES, SCROLL_BAR_SOURCES, SCROLL_BAR_WIDTHS,
 };
 use super::*;
 
@@ -110,6 +110,11 @@ impl LookView<'_> {
                     "An auto-hidden scroll bar shows while the pointer is over the \
                      space, or after a click in it until you click elsewhere.",
                 ),
+                SCROLL_BAR_WIDTH.field(look, env),
+                SCROLL_BAR_SHAPE.field(look, env),
+                SCROLL_BAR_SOURCE.field(look, env),
+                SCROLL_BAR_COLOR.field(look, env),
+                SCROLL_BAR_OPACITY.field(look, env),
                 Field::heading(field::CORNERS_HEADING, "Corners"),
                 CORNERS.field(look, env),
                 Field::note(
@@ -186,6 +191,11 @@ pub(super) const LOOK_SETTINGS: &[Setting<SpaceLook>] = &[
     TITLE_SHADING,
     THEME_FOLD_BUTTON,
     AUTO_HIDE_SCROLL_BAR,
+    SCROLL_BAR_WIDTH,
+    SCROLL_BAR_SHAPE,
+    SCROLL_BAR_SOURCE,
+    SCROLL_BAR_COLOR,
+    SCROLL_BAR_OPACITY,
     CORNERS,
     BORDER,
     BORDER_WIDTH,
@@ -363,6 +373,87 @@ const AUTO_HIDE_SCROLL_BAR: Setting<SpaceLook> = Setting {
     control: Control::Toggle {
         get: |look, _| look.theme.auto_hide_scroll_bar,
         set: |look, on, _| look.theme.auto_hide_scroll_bar = on,
+    },
+};
+
+const SCROLL_BAR_WIDTH: Setting<SpaceLook> = Setting {
+    id: field::SCROLL_BAR_WIDTH,
+    label: "Scroll bar width",
+    effect: FieldEffect::Appearance,
+    enabled: |_, _| true,
+    control: Control::Choice {
+        options: || labels(&SCROLL_BAR_WIDTHS),
+        get: |look, _| index_of(&SCROLL_BAR_WIDTHS, look.theme.scroll_bar_width),
+        set: |look, index, _| look.theme.scroll_bar_width = SCROLL_BAR_WIDTHS[index].0,
+    },
+};
+
+const SCROLL_BAR_SHAPE: Setting<SpaceLook> = Setting {
+    id: field::SCROLL_BAR_SHAPE,
+    label: "Scroll bar ends",
+    effect: FieldEffect::Appearance,
+    enabled: |_, _| true,
+    control: Control::Choice {
+        options: || labels(&SCROLL_BAR_SHAPES),
+        get: |look, _| index_of(&SCROLL_BAR_SHAPES, look.theme.scroll_bar_shape),
+        set: |look, index, _| look.theme.scroll_bar_shape = SCROLL_BAR_SHAPES[index].0,
+    },
+};
+
+/// Choosing a custom scroll bar starts it from the bar's color on screen, as
+/// `BORDER_SOURCE` does.
+const SCROLL_BAR_SOURCE: Setting<SpaceLook> = Setting {
+    id: field::SCROLL_BAR_SOURCE,
+    label: "Scroll bar color",
+    effect: FieldEffect::Appearance,
+    enabled: |_, _| true,
+    control: Control::Choice {
+        options: || labels(&SCROLL_BAR_SOURCES),
+        get: |look, _| index_of(&SCROLL_BAR_SOURCES, look.theme.scroll_bar_source),
+        set: |look, index, env| {
+            let theme = &mut look.theme;
+            let source = SCROLL_BAR_SOURCES[index].0;
+            if source == ScrollBarColor::Custom && theme.scroll_bar_source != ScrollBarColor::Custom
+            {
+                theme.scroll_bar_color = theme.palette(env.system_dark).scroll_bar.with_alpha(255);
+            }
+            theme.scroll_bar_source = source;
+        },
+    },
+};
+
+/// Shows the bar's color, greyed, unless the bar is a custom color.
+const SCROLL_BAR_COLOR: Setting<SpaceLook> = Setting {
+    id: field::SCROLL_BAR_COLOR,
+    label: "Custom scroll bar color",
+    effect: FieldEffect::Appearance,
+    enabled: |look, _| look.theme.scroll_bar_source == ScrollBarColor::Custom,
+    control: Control::Color {
+        get: |look, env| {
+            look.theme
+                .palette(env.system_dark)
+                .scroll_bar
+                .with_alpha(255)
+        },
+        set: |look, color, _| look.theme.scroll_bar_color = color.with_alpha(255),
+    },
+};
+
+const SCROLL_BAR_OPACITY: Setting<SpaceLook> = Setting {
+    id: field::SCROLL_BAR_OPACITY,
+    label: "Scroll bar opacity",
+    effect: FieldEffect::Appearance,
+    enabled: |_, _| true,
+    control: Control::Range {
+        range: (
+            SCROLL_BAR_OPACITY_RANGE.0 as i32,
+            SCROLL_BAR_OPACITY_RANGE.1 as i32,
+        ),
+        get: |look, _| look.theme.scroll_bar_opacity.into(),
+        set: |look, value, _| look.theme.scroll_bar_opacity = value as u8,
+        suffix: "%",
+        editable: false,
+        marks: &[],
     },
 };
 
@@ -652,6 +743,7 @@ mod tests {
             look.theme.use_accent = false;
             look.theme.show_border = true;
             look.theme.border_source = BorderSource::Custom;
+            look.theme.scroll_bar_source = ScrollBarColor::Custom;
             look.theme.backdrop = Backdrop::Acrylic;
             look.theme.show_shadow = true;
             look.theme.preset = Preset::Custom;
@@ -704,6 +796,25 @@ mod tests {
                 "choosing it again keeps the chosen color"
             );
         }
+    }
+
+    #[test]
+    fn a_custom_scroll_bar_starts_from_the_bar_on_screen() {
+        let env = Env {
+            system_dark: true,
+            ..Env::default()
+        };
+        let mut look = SpaceLook::default();
+        let on_screen = look.theme.palette(true).scroll_bar.with_alpha(255);
+        let custom = index_of(&SCROLL_BAR_SOURCES, ScrollBarColor::Custom);
+        SCROLL_BAR_SOURCE.apply(&mut look, &FieldValue::Choice(custom), &env);
+        assert_eq!(look.theme.scroll_bar_source, ScrollBarColor::Custom);
+        assert_eq!(look.theme.scroll_bar_color, on_screen);
+        assert_eq!(
+            look.theme.palette(true).scroll_bar,
+            Theme::default().palette(true).scroll_bar,
+            "the bar looks the same until a color is picked"
+        );
     }
 
     #[test]

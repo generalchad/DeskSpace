@@ -216,6 +216,51 @@ pub enum FoldButtonVisibility {
     Hidden,
 }
 
+/// How thick a space's scroll bar is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScrollBarWidth {
+    /// The 4 px bar spaces have always had.
+    #[default]
+    Thin,
+    Medium,
+    Wide,
+}
+
+impl ScrollBarWidth {
+    /// The bar's thickness in pixels.
+    pub const fn px(self) -> i32 {
+        match self {
+            Self::Thin => 4,
+            Self::Medium => 6,
+            Self::Wide => 8,
+        }
+    }
+}
+
+/// Where a space's scroll bar color comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScrollBarColor {
+    /// The space's text color, as before the setting.
+    #[default]
+    Text,
+    /// Windows' accent color.
+    Accent,
+    /// `Theme::scroll_bar_color`.
+    Custom,
+}
+
+/// The ends of a space's scroll bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScrollBarShape {
+    /// Round ends, as before the setting.
+    #[default]
+    Rounded,
+    Square,
+}
+
 /// Where a space's border color comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -287,6 +332,12 @@ pub const SHADOW_SIZE_DEFAULT: u8 = 16;
 pub const SHADOW_OPACITY_RANGE: (u8, u8) = (0, 100);
 /// A shadow's default strength, as a percentage of black.
 pub const SHADOW_OPACITY_DEFAULT: u8 = 35;
+/// The bounds a scroll bar's opacity is clamped to, in percent. A bar too
+/// faint to see is what auto-hide is for.
+pub const SCROLL_BAR_OPACITY_RANGE: (u8, u8) = (10, 100);
+/// The scroll bar's default opacity: 43 % (alpha 110), as it was before the
+/// setting.
+pub const SCROLL_BAR_OPACITY_DEFAULT: u8 = 43;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -370,6 +421,19 @@ pub struct Theme {
     /// Hide the scroll bar until the pointer is over the space or a click
     /// gives the space focus.
     pub auto_hide_scroll_bar: bool,
+    /// How thick the scroll bar is.
+    #[serde(deserialize_with = "known_or_default")]
+    pub scroll_bar_width: ScrollBarWidth,
+    /// The ends of the scroll bar.
+    #[serde(deserialize_with = "known_or_default")]
+    pub scroll_bar_shape: ScrollBarShape,
+    /// Where the scroll bar's color comes from.
+    #[serde(deserialize_with = "known_or_default")]
+    pub scroll_bar_source: ScrollBarColor,
+    /// The custom scroll bar color; used only with `ScrollBarColor::Custom`.
+    pub scroll_bar_color: Color,
+    /// The scroll bar's opacity, in percent, whatever its color.
+    pub scroll_bar_opacity: u8,
 }
 
 impl Default for Theme {
@@ -403,6 +467,11 @@ impl Default for Theme {
             use_accent: false,
             fold_button: FoldButtonVisibility::OnHover,
             auto_hide_scroll_bar: false,
+            scroll_bar_width: ScrollBarWidth::Thin,
+            scroll_bar_shape: ScrollBarShape::Rounded,
+            scroll_bar_source: ScrollBarColor::Text,
+            scroll_bar_color: DARK_TEXT,
+            scroll_bar_opacity: SCROLL_BAR_OPACITY_DEFAULT,
         }
     }
 }
@@ -525,6 +594,8 @@ pub struct Palette {
     /// translucent fill and the border alpha from it.
     pub marquee: Color,
     pub border: Color,
+    /// The scroll bar's fill, at its opacity.
+    pub scroll_bar: Color,
     /// The fill of a checked item check box, the way Explorer fills it with the
     /// Windows accent regardless of the space's colors.
     pub check_fill: Color,
@@ -572,8 +643,9 @@ impl Theme {
     /// `palette` with Windows' `accent`, when it is known. Explorer always
     /// fills a checked item check box with the accent, whatever the space's
     /// own selection colors are; the selection follows it with `use_accent`,
-    /// and the border with `BorderSource::Accent`. Without a known accent,
-    /// an accent border keeps the color mode's.
+    /// the border with `BorderSource::Accent`, and the scroll bar with
+    /// `ScrollBarColor::Accent`. Without a known accent, an accent border
+    /// keeps the color mode's and an accent scroll bar the text color.
     pub fn palette_with_accent(&self, system_dark: bool, accent: Option<Color>) -> Palette {
         let mut palette = self.palette(system_dark);
         let Some(accent) = accent else {
@@ -586,6 +658,9 @@ impl Theme {
         }
         if self.border_source == BorderSource::Accent {
             palette.border = accent.with_alpha(palette.border.a);
+        }
+        if self.scroll_bar_source == ScrollBarColor::Accent {
+            palette.scroll_bar = accent.with_alpha(palette.scroll_bar.a);
         }
         palette
     }
@@ -630,6 +705,9 @@ impl Theme {
         self.overlay_size = self
             .overlay_size
             .clamp(OVERLAY_SIZE_RANGE.0, OVERLAY_SIZE_RANGE.1);
+        self.scroll_bar_opacity = self
+            .scroll_bar_opacity
+            .clamp(SCROLL_BAR_OPACITY_RANGE.0, SCROLL_BAR_OPACITY_RANGE.1);
         self
     }
 
@@ -664,6 +742,11 @@ impl Theme {
             BorderSource::Mode | BorderSource::Accent if dark => Color::rgb(255, 255, 255),
             BorderSource::Mode | BorderSource::Accent => Color::rgb(0, 0, 0),
         };
+        let scroll_bar = match self.scroll_bar_source {
+            ScrollBarColor::Custom => self.scroll_bar_color,
+            // An accent scroll bar is filled in by `palette_with_accent`.
+            ScrollBarColor::Text | ScrollBarColor::Accent => text,
+        };
         Palette {
             dark,
             tint: tint.with_alpha(tint_alpha),
@@ -674,6 +757,7 @@ impl Theme {
             selected_fill: highlight.with_alpha(0x2C),
             marquee: self.marquee_color.with_alpha(255),
             border: border.with_alpha(percent_to_alpha(self.border_opacity)),
+            scroll_bar: scroll_bar.fade(percent_to_alpha(self.scroll_bar_opacity)),
             check_fill: CHECK_ACCENT,
             // The rename field follows Windows' app theme, as Explorer's does,
             // rather than the space's own Color mode override.
@@ -1031,6 +1115,52 @@ mod tests {
     }
 
     #[test]
+    fn the_scroll_bar_keeps_its_old_look_by_default() {
+        let theme = Theme::default();
+        for dark in [true, false] {
+            let palette = theme.palette(dark);
+            assert_eq!(palette.scroll_bar, palette.item_text.with_alpha(110));
+        }
+        assert_eq!(theme.scroll_bar_width.px(), 4);
+        assert_eq!(theme.scroll_bar_shape, ScrollBarShape::Rounded);
+    }
+
+    #[test]
+    fn a_custom_or_accent_scroll_bar_uses_its_color_at_its_opacity() {
+        let custom = Theme {
+            scroll_bar_source: ScrollBarColor::Custom,
+            scroll_bar_color: Color::rgb(1, 2, 3),
+            scroll_bar_opacity: 80,
+            ..Theme::default()
+        };
+        assert_eq!(
+            custom.palette(true).scroll_bar,
+            Color::rgb(1, 2, 3).with_alpha(percent_to_alpha(80))
+        );
+        let accent = Color::rgb(0x00, 0x78, 0xD4);
+        let accented = Theme {
+            scroll_bar_source: ScrollBarColor::Accent,
+            ..Theme::default()
+        };
+        assert_eq!(
+            accented.palette_with_accent(true, Some(accent)).scroll_bar,
+            accent.with_alpha(110)
+        );
+        assert_eq!(
+            accented.palette_with_accent(true, None).scroll_bar,
+            DARK_TEXT.with_alpha(110),
+            "without a known accent it keeps the text color"
+        );
+        assert_eq!(
+            Theme::default()
+                .palette_with_accent(true, Some(accent))
+                .scroll_bar,
+            DARK_TEXT.with_alpha(110),
+            "the accent is opt-in"
+        );
+    }
+
+    #[test]
     fn clamped_bounds_every_ranged_value() {
         let theme = Theme {
             corner_radius: 200,
@@ -1044,9 +1174,11 @@ mod tests {
             border_opacity: 250,
             shadow_size: 0,
             shadow_opacity: 250,
+            scroll_bar_opacity: 0,
             ..Theme::default()
         }
         .clamped();
+        assert_eq!(theme.scroll_bar_opacity, SCROLL_BAR_OPACITY_RANGE.0);
         assert_eq!(theme.shadow_size, SHADOW_SIZE_RANGE.0);
         assert_eq!(theme.shadow_opacity, SHADOW_OPACITY_RANGE.1);
         assert_eq!(theme.border_width, BORDER_WIDTH_RANGE.0);

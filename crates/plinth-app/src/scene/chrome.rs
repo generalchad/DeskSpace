@@ -4,13 +4,13 @@ use std::path::{Path, PathBuf};
 
 use plinth_core::space::DEFAULT_TITLE_HEIGHT;
 use plinth_core::view_layout::{ScrollAxis, ViewLayout};
-use plinth_core::{FoldButtonVisibility, Point, Rect, Space, UnavailableReason};
+use plinth_core::{FoldButtonVisibility, Point, Rect, Space, Theme, UnavailableReason};
 use plinth_platform::{FoldButton, GroupHeaderVisual, Icon, TitleIcon, TitlePicture};
 
 use super::subfolder_path;
 use super::title_tabs::TAB_PADDING;
 
-pub(super) const SCROLL_THUMB_WIDTH: i32 = 4;
+/// The gap between a scroll bar and the edge it runs along.
 pub(super) const SCROLL_THUMB_MARGIN: i32 = 3;
 const SCROLL_THUMB_MIN_HEIGHT: i32 = 24;
 /// A title icon is a 16 px square 10 px from the left edge at 96 DPI, scaled
@@ -298,11 +298,30 @@ pub(crate) fn title_tip(
     })
 }
 
-/// The gap at each end of a scroll indicator's track: enough to clear the
-/// rounded corner at its far end, and the same at its near end, so the bar
-/// sits evenly between the lines or edges it runs between.
-pub(super) fn thumb_track_margin(corner_radius: i32) -> i32 {
-    SCROLL_THUMB_MARGIN + corner_radius / 2
+/// What sizes a space's scroll bars and keeps them off its corners.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ThumbMetrics {
+    /// A bar's thickness across the edge it runs along.
+    pub(super) thickness: i32,
+    /// The space's corner radius, which a bar's far end stays clear of.
+    pub(super) corner_radius: i32,
+}
+
+impl ThumbMetrics {
+    pub(super) fn of(theme: &Theme) -> Self {
+        Self {
+            thickness: theme.scroll_bar_width.px(),
+            corner_radius: theme.effective_corner_radius().into(),
+        }
+    }
+
+    /// The gap at each end of a bar's track: enough to clear the rounded
+    /// corner at its far end and the other bar's thickness, so Details' two
+    /// bars never touch, and the same at its near end, so the bar sits
+    /// evenly between the lines or edges it runs between.
+    pub(super) fn track_margin(self) -> i32 {
+        SCROLL_THUMB_MARGIN + (self.corner_radius / 2).max(self.thickness)
+    }
 }
 
 /// A thin bar along the content's far edge, on the scroll axis: the right edge
@@ -315,7 +334,7 @@ pub(super) fn scroll_thumb(
     content: Rect,
     layout: &ViewLayout,
     scroll: i32,
-    corner_radius: i32,
+    metrics: ThumbMetrics,
 ) -> Option<Rect> {
     if hidden {
         return None;
@@ -326,7 +345,7 @@ pub(super) fn scroll_thumb(
         return None;
     }
     let extent = layout.extent();
-    let margin = thumb_track_margin(corner_radius);
+    let (margin, thickness) = (metrics.track_margin(), metrics.thickness);
     // The bar starts below the title bar (and any open filter bar) and the
     // Details header, and stops at the content's bottom, which the status bar
     // may raise.
@@ -341,9 +360,9 @@ pub(super) fn scroll_thumb(
             let (offset, thumb_height) =
                 thumb_span(track_height, viewport, extent, scroll, max_scroll);
             Some(Rect::new(
-                (content.right() - space.rect().x) - SCROLL_THUMB_MARGIN - SCROLL_THUMB_WIDTH,
+                (content.right() - space.rect().x) - SCROLL_THUMB_MARGIN - thickness,
                 track_top + offset,
-                SCROLL_THUMB_WIDTH,
+                thickness,
                 thumb_height,
             ))
         }
@@ -356,9 +375,9 @@ pub(super) fn scroll_thumb(
                 thumb_span(track_width, viewport, extent, scroll, max_scroll);
             Some(Rect::new(
                 (content.x - space.rect().x) + margin + offset,
-                content_bottom - SCROLL_THUMB_MARGIN - SCROLL_THUMB_WIDTH,
+                content_bottom - SCROLL_THUMB_MARGIN - thickness,
                 thumb_width,
-                SCROLL_THUMB_WIDTH,
+                thickness,
             ))
         }
     }

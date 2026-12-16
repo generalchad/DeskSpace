@@ -102,6 +102,22 @@ pub(super) const BORDER_SOURCES: [(BorderSource, &str); 3] = [
     (BorderSource::Custom, "Custom"),
 ];
 
+/// The scroll bar's thicknesses, ends, and color sources, in dropdown order.
+pub(super) const SCROLL_BAR_WIDTHS: [(ScrollBarWidth, &str); 3] = [
+    (ScrollBarWidth::Thin, "Thin"),
+    (ScrollBarWidth::Medium, "Medium"),
+    (ScrollBarWidth::Wide, "Wide"),
+];
+pub(super) const SCROLL_BAR_SHAPES: [(ScrollBarShape, &str); 2] = [
+    (ScrollBarShape::Rounded, "Rounded"),
+    (ScrollBarShape::Square, "Square"),
+];
+pub(super) const SCROLL_BAR_SOURCES: [(ScrollBarColor, &str); 3] = [
+    (ScrollBarColor::Text, "Text color"),
+    (ScrollBarColor::Accent, "Windows accent color"),
+    (ScrollBarColor::Custom, "Custom"),
+];
+
 /// The item-display presets the Icons & labels page offers, in dropdown order.
 /// "Match Explorer's display" mirrors Explorer's icon size, spacing, check
 /// boxes, and extensions; "Custom" uses the fields below.

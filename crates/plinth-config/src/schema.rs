@@ -848,6 +848,40 @@ mod tests {
     }
 
     #[test]
+    fn the_scroll_bars_style_round_trips_and_survives_hand_edits() {
+        use plinth_core::theme::{SCROLL_BAR_OPACITY_DEFAULT, SCROLL_BAR_OPACITY_RANGE};
+        use plinth_core::{ScrollBarColor, ScrollBarShape, ScrollBarWidth};
+        let parsed: Config = toml::from_str("version = 2\n[theme]\n").unwrap();
+        assert_eq!(parsed.theme.scroll_bar_width, ScrollBarWidth::Thin);
+        assert_eq!(parsed.theme.scroll_bar_shape, ScrollBarShape::Rounded);
+        assert_eq!(parsed.theme.scroll_bar_source, ScrollBarColor::Text);
+        assert_eq!(parsed.theme.scroll_bar_opacity, SCROLL_BAR_OPACITY_DEFAULT);
+
+        let mut config = Config::new();
+        config.theme.scroll_bar_width = ScrollBarWidth::Wide;
+        config.theme.scroll_bar_shape = ScrollBarShape::Square;
+        config.theme.scroll_bar_source = ScrollBarColor::Custom;
+        config.theme.scroll_bar_color = plinth_core::Color::rgb(10, 20, 30);
+        config.theme.scroll_bar_opacity = 80;
+        let text = toml::to_string_pretty(&config).unwrap();
+        let parsed: Config = toml::from_str(&text).unwrap();
+        assert_eq!(parsed.theme, config.theme, "{text}");
+
+        // A name from a newer Plinth falls back, and an opacity out of range
+        // is brought into it.
+        let mut parsed: Config = toml::from_str(
+            "version = 2\n[theme]\nscroll_bar_width = \"huge\"\nscroll_bar_shape = \"star\"\n\
+             scroll_bar_source = \"rainbow\"\nscroll_bar_opacity = 0\n",
+        )
+        .unwrap();
+        parsed.migrate();
+        assert_eq!(parsed.theme.scroll_bar_width, ScrollBarWidth::Thin);
+        assert_eq!(parsed.theme.scroll_bar_shape, ScrollBarShape::Rounded);
+        assert_eq!(parsed.theme.scroll_bar_source, ScrollBarColor::Text);
+        assert_eq!(parsed.theme.scroll_bar_opacity, SCROLL_BAR_OPACITY_RANGE.0);
+    }
+
+    #[test]
     fn preset_defaults_to_match_explorer_and_reads_the_legacy_flag() {
         let parsed: Config = toml::from_str("version = 2\n[theme]\n").unwrap();
         assert_eq!(parsed.theme.preset, plinth_core::Preset::MatchExplorer);

@@ -7,7 +7,7 @@ use plinth_core::{
     CloudStatus, Color, DesktopLayer, ItemId, LabelShadow, Point, Rect, Space, ViewMode,
 };
 use plinth_platform::{
-    DropInto, IconCache, ItemLayout, ItemState, ItemVisual, Masking, SpaceScene,
+    DropInto, IconCache, ItemLayout, ItemState, ItemVisual, Masking, ScrollThumbStyle, SpaceScene,
 };
 
 use super::{
@@ -130,6 +130,11 @@ pub fn desktop_layer_scene(
         marquee: view.marquee,
         scroll_thumb: None,
         scroll_thumb_x: None,
+        // The layer has no chrome, so no scroll bar.
+        scroll_thumb_style: ScrollThumbStyle {
+            color: Color::TRANSPARENT,
+            rounded: true,
+        },
     }
 }
 
