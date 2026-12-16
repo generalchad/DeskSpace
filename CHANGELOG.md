@@ -7,6 +7,13 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-16
+
+### Known issues
+
+- The builds are not code-signed yet, so Windows SmartScreen warns before the
+  first run.
+
 ### Added
 
 - **Standardized theming engine and Windows OS-era themes (D55)**:
@@ -24,12 +31,20 @@ Notable changes to Plinth, newest first. The format follows
   Medium, or Wide), its ends (Rounded or Square), its color (the text color,
   the Windows accent color, or a custom color), and its opacity. The defaults
   keep today's thin, rounded bar in the text color.
+- **Seasonal holiday icon switching**: added a calendar-driven icon schedule (`SEASONAL_ICONS`) that automatically swaps the tray, Settings, and Debug window icons to a diagonal ROYGBIV rainbow column plinth during Pride Month (June 1–30), updating live at midnight and on system clock changes.
+- **Type to filter items**: added an optional **Type to filter items** toggle under Settings > Plinth > Desktop (off by default to preserve Windows type-to-select). When enabled, typing in a space or lens opens and types directly into the inline filter bar.
 
 ### Changed
 
+- Renamed the project, executables (`plinth.exe`, `plinth-watchdog.exe`), config paths, and pack extensions (`.plinth-theme.toml`, `.plinth-settings.toml`) from DeskSpace to Plinth. Existing DeskSpace configurations, stored shortcuts, cached icons, and packs are copied non-destructively on first launch, and legacy `.deskspace-theme.toml` / `.deskspace-settings.toml` files remain readable. Installing Plinth, including through DeskSpace's in-app update, uninstalls DeskSpace and keeps its settings and stored files.
+- Plinth now draws desktop icons by default. An existing choice to leave
+  icons with Explorer is preserved. Turn off **Take over the desktop** in
+  Settings > Plinth > Desktop to use Explorer's icons.
+- Replaced the application icon (`assets/plinth.ico`) and README logo (`docs/media/logo.png`) with a larger, bolder freestanding flat Roman Pompeian blue Doric column plinth.
+- Moved the inline search/filter bar into the space's title bar (beside the title or tabs on wide spaces, spanning the title slot on narrow spaces) so filtering no longer shifts items down.
+- **Unified modal dialog and tooltip theme**: updated Plinth's modal dialogs (`Add apps`, `Choose an icon`, `Custom shortcut`), Debug window chrome, `InfoTip` hover tooltips, and confirmation/choice/alert prompts (`confirm`, `alert`, `choose`) to share Mica captions, a Fluent bottom command bar with primary actions left of `Cancel`, subtle rounded edit borders, dark disabled push buttons, and themed Fluent checkboxes (with full-row click toggling in `Add apps`).
 - In Settings and Debug, rolling the wheel over a closed drop-down now
   selects the previous or next item one notch at a time.
-
 - Detaching a tab from a tab group (by dragging it off the bar or via **Detach tab**) now fits the standalone space to its contents up to 30 % of the monitor's usable work area.
 - **Fit to contents** fits a Details lens and its columns horizontally,
   keeping the height fixed. Other lens views leave Fit unavailable. Both
@@ -50,31 +65,6 @@ Notable changes to Plinth, newest first. The format follows
   spaces grow and shrink as items are added or removed.
 - Right-clicking the title or status bar of a scrolled lens or space opens
   its space menu. Hidden rows no longer intercept clicks on either bar.
-
-## [0.4.2] - 2026-12-14
-
-### Known issues
-
-- The builds are not code-signed yet, so Windows SmartScreen warns before the
-  first run.
-
-### Added
-
-- **Seasonal holiday icon switching**: added a calendar-driven icon schedule (`SEASONAL_ICONS`) that automatically swaps the tray, Settings, and Debug window icons to a diagonal ROYGBIV rainbow column plinth during Pride Month (June 1–30), updating live at midnight and on system clock changes.
-- **Type to filter items**: added an optional **Type to filter items** toggle under Settings > Plinth > Desktop (off by default to preserve Windows type-to-select). When enabled, typing in a space or lens opens and types directly into the inline filter bar.
-
-### Changed
-
-- Renamed the project, executables (`plinth.exe`, `plinth-watchdog.exe`), config paths, and pack extensions (`.plinth-theme.toml`, `.plinth-settings.toml`) from DeskSpace to Plinth. Existing DeskSpace configurations, stored shortcuts, cached icons, and packs are copied non-destructively on first launch, and legacy `.deskspace-theme.toml` / `.deskspace-settings.toml` files remain readable. Installing Plinth, including through DeskSpace's in-app update, uninstalls DeskSpace and keeps its settings and stored files.
-- Plinth now draws desktop icons by default. An existing choice to leave
-  icons with Explorer is preserved. Turn off **Take over the desktop** in
-  Settings > Plinth > Desktop to use Explorer's icons.
-- Replaced the application icon (`assets/plinth.ico`) and README logo (`docs/media/logo.png`) with a larger, bolder freestanding flat Roman Pompeian blue Doric column plinth.
-- Moved the inline search/filter bar into the space's title bar (beside the title or tabs on wide spaces, spanning the title slot on narrow spaces) so filtering no longer shifts items down.
-- **Unified modal dialog and tooltip theme**: updated Plinth's modal dialogs (`Add apps`, `Choose an icon`, `Custom shortcut`), Debug window chrome, `InfoTip` hover tooltips, and confirmation/choice/alert prompts (`confirm`, `alert`, `choose`) to share Mica captions, a Fluent bottom command bar with primary actions left of `Cancel`, subtle rounded edit borders, dark disabled push buttons, and themed Fluent checkboxes (with full-row click toggling in `Add apps`).
-
-### Fixed
-
 - **Space and lens title renaming**: switched inline title renaming to a Fluent rounded field with equal spacing around the title icon and click-to-caret positioning (`IBeam`), fixed tab-group box overlap when renaming an iconless active tab, and added horizontal scroll for long titles.
 - **Icon download consent timing**: ask for icon download consent before opening the icon picker rather than after an empty picker closes.
 - **Acrylic frosted texture**: replaced the coarse 1-bit grain on Windows 11 Composition with a fine, high-pass continuous micro-texture at low opacity, eliminating the grainy appearance while keeping **Acrylic (frosted)** distinct from smooth **Blur**.

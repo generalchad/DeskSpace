@@ -1835,10 +1835,12 @@ Quick-hide, Fold open modes and compact bar, Mica backdrop and frosted Acrylic,
 Privacy mode and screen-capture hiding, scripting verbs, settings backup and
 reset, shortcuts-first spaces, multi-item context menu and merged Properties,
 pre-release update channel, Magic lamp Genie curves, and recovery/filter
-fixes), and v0.4.2 (2026-12-14, the rename from DeskSpace to Plinth with its
-installer upgrade, takeover on by default, the filter in the title bar and
-type to filter, themed dialogs and tooltips, seasonal icons, and settings
-save fixes). Takeover was opt-in through v0.4.1 (D8, D9).
+fixes), and v0.4.2 (2026-12-16, the rename from DeskSpace to Plinth with its
+installer upgrade, takeover on by default, the title-bar filter, type to
+filter, themed dialogs and tooltips, seasonal icons, settings save fixes, D55
+theming engine and built-in OS/modern themes, scroll bar controls and styling,
+edge-to-edge list views, detached tab and Details column fit, and Mica/UI
+fixes). Takeover was opt-in through v0.4.1 (D8, D9).
 v0.3.0 followed the pre-release v0.3.0-alpha.1
 (2026-11-05). It was tagged (maintainer) with every fix of its gate landed
 and the gate's checks still open: the lens, file, undo, install, and update
@@ -2337,7 +2339,8 @@ with a report and an undo.
   screen-capture hiding, scripting verbs, settings backup and reset,
   shortcuts-first spaces, multi-item menus/Properties, pre-release updates,
   and reliability fixes (`v0.4.1`), plus the rename to Plinth, takeover by
-  default, the title-bar filter, and themed dialogs (`v0.4.2`); remaining
+  default, the title-bar filter, themed dialogs, the D55 theming engine and
+  built-in themes, and scroll bar controls and styling (`v0.4.2`); remaining
   M5/M6 items stay tracked below.
 - **v0.5 "Rooms"**: M6, M7.
 - **v1.0**: M8.
