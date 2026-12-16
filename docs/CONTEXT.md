@@ -1425,6 +1425,8 @@ in `ui.rs`. What spans them:
 
 ## 8. Controls (current)
 
+- During Show Desktop, the pinned stack stays below taskbars while Explorer's raised desktop has focus. Foreground changes release the stack, including when opening Properties. A blocked shortcut times out.
+
 - The takeover desktop menu repairs opaque black borders on shell icons in temporary copies. File menus use the original bitmaps.
 
 `README.md` "Controls" is the user's list, and `ENGINEERING.md`'s Keys table

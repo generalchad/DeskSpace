@@ -13,6 +13,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Fixed
 
+- Keep the desktop ready for a second Win+D while showing spaces, and open single-item Properties above its space.
+
 - Restore transparent edges on desktop menu icons that Explorer supplies with an opaque black background.
 
 - With desktop takeover on, Plinth's desktop menu no longer repeats its commands in the Explorer section.

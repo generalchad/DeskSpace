@@ -6,9 +6,8 @@
 //! Uses `SetWinEventHook` (`WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS`)
 //! and `RIDEV_INPUTSINK` raw keyboard input on the UI thread with no polling:
 //! idle CPU stays 0.00 %. When `Win+D` is pressed while an app covers the
-//! desktop, pinned spaces (and their shadows, never the desktop layer) are
-//! briefly held at the bottom of the topmost band until the desktop window
-//! finishes rising or the short settle schedule expires.
+//! desktop, the pinned stack stays below taskbars while the shell is raised
+//! and focused. A foreground event releases it even for Plinth's own dialogs.
 
 use std::cell::RefCell;
 
@@ -111,6 +110,11 @@ pub(crate) fn start(controller: HWND) {
     let flags = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
     let mut hooks = Vec::with_capacity(ranges.len());
     for (min, max) in ranges {
+        let flags = if min == EVENT_SYSTEM_FOREGROUND {
+            WINEVENT_OUTOFCONTEXT
+        } else {
+            flags
+        };
         // SAFETY: `win_event_proc` is a static extern function on the UI
         // thread, which pumps messages; `WINEVENT_OUTOFCONTEXT` requires no
         // DLL module handle.

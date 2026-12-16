@@ -25,8 +25,18 @@ impl Ui {
 
     /// Shows the shell's Properties for `paths`, as Alt+Enter does in
     /// Explorer: one dialog, merged when there are several.
-    pub fn show_properties(&mut self, paths: &[PathBuf]) {
-        let owner = with_runtime(|runtime| runtime.controller);
+    pub fn show_properties(&mut self, surface: Option<u64>, paths: &[PathBuf]) {
+        // A shell dialog owned by the selection's visible window starts
+        // above it, including when that window is temporarily raised.
+        let owner = surface
+            .and_then(|id| {
+                if id == 0 {
+                    desktop_layer_window()
+                } else {
+                    space_hwnd(id)
+                }
+            })
+            .or_else(|| with_runtime(|runtime| runtime.controller));
         let first = paths.first();
         match shell_items::properties(owner, paths) {
             Ok(()) => tracing::debug!(?first, items = paths.len(), "showing item properties"),

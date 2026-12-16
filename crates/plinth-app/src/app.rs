@@ -379,7 +379,11 @@ impl App {
         if paths.is_empty() {
             self.open_settings(ui);
         } else {
-            ui.show_properties(&paths);
+            let owner = self.selection.surface.map(|surface| match surface {
+                Surface::Space(id) => id.0,
+                Surface::Desktop => DESKTOP_LAYER_ID.0,
+            });
+            ui.show_properties(owner, &paths);
         }
     }
 

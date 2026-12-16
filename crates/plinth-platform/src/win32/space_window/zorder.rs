@@ -31,10 +31,9 @@ const ZORDER_FLAGS: windows::Win32::UI::WindowsAndMessaging::SET_WINDOW_POS_FLAG
 
 #[derive(Debug, Clone)]
 struct Shield {
-    /// `(space, shadow)` pairs temporarily promoted to the bottom of the
-    /// topmost band. Never includes the desktop layer or `--on-top` spaces.
     windows: Vec<(HWND, Option<HWND>)>,
-    started: Instant,
+    // None while Explorer owns Show Desktop. A failed preflight times out.
+    started: Option<Instant>,
 }
 
 impl Shield {
@@ -55,7 +54,7 @@ thread_local! {
     static REANCHORING: Cell<bool> = const { Cell::new(false) };
     // Process state: active temporary `Win+D` shield holding pinned spaces
     // (and their shadows) at the bottom of the topmost band until the desktop
-    // rises or the safety timeout expires; cleared by `reanchor_desktop_stack`
+    // lowers or the safety timeout expires; cleared by `reanchor_desktop_stack`
     // and `release_show_desktop_shield`.
     static SHIELD: RefCell<Option<Shield>> = const { RefCell::new(None) };
     // Process state: spaces (and their shadows) temporarily promoted to the
@@ -256,7 +255,9 @@ pub(crate) fn set_peek(active: bool) {
             // SAFETY: read-only window validity check; `is_pinned_space` reads
             // short-lived window state on this thread.
             unsafe {
-                if !IsWindow(Some(space)).as_bool() || !is_pinned_space(space) {
+                if !IsWindow(Some(space)).as_bool()
+                    || (Some(space) != runtime::desktop_layer_window() && !is_pinned_space(space))
+                {
                     continue;
                 }
                 still_topmost.push(space);
@@ -282,74 +283,13 @@ fn is_pinned_space(hwnd: HWND) -> bool {
     pinned == Some(true)
 }
 
-/// Briefly promotes visible pinned top-level spaces (and their shadows) to the
-/// bottom of the topmost band right as `Win+D` is pressed, while at least one
-/// non-topmost foreign app window is above the desktop shell. This prevents
-/// Explorer's raised desktop window from covering spaces for a frame before
-/// `reanchor_desktop_stack` returns them to the non-topmost band.
-///
-/// Never promotes the desktop layer or `--on-top` spaces.
+/// Preflight only the first Win+D. Leave the return chord to Explorer.
 pub(crate) fn shield_for_show_desktop() -> bool {
-    if runtime::has_host()
-        || REANCHORING.with(Cell::get)
-        || SHIELD.with_borrow(Option::is_some)
-        || is_peek_active()
-    {
+    if is_peek_active() || SHIELD.with_borrow(Option::is_some) {
         return false;
     }
-    let Some(desktop) = desktop_shell::icon_host() else {
-        return false;
-    };
-    let (layer, spaces) = runtime::pinned_surface_windows();
-    let pinned_spaces: Vec<HWND> = spaces
-        .into_iter()
-        .filter(|&hwnd| is_pinned_space(hwnd) && !is_peeked(hwnd))
-        .collect();
-    // SAFETY: plain window state and z-order queries on live windows of this
-    // thread (and read-only queries on top-level windows).
-    unsafe {
-        let mut visible_spaces: Vec<HWND> = pinned_spaces
-            .into_iter()
-            .filter(|&hwnd| is_live_visible_restored(hwnd))
-            .collect();
-        if visible_spaces.is_empty() {
-            return false;
-        }
-        let z_order = enumerate_top_windows(&visible_spaces);
-        visible_spaces.sort_by_key(|&hwnd| {
-            z_order
-                .iter()
-                .position(|entry| entry.hwnd == hwnd)
-                .unwrap_or(usize::MAX)
-        });
-        let visible_layer = layer.filter(|&hwnd| is_live_visible_restored(hwnd));
-        let mut shield_pairs = Vec::with_capacity(visible_spaces.len());
-        let mut shield_stack = Vec::with_capacity(visible_spaces.len() * 2);
-        for space in visible_spaces {
-            let shadow = shadow_of(space).filter(|&s| IsWindowVisible(s).as_bool());
-            shield_pairs.push((space, shadow));
-            shield_stack.push(space);
-            if let Some(shadow) = shadow {
-                shield_stack.push(shadow);
-            }
-        }
-        let mut full_stack = shield_stack.clone();
-        if let Some(layer) = visible_layer {
-            full_stack.push(layer);
-        }
-        if !should_shield_for_show_desktop(&z_order, &full_stack, desktop) {
-            return false;
-        }
-        let lowest_topmost = lowest_topmost_outside(&z_order, &shield_stack);
-        apply_shield(&shield_stack, lowest_topmost);
-        SHIELD.with_borrow_mut(|slot| {
-            *slot = Some(Shield {
-                windows: shield_pairs,
-                started: Instant::now(),
-            });
-        });
-        true
-    }
+    anchor(true);
+    SHIELD.with_borrow(Option::is_some)
 }
 
 /// Releases any active temporary `Win+D` shield immediately (used on shutdown
@@ -364,9 +304,6 @@ pub(crate) fn release_show_desktop_shield() {
     unsafe {
         demote_windows(&still_topmost);
     }
-    if !runtime::has_host() && desktop_shell::icon_host().is_some() {
-        reanchor_desktop_stack();
-    }
 }
 
 /// Ensures every visible, pinned top-level space (with its shadow) and the
@@ -374,6 +311,10 @@ pub(crate) fn release_show_desktop_shield() {
 /// window (`desktop_shell::icon_host`), restoring any window that was
 /// minimized directly. No-op when desktop-hosted or already seated.
 pub(crate) fn reanchor_desktop_stack() {
+    anchor(false);
+}
+
+fn anchor(preflight: bool) {
     if runtime::has_host() || REANCHORING.with(Cell::get) {
         return;
     }
@@ -385,10 +326,10 @@ pub(crate) fn reanchor_desktop_stack() {
         .into_iter()
         .filter(|&hwnd| is_pinned_space(hwnd) && !is_peeked(hwnd))
         .collect();
-    reanchor_against_desktop(desktop, &pinned_spaces, layer);
+    reanchor_against_desktop(desktop, &pinned_spaces, layer, preflight);
 }
 
-fn reanchor_against_desktop(desktop: HWND, spaces: &[HWND], layer: Option<HWND>) {
+fn reanchor_against_desktop(desktop: HWND, spaces: &[HWND], layer: Option<HWND>, preflight: bool) {
     // SAFETY: plain window state and z-order queries on live windows of this
     // thread (and read-only queries on top-level windows).
     unsafe {
@@ -409,11 +350,57 @@ fn reanchor_against_desktop(desktop: HWND, spaces: &[HWND], layer: Option<HWND>)
                 .position(|entry| entry.hwnd == hwnd)
                 .unwrap_or(usize::MAX)
         });
-        let stack = build_stack(&visible_spaces, visible_layer);
+        let pairs: Vec<_> = visible_spaces
+            .iter()
+            .map(|&space| {
+                (
+                    space,
+                    shadow_of(space).filter(|&s| IsWindowVisible(s).as_bool()),
+                )
+            })
+            .chain(visible_layer.map(|layer| (layer, None)))
+            .collect();
+        let stack: Vec<_> = pairs
+            .iter()
+            .flat_map(|&(space, shadow)| std::iter::once(space).chain(shadow))
+            .collect();
+        // Explorer needs its desktop at the front of the ordinary band for
+        // the second Win+D. Keep our stack below the taskbars in the other
+        // band only while the raised desktop actually has the foreground.
+        let foreground = windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow();
+        let showing = !is_peek_active()
+            && keep_above_desktop(
+                &z_order,
+                &stack,
+                desktop,
+                desktop_shell::is_desktop_window(foreground),
+                shield_active,
+            );
+        if showing || (preflight && should_shield_for_show_desktop(&z_order, &stack, desktop)) {
+            if !shield_active {
+                apply_shield(&stack, lowest_topmost_outside(&z_order, &stack));
+                SHIELD.with_borrow_mut(|slot| {
+                    *slot = Some(Shield {
+                        windows: pairs,
+                        started: (!showing).then(Instant::now),
+                    })
+                });
+            } else {
+                SHIELD.with_borrow_mut(|slot| {
+                    if let Some(s) = slot {
+                        s.started = None;
+                    }
+                });
+            }
+            return;
+        }
         if let Some(expired) = SHIELD.with_borrow(|s| {
             s.as_ref()
-                .map(|s| s.started.elapsed() >= SHIELD_MAX_DURATION)
+                .map(|s| s.started.is_none_or(|t| t.elapsed() >= SHIELD_MAX_DURATION))
         }) {
+            if !expired {
+                return;
+            }
             match decide_shield(&z_order, &stack, desktop, expired) {
                 ShieldAction::Hold => return,
                 ShieldAction::ReleaseOntoRaisedDesktop => {
@@ -443,25 +430,6 @@ fn reanchor_against_desktop(desktop: HWND, spaces: &[HWND], layer: Option<HWND>)
             apply_stack_order(&stack, after);
         }
     }
-}
-
-unsafe fn build_stack(visible_spaces: &[HWND], visible_layer: Option<HWND>) -> Vec<HWND> {
-    let mut stack = Vec::with_capacity(visible_spaces.len() * 2 + 1);
-    // SAFETY: `visible_spaces` are live windows on this thread.
-    unsafe {
-        for &space in visible_spaces {
-            stack.push(space);
-            if let Some(shadow) = shadow_of(space)
-                && IsWindowVisible(shadow).as_bool()
-            {
-                stack.push(shadow);
-            }
-        }
-    }
-    if let Some(layer) = visible_layer {
-        stack.push(layer);
-    }
-    stack
 }
 
 fn collect_still_topmost(shield: &Shield) -> Vec<HWND> {
@@ -517,7 +485,7 @@ unsafe fn enumerate_top_windows(pinned_spaces: &[HWND]) -> Vec<TopWindow> {
             list.push(TopWindow {
                 hwnd,
                 topmost: style.contains(WS_EX_TOPMOST),
-                visible: IsWindowVisible(hwnd).as_bool(),
+                visible: IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool(),
                 owned_overlay,
             });
             current = GetWindow(hwnd, GW_HWNDNEXT).ok();
@@ -621,6 +589,22 @@ enum ShieldAction {
     Hold,
     ReleaseOntoRaisedDesktop,
     ExpireAndReseat,
+}
+
+fn keep_above_desktop(
+    z: &[TopWindow],
+    stack: &[HWND],
+    desktop: HWND,
+    focused: bool,
+    active: bool,
+) -> bool {
+    focused
+        && !stack.is_empty()
+        && desktop_is_raised(z, stack, desktop)
+        && (active
+            || z.iter()
+                .position(|w| w.hwnd == desktop)
+                .is_some_and(|pos| z[pos + 1..].iter().any(|w| stack.contains(&w.hwnd))))
 }
 
 /// True when `desktop` sits above every visible non-topmost foreign window.
@@ -1004,7 +988,7 @@ mod tests {
             let _ = SetWindowPos(space, Some(app), 0, 0, 0, 0, flags);
             let _ = SetWindowPos(layer, Some(space), 0, 0, 0, 0, flags);
 
-            reanchor_against_desktop(desktop, &[space], Some(layer));
+            reanchor_against_desktop(desktop, &[space], Some(layer), false);
 
             let z = enumerate_top_windows(&[space]);
             let pos = |h| z.iter().position(|w| w.hwnd == h).unwrap();
@@ -1016,7 +1000,7 @@ mod tests {
             let _ = SetWindowPos(app, Some(HWND_TOP), 0, 0, 0, 0, flags);
             let _ = SetWindowPos(desktop, Some(app), 0, 0, 0, 0, flags);
 
-            reanchor_against_desktop(desktop, &[space], Some(layer));
+            reanchor_against_desktop(desktop, &[space], Some(layer), false);
 
             let z2 = enumerate_top_windows(&[space]);
             let pos2 = |h| z2.iter().position(|w| w.hwnd == h).unwrap();
@@ -1102,6 +1086,34 @@ mod tests {
 
         let no_topmost = [row(1, true, true, false), row(200, false, true, false)];
         assert_eq!(lowest_topmost_outside(&no_topmost, &stack), None);
+    }
+
+    #[test]
+    fn show_desktop_keeps_the_shell_first_until_focus_or_order_changes() {
+        let stack = [window(1), window(2)];
+        let desktop = window(99);
+        let raised = [
+            row(99, false, true, false),
+            row(1, false, true, false),
+            row(2, false, true, false),
+        ];
+        assert!(keep_above_desktop(&raised, &stack, desktop, true, false));
+        let protected = [
+            row(1, true, true, false),
+            row(2, true, true, false),
+            row(99, false, true, false),
+        ];
+        assert!(keep_above_desktop(&protected, &stack, desktop, true, true));
+        assert!(!keep_above_desktop(
+            &protected, &stack, desktop, false, true
+        ));
+        let restored = [
+            row(1, true, true, false),
+            row(2, true, true, false),
+            row(8, false, true, false),
+            row(99, false, true, false),
+        ];
+        assert!(!keep_above_desktop(&restored, &stack, desktop, true, true));
     }
 
     #[test]

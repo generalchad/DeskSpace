@@ -182,6 +182,7 @@ fn item_properties(owner: Option<HWND>, path: &Path) -> Result<(), PlatformError
     };
     // SAFETY: `info` is fully initialised and `file`/`verb` outlive the call.
     unsafe {
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
         ShellExecuteExW(&mut info)?;
     }
     Ok(())
