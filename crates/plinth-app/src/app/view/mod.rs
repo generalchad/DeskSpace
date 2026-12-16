@@ -761,6 +761,14 @@ mod tests {
         ];
         apply(
             desktop,
+            Command::PlaceSpace {
+                id,
+                rect: Rect::new(0, 0, 600, 400),
+                resized: true,
+            },
+        );
+        apply(
+            desktop,
             Command::SetSpaceView {
                 id,
                 view: SpaceView {

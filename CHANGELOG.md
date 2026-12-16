@@ -41,6 +41,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Fixed
 
+- **Fit to contents** no longer reserves empty icon columns; auto-sized icon
+  spaces grow and shrink as items are added or removed.
 - Right-clicking the title or status bar of a scrolled lens or space opens
   its space menu. Hidden rows no longer intercept clicks on either bar.
 

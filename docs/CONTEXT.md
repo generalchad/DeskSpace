@@ -434,13 +434,16 @@ every space lays out on.
 
 - `arrange_space` resizes the space to fit its items (unless it is locked or
   `Space::keeps_size`) and lays them on the grid in content-relative cells:
-  `columns` wide normally, `columns_for(width)` wide for a space that keeps
+  up to `columns` wide normally, `columns_for(width)` wide for a space that keeps
   its size. `position_items` does only the second part. A view that places items by order (Small icons and
   List) does
   neither: it keeps the space's size and `Item.position` (D17). It stamps `grid.title_height` onto the space, so a
   scale change reaches the title even for user-sized spaces. It does nothing
   for a locked space; `Command::Reflow` handles those (title height and
   positions only, size kept).
+- Auto-sized icon grids grow and shrink with their item count, keeping at
+  least one column. Fitting a manually sized grid restores that behavior
+  unless the monitor's work area caps it.
 - `GridSpec` is the logical 96-DPI / 100 % base the config stores;
   `GridSpec::scaled(scale)` is the effective grid for a display. The app
   derives a per-space scale (the space's `Theme.icon_size` or Explorer's icon

@@ -36,7 +36,7 @@ pub struct GridSpec {
     pub padding: i32,
     /// A space's title bar height (`TITLE_HEIGHT_RANGE`).
     pub title_height: i32,
-    /// The columns of a space that sizes itself to its items
+    /// The maximum columns of a space that sizes itself to its items
     /// (`COLUMNS_RANGE`).
     pub columns: i32,
     /// The step that moved and resized spaces snap to (`SNAP_RANGE`).
@@ -337,12 +337,12 @@ pub fn detach_fit_size(
     Size::new(width, height)
 }
 
-fn grid_size(space: &Space, spec: GridSpec) -> Size {
-    let columns = spec.columns.max(1) as usize;
+pub(crate) fn grid_size(space: &Space, spec: GridSpec) -> Size {
+    let columns = (spec.columns.max(1) as usize).min(space.items.len().max(1));
     let rows = space.items.len().div_ceil(columns).max(1) as i32;
     let chrome = space.unfolded_chrome();
     Size::new(
-        chrome.width + spec.width_for_columns(spec.columns),
+        chrome.width + spec.width_for_columns(columns as i32),
         chrome.height - space.title_height + spec.height_for_rows(rows),
     )
 }

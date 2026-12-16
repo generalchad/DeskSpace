@@ -12,7 +12,7 @@ use crate::icon::SpaceIcon;
 use crate::id::SpaceId;
 use crate::item::Item;
 use crate::layout::{
-    GridSpec, arrange_space, clamp_to_bounds, fit_size, position_items, resize_rect,
+    GridSpec, arrange_space, clamp_to_bounds, fit_size, grid_size, position_items, resize_rect,
     resolve_collisions, snap_rect,
 };
 use crate::sort::SortRule;
@@ -289,13 +289,10 @@ impl Desktop {
             space.rect.width = size.width.min(bounds.width);
             space.rect.height = size.height.min(bounds.height);
             space.rect = clamp_to_bounds(space.rect, bounds);
-            // A later reflow would otherwise restore the configured column
-            // count or grow the window past the work area again.
+            // A later reflow must not grow a capped grid past the work area.
             space.user_sized = !space.view.places_by_order()
                 && (size.height > bounds.height
-                    || space.rect.width
-                        < layout.width_for_columns(layout.columns)
-                            + space.unfolded_tab_chrome_width());
+                    || space.rect.width < grid_size(space, layout).width);
             position_items(space, layout);
             CommandOutcome::Applied
         })

@@ -592,11 +592,14 @@ impl Desktop {
         }
     }
 
-    /// Closes the gap an item left in space `id`, without resizing the space
-    /// under the user.
+    /// Closes the gap an item left, resizing only an auto-sized space.
     fn close_gap(&mut self, id: SpaceId, layout: GridSpec) {
         if let Some(space) = self.space_mut(id) {
-            position_items(space, layout);
+            if !space.locked && !space.keeps_size() {
+                arrange_space(space, layout);
+            } else {
+                position_items(space, layout);
+            }
         }
     }
 }
@@ -853,6 +856,72 @@ mod tests {
         let space = desktop.space(id).unwrap();
         let layout = ViewLayout::for_space(space, metrics);
         (space.rect, layout.max_scroll(space.content_rect().size()))
+    }
+
+    #[test]
+    fn fitting_few_icons_restores_auto_sizing_as_items_change() {
+        let (mut desktop, id) = space_in_view(ViewMode::Icons, Rect::new(10, 10, 600, 400), 2);
+        let grid = desktop.layout;
+        let (rect, scroll) = fit(&mut desktop, id, ViewMode::Icons);
+        assert_eq!(rect.width, grid.width_for_columns(2));
+        assert_eq!(scroll, 0);
+        assert!(!desktop.space(id).unwrap().user_sized());
+        assert!(!desktop.space(id).unwrap().can_fit());
+
+        desktop.apply(Command::Reflow { id }, bounds());
+        assert_eq!(desktop.space(id).unwrap().rect, rect);
+        for index in 2..6 {
+            desktop.apply(
+                Command::AddItem {
+                    space: id,
+                    path: format!("file{index}.txt").into(),
+                    facts: ItemFacts::default(),
+                },
+                bounds(),
+            );
+            assert_eq!(
+                desktop.space(id).unwrap().rect.width,
+                grid.width_for_columns((index + 1).min(grid.columns as usize) as i32)
+            );
+        }
+        for remaining in (0..6).rev() {
+            let item = desktop.space(id).unwrap().items().last().unwrap().id;
+            desktop.apply(Command::RemoveItem { id: item }, bounds());
+            assert_eq!(
+                desktop.space(id).unwrap().rect.width,
+                grid.width_for_columns(remaining.clamp(1, grid.columns))
+            );
+        }
+    }
+
+    #[test]
+    fn removing_an_icon_does_not_resize_a_manually_sized_space() {
+        let (mut desktop, id) = space_in_view(ViewMode::Icons, Rect::new(10, 10, 600, 400), 2);
+        let before = desktop.space(id).unwrap().rect;
+        let item = desktop.space(id).unwrap().items()[0].id;
+        desktop.apply(Command::RemoveItem { id: item }, bounds());
+        assert_eq!(desktop.space(id).unwrap().rect, before);
+    }
+
+    #[test]
+    fn fitting_a_width_capped_icon_grid_keeps_it_inside_the_work_area_on_reflow() {
+        let (mut desktop, id) = space_in_view(ViewMode::Icons, Rect::new(0, 0, 600, 400), 3);
+        let work = Rect::new(0, 0, desktop.layout.width_for_columns(2), 800);
+        let metrics = ViewMetrics::for_grid(desktop.layout);
+        desktop.apply(
+            Command::FitToContents {
+                id,
+                metrics,
+                grouping: None,
+            },
+            work,
+        );
+        let space = desktop.space(id).unwrap();
+        let fitted = space.rect;
+        assert_eq!(fitted.width, work.width);
+        assert!(space.user_sized());
+        desktop.apply(Command::Reflow { id }, work);
+        assert_eq!(desktop.space(id).unwrap().rect, fitted);
     }
 
     #[test]
@@ -2644,7 +2713,7 @@ mod tests {
     fn add_item_stops_a_full_space_at_the_work_area() {
         let mut desktop = Desktop::new();
         let id = desktop.add_space("A", Rect::new(0, 0, 100, 100));
-        let narrow = Rect::new(0, 0, 300, 400);
+        let narrow = Rect::new(0, 0, 100, 400);
         assert_eq!(
             desktop.apply(
                 Command::AddItem {
@@ -2678,7 +2747,7 @@ mod tests {
             CommandOutcome::Applied
         );
         let item = desktop.space(source).unwrap().items[0].id;
-        let narrow = Rect::new(0, 0, 300, 400);
+        let narrow = Rect::new(0, 0, 100, 400);
         assert_eq!(
             desktop.apply(Command::MoveItem { id: item, target }, narrow),
             CommandOutcome::Applied
@@ -2692,7 +2761,7 @@ mod tests {
     fn auto_arrange_stops_a_full_space_at_the_work_area() {
         let mut desktop = Desktop::new();
         let id = desktop.add_space("A", Rect::new(0, 0, 100, 100));
-        let narrow = Rect::new(0, 0, 300, 400);
+        let narrow = Rect::new(0, 0, 100, 400);
         assert_eq!(
             desktop.apply(Command::AutoArrange { id }, narrow),
             CommandOutcome::Applied
