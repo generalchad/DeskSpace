@@ -12,7 +12,7 @@ use super::title_tabs::TAB_PADDING;
 
 /// The gap between a scroll bar and the edge it runs along.
 pub(super) const SCROLL_THUMB_MARGIN: i32 = 3;
-const SCROLL_THUMB_MIN_HEIGHT: i32 = 24;
+const SCROLL_THUMB_MIN_LENGTH: i32 = 24;
 /// A title icon is a 16 px square 10 px from the left edge at 96 DPI, scaled
 /// with the title bar like the title text.
 const TITLE_ICON_SIZE: i32 = 16;
@@ -324,79 +324,145 @@ impl ThumbMetrics {
     }
 }
 
-/// A thin bar along the content's far edge, on the scroll axis: the right edge
-/// for a vertical view, the bottom for a horizontal one. Its length and
-/// position show which part of the content is visible. `None` when everything
-/// fits, and while `hidden`: folded, or auto-hidden.
-pub(super) fn scroll_thumb(
-    space: &Space,
-    hidden: bool,
-    content: Rect,
-    layout: &ViewLayout,
-    scroll: i32,
-    metrics: ThumbMetrics,
-) -> Option<Rect> {
-    if hidden {
-        return None;
-    }
-    let viewport = layout.viewport(content.size());
-    let max_scroll = layout.max_scroll(content.size());
-    if max_scroll == 0 {
-        return None;
-    }
-    let extent = layout.extent();
-    let (margin, thickness) = (metrics.track_margin(), metrics.thickness);
-    // The bar starts below the title bar (and any open filter bar) and the
-    // Details header, and stops at the content's bottom, which the status bar
-    // may raise.
-    let content_bottom = content.bottom() - space.rect().y;
-    match layout.axis() {
-        ScrollAxis::Vertical => {
-            let track_top = (content.y - space.rect().y) + layout.header_height() + margin;
-            let track_height = content_bottom - margin - track_top;
-            if track_height <= 0 {
-                return None;
-            }
-            let (offset, thumb_height) =
-                thumb_span(track_height, viewport, extent, scroll, max_scroll);
-            Some(Rect::new(
-                (content.right() - space.rect().x) - SCROLL_THUMB_MARGIN - thickness,
-                track_top + offset,
-                thickness,
-                thumb_height,
-            ))
+/// List scrolls sideways on the view's own axis. Only Details has a
+/// separate offset for columns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ScrollTarget {
+    View(ScrollAxis),
+    DetailsColumns,
+}
+
+impl ScrollTarget {
+    fn axis(self) -> ScrollAxis {
+        match self {
+            Self::View(axis) => axis,
+            Self::DetailsColumns => ScrollAxis::Horizontal,
         }
-        ScrollAxis::Horizontal => {
-            let track_width = viewport - margin * 2;
-            if track_width <= 0 {
-                return None;
-            }
-            let (offset, thumb_width) =
-                thumb_span(track_width, viewport, extent, scroll, max_scroll);
-            Some(Rect::new(
-                (content.x - space.rect().x) + margin + offset,
-                content_bottom - SCROLL_THUMB_MARGIN - thickness,
-                thumb_width,
-                thickness,
-            ))
+    }
+
+    fn along(self, point: Point) -> i32 {
+        match self.axis() {
+            ScrollAxis::Vertical => point.y,
+            ScrollAxis::Horizontal => point.x,
         }
     }
 }
 
-/// A thumb's offset along a `track` and its length, for a `viewport` onto
-/// `extent` of content scrolled by `scroll`, at most `max_scroll`.
-pub(super) fn thumb_span(
-    track: i32,
-    viewport: i32,
-    extent: i32,
+/// The track and thumb in desktop coordinates. Painting and pointer input
+/// share the same geometry so rows under a bar cannot take its clicks.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ScrollBar {
+    pub(crate) target: ScrollTarget,
+    track: Rect,
+    pub(crate) thumb: Rect,
     scroll: i32,
-    max_scroll: i32,
-) -> (i32, i32) {
-    let length = (track * viewport / extent)
-        .max(SCROLL_THUMB_MIN_HEIGHT)
-        .min(track);
-    let offset = (track - length) * scroll.clamp(0, max_scroll) / max_scroll;
-    (offset, length)
+    max: i32,
+    page: i32,
+}
+
+impl ScrollBar {
+    pub(super) fn new(
+        target: ScrollTarget,
+        content: Rect,
+        header: i32,
+        metrics: ThumbMetrics,
+        scroll: i32,
+        max: i32,
+    ) -> Option<Self> {
+        if max <= 0 {
+            return None;
+        }
+        let (margin, thickness) = (metrics.track_margin(), metrics.thickness);
+        let inset = SCROLL_THUMB_MARGIN + thickness;
+        let vertical = target.axis() == ScrollAxis::Vertical;
+        let viewport = if vertical {
+            content.height
+        } else {
+            content.width
+        };
+        let page = viewport - header;
+        let span = page - 2 * margin;
+        // Even the shortest track needs a pixel each for the thumb and travel.
+        if span < 2 {
+            return None;
+        }
+        let track = if vertical {
+            Rect::new(
+                content.right() - inset,
+                content.y + header + margin,
+                thickness,
+                span,
+            )
+        } else {
+            Rect::new(
+                content.x + margin,
+                content.bottom() - inset,
+                span,
+                thickness,
+            )
+        };
+        // A large lens can span millions of pixels even on a small monitor.
+        let length =
+            (i64::from(span) * i64::from(viewport) / (i64::from(viewport) + i64::from(max))) as i32;
+        let length = length.max(SCROLL_THUMB_MIN_LENGTH.min(span / 2));
+        let scroll = scroll.clamp(0, max);
+        let offset = (i64::from(span - length) * i64::from(scroll) / i64::from(max)) as i32;
+        let thumb = if vertical {
+            Rect::new(track.x, track.y + offset, thickness, length)
+        } else {
+            Rect::new(track.x + offset, track.y, length, thickness)
+        };
+        Some(Self {
+            target,
+            track,
+            thumb,
+            scroll,
+            max,
+            page,
+        })
+    }
+
+    /// A track press pages toward the pointer. A thumb press starts a drag.
+    pub(crate) fn page_at(self, point: Point) -> Option<i32> {
+        if self.thumb.contains(point) {
+            return None;
+        }
+        let before = self.target.along(point) < self.target.along(self.thumb.origin());
+        let step = if before { -self.page } else { self.page };
+        Some(self.scroll.saturating_add(step).clamp(0, self.max))
+    }
+
+    /// Measure from the press, preserving the grab point and the exact
+    /// starting offset even when many content pixels share one thumb pixel.
+    pub(crate) fn drag_to(self, origin: Point, point: Point) -> i32 {
+        let travel = match self.target.axis() {
+            ScrollAxis::Vertical => self.track.height - self.thumb.height,
+            ScrollAxis::Horizontal => self.track.width - self.thumb.width,
+        };
+        let delta = self.target.along(point) - self.target.along(origin);
+        if delta == 0 {
+            return self.scroll;
+        }
+        let start = self.target.along(self.thumb.origin()) - self.target.along(self.track.origin());
+        let position = (start + delta).clamp(0, travel);
+        (position as u64 * self.max as u64).div_ceil(travel as u64) as i32
+    }
+}
+
+/// Both scroll bars from the last scene, including their unpainted tracks.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct ScrollBars {
+    pub(crate) view: Option<ScrollBar>,
+    pub(crate) columns: Option<ScrollBar>,
+}
+
+impl ScrollBars {
+    pub(crate) fn at(self, point: Point) -> Option<ScrollBar> {
+        [self.view, self.columns]
+            .into_iter()
+            .flatten()
+            .find(|bar| bar.track.contains(point))
+    }
 }
 
 /// The header rows of `grouping`'s groups in the scroll window, as Explorer
@@ -437,6 +503,71 @@ mod tests {
 
     use super::super::tests::space;
     use super::*;
+
+    #[test]
+    fn track_clicks_page_by_visible_rows_and_stop_at_the_ends() {
+        let content = Rect::new(200, 300, 320, 240);
+        let metrics = ThumbMetrics::of(&Theme::default());
+        let rows = |scroll| {
+            ScrollBar::new(
+                ScrollTarget::View(ScrollAxis::Vertical),
+                content,
+                40,
+                metrics,
+                scroll,
+                1000,
+            )
+            .unwrap()
+        };
+        let bar = rows(500);
+        let before = bar.track.origin();
+        let after = Point::new(before.x, bar.track.bottom() - 1);
+        assert_eq!(bar.page_at(before), Some(300));
+        assert_eq!(bar.page_at(after), Some(700));
+        assert_eq!(bar.page_at(bar.thumb.center()), None);
+        assert_eq!(rows(50).page_at(before), Some(0));
+        assert_eq!(rows(950).page_at(after), Some(1000));
+    }
+
+    #[test]
+    fn dragging_a_large_lens_preserves_the_grab_and_reaches_both_ends() {
+        let max = 4_000_000;
+        let columns = |scroll| {
+            ScrollBar::new(
+                ScrollTarget::DetailsColumns,
+                Rect::new(-300, 30, 1600, 400),
+                0,
+                ThumbMetrics::of(&Theme::default()),
+                scroll,
+                max,
+            )
+            .unwrap()
+        };
+        let bar = columns(2_000_123);
+        let grab = bar.thumb.origin();
+        let moved = |dx| bar.drag_to(grab, Point::new(grab.x + dx, -100));
+        assert_eq!(moved(0), 2_000_123);
+        assert_eq!(columns(moved(50)).thumb.x, grab.x + 50);
+        assert_eq!(moved(-2000), 0);
+        assert_eq!(moved(2000), max);
+        assert_eq!(bar.page_at(bar.track.origin()), Some(2_000_123 - 1600));
+    }
+
+    #[test]
+    fn a_short_track_still_leaves_room_to_drag() {
+        let bar = ScrollBar::new(
+            ScrollTarget::View(ScrollAxis::Vertical),
+            Rect::new(0, 0, 100, 32),
+            0,
+            ThumbMetrics::of(&Theme::default()),
+            15,
+            200,
+        )
+        .unwrap();
+        assert!(bar.thumb.height < bar.track.height);
+        assert_eq!(bar.drag_to(bar.thumb.center(), Point::ZERO), 0);
+        assert_eq!(bar.drag_to(bar.thumb.center(), Point::new(0, 100)), 200);
+    }
 
     #[test]
     fn a_lens_title_tip_names_its_folder_and_a_normal_space_shows_none() {

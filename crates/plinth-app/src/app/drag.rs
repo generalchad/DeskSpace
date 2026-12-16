@@ -72,6 +72,11 @@ pub(super) enum Drag {
         /// Ctrl/Shift: add to the selection instead of replacing it.
         additive: bool,
     },
+    Scroll {
+        id: SpaceId,
+        bar: crate::scene::ScrollBar,
+        origin: Point,
+    },
     /// A Details header divider is being dragged.
     ColumnResize(Box<ColumnResize>),
     /// The left button went down on a Details header: a click or a reorder.
@@ -82,6 +87,13 @@ impl App {
     pub(super) fn drag_to(&mut self, ui: &mut Ui, point: Point) -> bool {
         match self.pointer.drag {
             Drag::None => false,
+            Drag::Scroll { id, bar, origin } => {
+                let next = bar.drag_to(origin, point);
+                if self.view_cache.scroll_to(id, bar.target, next) {
+                    self.refresh_space(ui, id);
+                }
+                true
+            }
             Drag::Item {
                 surface,
                 item,
@@ -314,7 +326,7 @@ impl App {
         let pending = self.pointer.pending_click.take();
         let fold_click = self.pointer.pending_fold_click.take();
         match std::mem::replace(&mut self.pointer.drag, Drag::None) {
-            Drag::None => {}
+            Drag::None | Drag::Scroll { .. } => {}
             Drag::Item {
                 surface,
                 item,

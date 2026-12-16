@@ -78,7 +78,10 @@ impl PointerState {
 
 impl App {
     pub(super) fn update_cursor(&self, ui: &mut Ui, id: SpaceId, point: Point) {
-        if self.title_icon_button_at(id, point) || self.fold_button_hit(id, point) {
+        if self.scroll_bar_at(Surface::Space(id), point).is_some()
+            || self.title_icon_button_at(id, point)
+            || self.fold_button_hit(id, point)
+        {
             ui.set_space_cursor(id.0, CursorShape::Hand);
             return;
         }
@@ -111,27 +114,27 @@ impl App {
         ui.set_space_cursor(id.0, cursor);
     }
 
-    /// Records the space the pointer is over. The space it left is
-    /// repainted when its scroll bar auto-hides; returns whether `surface`
-    /// needs a repaint for the same reason.
-    fn note_pointer_over(&mut self, ui: &mut Ui, surface: Surface) -> bool {
+    /// Reveal auto-hidden tracks before the first cursor and item hit tests.
+    pub(super) fn note_pointer_over(&mut self, ui: &mut Ui, surface: Surface) {
         let over = match surface {
             Surface::Space(id) => Some(id),
             Surface::Desktop => None,
         };
         let left = std::mem::replace(&mut self.pointer.over, over);
         if left == over {
-            return false;
+            return;
         }
-        if let Some(left) = left.filter(|id| self.theme_for(*id).auto_hide_scroll_bar) {
-            self.refresh_surface(ui, Surface::Space(left));
+        for id in [left, over].into_iter().flatten() {
+            if self.selection.surface != Some(Surface::Space(id))
+                && self.theme_for(id).auto_hide_scroll_bar
+            {
+                self.refresh_space(ui, id);
+            }
         }
-        over.is_some_and(|id| self.theme_for(id).auto_hide_scroll_bar)
     }
 
     pub(super) fn update_hover(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
         self.update_filter_hover(ui, surface, point);
-        let over_repaint = self.note_pointer_over(ui, surface);
         let now = Instant::now();
         let mut fold_repaint = false;
         let previous_fold_title = self.fold.title_hovered;
@@ -239,7 +242,6 @@ impl App {
             _ => None,
         };
         if !fold_repaint
-            && !over_repaint
             && hovered == self.pointer.hovered
             && status_cell_hover == self.pointer.status_cell_hover
             && status_hover == self.pointer.status_hover

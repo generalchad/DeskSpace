@@ -244,8 +244,22 @@ impl App {
         }
     }
 
+    pub(super) fn scroll_bar_at(
+        &self,
+        surface: Surface,
+        point: Point,
+    ) -> Option<crate::scene::ScrollBar> {
+        let Surface::Space(id) = surface else {
+            return None;
+        };
+        self.view_cache.scroll_bars.get(&id)?.at(point)
+    }
+
     /// The item whose cell contains `point` (desktop coordinates).
     pub(super) fn surface_item_at(&self, surface: Surface, point: Point) -> Option<ItemId> {
+        if self.scroll_bar_at(surface, point).is_some() {
+            return None;
+        }
         match surface {
             Surface::Space(id) => {
                 let space = self.config.desktop.space(id)?;
@@ -509,6 +523,71 @@ mod tests {
         let moved = still.center().x - shift;
         assert!(moved >= row.x, "still on the row");
         assert_eq!(app.checkbox_at(surface, Point::new(moved, y)), Some(item));
+    }
+
+    #[test]
+    fn both_details_tracks_take_hits_before_the_rows_beneath_them() {
+        use crate::scene::{SurfaceLook, space_scene_with_details};
+        use plinth_core::{SpaceView, ViewMode};
+        use plinth_platform::IconCache;
+
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let desktop = &mut app.config.desktop;
+        let id = fixtures::create_space(desktop, "S", Rect::new(100, 200, 240, 200));
+        fixtures::apply(desktop, Command::KeepSize { id });
+        fixtures::apply(
+            desktop,
+            Command::SetSpaceView {
+                id,
+                view: SpaceView::default().with_mode(ViewMode::Details),
+            },
+        );
+        for index in 0..40 {
+            fixtures::add_item(desktop, id, &format!("C:/missing/{index}.txt"));
+        }
+        let surface = Surface::Space(id);
+        let space = app.config.desktop.space(id).unwrap();
+        let (scene, bars) = space_scene_with_details(
+            space,
+            SurfaceLook {
+                theme: app.theme_for(id),
+                palette: &app.palette_for(id),
+                layout: app.layout_for(id),
+                metrics: app.metrics_for(id),
+                scale: 1.0,
+            },
+            app.view_for(surface),
+            None,
+            &mut IconCache::new(),
+            None,
+        );
+        let screen = |rect: Rect| rect.offset(space.rect().x, space.rect().y);
+        let horizontal = screen(scene.scroll_thumb_x.unwrap());
+        let vertical = screen(scene.scroll_thumb.unwrap());
+        let grab = horizontal.center();
+        let track = Point::new(horizontal.right() + 1, grab.y);
+        assert!(app.surface_item_at(surface, grab).is_some());
+        app.view_cache.scroll_bars.insert(id, bars);
+        for point in [grab, track, vertical.center()] {
+            assert!(app.scroll_bar_at(surface, point).is_some());
+            assert_eq!(app.surface_item_at(surface, point), None);
+        }
+        assert!(
+            app.surface_item_at(surface, Point::new(grab.x, horizontal.y - 1))
+                .is_some()
+        );
+        let columns = bars.columns.unwrap();
+        let rows = bars.view.unwrap();
+        let page = columns.page_at(track).unwrap();
+        app.view_cache.scroll_to(id, columns.target, page);
+        assert_eq!(app.view_cache.scroll_x_of(id), page);
+        assert_eq!(app.scroll_of(id), 0);
+        let down = rows.drag_to(vertical.center(), Point::new(0, 1000));
+        assert!(down > 0);
+        app.view_cache.scroll_to(id, rows.target, down);
+        assert_eq!(app.scroll_of(id), down);
+        assert_eq!(app.view_cache.scroll_x_of(id), page);
     }
 
     #[test]

@@ -16,6 +16,8 @@ pub(crate) struct ViewCache {
     /// maximum after a resize, so the scene reads it through
     /// `details_max_scroll`, which clamps.
     scroll_x: HashMap<SpaceId, i32>,
+    /// Replaced with each scene so pointer moves need no layout or column measurement.
+    pub(in crate::app) scroll_bars: HashMap<SpaceId, crate::scene::ScrollBars>,
     /// Each space's icon factor at its last re-flow: a fixed view's factor,
     /// or `App::icon_scale`'s, without DPI. A change to it can keep the
     /// space's size first (`App::keep_size_on_zoom`).
@@ -117,6 +119,20 @@ impl ViewCache {
         self.scroll_x.insert(id, px);
     }
 
+    /// Whether moving a scroll bar changed its offset.
+    pub(in crate::app) fn scroll_to(
+        &mut self,
+        id: SpaceId,
+        target: crate::scene::ScrollTarget,
+        px: i32,
+    ) -> bool {
+        let offsets = match target {
+            crate::scene::ScrollTarget::View(_) => &mut self.scroll,
+            crate::scene::ScrollTarget::DetailsColumns => &mut self.scroll_x,
+        };
+        offsets.insert(id, px).unwrap_or_default() != px
+    }
+
     /// Records `id`'s icon factor and returns the one from its last re-flow.
     pub(super) fn record_icon_scale(&mut self, id: SpaceId, factor: f32) -> Option<f32> {
         self.icon_scales.insert(id, factor)
@@ -128,6 +144,7 @@ impl ViewCache {
         self.folded_groups.remove(&id);
         self.scroll.remove(&id);
         self.scroll_x.remove(&id);
+        self.scroll_bars.remove(&id);
         self.icon_scales.remove(&id);
     }
 }
@@ -196,12 +213,16 @@ mod tests {
         assert_eq!(cache.scroll_x_of(id), 0);
         cache.set_scroll(id, 40);
         cache.set_scroll_x(id, 25);
+        cache
+            .scroll_bars
+            .insert(id, crate::scene::ScrollBars::default());
         assert_eq!(cache.record_icon_scale(id, 1.0), None);
         assert_eq!(cache.record_icon_scale(id, 1.5), Some(1.0));
         assert_eq!(cache.scroll_of(id), 40);
         assert_eq!(cache.scroll_x_of(id), 25);
 
         cache.forget(id);
+        assert!(!cache.scroll_bars.contains_key(&id));
         assert_eq!(cache.scroll_of(id), 0);
         assert_eq!(cache.scroll_x_of(id), 0);
         assert_eq!(cache.record_icon_scale(id, 1.5), None, "no stale factor");

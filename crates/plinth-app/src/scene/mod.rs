@@ -23,9 +23,10 @@ use plinth_platform::{
     format_date, format_kb, type_name,
 };
 
-use chrome::{ThumbMetrics, fold_button_for, group_headers, scroll_thumb, title_icon_request};
+pub(crate) use chrome::{ScrollBar, ScrollBars, ScrollTarget};
+use chrome::{ThumbMetrics, fold_button_for, group_headers, title_icon_request};
 pub(crate) use chrome::{title_icon_rect_after, title_picture, title_right_limit};
-use details::details_scroll_thumb;
+use details::details_scroll_bar;
 pub use layer::{desktop_layer_drag_scene, desktop_layer_scene, drag_scene};
 use status::status_bar;
 
@@ -220,10 +221,11 @@ pub fn space_scene(
     view: ViewState,
     icons: &mut IconCache,
 ) -> SpaceScene {
-    space_scene_with_details(space, look, view, None, icons, None)
+    space_scene_with_details(space, look, view, None, icons, None).0
 }
 
-/// `space_scene` with Details row texts. `details_cells` supplies one row's
+/// `space_scene` with Details row texts and the tracks for hit testing.
+/// `details_cells` supplies one row's
 /// column texts, made by the app (the shell and the clock are not available
 /// here) and only for the rows the scene carries. `glyph` is the space's
 /// title icon, already rasterized by the app; `None` falls back to a lens's
@@ -235,7 +237,7 @@ pub fn space_scene_with_details(
     mut details_cells: Option<DetailsCellText<'_>>,
     icons: &mut IconCache,
     glyph: Option<Icon>,
-) -> SpaceScene {
+) -> (SpaceScene, ScrollBars) {
     let masked = view.masked;
     let SurfaceLook {
         theme,
@@ -336,6 +338,31 @@ pub fn space_scene_with_details(
 
     let browsed = !view.subfolder.as_os_str().is_empty();
     let back = browsed.then(|| back_button_rect(space.title_height));
+    let bars = if folded || hide_scroll_bars {
+        ScrollBars::default()
+    } else {
+        let metrics = ThumbMetrics::of(theme);
+        ScrollBars {
+            view: ScrollBar::new(
+                ScrollTarget::View(view_layout.axis()),
+                raw,
+                view_layout.header_height(),
+                metrics,
+                view.scroll,
+                view_layout.max_scroll(raw.size()),
+            ),
+            columns: details_scroll_bar(
+                space,
+                raw,
+                view_metrics.padding,
+                scale,
+                view.scroll_x,
+                metrics,
+                view.is_onedrive,
+            ),
+        }
+    };
+    let local_thumb = |bar: ScrollBar| bar.thumb.offset(-origin.x, -origin.y);
     let mut scene = SpaceScene {
         chrome: true,
         title: browse_title(space.title(), &view.subfolder),
@@ -448,39 +475,15 @@ pub fn space_scene_with_details(
         show_check_boxes: view.show_check_boxes,
         check_boxes_persistent: view.check_boxes_persistent,
         marquee: view.marquee,
-        scroll_thumb: scroll_thumb(
-            space,
-            folded || hide_scroll_bars,
-            Rect::new(
-                space.rect().x + content_area.x,
-                space.rect().y + content_area.y,
-                content_area.width,
-                content_area.height,
-            ),
-            &view_layout,
-            view.scroll,
-            ThumbMetrics::of(theme),
-        ),
-        scroll_thumb_x: (!folded && !hide_scroll_bars)
-            .then(|| {
-                details_scroll_thumb(
-                    space,
-                    content.width,
-                    view_metrics.padding,
-                    scale,
-                    view.scroll_x,
-                    ThumbMetrics::of(theme),
-                    view.is_onedrive,
-                )
-            })
-            .flatten(),
+        scroll_thumb: bars.view.map(local_thumb),
+        scroll_thumb_x: bars.columns.map(local_thumb),
         scroll_thumb_style: ScrollThumbStyle {
             color: palette.scroll_bar,
             rounded: theme.scroll_bar_shape == ScrollBarShape::Rounded,
         },
     };
     privacy::mask(&mut scene, masked);
-    scene
+    (scene, bars)
 }
 
 /// Whether items on `space` carry their `CloudStatus` into the scene:
@@ -889,7 +892,7 @@ pub(crate) mod tests {
         let subject = details_space();
         let theme = Theme::default();
         let mut cells = |_: &Item| vec!["10/24/2026".into(), "Text Document".into(), "1 KB".into()];
-        let scene = space_scene_with_details(
+        let (scene, _) = space_scene_with_details(
             &subject,
             surface_look(&theme, &theme.palette(true)),
             ViewState::default(),
@@ -1135,6 +1138,7 @@ pub(crate) mod tests {
                 &mut IconCache::new(),
                 None,
             )
+            .0
         };
         let hide_names = Masking {
             names: true,
@@ -1386,7 +1390,7 @@ pub(crate) mod tests {
         let theme = Theme::default();
         let view = SpaceView::default().with_mode(ViewMode::Tiles);
         let mut cells = |item: &Item| view_cells(&view, item, false);
-        let scene = space_scene_with_details(
+        let (scene, _) = space_scene_with_details(
             space,
             surface_look(&theme, &theme.palette(true)),
             ViewState::default(),
@@ -1417,7 +1421,7 @@ pub(crate) mod tests {
         let theme = Theme::default();
         let view = SpaceView::default().with_mode(ViewMode::Content);
         let mut cells = |item: &Item| view_cells(&view, item, false);
-        let scene = space_scene_with_details(
+        let (scene, _) = space_scene_with_details(
             space,
             surface_look(&theme, &theme.palette(true)),
             ViewState::default(),
@@ -2169,18 +2173,46 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_list_bar_drags_the_view_and_leaves_details_columns_alone() {
+        let space = list_space();
+        let theme = Theme::default();
+        let (_, bars) = space_scene_with_details(
+            &space,
+            surface_look(&theme, &theme.palette(true)),
+            ViewState::default(),
+            None,
+            &mut IconCache::new(),
+            None,
+        );
+        let bar = bars.view.unwrap();
+        assert_eq!(
+            bar.target,
+            ScrollTarget::View(plinth_core::view_layout::ScrollAxis::Horizontal)
+        );
+        let grab = bar.thumb.center();
+        assert_eq!(bar.page_at(grab), None);
+        assert!(bar.drag_to(grab, Point::new(grab.x + 10, grab.y)) > 0);
+        assert_eq!(bar.drag_to(grab, Point::new(grab.x, grab.y + 50)), 0);
+        assert!(bars.columns.is_none());
+    }
+
+    #[test]
     fn an_auto_hidden_scroll_bar_shows_only_while_the_space_is_hovered_or_focused() {
         let space = two_bar_space();
         let bars = |theme: &Theme, hovered_or_focused| {
-            let scene = space_scene(
+            let (scene, bars) = space_scene_with_details(
                 &space,
                 surface_look(theme, &theme.palette(true)),
                 ViewState {
                     hovered_or_focused,
                     ..ViewState::default()
                 },
+                None,
                 &mut IconCache::new(),
+                None,
             );
+            assert_eq!(bars.view.is_some(), scene.scroll_thumb.is_some());
+            assert_eq!(bars.columns.is_some(), scene.scroll_thumb_x.is_some());
             (scene.scroll_thumb.is_some(), scene.scroll_thumb_x.is_some())
         };
         let auto_hide = Theme {

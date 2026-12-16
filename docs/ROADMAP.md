@@ -984,8 +984,10 @@ A native, lightweight, offline Windows desktop organizer that:
   - It costs what vertical scrolling costs: a notch rebuilds the scene, and a scene
     holds only the visible rows.
   - List keeps its one `ScrollAxis`. Only Details gets a second offset.
-  - Input is Shift+wheel and the tilt wheel, with a second indicator, as Explorer
-    has them.
+  - Shift+wheel and the tilt wheel scroll the columns.
+  - Amended 2026-12-15. Both axes in Details and the single bar in other
+    views support dragging the thumb and clicking its track to page.
+    The track takes precedence over the items and resize edge beneath it.
   - Work items: P15a-P15f, done; their checks are in `TASKS.md` section V.
 
 - **D25. Measuring labels in a space (2026-11-02, maintainer).** For "Size all

@@ -9,6 +9,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- Drag a space's vertical or horizontal scroll bar, or click along its
+  track to move one page without selecting the item underneath.
 - **Auto-hide scroll bar**: a new toggle under Settings > Look > Background >
   Scroll bar hides a space's scroll bar until the pointer is over the space,
   or a click gives the space focus. It is off by default, a space can

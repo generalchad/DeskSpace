@@ -143,7 +143,9 @@ type SpacePressTarget = fn(&mut App, &mut Ui, SpaceId, Point) -> bool;
 /// The chrome targets a press on a space may claim, in the order they are
 /// asked. A divider is checked before the header, and the Back button before
 /// the title bar can start a move.
-const SPACE_PRESS_TARGETS: [SpacePressTarget; 9] = [
+const SPACE_PRESS_TARGETS: [SpacePressTarget; 10] = [
+    // The tracks overlay rows, group headers and part of the resize border.
+    App::scroll_bar_pressed,
     // A click on a browsed lens's Back button shows the parent folder, before
     // the title bar can start a move.
     App::back_button_clicked,
@@ -263,6 +265,29 @@ impl App {
         if let Surface::Space(id) = surface {
             self.browse_up(ui, id);
         }
+    }
+
+    fn scroll_bar_pressed(&mut self, ui: &mut Ui, id: SpaceId, point: Point) -> bool {
+        let surface = Surface::Space(id);
+        let Some(bar) = self.scroll_bar_at(surface, point) else {
+            return false;
+        };
+        self.unfocus_filter_bar(ui);
+        if let Some(previous) = self.selection.enter(surface) {
+            self.refresh_surface(ui, previous);
+        }
+        self.pointer.clear_hover_on(surface);
+        if let Some(next) = bar.page_at(point) {
+            self.view_cache.scroll_to(id, bar.target, next);
+        } else {
+            self.pointer.drag = Drag::Scroll {
+                id,
+                bar,
+                origin: point,
+            };
+        }
+        self.refresh_space(ui, id);
+        true
     }
 
     /// If `point` is on a status-bar view button, switches the space to that
@@ -432,7 +457,9 @@ impl App {
         self.pointer.right_dragged = false;
         // A row can be scrolled under the header, and a press on the
         // header is for the header's menu, so it leaves the selection.
-        if self.details_header_column(surface, point).is_none() {
+        if self.scroll_bar_at(surface, point).is_none()
+            && self.details_header_column(surface, point).is_none()
+        {
             self.select_at(ui, surface, point);
             self.pointer.right_press = self
                 .surface_item_at(surface, point)
@@ -485,10 +512,12 @@ impl App {
         self.pointer.right_press = None;
         // A right drag ends in the shell's own Move / Copy / Create shortcut
         // menu, so only a plain right click opens Plinth's.
-        if self.pointer.right_dragged {
-            self.pointer.right_dragged = false;
-        } else if let (Surface::Space(id), Some(_)) =
-            (surface, self.details_header_column(surface, point))
+        if std::mem::take(&mut self.pointer.right_dragged)
+            || self.scroll_bar_at(surface, point).is_some()
+        {
+            return;
+        }
+        if let (Surface::Space(id), Some(_)) = (surface, self.details_header_column(surface, point))
         {
             self.show_details_header_menu(ui, id, point);
         } else {
@@ -501,6 +530,7 @@ impl App {
 
     fn on_pointer_move(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
         if !self.right_drag_to(ui, point) && !self.drag_to(ui, point) {
+            self.note_pointer_over(ui, surface);
             if let Surface::Space(id) = surface {
                 self.update_cursor(ui, id, point);
             }
@@ -512,6 +542,17 @@ impl App {
     /// the Back button it goes up again, as two clicks would, rather than fold
     /// the space.
     fn on_double_click(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
+        // Windows sends the second press without mouse capture. It can
+        // page again, but must not start a drag or open the row underneath.
+        if let Surface::Space(id) = surface
+            && let Some(bar) = self.scroll_bar_at(surface, point)
+        {
+            if let Some(next) = bar.page_at(point) {
+                self.view_cache.scroll_to(id, bar.target, next);
+                self.refresh_space(ui, id);
+            }
+            return;
+        }
         if matches!(
             surface,
             Surface::Space(id)

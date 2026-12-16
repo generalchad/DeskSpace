@@ -243,6 +243,7 @@ Other keys act on the space or lens you last clicked.
 | Click the tray icon | Open Settings. |
 | Right-click the tray icon | Open the tray menu: new spaces and lenses, Privacy mode, Quick-hide, and Peek. |
 | Drag a title bar / an edge | Move / resize a space. Hold `Alt` to skip snapping. |
+| Drag a scroll bar | Scroll vertically or horizontally. Click along its track on either side of the bar to move one page. |
 | Double-click a title bar | Fold or unfold the space. |
 | Drag a title bar onto another | Stack the spaces as tabs. Drag a tab away to detach it. |
 | Right-click an item / an empty area | Open Explorer's menu for the item / the space menu. |

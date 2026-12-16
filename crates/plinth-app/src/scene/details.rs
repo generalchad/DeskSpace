@@ -11,7 +11,7 @@ use plinth_platform::{
 
 use crate::settings::{NAME_MIN_WIDTH, shown_details_columns};
 
-use super::chrome::{SCROLL_THUMB_MARGIN, ThumbMetrics, thumb_span};
+use super::chrome::{ScrollBar, ScrollTarget, ThumbMetrics};
 
 /// The gap between a Details column's text and its divider, at 96 DPI.
 pub(crate) const DETAILS_CELL_PAD: i32 = 6;
@@ -269,15 +269,16 @@ pub(crate) fn status_cell_at(
 /// edge, showing how far they are scrolled sideways. `None` when the columns
 /// fit, in any other view, and while folded. Both bars stop short of each end
 /// by `ThumbMetrics::track_margin`, so the rows' bar and this one never touch.
-pub(super) fn details_scroll_thumb(
+pub(super) fn details_scroll_bar(
     space: &Space,
-    content_width: i32,
+    content: Rect,
     padding: i32,
     scale: f32,
     scroll_x: i32,
     metrics: ThumbMetrics,
     include_status: bool,
-) -> Option<Rect> {
+) -> Option<ScrollBar> {
+    let content_width = content.width;
     if space.view().mode != ViewMode::Details {
         return None;
     }
@@ -291,22 +292,14 @@ pub(super) fn details_scroll_thumb(
         include_status,
     );
     let max_scroll = details_max_scroll(&columns, content_width, padding);
-    let (margin, thickness) = (metrics.track_margin(), metrics.thickness);
-    let track_width = content_width - margin * 2;
-    if max_scroll == 0 || track_width <= 0 {
-        return None;
-    }
-    let extent = content_width + max_scroll;
-    let (offset, thumb_width) =
-        thumb_span(track_width, content_width, extent, scroll_x, max_scroll);
-    let content_left = space.content_rect().x - space.rect().x;
-    let content_bottom = space.content_rect().bottom() - space.rect().y;
-    Some(Rect::new(
-        content_left + margin + offset,
-        content_bottom - SCROLL_THUMB_MARGIN - thickness,
-        thumb_width,
-        thickness,
-    ))
+    ScrollBar::new(
+        ScrollTarget::DetailsColumns,
+        content,
+        0,
+        metrics,
+        scroll_x,
+        max_scroll,
+    )
 }
 
 #[cfg(test)]

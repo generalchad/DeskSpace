@@ -410,8 +410,9 @@ impl App {
         let title_icon = self
             .space_icons
             .space_icon(space, palette.title_text, space.title_height);
-        let mut scene =
+        let (mut scene, bars) =
             space_scene_with_details(space, look, view, row_cells, &mut self.icons, title_icon);
+        self.view_cache.scroll_bars.insert(id, bars);
         self.icons.end_scene();
         if let Some(tabs) = title_tabs {
             crate::scene::with_title_tabs(&mut scene, tabs);

@@ -1411,6 +1411,14 @@ exact steps, ranges, edge cases, and the code behind them.
 **Spaces**
 
 - Moving snaps to the grid; resizing follows the view's cells (ROADMAP D22).
+- `ViewCache` keeps each scene's visible scroll bars in desktop coordinates.
+  A track takes clicks ahead of the rows and resize edge under it. A click
+  pages by the visible area, excluding the fixed Details header. A thumb
+  drag keeps the point grabbed and stops at either end. List uses the
+  view's offset. Only Details has a second offset for columns.
+  `ThumbMetrics::track_margin` keeps the bars clear of each other and
+  the corners. Widths are fixed pixels. With auto-hide on, the tracks
+  are active only while the space is hovered or focused.
 - Shift+wheel, or tilting the wheel, on a Details space scrolls its columns
   sideways, within `details_max_scroll`; every other view keeps the plain wheel
   for its own axis, and a tilt outside Details does nothing. Only Details has a
@@ -1694,22 +1702,7 @@ section numbers stable.
   loose item whose modification time changed. A lens listing invalidates
   every entry whose `modified` changed. Nothing watches the files in spaces,
   so one whose icon changed in place outside Plinth keeps the old one.
-- **The scroll indicators are display-only.** A Details space whose columns
-  pass its edge has a second one along the bottom (`scroll_thumb_x`). Each
-  keeps the same gap at both ends of its track (`ThumbMetrics::track_margin`,
-  which grows with the bar's width so the two bars never meet), and the
-  rows' one starts below the Details header, so it sits evenly between the
-  header's line and the bottom or the status bar's line. With the look's
-  "Auto-hide scroll bar" on (`Theme::auto_hide_scroll_bar`), both show only
-  while the pointer is over the space (`PointerState::over`) or the space has
-  focus (`Selection::surface`); `ViewState::hovered_or_focused` carries that
-  to the scene. The look also sets the bars' width, ends, color, and opacity
-  (`Theme::scroll_bar_width` and the fields after it); the color resolves to
-  `Palette::scroll_bar` and reaches the painter as `ScrollThumbStyle`. The
-  widths are fixed pixels, not scaled with DPI. Spaces
-  scroll with the wheel, Home/End/PageUp/PageDown, and by keeping a
-  keyboard-selected item in view, but the indicators cannot be dragged, and
-  wheel events need Windows' "scroll inactive windows" setting.
+- Wheel events need Windows' "scroll inactive windows" setting.
 - **Inline rename has no IME or clipboard support.** The hook handles the
   active layout's printable characters and navigation keys only; composition
   (Japanese, Chinese, ...) is deferred. An item rename goes through the shell,
