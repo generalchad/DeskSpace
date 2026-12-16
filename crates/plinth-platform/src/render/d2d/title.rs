@@ -370,9 +370,9 @@ pub(super) unsafe fn draw_title(
             .map(|bar| bar.rect.x as f32),
     );
     let tabs = scene.title_tabs.as_ref();
-    let text = tabs
-        .and_then(crate::render::TitleTabs::active)
-        .map_or(layout.text, |tab| to_rect_f(tab.text));
+    let active_tab = tabs.and_then(crate::render::TitleTabs::active);
+    let active_text_color = active_tab.map_or(scene.title_text, |tab| tab.text_color);
+    let text = active_tab.map_or(layout.text, |tab| to_rect_f(tab.text));
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
         if scene.title_drop.is_some() {
@@ -405,7 +405,7 @@ pub(super) unsafe fn draw_title(
                 ctx,
                 title.picture.as_ref(),
                 title.rect,
-                scene.title_text,
+                active_text_color,
             );
         }
         if let Some(title) = title_icon.filter(|title| title.button) {
@@ -499,7 +499,7 @@ pub(super) unsafe fn draw_title(
                 title,
                 title_format,
                 text,
-                scene.title_text,
+                active_text_color,
                 fallback_shadow,
             );
         }
@@ -653,10 +653,8 @@ unsafe fn draw_title_tabs(
                 ControlStyle::Fluent => (pill.bottom - pill.top) * TAB_PILL_ROUNDING,
             };
             if control == ControlStyle::Classic {
-                if tab.active || tab.hovered {
-                    brush.SetColor(&color_f(tab.fill));
-                    target.FillRectangle(&pill, brush);
-                }
+                brush.SetColor(&color_f(tab.fill));
+                target.FillRectangle(&pill, brush);
                 draw_bevel_3d(target, brush, pill, tab.active);
                 if tab.active {
                     continue;

@@ -130,6 +130,12 @@ impl App {
             .map(|(_, index)| index);
         let layout = self.title_tab_layout(id)?;
         let title_height = self.config.desktop.space(id)?.title_height;
+        let control_style = self.theme_for(id).control_style;
+        let glyph_color = if control_style == plinth_core::ControlStyle::Classic {
+            plinth_core::Color::rgb(0x00, 0x00, 0x00)
+        } else {
+            palette.title_text
+        };
         let size = title_icon_rect(title_height).width;
         let mut members = Vec::with_capacity(layout.members.len());
         for &member in &layout.members {
@@ -138,7 +144,7 @@ impl App {
             };
             let glyph = self
                 .space_icons
-                .space_icon(space, palette.title_text, title_height);
+                .space_icon(space, glyph_color, title_height);
             let unavailable = self.unavailable_lenses.get(&member).copied();
             let icons = &mut self.icons;
             let icon = title_picture(space, glyph, unavailable, || {
@@ -157,7 +163,9 @@ impl App {
             (layout.own, layout.in_view),
             hovered,
             palette.tint,
+            palette.title_fill,
             palette.title_text,
+            control_style,
         ))
     }
 

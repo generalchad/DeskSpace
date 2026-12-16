@@ -7,7 +7,7 @@
 
 use plinth_core::space::DEFAULT_TITLE_HEIGHT;
 use plinth_core::theme::Color;
-use plinth_core::{Point, Rect};
+use plinth_core::{ControlStyle, Point, Rect};
 use plinth_platform::{SpaceScene, TitlePicture, TitleTab, TitleTabs};
 
 use super::chrome::BACK_BUTTON_GAP;
@@ -160,23 +160,30 @@ pub(crate) struct TabMember {
 }
 
 /// The title bar's tabs for `members` in tab order, laid out in `bar` with
-/// tab `in_view` kept in view: `active` is this space, its pill in `tint`
-/// made lighter, and `hovered` the one under the pointer. Labels are
-/// `title_text`, fainter when not active.
+/// tab `in_view` kept in view: `active` is this space, its pill colored from
+/// `tint` / `title_fill` according to `control_style`, and `hovered` the one
+/// under the pointer.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn title_tabs(
     bar: Rect,
     members: Vec<TabMember>,
     (active, in_view): (usize, usize),
     hovered: Option<usize>,
     tint: Color,
+    title_fill: Color,
     title_text: Color,
+    control_style: ControlStyle,
 ) -> TitleTabs {
     let has_icon: Vec<bool> = members
         .iter()
         .map(|member| member.icon.is_some() || member.has_icon_slot)
         .collect();
     let slots = tab_slots(bar, &has_icon, in_view);
-    let (active_fill, active_border) = pill_colors(tint);
+    let (active_fill, active_border) = if control_style == ControlStyle::Classic {
+        (Color::rgb(0xDF, 0xDF, 0xDF), Color::TRANSPARENT)
+    } else {
+        pill_colors(tint, title_fill, title_text)
+    };
     let tabs = members
         .into_iter()
         .zip(slots)
@@ -184,6 +191,38 @@ pub(crate) fn title_tabs(
         .map(|(index, (member, slot))| {
             let hovered = hovered == Some(index);
             let active = index == active;
+            let (fill, border, text_color) = if control_style == ControlStyle::Classic {
+                let fill = if active {
+                    active_fill
+                } else if hovered {
+                    Color::rgb(0xCC, 0xCC, 0xCC)
+                } else {
+                    tint.with_alpha(255)
+                };
+                let text = if active || hovered {
+                    Color::rgb(0x00, 0x00, 0x00)
+                } else {
+                    Color::rgb(0x20, 0x20, 0x20)
+                };
+                (fill, Color::TRANSPARENT, text)
+            } else {
+                let text = if active {
+                    title_text
+                } else if hovered {
+                    title_text.fade(HOVERED_LABEL_ALPHA)
+                } else {
+                    title_text.fade(LABEL_ALPHA)
+                };
+                (
+                    active_fill,
+                    if active {
+                        active_border
+                    } else {
+                        Color::TRANSPARENT
+                    },
+                    text,
+                )
+            };
             TitleTab {
                 rect: slot.rect,
                 icon_rect: slot.icon,
@@ -192,17 +231,9 @@ pub(crate) fn title_tabs(
                 icon: member.icon,
                 active,
                 hovered,
-                fill: active_fill,
-                border: if active {
-                    active_border
-                } else {
-                    Color::TRANSPARENT
-                },
-                text_color: title_text.fade(if hovered {
-                    HOVERED_LABEL_ALPHA
-                } else {
-                    LABEL_ALPHA
-                }),
+                fill,
+                border,
+                text_color,
             }
         })
         .collect();
@@ -220,9 +251,21 @@ pub(crate) fn with_title_tabs(scene: &mut SpaceScene, tabs: TitleTabs) {
 }
 
 /// The active tab's pill fill and border colors. Dark tints lighten toward
-/// white; light tints use a crisp white (or slightly darkened) pill with a
-/// subtle dark border so the active tab stands out in light mode too.
-fn pill_colors(tint: Color) -> (Color, Color) {
+/// white; light bodies with light/white title text derive the pill from
+/// `title_fill` so the label stays readable; light bodies with dark title
+/// text use a crisp white (or slightly darkened) pill with a subtle dark border.
+fn pill_colors(tint: Color, title_fill: Color, title_text: Color) -> (Color, Color) {
+    if title_text.luminance() > 0.5 && tint.luminance() > 0.5 {
+        let base = if title_fill.luminance() <= 0.36 {
+            title_fill.mix_rgb(Color::rgb(255, 255, 255), 32)
+        } else {
+            title_fill.mix_rgb(Color::rgb(0, 0, 0), 48)
+        };
+        return (
+            base.with_alpha(title_fill.a.max(210)),
+            Color::rgba(255, 255, 255, 110),
+        );
+    }
     if tint.luminance() > 0.5 {
         let near_white = tint.r >= 245 && tint.g >= 245 && tint.b >= 245 && tint.a >= 230;
         let fill = if near_white {
@@ -400,7 +443,9 @@ mod tests {
             (1, 1),
             Some(0),
             Color::rgba(20, 40, 60, 30),
+            Color::rgba(20, 40, 60, 80),
             Color::rgb(255, 255, 255),
+            ControlStyle::Fluent,
         );
         let [one, two] = tabs.tabs.as_slice() else {
             panic!("two tabs");
@@ -420,24 +465,88 @@ mod tests {
     #[test]
     fn light_mode_active_pill_has_contrast_and_subtle_border() {
         let light_acrylic = Color::rgba(0xF3, 0xF3, 0xF3, 180);
-        let (fill, border) = pill_colors(light_acrylic);
+        let dark_text = Color::rgb(0x1A, 0x1A, 0x1A);
+        let (fill, border) = pill_colors(light_acrylic, light_acrylic, dark_text);
         assert_eq!((fill.r, fill.g, fill.b), (255, 255, 255));
         assert!(fill.a >= 215);
         assert_eq!((border.r, border.g, border.b), (0, 0, 0));
         assert!(border.a > 0);
 
         let solid_white = Color::rgba(255, 255, 255, 255);
-        let (white_fill, white_border) = pill_colors(solid_white);
+        let (white_fill, white_border) = pill_colors(solid_white, solid_white, dark_text);
         assert!(white_fill.r < 255 && white_fill.r >= 230);
         assert_eq!(white_fill.a, 255);
         assert!(white_border.a > 0);
 
         let dark = Color::rgba(32, 32, 32, 180);
-        let (dark_fill, dark_border) = pill_colors(dark);
+        let white_text = Color::rgb(255, 255, 255);
+        let (dark_fill, dark_border) = pill_colors(dark, dark, white_text);
         assert!(dark_fill.r > 32);
         assert_eq!(
             (dark_border.r, dark_border.g, dark_border.b),
             (255, 255, 255)
+        );
+    }
+
+    #[test]
+    fn classic_and_dark_header_tabs_maintain_label_contrast() {
+        let members = || {
+            vec![
+                TabMember {
+                    label: "First".to_owned(),
+                    icon: None,
+                    has_icon_slot: false,
+                },
+                TabMember {
+                    label: "Second".to_owned(),
+                    icon: None,
+                    has_icon_slot: false,
+                },
+            ]
+        };
+
+        let check = |name: &str, theme: &plinth_core::Theme, accent: Option<Color>| {
+            let p = theme.palette_with_accent(false, accent);
+            let tabs = title_tabs(
+                bar(300),
+                members(),
+                (0, 0),
+                None,
+                p.tint,
+                p.title_fill,
+                p.title_text,
+                theme.control_style,
+            );
+            for (idx, tab) in tabs.tabs.iter().enumerate() {
+                let contrast = (tab.fill.luminance() - tab.text_color.luminance()).abs();
+                assert!(
+                    contrast >= 0.45,
+                    "{name} tab {idx} (active={}) has poor contrast {contrast:.2}: fill={:?} text={:?}",
+                    tab.active,
+                    tab.fill,
+                    tab.text_color
+                );
+            }
+        };
+
+        for name in [
+            "Windows 95–98",
+            "Windows XP",
+            "Windows XP (Frutiger Aero)",
+            "Windows Vista",
+        ] {
+            let theme = plinth_core::builtin_theme(name).unwrap().look().theme;
+            check(name, &theme, None);
+        }
+
+        let win8 = plinth_core::builtin_theme("Windows 8")
+            .unwrap()
+            .look()
+            .theme;
+        check(
+            "Windows 8 dark accent",
+            &win8,
+            Some(Color::rgb(0x00, 0x33, 0x99)),
         );
     }
 }

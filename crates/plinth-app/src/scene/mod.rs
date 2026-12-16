@@ -1261,7 +1261,9 @@ pub(crate) mod tests {
             (0, 0),
             None,
             Color::rgb(32, 32, 32),
+            Color::rgb(32, 32, 32),
             Color::rgb(255, 255, 255),
+            plinth_core::ControlStyle::Fluent,
         );
         with_title_tabs(&mut scene, tabs);
         let labels: Vec<&str> = scene
@@ -1684,7 +1686,9 @@ pub(crate) mod tests {
             (1, 1),
             None,
             palette.tint,
+            palette.title_fill,
             palette.title_text,
+            theme.control_style,
         );
         let active_icon = tabs.tabs[1].icon_rect;
         with_title_tabs(&mut scene, tabs);
