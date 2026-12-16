@@ -515,6 +515,7 @@ mod tests {
             },
             gap: 999,
             padding: -10,
+            ..SpaceLook::default()
         });
         desktop.clamp_looks();
         let look = desktop.space(id).unwrap().look.as_ref().unwrap();

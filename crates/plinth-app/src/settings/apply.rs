@@ -1591,6 +1591,7 @@ mod tests {
             },
             gap: 3,
             padding: 7,
+            ..SpaceLook::default()
         }
     }
 

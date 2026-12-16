@@ -4,7 +4,7 @@
 //! renamed field breaks other people's files. Never edit or delete a
 //! reference file; add a new one when the format changes.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use plinth_config::ThemeFile;
 use plinth_core::layout::GAP_RANGE;
@@ -76,9 +76,11 @@ fn full_loads_with_exactly_the_values_written() {
                 scroll_bar_source: ScrollBarColor::Text,
                 scroll_bar_color: Theme::default().scroll_bar_color,
                 scroll_bar_opacity: SCROLL_BAR_OPACITY_DEFAULT,
+                ..Theme::default()
             },
             gap: 4,
             padding: 20,
+            ..SpaceLook::default()
         }
     );
 }
@@ -120,4 +122,32 @@ fn a_newer_format_still_loads() {
 fn a_wrong_type_is_an_error_and_does_not_panic() {
     let result = ThemeFile::load(&reference("wrong-type.deskspace-theme.toml"));
     assert!(result.is_err());
+}
+
+#[test]
+fn builtin_themes_resolve_and_have_unique_names() {
+    let builtins = ThemeFile::builtins();
+    assert_eq!(builtins.len(), 6);
+    assert_eq!(builtins[0].header.name, "Windows 11");
+    assert_eq!(builtins[5].header.name, "Windows 95–98");
+    let resolved = ThemeFile::resolve(Path::new("windows 95-98")).unwrap();
+    assert_eq!(resolved.header.name, "Windows 95–98");
+    let xp = ThemeFile::resolve(Path::new("WINDOWS XP")).unwrap();
+    assert_eq!(xp.header.name, "Windows XP");
+}
+
+#[test]
+fn optional_animations_and_defaults_round_trip_and_clamp() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("extras.plinth-theme.toml");
+    let mut theme = ThemeFile::new("Extras", SpaceLook::default());
+    theme.animations = Some(plinth_core::animation::Animations::default());
+    theme.defaults = Some(plinth_core::ThemeDefaults {
+        space_status_bar: Some(true),
+        lens_status_bar: Some(false),
+        ..plinth_core::ThemeDefaults::default()
+    });
+    theme.save(&path).unwrap();
+    let loaded = ThemeFile::load(&path).unwrap();
+    assert_eq!(loaded, theme);
 }

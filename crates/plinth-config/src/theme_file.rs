@@ -8,7 +8,8 @@
 
 use std::path::Path;
 
-use plinth_core::SpaceLook;
+use plinth_core::animation::Animations;
+use plinth_core::{BUILTIN_THEMES, SpaceLook, ThemeDefaults, builtin_theme};
 use serde::{Deserialize, Serialize};
 
 use crate::error::ConfigError;
@@ -17,14 +18,20 @@ use crate::pack::{self, PackHeader, PackKind};
 /// The theme-file format this build writes.
 pub const FORMAT: u32 = 1;
 
-/// One shared look. `look` is the whole theme plus the grid spacing and
-/// padding, the same unit a customized space stores.
+/// One shared look. `look` is the whole theme plus the grid spacing,
+/// padding, title bar height, and optional space typography, the same unit a
+/// customized space stores. Optional `animations` and `defaults` apply when
+/// setting a theme globally (All spaces).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ThemeFile {
     #[serde(flatten)]
     pub header: PackHeader,
     pub look: SpaceLook,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animations: Option<Animations>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defaults: Option<ThemeDefaults>,
 }
 
 impl Default for ThemeFile {
@@ -35,6 +42,8 @@ impl Default for ThemeFile {
                 ..PackHeader::default()
             },
             look: SpaceLook::default(),
+            animations: None,
+            defaults: None,
         }
     }
 }
@@ -50,6 +59,32 @@ impl ThemeFile {
         theme
     }
 
+    /// Compiled-in Windows OS-era themes, ordered from Windows 11 to 95–98.
+    pub fn builtins() -> Vec<Self> {
+        BUILTIN_THEMES
+            .iter()
+            .map(|entry| {
+                let mut theme = Self::new(entry.name, entry.look());
+                theme.header.author = Some("Plinth".to_owned());
+                theme
+            })
+            .collect()
+    }
+
+    /// Resolves either a compiled-in theme name (e.g. `"Windows XP"` or
+    /// `"windows 95-98"`) or a `.plinth-theme.toml` file path.
+    pub fn resolve(spec: &Path) -> Result<Self, ConfigError> {
+        if !spec.is_file()
+            && let Some(text) = spec.to_str()
+            && let Some(entry) = builtin_theme(text)
+        {
+            let mut theme = Self::new(entry.name, entry.look());
+            theme.header.author = Some("Plinth".to_owned());
+            return Ok(theme);
+        }
+        Self::load(spec)
+    }
+
     /// Reads and clamps the theme at `path`. A newer format loads with a
     /// warning rather than failing, so an older build still shows the look.
     /// A file over the theme kind's limit is refused before it is parsed, and
@@ -60,6 +95,8 @@ impl ThemeFile {
         Ok(Self {
             header: theme.header.clamped(),
             look: theme.look.clamped(),
+            animations: theme.animations.map(Animations::clamped),
+            defaults: theme.defaults,
         })
     }
 

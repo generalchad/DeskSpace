@@ -776,6 +776,7 @@ mod tests {
             },
             gap: 999,
             padding: -10,
+            ..SpaceLook::default()
         }
         .clamped();
         assert_eq!(look.theme.icon_size, crate::theme::ICON_SIZE_RANGE.0);
