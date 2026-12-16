@@ -33,6 +33,11 @@ Notable changes to Plinth, newest first. The format follows
   below the column header instead of running across it, and sits as far
   below the header's line as above the bottom or the status bar's line.
 
+### Fixed
+
+- Right-clicking the title or status bar of a scrolled lens or space opens
+  its space menu. Hidden rows no longer intercept clicks on either bar.
+
 ## [0.4.2] - 2026-12-14
 
 ### Known issues

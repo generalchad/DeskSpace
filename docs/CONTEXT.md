@@ -1373,7 +1373,9 @@ in `ui.rs`. What spans them:
    drag spaces through `SetSpaceRect` (moving the window), resize them through
    `ResizeSpace` from the border band, scroll them on the wheel (per-space
    offsets live in the app, not the config), toggle folding on a title-bar
-   double-click, and open the space menu on right-click. Items open on
+   double-click, and open the space menu on right-click. Item hit tests
+   exclude the title and status bars and the fixed Details header before
+   applying the scroll offset, even when rows extend behind them. Items open on
    double-click, show the item menu on right-click, and start a shell drag
    past the system drag threshold. Drops add items (a shortcut file moves
    into storage through `storage::ItemStore`, and anything else gets a

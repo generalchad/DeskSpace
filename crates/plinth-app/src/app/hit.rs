@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use plinth_core::geometry::{Point, Rect};
 use plinth_core::layout::GridSpec;
-use plinth_core::{Item, ItemId, Palette, Space, SpaceId, Theme};
+use plinth_core::{Item, ItemId, Palette, Space, SpaceId, Theme, ViewLayout};
 use plinth_platform::{
     CheckBoxAnchor, CheckBoxMode, ItemLayout, ItemMetrics, item_check_box_hit, layer_dpi,
     virtual_desktop_rect,
@@ -13,6 +13,23 @@ use plinth_platform::{
 
 use super::{App, Surface};
 use crate::storage::path_key;
+
+/// Clip before scrolling. Otherwise a row above or below the viewport can
+/// take a click on the title bar, fixed column header or status bar.
+pub(super) fn space_item_at(
+    space: &Space,
+    content: Rect,
+    layout: &ViewLayout,
+    scroll: i32,
+    point: Point,
+) -> Option<ItemId> {
+    if !content.contains(point) || point.y < content.y + layout.header_height() {
+        return None;
+    }
+    let local = Point::new(point.x - content.x, point.y - content.y);
+    let index = layout.index_at(layout.layout_point(local, scroll))?;
+    space.items().get(index).map(|item| item.id)
+}
 
 impl App {
     /// The space's scroll offset, clamped to its current content.
@@ -265,12 +282,7 @@ impl App {
                 let space = self.config.desktop.space(id)?;
                 let layout = self.view_layout(id)?;
                 let content = self.space_content_rect(space);
-                let point = Point::new(point.x - content.x, point.y - content.y);
-                let local = layout.layout_point(point, self.scroll_of(id));
-                layout
-                    .index_at(local)
-                    .and_then(|index| space.items().get(index))
-                    .map(|item| item.id)
+                space_item_at(space, content, &layout, self.scroll_of(id), point)
             }
             Surface::Desktop => {
                 let cell = self.surface_layout(surface).cell();
@@ -523,6 +535,63 @@ mod tests {
         let moved = still.center().x - shift;
         assert!(moved >= row.x, "still on the row");
         assert_eq!(app.checkbox_at(surface, Point::new(moved, y)), Some(item));
+    }
+
+    #[test]
+    fn scrolled_lens_rows_cannot_take_clicks_on_the_title_header_or_status_bar() {
+        use plinth_core::{ItemFacts, ViewMode};
+
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let desktop = &mut app.config.desktop;
+        let id = fixtures::create_lens(
+            desktop,
+            "Downloads",
+            Rect::new(100, 200, 360, 240),
+            "C:/Downloads",
+        );
+        let view = desktop
+            .space(id)
+            .unwrap()
+            .view()
+            .with_mode(ViewMode::Details);
+        fixtures::apply(desktop, Command::SetSpaceView { id, view });
+        let items = (1..=40)
+            .map(|n| {
+                Item::new(
+                    ItemId(n),
+                    format!("C:/Downloads/{n}.txt"),
+                    ItemFacts::default(),
+                )
+            })
+            .collect();
+        fixtures::apply(desktop, Command::SyncLens { id, items });
+
+        let surface = Surface::Space(id);
+        let space = app.config.desktop.space(id).unwrap();
+        let content = app.space_content_rect(space);
+        let x = content.x + 50;
+        let title = space.title_bar().center();
+        let status = Point::new(x, content.bottom());
+        assert!(space.rect().contains(status));
+        let layout = app.view_layout(id).unwrap();
+        let first = content.y + layout.header_height();
+        let header = Point::new(x, first - 1);
+        for rows in [0, 5] {
+            app.view_cache.set_scroll(id, rows * layout.scroll_step());
+            assert_eq!(app.surface_item_at(surface, title), None, "title bar");
+            assert_eq!(app.surface_item_at(surface, status), None, "status bar");
+            assert_eq!(app.surface_item_at(surface, header), None, "column header");
+            assert_eq!(app.details_header_column(surface, header), Some(0));
+            assert_eq!(
+                app.surface_item_at(surface, Point::new(x, first)),
+                Some(ItemId(rows as u64 + 1))
+            );
+            assert!(
+                app.surface_item_at(surface, Point::new(x, content.bottom() - 1))
+                    .is_some()
+            );
+        }
     }
 
     #[test]

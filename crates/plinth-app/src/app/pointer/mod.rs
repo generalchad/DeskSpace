@@ -12,6 +12,7 @@ use plinth_platform::{CheckBoxMode, DragImage, Ui, drag_threshold};
 use crate::settings::STATUS_BUTTONS;
 
 use super::drag::Drag;
+use super::hit::space_item_at;
 use super::selection::marquee_selection;
 
 use super::{App, RESIZE_BORDER, Surface};
@@ -705,14 +706,8 @@ fn double_click_target(
     if title_bar.contains(point) {
         DoubleClickTarget::TitleBar
     } else {
-        let local =
-            layout.layout_point(Point::new(point.x - content.x, point.y - content.y), scroll);
-        layout
-            .index_at(local)
-            .and_then(|index| space.items().get(index))
-            .map_or(DoubleClickTarget::Nothing, |item| {
-                DoubleClickTarget::Item(item.id)
-            })
+        space_item_at(space, content, layout, scroll, point)
+            .map_or(DoubleClickTarget::Nothing, DoubleClickTarget::Item)
     }
 }
 
