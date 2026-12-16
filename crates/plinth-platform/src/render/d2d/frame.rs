@@ -1,6 +1,8 @@
 //! OS-era window frames, body shapes, 3D bevels, content wells, and linear gradients.
 
-use plinth_core::theme::{Color, ControlStyle, CornerRounding, FrameStyle};
+use plinth_core::theme::{
+    Color, ControlStyle, CornerRounding, FrameStyle, ScrollBarStyle, content_well_insets,
+};
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED, D2D1_GRADIENT_STOP,
 };
@@ -12,7 +14,7 @@ use windows::Win32::Graphics::Direct2D::{
 use windows_numerics::{Matrix3x2, Vector2};
 
 use super::geometry::{color_f, fill_rounded, inset, rect_f};
-use crate::render::SpaceStyle;
+use crate::render::{SpaceScene, SpaceStyle};
 
 const BEVEL_LIGHT: Color = Color::rgb(0xFF, 0xFF, 0xFF);
 const BEVEL_MID_LIGHT: Color = Color::rgb(0xDF, 0xDF, 0xDF);
@@ -199,6 +201,60 @@ unsafe fn draw_bevel_ring(
             brush,
         );
     }
+}
+
+/// Computes the interior content well rectangle using `content_well_insets`.
+pub(super) fn content_well_rect(
+    content_left: f32,
+    content_top: f32,
+    content_right: f32,
+    well_bottom: f32,
+    frame_style: FrameStyle,
+) -> D2D_RECT_F {
+    let (ix, iy) = content_well_insets(frame_style, true)
+        .map_or((2.0, 2.0), |w| (w.outer_x as f32, w.outer_y as f32));
+    rect_f(
+        content_left + ix,
+        content_top + iy,
+        content_right - ix,
+        well_bottom - iy,
+    )
+}
+
+/// Computes the clip rectangle for items, marquee, and group headers, keeping
+/// contents inside any content well and clear of non-floating scroll bars.
+pub(super) fn content_clip_rect(
+    scene: &SpaceScene,
+    content_left: f32,
+    items_top: f32,
+    content_right: f32,
+    content_bottom: f32,
+) -> D2D_RECT_F {
+    let mut left = content_left;
+    let mut top = items_top;
+    let mut right = content_right;
+    let mut bottom = content_bottom;
+    if let Some(w) = content_well_insets(scene.style.frame_style, scene.content_well.is_some()) {
+        left += w.inner_x() as f32;
+        right -= w.inner_x() as f32;
+        bottom -= w.inner_y() as f32;
+        if scene.details.is_none() {
+            top += w.inner_y() as f32;
+        }
+    }
+    if let Some(bar) = &scene.scroll_bar_v
+        && bar.style != ScrollBarStyle::Floating
+    {
+        let bar_left = bar.dec_button.map_or(bar.track.x, |b| b.x.min(bar.track.x)) as f32;
+        right = right.min(bar_left);
+    }
+    if let Some(bar) = &scene.scroll_bar_h
+        && bar.style != ScrollBarStyle::Floating
+    {
+        let bar_top = bar.dec_button.map_or(bar.track.y, |b| b.y.min(bar.track.y)) as f32;
+        bottom = bottom.min(bar_top);
+    }
+    rect_f(left, top, right, bottom)
 }
 
 /// Draws a distinct interior content well (used by Win 95–98 and XP frames).

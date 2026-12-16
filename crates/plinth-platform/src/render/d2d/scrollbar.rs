@@ -8,7 +8,7 @@ use windows_numerics::Vector2;
 
 use super::DrawContext;
 use super::frame::{draw_bevel_3d, fill_linear_gradient, fill_triangle};
-use super::geometry::{color_f, fill_rounded, inset, to_rect_f};
+use super::geometry::{color_f, fill_rounded, inset, rect_f, to_rect_f};
 use crate::render::{ScrollBarVisual, SpaceScene};
 
 const CLASSIC_FACE: Color = Color::rgb(0xC0, 0xC0, 0xC0);
@@ -49,6 +49,22 @@ pub(super) unsafe fn draw_scene_scroll_bars(ctx: DrawContext, scene: &SpaceScene
                 .flatten()
             {
                 draw_scroll_bar(ctx, bar);
+            }
+            if let (Some(v), Some(h)) = (&scene.scroll_bar_v, &scene.scroll_bar_h)
+                && v.style != ScrollBarStyle::Floating
+            {
+                let v_full = full_bar_rect(v);
+                let h_full = full_bar_rect(h);
+                let corner = rect_f(v_full.left, h_full.top, v_full.right, h_full.bottom);
+                if corner.right > corner.left && corner.bottom > corner.top {
+                    let fill = if v.style == ScrollBarStyle::Classic3D {
+                        CLASSIC_FACE
+                    } else {
+                        v.track_color
+                    };
+                    ctx.brush.SetColor(&color_f(fill));
+                    ctx.target.FillRectangle(&corner, ctx.brush);
+                }
             }
         } else {
             let style = scene.scroll_thumb_style;

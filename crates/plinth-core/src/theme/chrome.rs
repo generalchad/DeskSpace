@@ -159,6 +159,56 @@ pub enum ControlStyle {
     Classic,
 }
 
+/// Pixel insets (at 96 DPI) for a space's interior content well.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ContentWellInsets {
+    /// Outer gap from the left/right window edges to the well's outer edge.
+    pub outer_x: i32,
+    /// Outer gap from `content_top` / `content_bottom` to the well's outer edge.
+    pub outer_y: i32,
+    /// Thickness of the well's own inset border/bevel drawn inside the well rect.
+    pub border: i32,
+}
+
+impl ContentWellInsets {
+    /// Total horizontal inset from the space's left/right edge to the interior.
+    pub const fn inner_x(self) -> i32 {
+        self.outer_x + self.border
+    }
+
+    /// Total vertical inset from `content_top` / `content_bottom` to the interior.
+    pub const fn inner_y(self) -> i32 {
+        self.outer_y + self.border
+    }
+}
+
+/// Returns the content well insets when `has_content_well` is true.
+pub const fn content_well_insets(
+    frame_style: FrameStyle,
+    has_content_well: bool,
+) -> Option<ContentWellInsets> {
+    if !has_content_well {
+        return None;
+    }
+    Some(match frame_style {
+        FrameStyle::Bevel3D => ContentWellInsets {
+            outer_x: 4,
+            outer_y: 2,
+            border: 2,
+        },
+        FrameStyle::Luna => ContentWellInsets {
+            outer_x: 3,
+            outer_y: 2,
+            border: 1,
+        },
+        FrameStyle::Flat | FrameStyle::GlassBevel => ContentWellInsets {
+            outer_x: 2,
+            outer_y: 2,
+            border: 1,
+        },
+    })
+}
+
 /// Optional workspace defaults bundled inside a `.plinth-theme.toml` pack for
 /// All spaces / new spaces and lenses.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

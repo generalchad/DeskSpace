@@ -53,7 +53,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use plinth_core::geometry::{Point, Rect};
-use plinth_core::theme::{Backdrop, Color, EditColors, FrameStyle, LABEL_SIZE_RANGE};
+use plinth_core::theme::{Backdrop, Color, EditColors, LABEL_SIZE_RANGE};
 use windows::UI::Composition::{CompositionDrawingSurface, CompositionGraphicsDevice};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -522,89 +522,86 @@ impl Painter {
                 && let Some(well_color) = scene.content_well
             {
                 let well_bottom = strip_bottom.min(height - status_height);
-                let well_inset = if scene.style.frame_style == FrameStyle::Bevel3D {
-                    4.0
-                } else {
-                    2.0
-                };
+                let well_rect = frame::content_well_rect(
+                    content_left,
+                    content_top,
+                    content_right,
+                    well_bottom,
+                    scene.style.frame_style,
+                );
                 frame::draw_content_well(
                     target,
                     brush,
-                    rect_f(
-                        content_left + well_inset,
-                        content_top + well_inset,
-                        content_right - well_inset,
-                        well_bottom - well_inset,
-                    ),
+                    well_rect,
                     well_color,
                     scene.style.frame_style,
                     scene.style.control_style,
                 );
             }
             if !scene.folded && content_bottom > items_top && content_right > content_left {
-                target.PushAxisAlignedClip(
-                    &rect_f(content_left, items_top, content_right, content_bottom),
-                    D2D1_ANTIALIAS_MODE_ALIASED,
+                let clip = frame::content_clip_rect(
+                    scene,
+                    content_left,
+                    items_top,
+                    content_right,
+                    content_bottom,
                 );
-                // Details rows stop where their columns do, so a row scrolled
-                // sideways never runs into the padding.
-                let columns_clip = scene.details.as_ref().map(|details| {
-                    let (left, right) = details.visible;
-                    rect_f(
-                        content_left + left as f32,
-                        items_top,
-                        content_left + right as f32,
-                        content_bottom,
-                    )
-                });
-                if let Some(clip) = &columns_clip {
-                    target.PushAxisAlignedClip(clip, D2D1_ANTIALIAS_MODE_ALIASED);
-                }
-                self.draw_items(ctx, prepared);
-                if columns_clip.is_some() {
+                if clip.right > clip.left && clip.bottom > clip.top {
+                    target.PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_ALIASED);
+                    let columns_clip = scene.details.as_ref().map(|details| {
+                        let (left, right) = details.visible;
+                        rect_f(
+                            (content_left + left as f32).max(clip.left),
+                            clip.top,
+                            (content_left + right as f32).min(clip.right),
+                            clip.bottom,
+                        )
+                    });
+                    if let Some(col_clip) = &columns_clip {
+                        target.PushAxisAlignedClip(col_clip, D2D1_ANTIALIAS_MODE_ALIASED);
+                    }
+                    self.draw_items(ctx, prepared);
+                    if columns_clip.is_some() {
+                        target.PopAxisAlignedClip();
+                    }
+                    self.draw_group_headers(ctx, prepared, clip.right);
+                    if let Some(text) = &prepared.placeholder {
+                        draw_text(
+                            target,
+                            brush,
+                            text,
+                            &ctx.text.placeholder_format,
+                            inset(clip, PLACEHOLDER_INSET),
+                            scene.item_text.fade(PLACEHOLDER_ALPHA),
+                            scene
+                                .text_shadow
+                                .map(|shadow| shadow.fade(PLACEHOLDER_ALPHA)),
+                        );
+                    }
+                    if let Some(text) = &prepared.notice {
+                        draw_text(
+                            target,
+                            brush,
+                            text,
+                            &ctx.text.placeholder_format,
+                            notice_rect(clip, scene.title_height as f32),
+                            scene.item_text.fade(PLACEHOLDER_ALPHA),
+                            scene
+                                .text_shadow
+                                .map(|shadow| shadow.fade(PLACEHOLDER_ALPHA)),
+                        );
+                    }
+                    if let Some(marquee) = scene.marquee {
+                        draw_marquee(
+                            target,
+                            brush,
+                            marquee,
+                            scene.marquee_color,
+                            scene.show_marquee_border,
+                        );
+                    }
                     target.PopAxisAlignedClip();
                 }
-                self.draw_group_headers(ctx, prepared, content_right);
-                if let Some(text) = &prepared.placeholder {
-                    draw_text(
-                        target,
-                        brush,
-                        text,
-                        &ctx.text.placeholder_format,
-                        inset(
-                            rect_f(content_left, items_top, content_right, content_bottom),
-                            PLACEHOLDER_INSET,
-                        ),
-                        scene.item_text.fade(PLACEHOLDER_ALPHA),
-                        scene
-                            .text_shadow
-                            .map(|shadow| shadow.fade(PLACEHOLDER_ALPHA)),
-                    );
-                }
-                if let Some(text) = &prepared.notice {
-                    let area = rect_f(content_left, items_top, content_right, content_bottom);
-                    draw_text(
-                        target,
-                        brush,
-                        text,
-                        &ctx.text.placeholder_format,
-                        notice_rect(area, scene.title_height as f32),
-                        scene.item_text.fade(PLACEHOLDER_ALPHA),
-                        scene
-                            .text_shadow
-                            .map(|shadow| shadow.fade(PLACEHOLDER_ALPHA)),
-                    );
-                }
-                if let Some(marquee) = scene.marquee {
-                    draw_marquee(
-                        target,
-                        brush,
-                        marquee,
-                        scene.marquee_color,
-                        scene.show_marquee_border,
-                    );
-                }
-                target.PopAxisAlignedClip();
                 if scene.details.is_some() {
                     self.draw_details_header(
                         ctx,

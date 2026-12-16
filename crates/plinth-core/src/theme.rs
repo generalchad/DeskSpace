@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 use crate::lenient::known_or_default;
 
 pub use chrome::{
-    ControlStyle, CornerRounding, FrameStyle, ITEM_HIGHLIGHT_RADIUS_RANGE, SURFACE_SHEEN_RANGE,
-    ScrollBarStyle, ScrollBarWidth, ThemeDefaults, TitleAlignment, TitleBarStyle, TitleColorSource,
-    TitleTextEffect, TitleTextSource,
+    ContentWellInsets, ControlStyle, CornerRounding, FrameStyle, ITEM_HIGHLIGHT_RADIUS_RANGE,
+    SURFACE_SHEEN_RANGE, ScrollBarStyle, ScrollBarWidth, ThemeDefaults, TitleAlignment,
+    TitleBarStyle, TitleColorSource, TitleTextEffect, TitleTextSource, content_well_insets,
 };
 pub use color::{
     CHECK_ACCENT, Color, Hsv, MARQUEE_COLOR_DEFAULT, RECENT_COLORS_LIMIT, percent_to_alpha,
@@ -1013,5 +1013,17 @@ mod tests {
 
         let defaults = ThemeDefaults::default();
         assert!(defaults.is_empty());
+    }
+
+    #[test]
+    fn content_well_insets_match_frame_styles() {
+        assert_eq!(content_well_insets(FrameStyle::Bevel3D, false), None);
+        let bevel = content_well_insets(FrameStyle::Bevel3D, true).unwrap();
+        assert_eq!((bevel.outer_x, bevel.outer_y, bevel.border), (4, 2, 2));
+        assert_eq!((bevel.inner_x(), bevel.inner_y()), (6, 4));
+        let luna = content_well_insets(FrameStyle::Luna, true).unwrap();
+        assert_eq!((luna.inner_x(), luna.inner_y()), (4, 3));
+        let flat = content_well_insets(FrameStyle::Flat, true).unwrap();
+        assert_eq!((flat.inner_x(), flat.inner_y()), (3, 3));
     }
 }

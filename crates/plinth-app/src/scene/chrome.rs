@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use plinth_core::space::DEFAULT_TITLE_HEIGHT;
 use plinth_core::view_layout::{ScrollAxis, ViewLayout};
 use plinth_core::{
-    FoldButtonVisibility, Palette, Point, Rect, ScrollBarShape, ScrollBarStyle, Space, Theme,
-    UnavailableReason,
+    ContentWellInsets, CornerRounding, FoldButtonVisibility, Palette, Point, Rect, ScrollBarShape,
+    ScrollBarStyle, Space, Theme, UnavailableReason, content_well_insets,
 };
 use plinth_platform::{
     FoldButton, GroupHeaderVisual, Icon, ScrollBarVisual, TitleIcon, TitlePicture,
@@ -310,10 +310,12 @@ pub(super) struct ThumbMetrics {
     pub(super) thickness: i32,
     /// The space's corner radius, which a bar's far end stays clear of.
     pub(super) corner_radius: i32,
+    pub(super) corner_rounding: CornerRounding,
     pub(super) style: ScrollBarStyle,
     pub(super) shape: ScrollBarShape,
     pub(super) arrows: bool,
     pub(super) opacity: u8,
+    pub(super) well_insets: Option<ContentWellInsets>,
 }
 
 impl ThumbMetrics {
@@ -321,10 +323,12 @@ impl ThumbMetrics {
         Self {
             thickness: theme.scroll_bar_width.px(),
             corner_radius: theme.effective_corner_radius().into(),
+            corner_rounding: theme.corner_rounding,
             style: theme.scroll_bar_style,
             shape: theme.scroll_bar_shape,
             arrows: theme.effective_scroll_bar_arrows(),
             opacity: theme.scroll_bar_opacity,
+            well_insets: content_well_insets(theme.frame_style, theme.content_well_color.is_some()),
         }
     }
 
@@ -339,13 +343,61 @@ impl ThumbMetrics {
             2 + (self.corner_radius / 2).max(self.thickness)
         }
     }
+}
 
-    fn edge_inset(self) -> i32 {
-        if self.style == ScrollBarStyle::Floating {
-            SCROLL_THUMB_MARGIN
+/// Surrounding chrome context affecting non-floating scroll bar endpoints.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct ScrollBarContext {
+    pub(super) has_other_bar: bool,
+    pub(super) has_status_bar: bool,
+}
+
+fn tracked_bar_margins(
+    vertical: bool,
+    header: i32,
+    metrics: ThumbMetrics,
+    ctx: ScrollBarContext,
+) -> (i32, i32, i32) {
+    let rounded_bottom = !ctx.has_status_bar
+        && metrics.corner_radius > 0
+        && metrics.corner_rounding == CornerRounding::All;
+    let corner_clear = (metrics.corner_radius / 2).max(2);
+    if vertical {
+        let side_inset = metrics.well_insets.map_or(2, ContentWellInsets::inner_x);
+        let near_margin = if header > 0 {
+            0
+        } else {
+            metrics.well_insets.map_or(0, ContentWellInsets::inner_y)
+        };
+        let far_margin = if ctx.has_other_bar {
+            metrics.well_insets.map_or(2, ContentWellInsets::inner_y) + metrics.thickness
+        } else if let Some(w) = metrics.well_insets {
+            w.inner_y()
+        } else if rounded_bottom {
+            corner_clear
         } else {
             2
-        }
+        };
+        (side_inset, near_margin, far_margin)
+    } else {
+        let side_inset = metrics.well_insets.map_or(2, ContentWellInsets::inner_y);
+        let near_margin = if let Some(w) = metrics.well_insets {
+            w.inner_x()
+        } else if rounded_bottom {
+            corner_clear
+        } else {
+            2
+        };
+        let far_margin = if ctx.has_other_bar {
+            metrics.well_insets.map_or(2, ContentWellInsets::inner_x) + metrics.thickness
+        } else if let Some(w) = metrics.well_insets {
+            w.inner_x()
+        } else if rounded_bottom {
+            corner_clear
+        } else {
+            2
+        };
+        (side_inset, near_margin, far_margin)
     }
 }
 
@@ -410,20 +462,27 @@ impl ScrollBar {
         metrics: ThumbMetrics,
         scroll: i32,
         max: i32,
+        ctx: ScrollBarContext,
     ) -> Option<Self> {
         if max <= 0 {
             return None;
         }
-        let (margin, thickness) = (metrics.track_margin(), metrics.thickness);
-        let inset = metrics.edge_inset() + thickness;
+        let thickness = metrics.thickness;
         let vertical = target.axis() == ScrollAxis::Vertical;
+        let (side_inset, near_margin, far_margin) = if metrics.style == ScrollBarStyle::Floating {
+            let margin = metrics.track_margin();
+            (SCROLL_THUMB_MARGIN, margin, margin)
+        } else {
+            tracked_bar_margins(vertical, header, metrics, ctx)
+        };
+        let inset = side_inset + thickness;
         let viewport = if vertical {
             content.height
         } else {
             content.width
         };
         let page = viewport - header;
-        let full_span = page - 2 * margin;
+        let full_span = page - near_margin - far_margin;
         // Even the shortest track needs a pixel each for the thumb and travel.
         if full_span < 2 {
             return None;
@@ -433,14 +492,14 @@ impl ScrollBar {
         let span = full_span - 2 * arrow_span;
         let (dec_button, track, inc_button) = if vertical {
             let x = content.right() - inset;
-            let top = content.y + header + margin;
+            let top = content.y + header + near_margin;
             let dec = has_arrows.then(|| Rect::new(x, top, thickness, arrow_span));
             let track = Rect::new(x, top + arrow_span, thickness, span);
             let inc = has_arrows.then(|| Rect::new(x, track.bottom(), thickness, arrow_span));
             (dec, track, inc)
         } else {
             let y = content.bottom() - inset;
-            let left = content.x + margin;
+            let left = content.x + near_margin;
             let dec = has_arrows.then(|| Rect::new(left, y, arrow_span, thickness));
             let track = Rect::new(left + arrow_span, y, span, thickness);
             let inc = has_arrows.then(|| Rect::new(track.right(), y, arrow_span, thickness));
@@ -631,6 +690,7 @@ mod tests {
                 metrics,
                 scroll,
                 1000,
+                ScrollBarContext::default(),
             )
             .unwrap()
         };
@@ -655,6 +715,7 @@ mod tests {
                 ThumbMetrics::of(&Theme::default()),
                 scroll,
                 max,
+                ScrollBarContext::default(),
             )
             .unwrap()
         };
@@ -677,6 +738,7 @@ mod tests {
             ThumbMetrics::of(&Theme::default()),
             15,
             200,
+            ScrollBarContext::default(),
         )
         .unwrap();
         assert!(bar.thumb.height < bar.track.height);
@@ -902,6 +964,7 @@ mod tests {
             ThumbMetrics::of(&classic),
             120,
             1000,
+            ScrollBarContext::default(),
         )
         .expect("classic scrollbar fits");
         let dec = bar.dec_button.expect("dec arrow button");
@@ -915,5 +978,114 @@ mod tests {
         assert!(stepped_up < 120);
         assert!(stepped_down > 120);
         assert_eq!(bar.click_at(bar.thumb.center()), None);
+    }
+
+    #[test]
+    fn classic_well_scroll_bars_sit_flush_inside_well_and_meet_at_corner_square() {
+        let win98 = plinth_core::builtin_theme("Windows 95-98")
+            .unwrap()
+            .look()
+            .theme;
+        let metrics = ThumbMetrics::of(&win98);
+        let content = Rect::new(0, 24, 400, 240);
+        let header = 24;
+
+        // Vertical-only inside Details: flush inside right bevel (6), under header (0), and above bottom bevel (4).
+        let v_only = ScrollBar::new(
+            ScrollTarget::View(ScrollAxis::Vertical),
+            content,
+            header,
+            metrics,
+            0,
+            500,
+            ScrollBarContext::default(),
+        )
+        .unwrap();
+        assert_eq!(v_only.dec_button.unwrap().right(), content.right() - 6);
+        assert_eq!(v_only.dec_button.unwrap().y, content.y + header);
+        assert_eq!(v_only.inc_button.unwrap().bottom(), content.bottom() - 4);
+
+        // Both vertical and horizontal: each stops flush at the 16x16 corner square inside the well.
+        let both = ScrollBarContext {
+            has_other_bar: true,
+            has_status_bar: true,
+        };
+        let v_both = ScrollBar::new(
+            ScrollTarget::View(ScrollAxis::Vertical),
+            content,
+            header,
+            metrics,
+            0,
+            500,
+            both,
+        )
+        .unwrap();
+        let h_both = ScrollBar::new(
+            ScrollTarget::DetailsColumns,
+            content,
+            0,
+            metrics,
+            0,
+            200,
+            both,
+        )
+        .unwrap();
+        assert_eq!(h_both.dec_button.unwrap().x, content.x + 6);
+        assert_eq!(h_both.dec_button.unwrap().bottom(), content.bottom() - 4);
+        assert_eq!(
+            v_both.inc_button.unwrap().bottom(),
+            h_both.dec_button.unwrap().y
+        );
+        assert_eq!(
+            h_both.inc_button.unwrap().right(),
+            v_both.dec_button.unwrap().x
+        );
+    }
+
+    #[test]
+    fn vista_tracked_scroll_bar_respects_status_bar_and_rounded_corners() {
+        let vista = plinth_core::builtin_theme("Windows Vista")
+            .unwrap()
+            .look()
+            .theme;
+        let metrics = ThumbMetrics::of(&vista);
+        let content = Rect::new(0, 30, 400, 240);
+
+        let with_status = ScrollBar::new(
+            ScrollTarget::View(ScrollAxis::Vertical),
+            content,
+            24,
+            metrics,
+            0,
+            500,
+            ScrollBarContext {
+                has_other_bar: false,
+                has_status_bar: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(with_status.dec_button.unwrap().y, content.y + 24);
+        assert_eq!(
+            with_status.inc_button.unwrap().bottom(),
+            content.bottom() - 2
+        );
+
+        let without_status = ScrollBar::new(
+            ScrollTarget::View(ScrollAxis::Vertical),
+            content,
+            24,
+            metrics,
+            0,
+            500,
+            ScrollBarContext {
+                has_other_bar: false,
+                has_status_bar: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            without_status.inc_button.unwrap().bottom(),
+            content.bottom() - (vista.effective_corner_radius() as i32 / 2)
+        );
     }
 }

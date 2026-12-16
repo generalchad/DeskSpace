@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use plinth_core::item::ItemKind;
 use plinth_core::theme::LABEL_SIZE_RANGE;
-use plinth_core::view_layout::{ViewLayout, ViewMetrics};
+use plinth_core::view_layout::{ScrollAxis, ViewLayout, ViewMetrics};
 use plinth_core::{
     Backdrop, CloudStatus, Color, FilterProjection, GridSpec, Item, ItemId, LabelShadow, Palette,
     Rect, ScrollBarShape, Space, SpaceView, Theme, UnavailableReason, ViewMode,
@@ -24,9 +24,9 @@ use plinth_platform::{
 };
 
 pub(crate) use chrome::{ScrollBar, ScrollBars, ScrollTarget};
-use chrome::{ThumbMetrics, fold_button_for, group_headers, title_icon_request};
+use chrome::{ScrollBarContext, ThumbMetrics, fold_button_for, group_headers, title_icon_request};
 pub(crate) use chrome::{title_icon_rect_after, title_picture, title_right_limit};
-use details::details_scroll_bar;
+use details::{details_columns_max_scroll, details_scroll_bar};
 pub use layer::{desktop_layer_drag_scene, desktop_layer_scene, drag_scene};
 use status::status_bar;
 
@@ -352,23 +352,38 @@ pub fn space_scene_with_details(
         ScrollBars::default()
     } else {
         let metrics = ThumbMetrics::of(theme);
+        let axis = view_layout.axis();
+        let view_max = view_layout.max_scroll(raw.size());
+        let columns_max = details_columns_max_scroll(
+            space,
+            raw.width,
+            view_metrics.padding,
+            scale,
+            view.is_onedrive,
+        );
+        let has_status_bar = space.status_bar_height_when(folded) > 0;
         ScrollBars {
             view: ScrollBar::new(
-                ScrollTarget::View(view_layout.axis()),
+                ScrollTarget::View(axis),
                 raw,
                 view_layout.header_height(),
                 metrics,
                 view.scroll,
-                view_layout.max_scroll(raw.size()),
+                view_max,
+                ScrollBarContext {
+                    has_other_bar: axis == ScrollAxis::Vertical && columns_max > 0,
+                    has_status_bar,
+                },
             ),
             columns: details_scroll_bar(
-                space,
                 raw,
-                view_metrics.padding,
-                scale,
                 view.scroll_x,
+                columns_max,
                 metrics,
-                view.is_onedrive,
+                ScrollBarContext {
+                    has_other_bar: axis == ScrollAxis::Vertical && view_max > 0,
+                    has_status_bar,
+                },
             ),
         }
     };

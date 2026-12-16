@@ -3,7 +3,9 @@
 
 use plinth_core::Rect;
 use plinth_core::space::DEFAULT_TITLE_HEIGHT;
-use plinth_core::theme::{Color, ControlStyle, TitleAlignment, TitleBarStyle, TitleTextEffect};
+use plinth_core::theme::{
+    Color, ControlStyle, FrameStyle, TitleAlignment, TitleBarStyle, TitleTextEffect,
+};
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ANTIALIAS_MODE_ALIASED, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
@@ -251,7 +253,16 @@ pub(super) unsafe fn draw_title_background(
     if bar_h <= 0.0 || width <= 0.0 {
         return;
     }
-    let bar_rect = rect_f(whole.left, whole.top, whole.right, whole.top + bar_h);
+    let bar_rect = if scene.style.frame_style == FrameStyle::Bevel3D {
+        rect_f(
+            whole.left + 3.0,
+            whole.top + 3.0,
+            (whole.right - 3.0).max(whole.left + 3.0),
+            (whole.top + bar_h - 2.0).max(whole.top + 3.0),
+        )
+    } else {
+        rect_f(whole.left, whole.top, whole.right, whole.top + bar_h)
+    };
     // SAFETY: caller is inside BeginDraw/EndDraw.
     unsafe {
         target.PushAxisAlignedClip(&bar_rect, D2D1_ANTIALIAS_MODE_ALIASED);

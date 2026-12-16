@@ -1,7 +1,7 @@
 //! Details column headers, group headers, and the status bar.
 
 use plinth_core::TabOrientation;
-use plinth_core::theme::{ControlStyle, EditColors};
+use plinth_core::theme::{ControlStyle, EditColors, content_well_insets};
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ANTIALIAS_MODE_ALIASED, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ROUNDED_RECT,
 };
@@ -66,26 +66,46 @@ impl Painter {
         let height = details.header_height as f32;
         let pad = details.cell_pad as f32;
         let bottom = top + height;
+        let hdr_rect = if let Some(w) =
+            content_well_insets(scene.style.frame_style, scene.content_well.is_some())
+        {
+            rect_f(
+                content_left + w.inner_x() as f32,
+                top + w.inner_y() as f32,
+                content_right - w.inner_x() as f32,
+                bottom,
+            )
+        } else {
+            rect_f(content_left, top, content_right, bottom)
+        };
+        if hdr_rect.right <= hdr_rect.left || hdr_rect.bottom <= hdr_rect.top {
+            return;
+        }
         // SAFETY: caller is inside BeginDraw/EndDraw.
         unsafe {
             let control = scene.style.control_style;
             if control == ControlStyle::Classic {
+                target.PushAxisAlignedClip(&hdr_rect, D2D1_ANTIALIAS_MODE_ALIASED);
                 brush.SetColor(&color_f(scene.tint.with_alpha(255)));
-                target.FillRectangle(&rect_f(content_left, top, content_right, bottom), brush);
+                target.FillRectangle(&hdr_rect, brush);
                 for column in &details.columns {
-                    let col_rect = rect_f(
-                        content_left + column.rect.x as f32,
-                        top,
-                        content_left + column.rect.right() as f32,
-                        bottom,
-                    );
-                    draw_bevel_3d(target, brush, col_rect, false);
+                    let col_left = (content_left + column.rect.x as f32).max(hdr_rect.left);
+                    let col_right = (content_left + column.rect.right() as f32).min(hdr_rect.right);
+                    if col_right > col_left {
+                        draw_bevel_3d(
+                            target,
+                            brush,
+                            rect_f(col_left, hdr_rect.top, col_right, bottom),
+                            false,
+                        );
+                    }
                 }
+                target.PopAxisAlignedClip();
             } else {
                 brush.SetColor(&color_f(scene.item_text.fade(80)));
                 target.DrawLine(
-                    Vector2::new(content_left, bottom - 0.5),
-                    Vector2::new(content_right, bottom - 0.5),
+                    Vector2::new(hdr_rect.left, bottom - 0.5),
+                    Vector2::new(hdr_rect.right, bottom - 0.5),
                     brush,
                     1.0,
                     None,
@@ -93,13 +113,12 @@ impl Painter {
             }
             // The labels stop where the columns do, as the rows below them.
             let (left, right) = details.visible;
+            let vis_left = (content_left + left as f32).max(hdr_rect.left);
+            let vis_right = (content_left + right as f32)
+                .min(hdr_rect.right)
+                .max(vis_left);
             target.PushAxisAlignedClip(
-                &rect_f(
-                    content_left + left as f32,
-                    top,
-                    content_left + right as f32,
-                    bottom,
-                ),
+                &rect_f(vis_left, hdr_rect.top, vis_right, bottom),
                 D2D1_ANTIALIAS_MODE_ALIASED,
             );
             for (index, (column, label)) in details.columns.iter().zip(&prepared.header).enumerate()
@@ -108,12 +127,12 @@ impl Painter {
                 if let Some((_, up)) = details.sorted.filter(|(sorted, _)| *sorted == index)
                     && let Some(format) = &text.glyph_format
                 {
-                    let glyph_width = height * 0.6;
+                    let glyph_width = (bottom - hdr_rect.top) * 0.6;
                     brush.SetColor(&color_f(scene.item_text.fade(200)));
                     target.DrawText(
                         if up { SORT_UP_GLYPH } else { SORT_DOWN_GLYPH },
                         format,
-                        &rect_f(right - glyph_width, top, right, bottom),
+                        &rect_f(right - glyph_width, hdr_rect.top, right, bottom),
                         brush,
                         D2D1_DRAW_TEXT_OPTIONS_NONE,
                         DWRITE_MEASURING_MODE_NATURAL,
@@ -127,7 +146,7 @@ impl Painter {
                     &text.details_format,
                     rect_f(
                         content_left + column.rect.x as f32 + pad,
-                        top,
+                        hdr_rect.top,
                         right,
                         bottom,
                     ),
@@ -140,7 +159,7 @@ impl Painter {
                 let mark = content_left + mark as f32;
                 brush.SetColor(&color_f(scene.item_text));
                 target.DrawLine(
-                    Vector2::new(mark, top),
+                    Vector2::new(mark, hdr_rect.top),
                     Vector2::new(mark, bottom),
                     brush,
                     (height * DROP_MARK_WIDTH_RATIO).round().max(1.0),
@@ -354,10 +373,10 @@ impl Painter {
                     target,
                     brush,
                     rect_f(
-                        rect.left + 2.0,
+                        rect.left + 4.0,
                         rect.top + 2.0,
-                        text_right - 2.0,
-                        rect.bottom - 2.0,
+                        (text_right - 2.0).max(rect.left + 4.0),
+                        (rect.bottom - 4.0).max(rect.top + 2.0),
                     ),
                     true,
                 );
@@ -371,12 +390,22 @@ impl Painter {
                     None,
                 );
             }
+            let text_box = if control == ControlStyle::Classic {
+                rect_f(
+                    rect.left + pad + 4.0,
+                    rect.top + 2.0,
+                    (text_right - 4.0).max(rect.left + pad + 4.0),
+                    (rect.bottom - 4.0).max(rect.top + 2.0),
+                )
+            } else {
+                rect_f(rect.left + pad, rect.top, text_right, rect.bottom)
+            };
             draw_text(
                 target,
                 brush,
                 &prepared.status_segments,
                 &text.details_format,
-                rect_f(rect.left + pad, rect.top, text_right, rect.bottom),
+                text_box,
                 scene.item_text.fade(200),
                 scene.text_shadow,
             );

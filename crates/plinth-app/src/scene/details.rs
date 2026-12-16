@@ -11,7 +11,7 @@ use plinth_platform::{
 
 use crate::settings::{NAME_MIN_WIDTH, shown_details_columns};
 
-use super::chrome::{ScrollBar, ScrollTarget, ThumbMetrics};
+use super::chrome::{ScrollBar, ScrollBarContext, ScrollTarget, ThumbMetrics};
 
 /// The gap between a Details column's text and its divider, at 96 DPI.
 pub(crate) const DETAILS_CELL_PAD: i32 = 6;
@@ -266,22 +266,17 @@ pub(crate) fn status_cell_at(
     None
 }
 
-/// The bar along the bottom of a Details space whose columns pass its right
-/// edge, showing how far they are scrolled sideways. `None` when the columns
-/// fit, in any other view, and while folded. Both bars stop short of each end
-/// by `ThumbMetrics::track_margin`, so the rows' bar and this one never touch.
-pub(super) fn details_scroll_bar(
+/// The maximum sideways scroll for `space`'s Details columns, or `0` when
+/// not in Details or when the columns fit.
+pub(super) fn details_columns_max_scroll(
     space: &Space,
-    content: Rect,
+    content_width: i32,
     padding: i32,
     scale: f32,
-    scroll_x: i32,
-    metrics: ThumbMetrics,
     include_status: bool,
-) -> Option<ScrollBar> {
-    let content_width = content.width;
+) -> i32 {
     if space.view().mode != ViewMode::Details {
-        return None;
+        return 0;
     }
     let columns = details_columns(
         space.view(),
@@ -292,7 +287,20 @@ pub(super) fn details_scroll_bar(
         scale,
         include_status,
     );
-    let max_scroll = details_max_scroll(&columns, content_width, padding);
+    details_max_scroll(&columns, content_width, padding)
+}
+
+/// The bar along the bottom of a Details space whose columns pass its right
+/// edge, showing how far they are scrolled sideways. `None` when the columns
+/// fit, in any other view, and while folded. Both bars stop short of each end
+/// by `ThumbMetrics::track_margin`, so the rows' bar and this one never touch.
+pub(super) fn details_scroll_bar(
+    content: Rect,
+    scroll_x: i32,
+    max_scroll: i32,
+    metrics: ThumbMetrics,
+    ctx: ScrollBarContext,
+) -> Option<ScrollBar> {
     ScrollBar::new(
         ScrollTarget::DetailsColumns,
         content,
@@ -300,6 +308,7 @@ pub(super) fn details_scroll_bar(
         metrics,
         scroll_x,
         max_scroll,
+        ctx,
     )
 }
 
