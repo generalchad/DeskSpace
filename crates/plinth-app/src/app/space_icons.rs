@@ -27,11 +27,6 @@ use plinth_platform::{GlyphCache, Icon, IconChoice, IconPickerRequest, PickerSet
 
 use super::App;
 use super::ICONS_WAKE;
-use super::Timer;
-
-/// How long the icon consent question waits, so a new space's animation
-/// starts and an OLE drop returns first.
-const ICON_CONSENT_DELAY_MS: u32 = 300;
 
 /// What one set's cache holds, or why it cannot be used.
 #[derive(Debug)]
@@ -60,13 +55,13 @@ pub(super) enum IconStep {
 }
 
 /// The next step for a set in `state`, with the user's consent and whether the
-/// question already showed. Only `Allowed` downloads; a failure waits for the
+/// question is queued. Only `Allowed` downloads; a failure waits for the
 /// next start. A build with no signing key (`can_download` false) cannot verify
 /// a set, so it neither downloads nor asks, and no answer is saved for it.
 pub(super) fn next_step(
     state: Option<&SetState>,
     consent: IconDownloads,
-    asked: bool,
+    pending: bool,
     can_download: bool,
 ) -> IconStep {
     match state {
@@ -77,7 +72,7 @@ pub(super) fn next_step(
         Some(SetState::Missing) => match consent {
             IconDownloads::Allowed => IconStep::Fetch,
             IconDownloads::Declined => IconStep::Unavailable,
-            IconDownloads::Ask if asked => IconStep::Nothing,
+            IconDownloads::Ask if pending => IconStep::Nothing,
             IconDownloads::Ask => IconStep::Ask,
         },
     }
@@ -117,8 +112,6 @@ pub(super) struct SpaceIcons {
     results: Receiver<WorkerResult>,
     /// The set whose consent question is waiting for an answer.
     pending: Option<&'static IconSetSpec>,
-    /// Whether the consent question showed this session.
-    asked: bool,
     /// The space whose icon picker waits for a set to load, opened by the
     /// next `ICONS_WAKE` if that space is still being renamed.
     pending_picker: Option<SpaceId>,
@@ -136,7 +129,6 @@ impl Default for SpaceIcons {
             sender,
             results,
             pending: None,
-            asked: false,
             pending_picker: None,
             pending_suggest: false,
         }
@@ -170,18 +162,8 @@ impl SpaceIcons {
         self.sets.get(prefix)
     }
 
-    pub(super) fn asked(&self) -> bool {
-        self.asked
-    }
-
     pub(super) fn set_pending(&mut self, spec: &'static IconSetSpec) {
-        self.asked = true;
         self.pending = Some(spec);
-    }
-
-    /// Lets the question show again, after General is set back to "Ask first".
-    pub(super) fn reset_asked(&mut self) {
-        self.asked = false;
     }
 
     /// Whether a consent question is waiting for an answer.
@@ -189,8 +171,19 @@ impl SpaceIcons {
         self.pending.is_some()
     }
 
-    pub(super) fn take_pending(&mut self) -> Option<&'static IconSetSpec> {
-        self.pending.take()
+    pub(super) fn clear_pending_consent(&mut self) {
+        self.pending = None;
+    }
+
+    fn take_pending(&mut self, spaces: &[Space]) -> Option<&'static IconSetSpec> {
+        let spec = self.pending.take()?;
+        // A script can remove the last space needing the set before the next menu.
+        (self.pending_suggest
+            || self.pending_picker.is_some()
+            || Self::sets_in_use(spaces)
+                .iter()
+                .any(|set| set.prefix == spec.prefix))
+        .then_some(spec)
     }
 
     /// The set's glyphs, once it is ready.
@@ -222,11 +215,6 @@ impl SpaceIcons {
 
     pub(super) fn pending_suggest(&self) -> bool {
         self.pending_suggest
-    }
-
-    /// Whether the consent question for `prefix` is waiting or showing.
-    pub(super) fn consent_pending(&self, prefix: &str) -> bool {
-        self.pending.is_some_and(|spec| spec.prefix == prefix)
     }
 
     /// Reads the cache for `spec` on a worker, then wakes the app.
@@ -354,10 +342,9 @@ impl App {
             IconStep::Nothing | IconStep::Unavailable => {}
             IconStep::Load => self.space_icons.load(&self.store, ui, spec),
             IconStep::Fetch => self.space_icons.fetch(&self.store, ui, spec),
-            IconStep::Ask => {
-                self.space_icons.set_pending(spec);
-                Self::set_timer(ui, Timer::IconConsent, ICON_CONSENT_DELAY_MS);
-            }
+            // A timer can steal a keystroke from another app. Wait for a
+            // Plinth menu or an explicit icon action instead.
+            IconStep::Ask => self.space_icons.set_pending(spec),
         }
     }
 
@@ -366,7 +353,7 @@ impl App {
         next_step(
             self.space_icons.state(spec.prefix),
             self.committed_window().icon_downloads,
-            self.space_icons.asked(),
+            self.space_icons.has_pending_consent(),
             plinth_update::is_configured(),
         )
     }
@@ -374,8 +361,7 @@ impl App {
     /// Asks whether Plinth may download the icon set once, and remembers
     /// the answer. Esc counts as "No thanks".
     pub(super) fn ask_icon_consent(&mut self, ui: &mut Ui) {
-        Self::clear_timer(ui, Timer::IconConsent);
-        let Some(spec) = self.space_icons.take_pending() else {
+        let Some(spec) = self.space_icons.take_pending(self.config.desktop.spaces()) else {
             return;
         };
         let text = format!(
@@ -391,9 +377,9 @@ impl App {
         let allowed = ui.choose(
             "Show icons on spaces?",
             &text,
-            &["Download icons", "No thanks"],
+            &["No thanks", "Download icons"],
             0,
-        ) == Some(0);
+        ) == Some(1);
         if editing && self.edit.is_active() {
             ui.capture_text_input(true);
         }
@@ -528,24 +514,18 @@ impl App {
         }
         self.space_icons.set_pending_suggest(true);
         self.need_icon_set(ui, spec);
-        let waiting = matches!(
-            self.space_icons.state(spec.prefix),
-            None | Some(SetState::Loading | SetState::Missing)
-        );
-        if !waiting {
-            self.space_icons.set_pending_suggest(false);
-            self.report_no_icons(ui, spec);
-        }
+        self.resume_pending_suggestion(ui);
     }
 
     /// Runs a "Suggest icons" that waited for the default set, once its load
     /// or download is over.
     pub(super) fn resume_pending_suggestion(&mut self, ui: &mut Ui) {
         let spec = default_set();
-        if !self.space_icons.pending_suggest()
-            || self.space_icons.loading(spec.prefix)
-            || self.space_icons.consent_pending(spec.prefix)
-        {
+        if !self.space_icons.pending_suggest() {
+            return;
+        }
+        self.ask_icon_consent(ui);
+        if !self.space_icons.pending_suggest() || self.space_icons.loading(spec.prefix) {
             return;
         }
         self.space_icons.set_pending_suggest(false);
@@ -904,6 +884,21 @@ mod tests {
         }
         // A cached set was verified when it was saved, so it still loads.
         assert_eq!(next_step(None, Ask, false, false), IconStep::Load);
+    }
+
+    #[test]
+    fn queued_consent_is_consumed_once_and_dropped_if_no_longer_needed() {
+        let mut icons = SpaceIcons::default();
+        let spec = default_set();
+        icons.set_pending(spec);
+        assert!(icons.take_pending(&[]).is_none());
+        icons.set_pending_suggest(true);
+        icons.set_pending(spec);
+        assert_eq!(icons.take_pending(&[]).unwrap().prefix, spec.prefix);
+        assert!(icons.take_pending(&[]).is_none());
+        icons.set_pending(spec);
+        icons.clear_pending_consent();
+        assert!(icons.take_pending(&[]).is_none());
     }
 
     #[test]

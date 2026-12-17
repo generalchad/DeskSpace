@@ -779,7 +779,9 @@ default in `Default`.
   follows a later build's default.
 - `window.icon_downloads` (D16) is `Ask` by default: the app reads a set
   from the cache first, and only `Allowed` downloads a missing one (the
-  signed file). `Ask` shows one question a session and saves the answer;
+  signed file). `Ask` queues one question for the next space menu, tray
+  interaction or explicit icon action. Only choosing Download opts in.
+  Applying a new preference drops an outstanding question.
   `Declined` never downloads. `window.new_space_icon` is `Automatic` (match
   the title) or `None`, and is what the New space path passes to
   `CreateSpace`. Starter spaces have no title icons, so welcome never asks

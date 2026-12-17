@@ -728,8 +728,10 @@ A native, lightweight, offline Windows desktop organizer that:
     fetches it once. Offline or on a failed check, spaces show no icon and
     the picker says why; nothing else waits on it.
   - *Consent (amended 2026-10-18, maintainer):* D6's promise holds: no
-    network traffic unless the user starts it or opts in. The first time
-    an icon is needed, Plinth asks once whether to download the icons
+    network traffic unless the user starts it or opts in. An automatic
+    request waits for a space menu, tray interaction or icon action.
+    A timer could take focus while the user typed elsewhere. Default to
+    "No thanks" (amended 2026-12-17). Plinth asks once whether to download the icons
     from GitHub, and saves the answer (allowed or declined); the General
     page can change it. The starter layout uses no title icons and asks
     for no downloads (D56). Declined, spaces show no icon and

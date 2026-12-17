@@ -24,6 +24,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Fixed
 
+- Automatic space icons wait for you to use Plinth before asking to download a set. Pressing Enter defaults to **No thanks**.
+
 - Give visible icons and folder listings up to 150 ms to load before startup animations begin, reducing flashes of generic file icons.
 
 - Keep spaces in place while using Win+D or the taskbar’s Show Desktop button, let Explorer restore your windows on the second press, and open single-item Properties above its space.

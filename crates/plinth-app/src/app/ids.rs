@@ -38,8 +38,6 @@ pub(crate) enum Timer {
     /// Looking for a rename Explorer started in its hidden desktop view
     /// (`app/rename.rs`).
     ExplorerRename = 13,
-    /// Showing the icon-download consent question (`app/space_icons.rs`).
-    IconConsent = 14,
     /// Clearing the spaces' notice bars (`app/lens.rs`).
     Notice = 15,
     /// Moving the lenses' "Modified" windows on (`app/lens.rs`).
@@ -57,7 +55,7 @@ pub(crate) enum Timer {
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 21] = [
+    pub(crate) const ALL: [Self; 20] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -71,7 +69,6 @@ impl Timer {
         Self::DebugLog,
         Self::DebugRefresh,
         Self::ExplorerRename,
-        Self::IconConsent,
         Self::Notice,
         Self::LensWindow,
         Self::FoldTick,

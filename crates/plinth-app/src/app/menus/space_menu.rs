@@ -123,6 +123,7 @@ impl App {
     }
 
     pub(super) fn show_space_menu(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
+        self.ask_icon_consent(ui);
         let Some(space) = self.config.desktop.space(id) else {
             return;
         };

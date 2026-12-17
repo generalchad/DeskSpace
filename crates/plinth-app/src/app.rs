@@ -495,7 +495,6 @@ impl App {
             Timer::DebugLog => self.feed_debug_log(ui),
             Timer::DebugRefresh => self.refresh_debug(ui),
             Timer::ExplorerRename => self.poll_explorer_rename(ui),
-            Timer::IconConsent => self.ask_icon_consent(ui),
             Timer::Notice => self.clear_notices(ui),
             Timer::LensWindow => self.sync_watches(ui),
             Timer::FoldTick => self.on_fold_tick(ui, std::time::Instant::now()),
@@ -656,8 +655,12 @@ impl EventHandler for App {
                 }
             }
             Event::Hotkey { id } => self.on_hotkey(ui, id),
-            Event::Tray(TrayEvent::Activated) => self.open_settings(ui),
+            Event::Tray(TrayEvent::Activated) => {
+                self.ask_icon_consent(ui);
+                self.open_settings(ui);
+            }
             Event::Tray(TrayEvent::MenuRequested { x, y }) => {
+                self.ask_icon_consent(ui);
                 self.show_tray_menu(ui, Point::new(x, y));
             }
             Event::Settings(event) => self.on_settings_event(ui, event),

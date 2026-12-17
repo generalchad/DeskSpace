@@ -124,14 +124,13 @@ impl App {
             self.sync_update_schedule(ui);
         }
         if let Some(consent) = post.icon_consent {
+            self.space_icons.clear_pending_consent();
             // "Ask first" may show the question again, and "Allowed" fetches
             // what the user just agreed to.
             if consent == IconDownloads::Allowed {
                 for spec in SpaceIcons::sets_in_use(self.config.desktop.spaces()) {
                     self.need_icon_set(ui, spec);
                 }
-            } else {
-                self.space_icons.reset_asked();
             }
         }
     }
