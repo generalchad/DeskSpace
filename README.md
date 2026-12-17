@@ -209,9 +209,15 @@ instead. The [changelog](CHANGELOG.md) lists what changed between releases.
 
 ### Set up your first desktop
 
-1. Right-click the tray icon and choose **New space**. Right-click its title bar, choose **Rename**, and call it **Apps**.
+On first launch, **Keep my layout** leaves your desktop icons in place.
+**Create starter layout** adds an empty **Apps** space and a live view of
+**Downloads**. Neither choice moves files. Starting with Windows and checking
+for updates are optional. Closing the welcome window keeps your layout and
+leaves both options off.
+
+1. If you chose **Keep my layout**, right-click the tray icon and choose **New space**. Right-click its title bar, choose **Rename**, and call it **Apps**.
 2. Right-click inside **Apps** and choose **New shortcut → From installed apps…**. Pick the apps you use most.
-3. From the tray menu, choose **New lens…** and select your **Downloads** folder. Right-click an empty area of the lens and choose **New filter tab → Pictures**.
+3. If you need a Downloads lens, choose **New lens…** from the tray menu and select **Downloads**. Right-click an empty area of the lens and choose **New filter tab → Pictures**.
 4. Click in the lens, press `Ctrl+F`, and type part of a file name. Use `↑` or `↓` to pick a match and `Enter` to open it.
 
 > [!IMPORTANT]

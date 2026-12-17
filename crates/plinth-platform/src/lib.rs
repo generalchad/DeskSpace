@@ -50,8 +50,9 @@ pub use win32::desktop_icons::{
     restore as restore_desktop_icons, take_explorer_rename,
 };
 pub use win32::desktop_items::{
-    DesktopEntry, desktop_directory, enumerate_desktop_items, file_is_gone, format_bytes,
-    format_date, format_kb, item_facts, local_today, notify_moved, profile_directory, type_name,
+    DesktopEntry, desktop_directory, downloads_directory, enumerate_desktop_items, file_is_gone,
+    format_bytes, format_date, format_kb, item_facts, local_today, notify_moved, profile_directory,
+    type_name,
 };
 pub use win32::display_settings::{
     CheckBoxMode, DESKTOP_ICON_RANGE, DESKTOP_ICON_STEP, ShellDisplay, desktop_display,
@@ -79,7 +80,8 @@ pub use win32::watchdog::{
     signal_clean_exit as signal_watchdog_clean_exit, watchdog_pid,
 };
 pub use win32::{
-    ClipboardFiles, EventHandler, RunOptions, Ui, Waker, alert, layer_dpi, run, space_dpi,
+    ClipboardFiles, EventHandler, RunOptions, Ui, Waker, alert, choose_with_options, layer_dpi,
+    run, space_dpi,
 };
 
 pub type Result<T, E = PlatformError> = std::result::Result<T, E>;

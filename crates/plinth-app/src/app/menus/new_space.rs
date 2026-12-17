@@ -45,13 +45,7 @@ impl App {
     fn new_lens_command(&self, path: PathBuf, at: Point, size: Size) -> Command {
         let window = self.committed_window();
         let defaults = window.new_lens.clone();
-        let folder = FolderView {
-            path,
-            title: defaults.title,
-            show_hidden: defaults.show_hidden,
-            resize_to_fit: defaults.resize_to_fit,
-            ..FolderView::default()
-        };
+        let folder = defaults.folder_view(path);
         // A custom title has no text yet, so it starts as the folder's name.
         let named = FolderView {
             title: LensTitle::FolderName,

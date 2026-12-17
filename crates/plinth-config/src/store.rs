@@ -126,8 +126,18 @@ impl ConfigStore {
     /// would silently replace the user's layout with defaults or drop unknown
     /// fields. A failed read or required backup stops startup.
     pub fn load_or_default(&self) -> Result<Config, ConfigError> {
-        if !self.exists() {
-            return Ok(Config::new());
+        Ok(self.load_profile()?.unwrap_or_else(Config::fresh_install))
+    }
+
+    /// Only a missing file is a first launch. A recovered file or an empty
+    /// desktop belongs to a returning user.
+    pub fn load_profile(&self) -> Result<Option<Config>, ConfigError> {
+        if !self
+            .path
+            .try_exists()
+            .map_err(|source| ConfigError::io(self.path.clone(), source))?
+        {
+            return Ok(None);
         }
         let bytes = read_with_retry(&self.path)
             .map_err(|source| ConfigError::io(self.path.clone(), source))?;
@@ -142,7 +152,7 @@ impl ConfigStore {
                         "backed up configuration written by a newer Plinth"
                     );
                 }
-                Ok(config)
+                Ok(Some(config))
             }
             Err(reason) => match self.backup("unreadable") {
                 Ok(backup) => {
@@ -151,7 +161,7 @@ impl ConfigStore {
                         backup = %backup.display(),
                         "configuration could not be parsed; backed it up and using defaults"
                     );
-                    Ok(Config::new())
+                    Ok(Some(Config::new()))
                 }
                 Err(backup) => Err(ConfigError::NotBackedUp {
                     path: self.path.clone(),
@@ -337,8 +347,34 @@ mod tests {
     fn missing_file_loads_defaults_without_backup() {
         let dir = tempfile::tempdir().unwrap();
         let store = ConfigStore::with_path(dir.path().join("plinth.toml"));
-        assert_eq!(store.load_or_default().unwrap(), Config::new());
+        use plinth_core::animation::{Effect, Kind};
+
+        assert!(store.load_profile().unwrap().is_none());
+        let fresh = store.load_or_default().unwrap();
+        assert!(fresh.desktop.spaces().is_empty());
+        let window = &fresh.window;
+        assert!(window.take_over_desktop);
+        assert!(!window.start_with_windows && !window.check_for_updates);
+        assert_eq!(
+            (window.new_space_width, window.new_space_height),
+            (320, 200)
+        );
+        assert!(fresh.theme.auto_hide_scroll_bar && window.new_space_fold.compact);
+        for kind in [Kind::Startup, Kind::Delete] {
+            assert_eq!(window.animations.resolve(kind).effect, Effect::Fade);
+        }
+        assert_eq!(window.animations.resolve(Kind::Fold).effect, Effect::Roll);
         assert!(backups_in(dir.path()).is_empty());
+        store.save(&fresh).unwrap();
+        assert_eq!(store.load_profile().unwrap(), Some(fresh));
+    }
+
+    #[test]
+    fn an_empty_saved_layout_and_partial_settings_keep_their_original_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::with_path(dir.path().join("plinth.toml"));
+        std::fs::write(store.path(), "version = 2\n[window]\n[theme]\n").unwrap();
+        assert_eq!(store.load_profile().unwrap(), Some(Config::new()));
     }
 
     /// Another program holding the file open with no sharing, as a sync

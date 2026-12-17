@@ -171,7 +171,7 @@ A native, lightweight, offline Windows desktop organizer that:
     DeskSpace's config and stored files stay for Plinth to copy on first
     launch.
   - *Check policy:* opt-in. "Check for updates automatically" on the General
-    page is off by default, with no first-run prompt. When it is on, the app
+    page is off by default. Welcome offers an unchecked opt-in (D56). When it is on, the app
     checks about a minute after start and then every 24 h while running. A
     manual "Check for updates" tray entry is always available. No network
     traffic happens unless the user starts it or opts in; the icon
@@ -493,10 +493,8 @@ A native, lightweight, offline Windows desktop organizer that:
     case. Burn plays at twice the chosen duration on a curve that catches
     slowly and then races, so 250 ms burns in half a second. This changes
     how Burn plays for anyone already using it, on purpose (section 3,
-    "never break users"). Defaults: Roll at
-    250 ms for Startup and Fold; startup one after another at 50 ms;
-    Delete the same as Startup. An upgrade starts
-    animating; this change is on purpose (section 3, "never break users").
+    "never break users"). D56 separates fresh profiles from the defaults
+    used to read earlier animation settings.
   - *Windows' setting:* when Windows' "Animation effects" is off
     (`SPI_GETCLIENTAREAANIMATION`), nothing animates, the page's controls
     are greyed, and a note says why, with a button that opens the Windows
@@ -733,8 +731,8 @@ A native, lightweight, offline Windows desktop organizer that:
     network traffic unless the user starts it or opts in. The first time
     an icon is needed, Plinth asks once whether to download the icons
     from GitHub, and saves the answer (allowed or declined); the General
-    page can change it. The first-run seed space starts with no icon, so
-    the very first launch never asks. Declined, spaces show no icon and
+    page can change it. The starter layout uses no title icons and asks
+    for no downloads (D56). Declined, spaces show no icon and
     the picker says so. A build with no signing key cannot verify a set, so
     it does not ask, saves no answer, and greys the General page's choice
     (amended 2026-10-31, maintainer).
@@ -1093,7 +1091,7 @@ A native, lightweight, offline Windows desktop organizer that:
     these N items" is still one entry.
   - *Both desktops, as one piece of work.* It works on the taken-over
     desktop, where Plinth owns the right button and the menu, and on
-    Explorer's own (takeover off, the default). F-69 is done only when it
+    Explorer's own (takeover off). F-69 is done only when it
     works on both. On Explorer's desktop Plinth has to learn the
     rectangle from outside, and Explorer's menu carries only Plinth's
     registry verbs (F-52), so that half needs a design: `TASKS.md` C13,
@@ -1326,8 +1324,8 @@ A native, lightweight, offline Windows desktop organizer that:
     `WindowSettings.new_space_fold` (D26). The controls cover
     `open_mode` (`Manual`, `Hover`, or
     `Click`), `hover_delay_ms` (`0..=2000`, default `250`, where `0` is instant),
-    `idle_fold_secs` (`0..=3600`, default `0` = off), `compact` (default
-    `false`), and `anchor` (`Left` default, `Center`, or `Right`).
+    `idle_fold_secs` (`0..=3600`, default `0` = off), `compact` (D56),
+    and `anchor` (`Left` default, `Center`, or `Right`).
   - *Title-bar fold button:* `Theme::fold_button` (`FoldButtonVisibility`:
     `OnHover` default, `Always`, or `Hidden`) lets users show or hide the
     chevron button on the right of the title bar (left of the lock glyph when
@@ -1800,6 +1798,18 @@ A native, lightweight, offline Windows desktop organizer that:
     `ThemeDefaults` (applied on All spaces and reverted on Cancel), lists
     `ThemeFile::builtins()` before user files in Settings, and resolves built-in
     names alongside paths via `ThemeFile::resolve` for `--verb apply-theme`.
+
+- **D56. First launch and appearance (2026-12-17, maintainer)** (F-104, M3).
+  Keep takeover (D8) and leave desktop items in their shell positions.
+  The previous automatic Desktop space exposed original files to Delete.
+  A missing profile after migration is the only first launch. A saved
+  empty layout is intentional. Offer the starter layout explicitly, with
+  no file operations or icon downloads. Close and Escape keep the desktop
+  and discard both opt-ins. Keep startup and update consent independent.
+  Add the organization choice only with D54's review and undo safeguards.
+  Give new spaces room for drops and keep idle chrome quiet. Use motion
+  to distinguish visibility from folding. Keep the fresh look in
+  `Config::fresh_install` so older settings and shared themes stay stable.
 
 ## 3. Guiding principles
 
@@ -2473,6 +2483,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-101 | Per-space zoom: focused/hovered Ctrl+scroll across 16–256 px with toggleable Explorer-style view crossing and space-anchored zoom pop-up | M3 | Built; decided in D52; check pending (`TASKS.md` V: C59) |
 | F-102 | Filter tabs: a lens on the same folder showing only matching files (presets or custom patterns), merged as a tab or standing alone, marked with a magnifier | M6 | Built per D45; check pending (`TASKS.md` V: J15, J16) |
 | F-103 | Auto desktop cleanup on request, with a first-run offer, suggested folders and optional lenses | M7 | Planned (D54), after C29b and C27c |
+| F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. Cleanup follows F-103. |
 
 
 ## 8. Open questions

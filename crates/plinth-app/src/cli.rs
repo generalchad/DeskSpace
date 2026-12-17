@@ -76,8 +76,15 @@ pub struct Cli {
     )]
     pub verb: Option<Vec<String>>,
 
-    #[arg(long, help = "Do not populate spaces from the desktop folder")]
+    #[arg(
+        long,
+        help = "Skip welcome and leave desktop items in place on first launch"
+    )]
     pub no_icons: bool,
+
+    /// Let dev.ps1 exercise first launch without prompting other --config callers.
+    #[arg(long, hide = true)]
+    pub welcome: bool,
 
     #[arg(
         long,
@@ -131,6 +138,7 @@ impl Cli {
             takeover,
             verbose,
             reset: _,
+            welcome: _,
             show: _,
             new_space: _,
             settings: _,

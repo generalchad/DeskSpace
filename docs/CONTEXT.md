@@ -76,7 +76,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   window, desktop-shell discovery, shell items and the icon cache, DPI, and
   global hotkeys.
 - `plinth-app`: two binaries. `plinth` (`main.rs`) holds the `clap` CLI
-  (`cli.rs`), startup and seeding (`bootstrap.rs`), the `EventHandler`
+  (`cli.rs`), startup and welcome (`bootstrap.rs`), the `EventHandler`
   (`App`, `app.rs`), model-to-scene conversion (`scene/`), the settings
   form and its mapping onto `Config` (`settings/`, pure), and the managed
   store that holds a normal space's shortcuts (`storage.rs`).
@@ -484,7 +484,7 @@ every space lays out on.
   `Ui::set_snap_guides` into `win32/guide_overlay.rs`.
 - `placement::new_space_origin` picks where a new space goes (ROADMAP D10).
   The app calls it in `App::create_space` and passes the result to
-  `Command::CreateSpace`, which still only clamps, so the seed and tests can
+  `Command::CreateSpace`, which still only clamps, so the starter layout and tests can
   name an exact spot.
 
 ### Command layer (`command/`)
@@ -782,12 +782,15 @@ default in `Default`.
   signed file). `Ask` shows one question a session and saves the answer;
   `Declined` never downloads. `window.new_space_icon` is `Automatic` (match
   the title) or `None`, and is what the New space path passes to
-  `CreateSpace`; the seeded first space is always `None`, so a first launch
-  never asks. Space icons’ "Suggest icons" gives every space with no icon the
+  `CreateSpace`. Starter spaces have no title icons, so welcome never asks
+  for downloads. Space icons’ "Suggest icons" gives every space with no icon the
   default set's match for its title, as a saved name, in one undo entry; it
   asks once, and a set that is still missing goes through the same consent
   and download before the suggestion runs.
-- `load_or_default` returns defaults when no file exists. A file that exists
+- `ConfigStore::load_profile` returns `None` only for a missing file.
+  `Config::fresh_install` supplies the new look only then. Keeping it separate
+  from `Default` protects old profiles and packs with omitted fields.
+  A file that exists
   but cannot be read (another program holds it open, or a roaming profile has
   not synced it) is tried for about a second, then is an error, and the file
   is never touched. An unparsable file is copied to
@@ -1374,9 +1377,12 @@ in `ui.rs`. What spans them:
    `Config` (migrating older files; `--reset` backs up the old file and refuses
    to start if the backup fails; a load refuses to start, with an alert naming
    the file, rather than replace a file it could not read or back up), merges
-   legacy per-space overrides into looks (saving if anything changed), seeds a
-   "Desktop" space if there are none (filled from the desktop folder unless
-   `--no-icons`), and calls `plinth_platform::run`. The instance claim is
+   legacy per-space overrides into looks (saving if anything changed),
+   and calls `plinth_platform::run`. On a plain first launch the native
+   welcome dialog saves the choice before startup side effects. A saved
+   empty desktop stays empty. The optional starter layout uses the shell's
+   Downloads folder and the usual lens storage check. The Apps space keeps
+   its size during startup reflow. The instance claim is
    released as soon as that returns, before an update's installer relaunches
    Plinth. Placement is
    `--placement` when given, else top-level. A `show` or `hide` verb at the

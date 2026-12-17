@@ -14,7 +14,7 @@
 
 .EXAMPLE
     ./scripts/dev.ps1
-    Debug build, scratch config, spaces seeded from the desktop folder.
+    Debug build, scratch config, desktop items left in place.
 
 .EXAMPLE
     ./scripts/dev.ps1 -Fresh -OnTop -Settings
@@ -60,7 +60,7 @@ param(
     [switch]$OnTop,
     # Open the settings window on start.
     [switch]$Settings,
-    # Do not seed a space from the desktop folder.
+    # Skip welcome on a first launch.
     [switch]$NoIcons,
     # Run cargo fmt, clippy (warnings as errors), and tests before building.
     [switch]$Check,
@@ -232,7 +232,7 @@ try {
             Remove-Item -Recurse -Force $scratchDir
         }
         New-Item -ItemType Directory -Force -Path $scratchDir | Out-Null
-        $arguments += @('--config', $scratchConfig)
+        $arguments += @('--config', $scratchConfig, '--welcome')
     }
     if ($OnTop) { $arguments += '--on-top' }
     if ($Settings) { $arguments += '--settings' }

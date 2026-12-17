@@ -3,97 +3,123 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use plinth_config::{Config, ConfigError, ConfigStore, PackKind, SettingsBackup, ThemeFile};
-use plinth_core::{Command, Desktop, ItemFacts, Rect, app_icon_for_date};
+use plinth_core::placement::{DEFAULT_SPACE_GAP, new_space_origin};
+use plinth_core::{Command, Rect, Size, SpaceIcon, app_icon_for_date, lens_title};
 use plinth_platform::{
-    Placement, RunOptions, Verb, VerbDelivery, claim_instance, enumerate_desktop_items,
+    Placement, RunOptions, Verb, VerbDelivery, claim_instance, cursor_pos, downloads_directory,
     instance_key, local_today, system_uses_dark_mode, work_area_at,
 };
 
 use crate::app::{App, DebugTools, LayerState, tray_tooltip};
 use crate::cli::Cli;
 use crate::debug_log::DebugLog;
+use crate::storage::ItemStore;
 
-const INITIAL_SPACE: &str = "Desktop";
-const INITIAL_RECT: Rect = Rect::new(60, 60, 440, 320);
-
-/// One desktop item to seed: its path, what the file system says about it,
-/// and the shell's display name for it.
-struct SeedEntry {
-    path: PathBuf,
-    facts: ItemFacts,
-    label: String,
+/// Explicit commands and unattended starts must never block on a dialog.
+fn should_welcome(cli: &Cli, verbs: &[Verb]) -> bool {
+    (cli.config.is_none() || cli.welcome)
+        && !cli.reset
+        && !cli.hidden
+        && !cli.no_icons
+        && verbs.is_empty()
 }
 
-pub fn seed_default_desktop(desktop: &mut Desktop, with_icons: bool) {
-    let entries = if with_icons {
-        desktop_entries()
-    } else {
-        Vec::new()
-    };
-    seed_space(desktop, entries, work_area_at(INITIAL_RECT.center()));
+#[derive(Default)]
+struct Welcome {
+    starter: bool,
+    start_with_windows: bool,
+    check_for_updates: bool,
 }
 
-fn desktop_entries() -> Vec<SeedEntry> {
-    match enumerate_desktop_items() {
-        Ok(entries) => entries
-            .into_iter()
-            .map(|entry| SeedEntry {
-                facts: entry.facts,
-                path: entry.path,
-                label: entry.label,
-            })
-            .collect(),
-        Err(error) => {
-            tracing::warn!(%error, "could not enumerate desktop items");
-            Vec::new()
-        }
-    }
-}
-
-/// Creates the initial space holding `entries`, arranged, through `Command`s
-/// alone. `AddItem` labels an item with its file stem, so a `RenameItem`
-/// follows it to keep the shell's display name, as Explorer shows it.
-fn seed_space(desktop: &mut Desktop, entries: Vec<SeedEntry>, bounds: Rect) {
-    let id = desktop.next_space_id();
-    let create = Command::CreateSpace {
-        title: INITIAL_SPACE.to_owned(),
-        at: INITIAL_RECT.origin(),
-        size: INITIAL_RECT.size(),
-        locked: false,
-        icon: plinth_core::SpaceIcon::None,
-        view: plinth_core::SpaceView::default(),
-    };
-    if !apply_seed(desktop, create, bounds) {
-        return;
-    }
-    for entry in entries {
-        let item = desktop.next_item_id();
-        let add = Command::AddItem {
-            space: id,
-            path: entry.path.clone(),
-            facts: entry.facts,
+impl Welcome {
+    fn from_answer(answer: Option<(usize, [bool; 2])>) -> Self {
+        let Some((choice, [start_with_windows, check_for_updates])) = answer else {
+            return Self::default();
         };
-        if apply_seed(desktop, add, bounds) {
-            let label = Command::RenameItem {
-                id: item,
-                path: entry.path,
-                label: entry.label,
-            };
-            apply_seed(desktop, label, bounds);
+        Self {
+            starter: choice == 1,
+            start_with_windows,
+            check_for_updates,
         }
     }
-    apply_seed(desktop, Command::AutoArrange { id }, bounds);
 }
 
-fn apply_seed(desktop: &mut Desktop, command: Command, bounds: Rect) -> bool {
-    let outcome = desktop.apply(command, bounds);
-    if !outcome.is_applied() {
-        tracing::warn!(
-            ?outcome,
-            "a command seeding the initial space did not apply"
-        );
+fn welcome(config: &mut Config, store: &ConfigStore) -> anyhow::Result<()> {
+    let choice = Welcome::from_answer(plinth_platform::choose_with_options(
+        "Welcome to Plinth",
+        "How would you like to start?",
+        "Plinth will show your desktop icons where they are. Right-click the desktop to create a space or open Settings.\n\n\
+        The starter layout adds an empty Apps space and a live view of Downloads. Your files stay in place.",
+        &["Keep my layout", "Create starter layout"],
+        [
+            "Start Plinth with Windows",
+            "Check for updates automatically",
+        ],
+    ));
+    config.window.start_with_windows = choice.start_with_windows;
+    config.window.check_for_updates = choice.check_for_updates;
+    if choice.starter {
+        let downloads = downloads_directory()
+            .inspect_err(|error| tracing::warn!(%error, "could not locate Downloads"))
+            .ok()
+            .filter(|path| ItemStore::new(store.storage_dir()).allows_lens(path));
+        if !add_starter_layout(config, downloads, work_area_at(cursor_pos())) {
+            plinth_platform::alert(
+                "Starter layout",
+                "Plinth couldn't add the Downloads lens. Choose New lens from the tray menu to select a folder.",
+            );
+        }
     }
-    outcome.is_applied()
+    // Remember even a dismissal before registering startup or checking for updates.
+    store.save(config).inspect_err(|error| {
+        plinth_platform::alert(
+            LOAD_FAILED_TITLE,
+            &format!(
+                "Could not save your setup to {}\n\n{error}",
+                store.path().display()
+            ),
+        );
+    })?;
+    Ok(())
+}
+
+/// The first spaces have no title icon so the welcome choice never requests
+/// a download. Only the lens reads files, through the normal folder watch.
+fn add_starter_layout(config: &mut Config, downloads: Option<PathBuf>, bounds: Rect) -> bool {
+    let window = &config.window;
+    let size = Size::new(window.new_space_width, window.new_space_height);
+    let first = new_space_origin(&[], size, bounds, DEFAULT_SPACE_GAP).unwrap_or(bounds.origin());
+    let apps = Command::CreateSpace {
+        title: "Apps".into(),
+        at: first,
+        size,
+        locked: window.new_space_locked,
+        icon: SpaceIcon::None,
+        view: window.new_space_view.clone(),
+    };
+    let id = config.desktop.next_space_id();
+    if !config.desktop.apply(apps, bounds).is_applied() {
+        return false;
+    }
+    // Startup reflows every space. Keep the empty drop target at its chosen
+    // size, with Fit to contents available just as after a manual resize.
+    config.desktop.apply(Command::KeepSize { id }, bounds);
+    let Some(path) = downloads else { return false };
+    let occupied = [Rect::from_point_size(first, size)];
+    let Some(at) = new_space_origin(&occupied, size, bounds, DEFAULT_SPACE_GAP) else {
+        return false;
+    };
+    let defaults = &window.new_lens;
+    let folder = defaults.folder_view(path);
+    let lens = Command::CreateLens {
+        title: lens_title(&folder, "Downloads", Path::new("")),
+        at,
+        size,
+        folder,
+        locked: window.new_space_locked,
+        view: defaults.view.clone(),
+    };
+    config.desktop.apply(lens, bounds).is_applied()
 }
 
 const LOAD_FAILED_TITLE: &str = "Plinth did not start";
@@ -246,13 +272,18 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
         }
         Config::new()
     } else {
-        if cli.config.is_none()
-            && let Err(error) = store.migrate_from_legacy()
-        {
-            tracing::warn!(%error, "could not migrate configuration from DeskSpace");
-        }
-        match store.load_or_default() {
-            Ok(config) => config,
+        let migration_ok = cli.config.is_some() || store.migrate_from_legacy()
+            .inspect_err(|error| tracing::warn!(%error, "could not migrate configuration from DeskSpace"))
+            .is_ok();
+        match store.load_profile() {
+            Ok(Some(config)) => config,
+            Ok(None) => {
+                let mut config = Config::fresh_install();
+                if migration_ok && should_welcome(&cli, &verbs) {
+                    welcome(&mut config, &store)?;
+                }
+                config
+            }
             Err(error) => {
                 // A release build has no console, so the box is the only way
                 // the user learns why nothing started.
@@ -276,9 +307,6 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
         "startup: config loaded"
     );
 
-    if config.desktop.spaces().is_empty() {
-        seed_default_desktop(&mut config.desktop, !cli.no_icons);
-    }
     // Per-space overrides from before customized looks become a look now.
     // The palette they were shown with depends on the Windows color mode.
     let theme = config.theme.clone();
@@ -330,7 +358,7 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use plinth_core::ItemKind;
+    use clap::Parser;
 
     use super::*;
 
@@ -442,69 +470,73 @@ mod tests {
         assert!(!send_verbs(&key, &[Verb::NewSpace, Verb::Show]).unwrap());
     }
 
-    fn entry(path: &str, label: &str, is_folder: bool) -> SeedEntry {
-        SeedEntry {
-            path: PathBuf::from(path),
-            facts: ItemFacts {
-                is_folder,
-                ..ItemFacts::default()
-            },
-            label: label.to_owned(),
+    #[test]
+    fn only_a_plain_first_launch_offers_setup() {
+        let plain = Cli::parse_from(["plinth"]);
+        assert!(should_welcome(&plain, &[]));
+        let dev = Cli::parse_from(["plinth", "--config", "scratch.toml", "--welcome"]);
+        assert!(should_welcome(&dev, &[]));
+        for args in [
+            vec!["--config", "scratch.toml"],
+            vec!["--hidden"],
+            vec!["--reset"],
+            vec!["--no-icons"],
+            vec!["--show"],
+            vec!["--new-space"],
+            vec!["--settings"],
+            vec!["--verb", "hide"],
+        ] {
+            let cli = Cli::parse_from(std::iter::once("plinth").chain(args));
+            assert!(!should_welcome(&cli, &cli.verbs().unwrap()));
         }
     }
 
     #[test]
-    fn a_fresh_desktop_gets_one_arranged_desktop_space() {
-        let mut desktop = Desktop::new();
-        let entries = vec![
-            entry(r"C:\Users\me\Desktop\report.docx", "report.docx", false),
-            entry(r"C:\Users\me\Desktop\Projects", "Projects", true),
-            entry(r"C:\Users\me\Desktop\Notes.lnk", "Notes", false),
-        ];
-
-        seed_space(&mut desktop, entries, BOUNDS);
-
-        let [space] = desktop.spaces() else {
-            panic!("expected one space, got {}", desktop.spaces().len());
-        };
-        assert_eq!(space.title(), INITIAL_SPACE);
-        assert!(space.icon().is_none(), "the first launch never asks");
-        assert_eq!(space.rect().origin(), INITIAL_RECT.origin());
-        let seeded: Vec<(&str, ItemKind)> = space
-            .items()
-            .iter()
-            .map(|item| (item.label.as_str(), item.kind))
-            .collect();
-        assert_eq!(
-            seeded,
-            [
-                ("report.docx", ItemKind::File),
-                ("Projects", ItemKind::Folder),
-                ("Notes", ItemKind::Shortcut),
-            ]
-        );
-
-        let arranged = desktop.clone();
-        let id = space.id;
-        assert!(
-            desktop
-                .apply(Command::AutoArrange { id }, BOUNDS)
-                .is_applied()
-        );
-        assert_eq!(desktop, arranged, "the seeded space is already arranged");
+    fn dismissing_keeps_the_desktop_and_both_opt_ins_require_a_choice() {
+        for answer in [None, Some((0, [false, false]))] {
+            let choice = Welcome::from_answer(answer);
+            assert!(!choice.starter && !choice.start_with_windows && !choice.check_for_updates);
+        }
+        let keep = Welcome::from_answer(Some((0, [true, false])));
+        assert!(!keep.starter && keep.start_with_windows && !keep.check_for_updates);
+        let starter = Welcome::from_answer(Some((1, [false, true])));
+        assert!(starter.starter && !starter.start_with_windows && starter.check_for_updates);
     }
 
     #[test]
-    fn seeding_without_icons_gives_an_empty_desktop_space() {
-        let mut desktop = Desktop::new();
-
-        seed_space(&mut desktop, Vec::new(), BOUNDS);
-
-        let [space] = desktop.spaces() else {
-            panic!("expected one space, got {}", desktop.spaces().len());
+    fn starter_uses_the_redirected_folder_and_never_imports_desktop_items() {
+        let mut config = Config::fresh_install();
+        let downloads = PathBuf::from(r"D:\Cloud\Downloads");
+        assert!(add_starter_layout(
+            &mut config,
+            Some(downloads.clone()),
+            BOUNDS
+        ));
+        let id = config.desktop.spaces()[0].id;
+        config.desktop.apply(Command::Reflow { id }, BOUNDS);
+        let [apps, lens] = config.desktop.spaces() else {
+            panic!()
         };
-        assert_eq!(space.title(), INITIAL_SPACE);
-        assert!(space.items().is_empty());
+        assert_eq!(apps.title(), "Apps");
+        assert!(!apps.is_lens());
+        assert_eq!(lens.folder_view().unwrap().path, downloads);
+        assert_eq!(lens.title(), "Downloads");
+        assert!(lens.view().status_bar);
+        assert!(!apps.rect().intersects(lens.rect()));
+        for space in [apps, lens] {
+            assert!(space.items().is_empty() && space.icon().is_none());
+            assert_eq!(space.rect().size(), Size::new(320, 200));
+        }
+    }
+
+    #[test]
+    fn unavailable_downloads_leaves_only_an_empty_apps_space() {
+        let mut config = Config::fresh_install();
+        assert!(!add_starter_layout(&mut config, None, BOUNDS));
+        let [apps] = config.desktop.spaces() else {
+            panic!()
+        };
+        assert!(apps.items().is_empty() && !apps.is_lens());
     }
 
     #[test]

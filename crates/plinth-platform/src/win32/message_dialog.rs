@@ -15,11 +15,11 @@ use windows::Win32::UI::Controls::{NM_CUSTOMDRAW, NMHDR};
 use windows::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
-    BN_CLICKED, BS_DEFPUSHBUTTON, BS_PUSHBUTTON, DefWindowProcW, GetClientRect, GetWindowRect,
-    IDCANCEL, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, WINDOW_EX_STYLE, WM_CLOSE,
-    WM_COMMAND, WM_CTLCOLORBTN, WM_ERASEBKGND, WM_NCCREATE, WM_NCDESTROY, WM_NOTIFY, WM_PAINT,
-    WS_CAPTION, WS_CLIPCHILDREN, WS_EX_CONTROLPARENT, WS_EX_DLGMODALFRAME, WS_POPUP, WS_SYSMENU,
-    WS_TABSTOP,
+    BM_GETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, BS_DEFPUSHBUTTON, BS_PUSHBUTTON, DefWindowProcW,
+    GetClientRect, GetDlgCtrlID, GetWindowRect, IDCANCEL, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+    SendMessageW, SetWindowPos, WINDOW_EX_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN,
+    WM_CTLCOLORSTATIC, WM_ERASEBKGND, WM_NCCREATE, WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WS_CAPTION,
+    WS_CLIPCHILDREN, WS_EX_CONTROLPARENT, WS_EX_DLGMODALFRAME, WS_POPUP, WS_SYSMENU, WS_TABSTOP,
 };
 use windows::core::{PCWSTR, w};
 
@@ -31,7 +31,9 @@ use crate::win32::dialog_controls::{
 use crate::win32::dpi::monitor_dpi_at;
 use crate::win32::runtime::centered_in_bounds;
 use crate::win32::settings_window::colorref;
-use crate::win32::system::{cursor_pos, font_for, hiword, loword, wide, work_area_at};
+use crate::win32::system::{
+    cursor_pos, font_for, hiword, loword, system_uses_dark_mode, wide, work_area_at,
+};
 use crate::win32::window_class::{self, WindowClass};
 use crate::win32::window_state;
 
@@ -39,6 +41,8 @@ const CLASS_NAME: PCWSTR = w!("PlinthMessageDialog");
 /// First control id assigned to action buttons (`100 + index`), staying well
 /// above `IDOK` (1) and `IDCANCEL` (2) so Esc can never collide with a button.
 const ID_BUTTON_BASE: usize = 100;
+const ID_OPTION_BASE: usize = 1000;
+const OPTION_HEIGHT: i32 = 28;
 const MIN_CLIENT_WIDTH: i32 = 360;
 const MAX_CLIENT_WIDTH: i32 = 480;
 const HEADING_BODY_GAP: i32 = 10;
@@ -66,6 +70,7 @@ struct DialogLayout {
     client: (i32, i32),
     heading_rect: RECT,
     body_rect: RECT,
+    options: Vec<(i32, i32, i32, i32)>,
     command_bar_top: i32,
     buttons: Vec<(i32, i32, i32, i32)>,
 }
@@ -82,6 +87,7 @@ struct MessageDialogState {
     default_button: usize,
     cancel_button: Option<usize>,
     button_count: usize,
+    checked: Vec<bool>,
     result: Option<usize>,
 }
 
@@ -109,8 +115,39 @@ struct PaintSnapshot {
 /// Shows a modal Plinth message dialog and returns the clicked button's index,
 /// `cancel_button` on Escape / close, or `Err(())` if creating the window failed.
 pub(crate) fn show(request: MessageDialogRequest<'_>) -> Result<Option<usize>, ()> {
+    show_dialog(request, &[]).map(|(button, _)| button)
+}
+
+/// A standalone choice before the event loop starts. Options start unchecked.
+/// Escape, close and failure discard the entire answer.
+pub fn choose_with_options<const N: usize>(
+    title: &str,
+    heading: &str,
+    text: &str,
+    buttons: &[&str],
+    options: [&str; N],
+) -> Option<(usize, [bool; N])> {
+    let request = MessageDialogRequest {
+        title,
+        heading,
+        text,
+        buttons,
+        default_button: 0,
+        cancel_button: None,
+        dark: system_uses_dark_mode(),
+        owner: None,
+        center_over: None,
+    };
+    let (button, checked) = show_dialog(request, &options).ok()?;
+    Some((button?, checked.try_into().ok()?))
+}
+
+fn show_dialog(
+    request: MessageDialogRequest<'_>,
+    options: &[&str],
+) -> Result<(Option<usize>, Vec<bool>), ()> {
     if request.buttons.is_empty() {
-        return Ok(None);
+        return Ok((None, Vec::new()));
     }
     ensure_class()?;
     let owner = request.owner.unwrap_or_default();
@@ -147,7 +184,14 @@ pub(crate) fn show(request: MessageDialogRequest<'_>) -> Result<Option<usize>, (
         let content_width = (client_width - 2 * margin).max(1);
         let heading_h = measure_wrapped_height(heading_font, &mut heading_wide, content_width);
         let raw_body_h = measure_wrapped_height(chrome.font, &mut text_wide, content_width);
-        let base_layout = place_layout(client_width, heading_h, 0, &button_widths, dpi);
+        let base_layout = place_layout(
+            client_width,
+            heading_h,
+            0,
+            &button_widths,
+            options.len(),
+            dpi,
+        );
         let extra_body_gap = if heading_h > 0 && raw_body_h > 0 {
             chrome.s(HEADING_BODY_GAP)
         } else {
@@ -156,7 +200,14 @@ pub(crate) fn show(request: MessageDialogRequest<'_>) -> Result<Option<usize>, (
         let max_body_h =
             (work.height - nonclient.1 - base_layout.client.1 - extra_body_gap).max(chrome.s(40));
         let body_h = raw_body_h.min(max_body_h);
-        let layout = place_layout(client_width, heading_h, body_h, &button_widths, dpi);
+        let layout = place_layout(
+            client_width,
+            heading_h,
+            body_h,
+            &button_widths,
+            options.len(),
+            dpi,
+        );
 
         let mut state = Box::new(MessageDialogState {
             owner,
@@ -170,6 +221,7 @@ pub(crate) fn show(request: MessageDialogRequest<'_>) -> Result<Option<usize>, (
             default_button,
             cancel_button: request.cancel_button,
             button_count: request.buttons.len(),
+            checked: vec![false; options.len()],
             result: request.cancel_button,
         });
         let Some(window) = dialog::create_frame(
@@ -184,6 +236,20 @@ pub(crate) fn show(request: MessageDialogRequest<'_>) -> Result<Option<usize>, (
         };
         let mut button_hwnds = Vec::with_capacity(request.buttons.len());
         let tab = WS_TABSTOP.0;
+        for (index, (&label, &bounds)) in options.iter().zip(&layout.options).enumerate() {
+            let _ = dialog::control(
+                state.chrome.font,
+                window,
+                ControlSpec {
+                    class: w!("Button"),
+                    text: label,
+                    style: BS_AUTOCHECKBOX as u32 | tab,
+                    ex_style: WINDOW_EX_STYLE(0),
+                    bounds,
+                    id: ID_OPTION_BASE + index,
+                },
+            );
+        }
         for (index, (&label, &(bx, by, bw, bh))) in
             request.buttons.iter().zip(&layout.buttons).enumerate()
         {
@@ -212,7 +278,7 @@ pub(crate) fn show(request: MessageDialogRequest<'_>) -> Result<Option<usize>, (
             let _ = SetFocus(Some(default_hwnd));
         }
         dialog::run_modal(owner, window);
-        Ok(state.result)
+        Ok((state.result, std::mem::take(&mut state.checked)))
     }
 }
 
@@ -253,6 +319,7 @@ fn place_layout(
     heading_h: i32,
     body_h: i32,
     button_widths: &[i32],
+    option_count: usize,
     dpi: u32,
 ) -> DialogLayout {
     let margin = scale_px(DIALOG_MARGIN, dpi);
@@ -286,7 +353,17 @@ fn place_layout(
         bottom: body_bottom,
     };
 
-    let command_bar_top = body_bottom + margin;
+    let option_h = scale_px(OPTION_HEIGHT, dpi);
+    let mut option_top = body_bottom;
+    let mut options = Vec::with_capacity(option_count);
+    if option_count > 0 {
+        option_top += heading_gap;
+        for _ in 0..option_count {
+            options.push((margin, option_top, client_width - 2 * margin, option_h));
+            option_top += option_h;
+        }
+    }
+    let command_bar_top = option_top + margin;
     let buttons_row_w =
         button_widths.iter().sum::<i32>() + gap * button_widths.len().saturating_sub(1) as i32;
     let mut x = (client_width - margin - buttons_row_w).max(margin);
@@ -301,6 +378,7 @@ fn place_layout(
         client: (client_width, command_bar_top + bar_h),
         heading_rect,
         body_rect,
+        options,
         command_bar_top,
         buttons,
     }
@@ -542,13 +620,19 @@ unsafe extern "system" fn wndproc(
             // SAFETY: fallback if window state was already detached.
             unsafe { DefWindowProcW(window, message, wparam, lparam) }
         }
-        WM_CTLCOLORBTN => {
+        WM_CTLCOLORBTN | WM_CTLCOLORSTATIC => {
+            // SAFETY: lparam identifies the control requesting its colors.
+            let id = unsafe { GetDlgCtrlID(HWND(lparam.0 as *mut _)) } as usize;
             // SAFETY: non-reentrant state borrow on the UI thread.
             if let Some(brush) = unsafe {
                 window_state::with_state::<MessageDialogState, _>(window, |state| {
-                    state
-                        .chrome
-                        .control_color_for(message, wparam, lparam, false, true)
+                    state.chrome.control_color_for(
+                        message,
+                        wparam,
+                        lparam,
+                        false,
+                        id < ID_OPTION_BASE,
+                    )
                 })
             }
             .flatten()
@@ -593,6 +677,22 @@ unsafe extern "system" fn wndproc(
         WM_COMMAND => {
             let id = loword(wparam.0 as isize) as usize;
             let notification = hiword(wparam.0 as isize) as u16;
+            if let Some(index) = id.checked_sub(ID_OPTION_BASE)
+                && notification as u32 == BN_CLICKED
+                && lparam.0 != 0
+            {
+                // SAFETY: read the notifying checkbox before borrowing the dialog state.
+                unsafe {
+                    let checked =
+                        SendMessageW(HWND(lparam.0 as *mut _), BM_GETCHECK, None, None).0 == 1;
+                    window_state::with_state::<MessageDialogState, _>(window, |state| {
+                        if let Some(value) = state.checked.get_mut(index) {
+                            *value = checked;
+                        }
+                    });
+                }
+                return LRESULT(0);
+            }
             // SAFETY: non-reentrant state borrow on the UI thread.
             let close_target = unsafe {
                 window_state::with_state::<MessageDialogState, _>(window, |state| {
@@ -664,7 +764,7 @@ mod tests {
 
     #[test]
     fn layout_right_aligns_buttons_in_command_bar() {
-        let layout = place_layout(400, 24, 40, &[100, 96], 96);
+        let layout = place_layout(400, 24, 40, &[100, 96], 0, 96);
         assert_eq!(
             layout.heading_rect,
             RECT {
@@ -695,6 +795,21 @@ mod tests {
                 (400 - 16 - 96, 90 + 16 + 14, 96, BUTTON_HEIGHT),
             ]
         );
+    }
+
+    #[test]
+    fn options_fit_between_body_and_command_bar_at_each_scale() {
+        for dpi in [96, 144, 192] {
+            let layout = place_layout(600, 32, 80, &[100, 96], 2, dpi);
+            let [first, last] = layout.options.as_slice() else {
+                panic!()
+            };
+            assert!(first.1 > layout.body_rect.bottom);
+            assert_eq!(first.1 + first.3, last.1);
+            assert!(last.1 + last.3 < layout.command_bar_top);
+            assert_eq!(first.0 + first.2, layout.body_rect.right);
+            assert_eq!(button_choice(ID_OPTION_BASE, 0, 2, None), None);
+        }
     }
 
     #[test]

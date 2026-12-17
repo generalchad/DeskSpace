@@ -77,6 +77,13 @@ only prints what it would do. Never run a copy with the real steps in place.
 
 ## 3. The app's own diagnostics
 
+For a welcome check, `./scripts/dev.ps1` opts the scratch profile into
+welcome with `--welcome` when the file is missing. A plain `--config` launch
+stays unattended. For another run use a new unused path with
+`plinth.exe --config <unused-path> --welcome`. Choose a new directory too
+to isolate storage. Use a plain launch in a disposable Windows profile for
+the actual sign-in entry. Explicit configs never write it.
+
 - `--debug` opens the debug window: a live log console, the model, config,
   windows, monitors, hooks, and simulators for Windows events (ROADMAP D14). Prefer it to adding temporary logging.
 - `-v` and `-vv` (or `RUST_LOG`) raise the console log level. The debug window

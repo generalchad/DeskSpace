@@ -1,4 +1,4 @@
-use plinth_core::animation::Animations;
+use plinth_core::animation::{Animations, Effect, EffectChoice};
 use plinth_core::lenient::known_or_default;
 use plinth_core::source::LensTitle;
 use plinth_core::theme::RECENT_COLORS_LIMIT;
@@ -185,6 +185,18 @@ impl Default for NewLens {
     }
 }
 
+impl NewLens {
+    pub fn folder_view(&self, path: std::path::PathBuf) -> plinth_core::FolderView {
+        plinth_core::FolderView {
+            path,
+            title: self.title,
+            show_hidden: self.show_hidden,
+            resize_to_fit: self.resize_to_fit,
+            ..plinth_core::FolderView::default()
+        }
+    }
+}
+
 /// Whether Plinth may download an icon set, and whether it has asked yet.
 /// `Ask` is the default, so no download happens before the user agrees.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -293,6 +305,19 @@ impl Default for Config {
 impl Config {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Only a missing profile gets the new look. Serde also uses Default for
+    /// partial profiles, older themes and backups, which must keep their look.
+    pub fn fresh_install() -> Self {
+        let mut config = Self::new();
+        config.theme.auto_hide_scroll_bar = true;
+        let window = &mut config.window;
+        window.new_space_width = 320;
+        window.new_space_height = 200;
+        window.new_space_fold.compact = true;
+        window.animations.startup_exit.effect = EffectChoice::Effect(Effect::Fade);
+        config
     }
 
     /// Whether this file was written by a newer Plinth. Saving it would drop

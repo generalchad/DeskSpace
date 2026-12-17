@@ -9,9 +9,14 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- Choose whether to keep your desktop layout or start with an Apps space and a live Downloads lens. The welcome window offers startup and update checks as separate opt-ins.
+
 - Search Settings with **Ctrl+F**. Type a setting or choice, then click a result or use the arrow keys and Enter to jump to it.
 
 ### Changed
+
+- Fresh profiles start with larger spaces, compact folded bars, scroll bars that hide when idle, and a fade when spaces appear or disappear. Folding still rolls. Existing profiles keep their settings.
+- Plinth leaves desktop files in place on first launch. Removing your last space now leaves the layout empty after a restart.
 
 - Moved shared space and lens controls into **All spaces**. Choose **Folding** for compact bars and hover opening, or **Animations** for effects. Each space can customize either independently of its appearance. Saved folding choices carry over.
 
