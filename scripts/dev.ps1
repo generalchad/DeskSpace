@@ -17,6 +17,11 @@
     Debug build, scratch config, desktop items left in place.
 
 .EXAMPLE
+    ./scripts/dev.ps1 -Isolated
+    Try welcome in a new, separate scratch folder. The printed path remains
+    available for testing a restart with --config.
+
+.EXAMPLE
     ./scripts/dev.ps1 -Fresh -OnTop -Settings
     Start from an empty scratch config, spaces above other windows, settings open.
 
@@ -54,6 +59,8 @@ param(
     [switch]$Release,
     # Delete the scratch configuration before running.
     [switch]$Fresh,
+    # Use a new scratch directory without clearing the usual dev profile.
+    [switch]$Isolated,
     # Use the real configuration (%APPDATA%) instead of the scratch one.
     [switch]$RealConfig,
     # Keep spaces above other windows so they are visible over your editor.
@@ -83,7 +90,7 @@ $ErrorActionPreference = 'Stop'
 # Accept switches written the app's way, and app flags written PowerShell's
 # way, so `--OnTop` and `--Debug` work as `-OnTop` and `--debug` do. Done
 # first, because switches such as -Release and -Check change the build.
-$scriptSwitches = 'Release', 'Fresh', 'RealConfig', 'OnTop', 'Settings', 'NoIcons', 'Check', 'Changed', 'NoRun'
+$scriptSwitches = 'Release', 'Fresh', 'Isolated', 'RealConfig', 'OnTop', 'Settings', 'NoIcons', 'Check', 'Changed', 'NoRun'
 $passThrough = @()
 foreach ($arg in $AppArgs) {
     if ($arg -eq '--') { continue }
@@ -108,7 +115,11 @@ if ($PSBoundParameters.ContainsKey('Debug') -and $passThrough -notcontains '--de
 $root = Split-Path -Parent $PSScriptRoot
 $profileDir = if ($Release) { 'release' } else { 'debug' }
 $exe = Join-Path $root "target\$profileDir\plinth.exe"
-$scratchDir = Join-Path $env:TEMP 'plinth-dev'
+if ($Isolated -and ($Fresh -or $RealConfig)) {
+    throw 'Use -Isolated on its own without -Fresh or -RealConfig.'
+}
+$scratchName = if ($Isolated) { 'plinth-dev-' + [guid]::NewGuid().ToString('N') } else { 'plinth-dev' }
+$scratchDir = Join-Path $env:TEMP $scratchName
 $scratchConfig = Join-Path $scratchDir 'plinth.toml'
 
 function Invoke-Cargo {
