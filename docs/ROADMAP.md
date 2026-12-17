@@ -1951,6 +1951,19 @@ worker. Keep transport thin in `plinth-update` and avoid Win32 mocks in
 `plinth-platform`. The implementation and verification steps are in
 `TASKS.md` sections P, B, D and O.
 
+### After first launch (2026-12-17)
+
+With D56 built, finish Settings isolation (P60b–P60c) and ensure automatic
+updates respect changed preferences (P64a–P64b, P65). Verify takeover on
+both Windows versions while this work proceeds. O12 coordinates the clean
+profile checks in section V. Measure tabbed views and pickers (B58a, B49)
+and attribute idle wake-ups before tuning the app (O11).
+
+Finish M2's stored-file watch (C60a–C60c). Build assisted organization
+(C61a–C61f) once the cleanup decisions, matching and snapshots are ready.
+Then return to M5's Quick-hide gesture (C36e), icon tint (C39) and wallpaper
+tint (C50). See [the task order](TASKS.md#tasks) for independent work.
+
 ## 5. Milestones
 
 Milestones are ordered by dependency. Each item is marked **[done]**,
@@ -1982,10 +1995,10 @@ desktop takeover (D7, D8), non-file shell drags (F-50), and the right
 drag's G5a-G5c (check pending).
 
 Remaining:
-1. **Watch stored files.** Only the Desktop folder is watched; a change to a
-   stored file made outside Plinth is noticed only by an item action or at
-   startup. Lenses will reuse the same watcher (M4 phase 2). No task covers
-   it yet; it is scoped with M4 phase 2.
+1. **Watch stored files (F-105, C60a–C60c).** Changes made outside Plinth
+   should reach the normal space without waiting for a restart. Reuse the
+   folder worker and item facts path. Keep the store private to Plinth and
+   preserve the refusal of lenses that resolve into it (D3).
 2. **[done]** **Sleep/wake z-order and takeover resilience.** `WM_POWERBROADCAST`
    (`PBT_APMRESUMEAUTOMATIC` / `PBT_APMRESUMESUSPEND`) on the controller
    re-anchors top-level spaces, shadows, and the takeover layer above
@@ -2194,9 +2207,9 @@ Remaining:
    visible items live as you type, complementing the Folder page's
    persistent glob filters (F-22) and Y1 global search.
 8. Auto desktop cleanup (F-103, D54). Reuse the file matching from C29b
-   and the snapshot from C27c. Before splitting into tasks, settle which
-   desktop entries count toward the offer, which are eligible to move,
-   and how to handle a destination that already has a lens.
+   and the snapshot from C27c. C61a records the outstanding decisions on
+   counting, move eligibility and existing lenses before implementation.
+   C61b–C61f cover preview, confirmation, moves, Undo and the welcome entry.
    - Check first launch with 10 and 11 items, then launch again. Check
      manual cleanup below the threshold and after declining the offer.
    - Preview images and documents together. Cancel before creating the
@@ -2343,9 +2356,8 @@ with a report and an undo.
 ## 6. Release mapping
 
 - **v0.2 "Take the desktop"** (v0.2.0-v0.2.4, section 4): M0, M1, and most
-  of M2 and M3, with takeover opt-in (D8, D9). The rest of M2 and M3 (the
-  stored-file watch, the desktop verbs) ships in a v0.2.x release or with
-  v0.3, as the maintainer decides. Undo (D11) landed after v0.2.4.
+  of M2 and M3, with takeover opt-in (D8, D9). Section 5 tracks remaining
+  work. Undo (D11) landed after v0.2.4.
 - **v0.3 "Lenses"** (v0.3.0-v0.3.2, section 4): M4, phases 0-5 (D18, amended
   2026-10-31). It also ships everything else built since v0.2.4: undo (D11),
   drawn shadows (D15), theme files (F-58), space icons (D16), the settings
@@ -2484,8 +2496,9 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Built; decided in D51; check pending (`TASKS.md` V: C58) |
 | F-101 | Per-space zoom: focused/hovered Ctrl+scroll across 16–256 px with toggleable Explorer-style view crossing and space-anchored zoom pop-up | M3 | Built; decided in D52; check pending (`TASKS.md` V: C59) |
 | F-102 | Filter tabs: a lens on the same folder showing only matching files (presets or custom patterns), merged as a tab or standing alone, marked with a magnifier | M6 | Built per D45; check pending (`TASKS.md` V: J15, J16) |
-| F-103 | Auto desktop cleanup on request, with a first-run offer, suggested folders and optional lenses | M7 | Planned (D54), after C29b and C27c |
+| F-103 | Auto desktop cleanup on request, with a first-run offer, suggested folders and optional lenses | M7 | Planned (D54, C61a–C61f). Depends on matching (C29b) and snapshots (C27c). |
 | F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. Cleanup follows F-103. |
+| F-105 | Refresh stored items after outside changes | M2 | Planned (D3, C60a–C60c). Startup refresh exists. |
 
 
 ## 8. Open questions

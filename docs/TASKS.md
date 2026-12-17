@@ -27,7 +27,7 @@ are collected in section V instead of blocking:
 - anything else not marked **[needs decision]**, "still to design", or in
   section D.
 
-**Recommended next order (2026-12-13).** The
+**Recommended next order (2026-12-17).** The
 [engineering priorities](ROADMAP.md#reliability-and-extensibility-across-milestones)
 explain the order. Skip a blocked task and take the next independent one.
 
@@ -37,13 +37,17 @@ explain the order. Skip a blocked task and take the next independent one.
    and P64a–P64b (testable update transitions and channel invalidation). P65
    (local `plinth-update` edge-case tests) is independent and ready for any
    contributor.
-2. **Wave 4 (measurement, platform decoupling, and M5).** Measure tabbed views
-   (B58a) and the pickers (B49), and investigate P52 when a live share is
-   available. Feed the P58–P60 seams into the reserved R20 design, pair with
-   O10 and R19 to reduce `plinth-platform`'s maintenance burden, and
-   continue M5's Quick-hide trigger (C36e) and tint work (C39 and C50)
-   alongside checks in Z and V. Keep the C21 shortcut checks in V and keep the
-   shared settings rows (D47) and pack loader (D46).
+2. **Check the desktop and measure performance.** With clean VMs take O12
+   alongside the Z and V checks, including C21. With a screen take B49 or
+   O11. B58a measures tabbed views. Investigate P52 when a live share is
+   available. Keep O10 alongside the reserved R19 and R20 designs.
+3. **Finish M2 and prepare cleanup.** Start with C60a for a small, testable
+   slice of the stored-file watch. C60b–C60c connect it. For cleanup,
+   C27b and C29b can proceed independently. C61a needs maintainer input
+   before C61b–C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
+4. **Continue M5.** Take C36e (Quick-hide gesture), C39 (icon tint) or
+   C50 (wallpaper tint) when the higher priorities are complete or blocked.
+   Keep using shared settings rows (D47) and the pack loader (D46).
 
 Section P's "Seniors only" list is for experienced contributors.
 
@@ -603,7 +607,83 @@ second shortcut writer. The drop side is `win32/drop_target.rs`
     here (replace this bullet).
   - Done when: the findings are recorded.
 
-## C. Features (ROADMAP M3, M5-M7)
+## C. Features (ROADMAP M2, M3, M5-M7)
+
+### Watch stored files (M2, F-105, D3)
+
+- [ ] **C60a (junior, app). Select the stored items to refresh.**
+  In `app/facts.rs` factor the selection in `fact_requests` so the startup
+  path can still request every normal item and a caller can request just
+  items owned by `ItemStore::contains`. Use the existing item ids and
+  paths. Test a mixed space, another space sharing the same store, a
+  sibling directory with a similar name, an empty space and a lens.
+  Keep startup behavior unchanged. No IO in the selection.
+- [ ] **C60b (senior, platform and app). Watch the managed directory.**
+  After C60a. Trace `WatchKey` in `input.rs`, `App::desired_watches`,
+  `sync_watches` and `win32/folder_watch/`. Give the managed directory
+  its own watch identity. Only that identity may watch the exact store
+  root, with no lens builder or subtree listing. Preserve the handle-based
+  checks for lenses and junctions in `folder.rs`. Route settled changes
+  through `Event::FolderChanged` to C60a's reads on the fact worker.
+  Transport the original path with each id in `FactBatch` and reject
+  stale results before any removal. Never treat an unavailable directory
+  as proof of deletion.
+  Test a missing directory created later, burst coalescing, retry and
+  shutdown with the worker fixtures. Check a lens still cannot follow
+  a junction into storage. No polling, file moves or adoption of new files.
+- [ ] **C60c (senior, app). Reconcile a late store refresh.** After C60b.
+  Exercise `apply_item_facts`, `remove_gone` and icon invalidation with
+  delayed worker results. Verify C60b rejects results after rename,
+  move or Undo. Keep unreadable
+  items and prune only confirmed missing files. Test new shortcut targets,
+  an open undo entry and a refresh during Settings preview. Assert repaint,
+  tray and save effects. **[needs human]** In isolated storage change a
+  test shortcut in Explorer and verify its icon and target refresh. Verify
+  the same behavior with takeover off. Use only disposable test items.
+
+### Assisted desktop organization (M7, F-103, D54, D56)
+
+These tasks cover a single reviewed operation. Keep incoming rules (C29)
+and shared-device cleanup separate. C61b–C61f wait for C61a.
+
+- [ ] **C61a (maintainer, needs decision). Settle the cleanup scope.**
+  **[needs decision]** Record in D54 which items count toward the offer,
+  which can move, and how to handle an existing destination lens. Cover
+  public, hidden, virtual, already grouped and redirected items. Decide
+  the manual entry point and when to show the offer within welcome.
+  Add concrete examples to the tasks below before handing them off.
+- [ ] **C61b (junior, core). Produce a review plan.** After C61a and C29b.
+  Reuse the matcher with supplied desktop entries and destination paths.
+  Group proposed paths by destination and keep the original path for
+  confirmation. Test pictures, documents, unmatched files, duplicates,
+  exclusions and existing lenses. No disk access or side effects.
+- [ ] **C61c (junior, platform). Resolve cleanup destinations.** After
+  C61a. Follow `downloads_directory` and `known_folder` in
+  `win32/desktop_items.rs`. Resolve known folders without creating them.
+  Test redirected paths, unavailable destinations and a missing subfolder
+  with supplied results. Never guess a path from the user's name.
+  Exercise the public entry points in the tests without writing user files.
+- [ ] **C61d (senior, app and platform). Build read-only review.** After
+  C61b and C61c. Keep selection in the app and render it with the native
+  dialog controls. Show source, full destination, file selection and
+  optional lens per group. Test deselection, empty plans, close and Cancel.
+  All leave the filesystem, layout and rules unchanged. Wire the manual
+  entry as a preview with Close as its only action until C61e.
+- [ ] **C61e (senior, app). Execute and undo confirmed selections.**
+  After C61d and C27c. Add explicit confirmation to manual review.
+  Use the snapshot path, no-replace moves and
+  `app/undo/files.rs`. Stop before any change if the snapshot fails.
+  Recheck sources and destinations, skip conflicts and report failures.
+  Record successful moves and newly created lenses in one Undo entry.
+  Test cancellation, a collision after preview, partial success, failure
+  creating a lens and a blocked return path. Use scratch files only.
+- [ ] **C61f (app, needs human). Connect welcome and manual cleanup.**
+  After C61e. Reuse manual review from welcome. In `bootstrap.rs`
+  use the missing-profile decision, independent of saved space count.
+  Test first launch with 10 and 11 eligible items, decline by default,
+  dismissal, restart, upgrade and manual use below the threshold.
+  **[needs human]** Verify D54's mixed-file scenario in the M7 checklist
+  on a disposable desktop. Add the reviewed workflow to the README.
 
 - [ ] **C6. More item presets (F-48).** Design in `ROADMAP.md` D47. Scope decided
   by the maintainer, 2026-10-29 & 2026-12-07: sharing is C10's theme files, so
@@ -1950,6 +2030,22 @@ backdrop window, never a Windows setting. A check whose branch this
 machine's settings do not select (Transparency effects on or off, a 150 %
 monitor) is reported as **not covered**, never passed.
 
+- [ ] **O11 (measurement). Attribute idle wake-ups.** Start with
+  `scripts/onscreen/idle.ps1` and its instructions. Use a quiet machine
+  without a running dev build. Record OS, build, sample length, CPU,
+  switches per second and busiest thread names and ids. Repeat to check
+  variance. Compare with the 2026-11-23 baseline of 0.0478% CPU and
+  28.17 switches/s against a 5/s target. Use thread stacks to distinguish
+  app timers and workers from system activity. Record findings and an
+  evidence-based follow-up task before changing code or thresholds.
+- [ ] **O12 (verification, needs human). Check the fresh desktop.**
+  **[needs human]** Run section V's Welcome, Fresh appearance and Takeover
+  default rows on clean Windows 10 and 11 x64 VMs, then test an upgrade
+  with takeover disabled. Use the installed build for the Run entry.
+  Record version, DPI, pass or failure by row and uncovered branches.
+  Follow section V for partial passes. File a focused reproduction for
+  any duplicate or missing icons, lost taskbar clicks or failed restoration.
+
 - [ ] **O10. Keep a short Windows regression pass for R19 and R20.**
   Map existing `window_state.rs` tests and the smoke and shadow scripts
   to the checks below. Add only missing observable assertions to the
@@ -2283,7 +2379,6 @@ refreshed.
 - After Burn's masks and marks were trimmed (2026-11-15), the flames' CPU shading is what is left: about 0.6 ms a frame for a 1200 x 900 space, one `fire()` call per pixel, which multiplies with every space burning at once. Suggested task: shade the flames on the GPU, or a frame ahead on a worker thread as B50 plans for icons.
 - `prune_missing` (`app/files.rs`) still reads every item of a space on the UI thread after an item action (a shell menu command, a drag out, a cut that was pasted elsewhere, a drop onto a lens), and `drag_item_out` calls `Path::exists` on the dragged items. A space that lists files on a share that has stopped answering stalls for seconds per such item then (P52's family); startup no longer does. Suggested task: send these through the icon worker as startup's check goes (`App::request_item_facts`), once it is decided that an item may stay listed for a moment after its file went.
 - An item whose drive or share cannot be reached draws like any other, with a generic icon (2026-11-16, ROADMAP D3). Suggested task: decide whether it should look offline (dimmed, or a badge), and say so in its info tip.
-- Idle wake-ups (`scripts/onscreen/idle.ps1`, O5 first run 2026-11-23): idle CPU passed at 0.0478 % (31.3 ms over 65.34 s, limit 0.1 %), while wake-ups failed at 28.17/s (limit 5/s); busiest thread was `unnamed (plinth/12)` at 16.14/s (followed by `unnamed (plinth/33)` at 5.81/s, `unnamed (plinth/13)` at 2.95/s, `plinth-icons` at 1.61/s, `plinth-folder-watch` at 1.31/s; `main` was 0.00/s). Suggested task: inspect what wakes those threads (threadpool/DWM/COM vs. our own waits) and either cut the idle wake-ups or tune O5's threshold.
 - `icon_scale` and `space_scale` (`app/view/look.rs`, found 2026-12-01) take the desktop's icon size from `GetViewModeAndIconSize` as physical pixels. In an Explorer window at 125 % the view's icon size is a 96-DPI one: 96 draws an icon of about 120 px. If the desktop's view counts the same way, Match Explorer draws 48 px icons beside Explorer's 60 px at 125 %; not seen on the desktop itself. Suggested task: compare the two at 125 %, and scale the size if they differ.
 - `win32_shield_keeps_spaces_above_rising_desktop_and_releases_cleanly` (`win32/space_window/zorder.rs`, found 2026-12-02) fails every run on the maintainer's machine at `pos1(shadow) < pos1(app)`, at `2e16223` too, while a debug Plinth was running. It makes real top-level windows, so the desktop's own z-order may be what it sees. Suggested task: rerun it with no Plinth running; if it still fails, scope its z-order reading to its own windows as `647f727` did for the mock shield test. On 2026-12-11 it failed once in a full workspace run on an agent's machine, then passed three runs alone and the next full run, so it is intermittent rather than constant.
 - Hide from screen capture's reach (`win32/screen_capture.rs`, found 2026-12-12 in C25d): only a space, its shadow, and its animation overlays leave captures (D34), so a capture still shows the windows it opens that are not its own: the drag ghost and the shell's drag image of a drag from it, an item's info tip, the zoom pop-up with its title, the alignment guides while it moves, and its menus. Suggested task: decide which follow the space they come from; the ghost, the tip, the zoom pop-up, and the guides are runtime-wide, so each needs the space that opened it.
