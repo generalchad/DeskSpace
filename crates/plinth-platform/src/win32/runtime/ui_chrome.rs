@@ -588,6 +588,15 @@ impl Ui {
         }
     }
 
+    /// Shows a notification from the tray icon that never takes focus.
+    /// Windows may hold it quietly in the notification center.
+    pub fn notify(&mut self, title: &str, body: &str) {
+        let controller = with_runtime(|runtime| runtime.controller);
+        if let Some(controller) = controller {
+            tray::notify(controller, title, body);
+        }
+    }
+
     /// Updates the tray, Settings, and Debug window icons to `icon`.
     pub fn set_app_icon(&mut self, icon: plinth_core::AppIcon) {
         let Some((controller, tooltip, settings, debug)) = with_runtime(|runtime| {

@@ -27,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     RI_KEY_BREAK, SetTimer, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
 };
 
-use crate::win32::{desktop_icons, desktop_shell, messages, space_window, system};
+use crate::win32::{desktop_icons, desktop_shell, messages, restack_guard, space_window, system};
 
 /// HID generic desktop / keyboard usage pair for `RegisterRawInputDevices`.
 /// https://learn.microsoft.com/en-us/windows-hardware/drivers/hid/top-level-collections-opened-by-windows-for-system-use
@@ -235,7 +235,7 @@ pub(crate) fn on_raw_input(lparam: LPARAM) {
     if !chord || system::user_is_presenting() || is_remote_desktop_foreground() {
         return;
     }
-    if space_window::shield_for_show_desktop() {
+    if restack_guard::react(space_window::shield_for_show_desktop) {
         arm_settle();
     }
 }
@@ -268,7 +268,7 @@ pub(crate) fn schedule_reanchor() {
 /// Handles `messages::REANCHOR_DESKTOP` on the controller window.
 pub(crate) fn on_reanchor_message() {
     WATCH.with_borrow_mut(|state| state.pending = false);
-    space_window::reanchor_desktop_stack();
+    restack_guard::react(space_window::reanchor_desktop_stack);
 }
 
 /// Re-anchors top-level spaces, shadows, and the takeover layer after the
@@ -428,7 +428,7 @@ unsafe extern "system" fn win_event_proc(
     }
     match event {
         EVENT_SYSTEM_FOREGROUND => {
-            space_window::reanchor_desktop_stack();
+            restack_guard::react(space_window::reanchor_desktop_stack);
             if !hwnd.is_invalid() && desktop_shell::is_desktop_window(hwnd) {
                 desktop_icons::rehide_if_active();
             }
@@ -440,14 +440,14 @@ unsafe extern "system" fn win_event_proc(
             if id_object == OBJID_WINDOW.0
                 && (hwnd.is_invalid() || is_desktop_root || desktop_shell::is_desktop_window(hwnd))
             {
-                space_window::reanchor_desktop_stack();
+                restack_guard::react(space_window::reanchor_desktop_stack);
                 arm_settle();
             }
         }
         EVENT_SYSTEM_MINIMIZESTART | EVENT_SYSTEM_MINIMIZEEND | EVENT_SYSTEM_DESKTOPSWITCH => {
             let pending = WATCH.with_borrow(|state| state.pending);
             if !pending {
-                space_window::reanchor_desktop_stack();
+                restack_guard::react(space_window::reanchor_desktop_stack);
             }
             schedule_reanchor();
         }
@@ -468,7 +468,7 @@ unsafe extern "system" fn on_settle_timer(_hwnd: HWND, _msg: u32, id: usize, _ti
         state.controller?;
         state.schedule.advance()
     });
-    space_window::reanchor_desktop_stack();
+    restack_guard::react(space_window::reanchor_desktop_stack);
     if let Some(delay) = next {
         // SAFETY: windowless timer owned by this thread.
         let new_timer = unsafe { SetTimer(None, 0, delay, Some(on_settle_timer)) };

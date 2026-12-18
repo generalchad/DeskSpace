@@ -24,12 +24,12 @@ use windows::core::{PCWSTR, w};
 
 use crate::error::PlatformError;
 use crate::input::{Event, TrayEvent, Verb};
-use crate::win32::system::{hiword, loword, wide};
+use crate::win32::system::{foreground_app_name, hiword, loword, wide};
 use crate::win32::tray;
 use crate::win32::window_class::{self, WindowClass};
 use crate::win32::{
     desktop_icons, desktop_watch, keyboard, messages, outside_click, runtime, shell_items,
-    verb_signal, wallpaper,
+    space_window, verb_signal, wallpaper,
 };
 
 pub(crate) const CLASS_NAME: PCWSTR = w!("PlinthController");
@@ -222,6 +222,14 @@ unsafe extern "system" fn wndproc(
                 desktop_watch::on_reanchor_message();
                 LRESULT(0)
             }
+            messages::RESTACK_PAUSED => {
+                space_window::release_show_desktop_shield();
+                runtime::dispatch(Event::RestackPaused {
+                    foreground_app: foreground_app_name(),
+                    paused_for: plinth_core::restack::RESTACK_PAUSE,
+                });
+                LRESULT(0)
+            }
             WM_COPYDATA => verb_signal::on_copy_data(wparam, lparam),
             WM_INPUT => {
                 desktop_watch::on_raw_input(lparam);
@@ -333,6 +341,7 @@ mod tests {
         assert_eq!(event(messages::SELECTION_KEY, usize::MAX, 0), None);
         assert_eq!(event(messages::OUTSIDE_PROBE, 0, 0), None);
         assert_eq!(event(messages::REANCHOR_DESKTOP, 0, 0), None);
+        assert_eq!(event(messages::RESTACK_PAUSED, 0, 0), None);
         assert_eq!(
             event(WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC as usize, 0),
             None

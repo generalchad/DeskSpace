@@ -18,6 +18,7 @@ pub mod layout;
 pub mod lenient;
 pub mod lens_build;
 pub mod placement;
+pub mod restack;
 pub mod snap;
 pub mod source;
 pub mod space;

@@ -39,6 +39,7 @@ mod persist;
 mod pointer;
 mod privacy;
 mod rename;
+mod restack_notice;
 mod seasonal;
 mod selection;
 mod settings_backup;
@@ -277,6 +278,9 @@ pub struct App {
     /// The message each space shows on its notice bar until `Timer::Notice`
     /// clears it. Session-only.
     notices: HashMap<SpaceId, String>,
+    /// Whether the tray notification that re-stacking paused has been shown
+    /// this session. Session-only.
+    restack_notice_shown: bool,
     /// Current hide mode for spaces and loose desktop icons (`app/visibility.rs`).
     hide_mode: visibility::HideMode,
     /// Temporary Peek overlay session state (`app/visibility.rs`, D32).
@@ -347,6 +351,7 @@ impl App {
             onedrive_lenses: HashSet::new(),
             pending_new_lenses: HashSet::new(),
             notices: HashMap::new(),
+            restack_notice_shown: false,
             hide_mode: if hidden {
                 visibility::HideMode::SpacesOnly
             } else {
@@ -726,6 +731,10 @@ impl EventHandler for App {
             }
             Event::WallpaperChanged => self.on_wallpaper_changed(ui),
             Event::TimeChanged => self.sync_seasonal_icon(ui),
+            Event::RestackPaused {
+                foreground_app,
+                paused_for,
+            } => self.on_restack_paused(ui, foreground_app.as_deref(), paused_for),
             Event::CloseRequested => self.on_close_requested(ui),
         }
         // Item facts the worker read are applied here, after whichever event

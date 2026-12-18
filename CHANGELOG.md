@@ -30,6 +30,8 @@ Notable changes to Plinth, newest first. The format follows
 
 - Keep spaces in place while using Win+D or the taskbar’s Show Desktop button, let Explorer restore your windows on the second press, and open single-item Properties above its space.
 
+- Stop spaces flickering when another app, such as a fullscreen game, keeps moving windows over the desktop. Plinth stops moving its spaces back for 30 seconds and tells you once per session in a notification that never takes focus.
+
 - Restore transparent edges on desktop menu icons that Explorer supplies with an opaque black background.
 
 - With desktop takeover on, Plinth's desktop menu no longer repeats its commands in the Explorer section.

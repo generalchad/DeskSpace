@@ -7,9 +7,9 @@ use plinth_core::AppIcon;
 use plinth_core::geometry::Rect;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION,
-    NOTIFYICON_VERSION_4, NOTIFYICONDATAW, NOTIFYICONIDENTIFIER, Shell_NotifyIconGetRect,
-    Shell_NotifyIconW,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_INFO, NIIF_RESPECT_QUIET_TIME,
+    NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NOTIFYICON_VERSION_4, NOTIFYICONDATAW,
+    NOTIFYICONIDENTIFIER, Shell_NotifyIconGetRect, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DestroyIcon, FindWindowExW, FindWindowW, GetSystemMetrics, GetWindowRect, HICON,
@@ -59,6 +59,14 @@ fn replace_owned_icon(next: Option<HICON>) {
     }
 }
 
+/// Copies as much of `text` as fits before the terminating zero of a fixed
+/// UTF-16 field.
+fn copy_wide<const N: usize>(target: &mut [u16; N], text: &str) {
+    for (slot, unit) in target.iter_mut().take(N - 1).zip(text.encode_utf16()) {
+        *slot = unit;
+    }
+}
+
 fn data(window: HWND, tooltip: &str, icon: HICON) -> NOTIFYICONDATAW {
     let mut data = NOTIFYICONDATAW {
         cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
@@ -69,9 +77,7 @@ fn data(window: HWND, tooltip: &str, icon: HICON) -> NOTIFYICONDATAW {
         hIcon: icon,
         ..Default::default()
     };
-    for (slot, unit) in data.szTip.iter_mut().zip(tooltip.encode_utf16().take(127)) {
-        *slot = unit;
-    }
+    copy_wide(&mut data.szTip, tooltip);
     data
 }
 
@@ -116,6 +122,28 @@ pub(crate) fn set_tooltip(window: HWND, tooltip: &str) {
     // SAFETY: `data` is fully initialised.
     unsafe {
         let _ = Shell_NotifyIconW(NIM_MODIFY, &data);
+    }
+}
+
+/// Shows a notification from the tray icon. It never takes focus, and
+/// `NIIF_RESPECT_QUIET_TIME` lets Windows hold it quietly during Do Not
+/// Disturb or while a fullscreen app is on.
+/// https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-notifyicondataw
+pub(crate) fn notify(window: HWND, title: &str, body: &str) {
+    let mut data = NOTIFYICONDATAW {
+        cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: window,
+        uID: TRAY_ID,
+        uFlags: NIF_INFO,
+        dwInfoFlags: NIIF_INFO | NIIF_RESPECT_QUIET_TIME,
+        ..Default::default()
+    };
+    copy_wide(&mut data.szInfoTitle, title);
+    copy_wide(&mut data.szInfo, body);
+    // SAFETY: `data` is a fully initialised NOTIFYICONDATAW for our window.
+    let shown = unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) }.as_bool();
+    if !shown {
+        tracing::debug!("could not show the tray notification");
     }
 }
 

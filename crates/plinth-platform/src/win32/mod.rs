@@ -53,6 +53,7 @@ pub(crate) mod onedrive;
 mod outside_click;
 mod overlay;
 mod press_trace;
+pub(crate) mod restack_guard;
 mod runtime;
 mod screen_capture;
 mod settings_window;

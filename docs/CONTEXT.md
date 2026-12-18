@@ -940,6 +940,16 @@ one arm in `App::on_event`, whose match is exhaustive.
   layer below taskbars and above Explorer. The taskbar button can raise
   the desktop before the foreground event, so both routes allow 120 ms
   for focus to catch up. Losing the shell releases the shield.
+  `restack_guard` is a circuit breaker on those reactions. Each one runs
+  through `restack_guard::react`, which counts the z-order batches it applies
+  (`RestackLimiter` in `plinth-core/src/restack.rs` holds the limits). A
+  program that keeps reordering windows, seen with a borderless fullscreen
+  game around Show Desktop, would otherwise make every reaction move the
+  spaces again and they would flicker. Past the limit, reactions stop for the
+  pause, the shield is released, and the app gets `Event::RestackPaused`. It
+  shows one tray notification per session (`Ui::notify`, a balloon that
+  never takes focus and respects quiet time). Plinth's own restacks, such as
+  showing a space, are neither counted nor paused.
   `dwm::exclude_from_peek` sets
   `DWMWA_EXCLUDED_FROM_PEEK` on spaces, shadows, and animation overlays,
   `dwm::disable_transitions` sets `DWMWA_TRANSITIONS_FORCEDISABLED` on spaces

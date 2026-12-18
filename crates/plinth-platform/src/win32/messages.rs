@@ -77,13 +77,17 @@ pub(crate) const ITEM_FACTS_READ: u32 = WM_APP + 19;
 /// the desktop shell window (`desktop_watch`).
 pub(crate) const REANCHOR_DESKTOP: u32 = WM_APP + 20;
 
+/// Posted by `restack_guard` when re-stacking paused because another app
+/// kept moving windows over the desktop.
+pub(crate) const RESTACK_PAUSED: u32 = WM_APP + 21;
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// Every message above. A new one must be added here too, so the checks
     /// below cover it.
-    const ALL: [u32; 20] = [
+    const ALL: [u32; 21] = [
         TRAY_CALLBACK,
         OUTSIDE_PROBE,
         EDIT_KEY,
@@ -104,6 +108,7 @@ mod tests {
         OPEN_SETTINGS,
         ITEM_FACTS_READ,
         REANCHOR_DESKTOP,
+        RESTACK_PAUSED,
     ];
 
     #[test]

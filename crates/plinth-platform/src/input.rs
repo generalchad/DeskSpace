@@ -402,6 +402,14 @@ pub enum Event {
     WallpaperChanged,
     /// Windows reported a system clock change (`WM_TIMECHANGE`).
     TimeChanged,
+    /// Plinth stopped keeping spaces above the desktop for `paused_for`,
+    /// because something kept re-ordering windows and each re-stack made the
+    /// spaces flicker. `foreground_app` names the app in front when it
+    /// tripped, if it could be read.
+    RestackPaused {
+        foreground_app: Option<String>,
+        paused_for: std::time::Duration,
+    },
     /// A zoom pop-up button was clicked (see `Ui::show_zoom_bar`).
     Zoom(ZoomAction),
     /// The color picker's recent colors changed after a pick, most recent

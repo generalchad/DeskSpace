@@ -565,6 +565,7 @@ unsafe fn apply_zorder_batch(pairs: &[(HWND, HWND)]) {
     if pairs.is_empty() {
         return;
     }
+    crate::win32::restack_guard::note_move();
     let _guard = ReanchoringGuard::enter();
     // SAFETY: every HWND in `pairs` is a live window on this thread, and
     // `ReanchoringGuard` prevents `on_window_pos_changing` from fighting
